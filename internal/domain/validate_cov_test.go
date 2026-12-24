@@ -42,13 +42,13 @@ func TestRouteNormalizeRejectsCov(t *testing.T) {
 		rt    Route
 		field string
 	}{
-		"http with listen port": {Route{Name: "a", Host: "shop.example.com", Service: "web", Port: 80, ListenPort: 8080}, "listenPort"},
-		"path with query":       {Route{Name: "a", Host: "shop.example.com", Path: "/a?b", Service: "web", Port: 80}, "path"},
-		"path without slash":    {Route{Name: "a", Host: "shop.example.com", Path: "api", Service: "web", Port: 80}, "path"},
-		"service and app":       {Route{Name: "a", Host: "shop.example.com", Service: "web", App: "crm", Port: 80}, "service"},
-		"no target":             {Route{Name: "a", Host: "shop.example.com"}, "service"},
-		"bad port":              {Route{Name: "a", Host: "shop.example.com", Service: "web", Port: 0}, "port"},
-		"port too high":         {Route{Name: "a", Host: "shop.example.com", Service: "web", Port: 65536}, "port"},
+		"http with listen port": {Route{Name: "a", Host: "shop.example.com", Service: "web", Port: 80, ListenPort: 8080}, "publish"},
+		"path with query":       {Route{Name: "a", Host: "shop.example.com", Path: "/a?b", Service: "web", Port: 80}, "to"},
+		"path without slash":    {Route{Name: "a", Host: "shop.example.com", Path: "api", Service: "web", Port: 80}, "to"},
+		"service and app":       {Route{Name: "a", Host: "shop.example.com", Service: "web", App: "crm", Port: 80}, "to"},
+		"no target":             {Route{Name: "a", Host: "shop.example.com"}, "to"},
+		"bad port":              {Route{Name: "a", Host: "shop.example.com", Service: "web", Port: -1}, "to"},
+		"port too high":         {Route{Name: "a", Host: "shop.example.com", Service: "web", Port: 65536}, "to"},
 	} {
 		if got := fieldOf(t, tc.rt.Normalize()); got != tc.field {
 			t.Errorf("%s: field %q, want %q", name, got, tc.field)

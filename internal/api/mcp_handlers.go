@@ -191,16 +191,16 @@ func mcpTools() []mcpTool {
 			Description: "What apply_infra would change, field by field, without changing anything.",
 			InputSchema: obj(withWorkspace(map[string]any{"yaml": str("One or more resources")}), "yaml")},
 		{Name: "infra_action", Title: "Run an action of a resource", Annotations: write, write: true,
-			Description: "Runs an action of a resource: logs, exec, restart, stop, start, rollback, revisions, events, request (an HTTP request from inside a copy or service: the way to test it), run and runs (a job), check (a route), files/read/write/remove (a volume), tag and prune (images)… infra_kinds lists each kind's actions and arguments.",
+			Description: "Runs an action of a resource: logs, exec, restart, stop, start, rollback, revisions, events, request (an HTTP request from inside a copy or service: the way to test it), run and runs (a job), check (a domain: a request through it), files/read/write/remove (a volume), tag and prune (images)… infra_kinds lists each kind's actions and arguments.",
 			InputSchema: obj(withWorkspace(map[string]any{"kind": map[string]any{"type": "string", "enum": resource.KindNames()}, "name": str("The resource; empty for an action of the whole kind"), "action": str("The action"),
 				"args": map[string]any{"type": "object", "description": "The action's arguments"}, "dry_run": map[string]any{"type": "boolean", "description": "Only check; change nothing"}}), "kind", "action")},
 		{Name: "infra_overview", Title: "Overview of the infrastructure", Annotations: read,
 			Description: "Every kind counted by state (ok, busy, bad, off), the containers, and the resources that failed with their reason: the first look before digging into one kind.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "infra_events", Title: "Recent infrastructure events", Annotations: read,
-			Description: "The workspace's latest infrastructure events (newest first): what started, failed, restarted or was rolled back, anywhere. Narrow with kind (container, job, route, image) and warnings.",
+			Description: "The workspace's latest infrastructure events (newest first): what started, failed, restarted or was rolled back, anywhere. Narrow with kind (container, job, domain, image) and warnings.",
 			InputSchema: obj(withWorkspace(map[string]any{
-				"kind":     str("Only this kind: container, job, route or image"),
+				"kind":     str("Only this kind: container, job, domain or image"),
 				"warnings": map[string]any{"type": "boolean", "description": "Only warnings"},
 				"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": 500, "description": "How many; default 50"},
 			}))},
@@ -1051,7 +1051,7 @@ func (c *mcpCaller) explain(topic string) (string, error) {
 		return manifest.AppReference, nil
 	case "table", "tables":
 		return manifest.TableReference, nil
-	case "application", "applications", "route", "routes", "job", "jobs", "image", "images", "infra", "infrastructure":
+	case "container", "containers", "domain", "domains", "job", "jobs", "image", "images", "infra", "infrastructure":
 		return resource.Reference(), nil
 	}
 	var ds []nodes.Descriptor

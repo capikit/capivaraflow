@@ -46,7 +46,7 @@ func TestWorkflowDeclaresIntents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("declare: %s %v", actions(out), err)
 	}
-	for _, r := range []string{"volume/shop-db-data", "secret/shop-db", "container/shop-db", "container/shop", "route/shop", "job/nightly"} {
+	for _, r := range []string{"volume/shop-db-data", "secret/shop-db", "container/shop-db", "container/shop", "domain/shop.localhost", "job/nightly"} {
 		if !strings.Contains(actions(out), r+"=created") {
 			t.Fatalf("%s was not created: %s", r, actions(out))
 		}
@@ -73,15 +73,15 @@ func TestWorkflowDeclaresIntents(t *testing.T) {
 		t.Fatal("publishing again changed the password")
 	}
 
-	if _, err := m.Detach(ctx, ws, "route", "shop", Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), `step "API" (Run an API)`) {
+	if _, err := m.Detach(ctx, ws, "domain", "shop.localhost", Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), `step "API" (Run an API)`) {
 		t.Fatalf("detaching a piece of an intent: %v", err)
 	}
 
 	// Two steps cannot make the same resource; a setting that is wrong names its step.
 	g := wf.Graph.Clone()
-	g.Nodes = append(g.Nodes, domain.Node{ID: "dup", Type: "infra.route", Name: "Other way", Params: map[string]any{NodeParam: "name: shop\nhost: x.localhost\nto: {service: shop, port: 1}"}})
-	if _, err := Declarations(g); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "both declare route/shop") {
-		t.Fatalf("two steps for one route: %v", err)
+	g.Nodes = append(g.Nodes, domain.Node{ID: "dup", Type: "infra.domain", Name: "Other way", Params: map[string]any{NodeParam: "name: shop.localhost\nto: shop"}})
+	if _, err := Declarations(g); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "both declare domain/shop.localhost") {
+		t.Fatalf("two steps for one domain: %v", err)
 	}
 	g.Nodes = append(g.Nodes[:len(g.Nodes)-1], domain.Node{ID: "dup2", Type: "run.api", Name: "Twin", Params: map[string]any{"name": "shop", "image": "x"}})
 	if _, err := Declarations(g); err == nil || !strings.Contains(err.Error(), "both declare container/shop") {

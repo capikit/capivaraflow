@@ -47,6 +47,8 @@ type Router struct {
 	dial Dialer
 	log  *slog.Logger
 
+	reloading sync.Mutex // one Reload at a time
+
 	mu      sync.RWMutex
 	routes  []domain.Route
 	proxies map[string]*httputil.ReverseProxy // by routeKey: kept while the route is unchanged
@@ -54,7 +56,7 @@ type Router struct {
 
 	// tcp routes and their open ports (tcp.go).
 	tcpRoutes []domain.Route
-	tcp       map[string]*tcpListener // by workspace/name
+	tcp       map[int]*tcpListener // by the server's port
 	tcpHost   string
 	tcpPorts  TCPPorts
 	tcpCtx    context.Context
@@ -97,6 +99,13 @@ func (r *Router) refused(rt domain.Route, visitor, peer string) bool {
 	return g.Refuses(rt.WorkspaceID, rt.Name, visitor, peer)
 }
 
+// SetSource changes who lists the routes. Call it before serving.
+func (r *Router) SetSource(src Source) {
+	r.mu.Lock()
+	r.src = src
+	r.mu.Unlock()
+}
+
 // New builds a router; call Reload to load the routes.
 func New(src Source, dial Dialer, log *slog.Logger) *Router {
 	return &Router{src: src, dial: dial, log: log}
@@ -111,7 +120,15 @@ func (r *Router) SetDialer(d Dialer) {
 
 // Reload reads the routes again; call it after a route changes.
 func (r *Router) Reload(ctx context.Context) error {
-	list, err := r.src.Routes(ctx, "")
+	r.reloading.Lock() // what was read last is what is served
+	defer r.reloading.Unlock()
+	r.mu.RLock()
+	src := r.src
+	r.mu.RUnlock()
+	if src == nil {
+		return nil
+	}
+	list, err := src.Routes(ctx, "")
 	if err != nil {
 		return err
 	}
@@ -421,7 +438,7 @@ func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 			ResponseHeaderTimeout: 2 * time.Minute,
 		},
 		ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
-			r.log.Warn("route", "route", rt.Name, "error", err)
+			r.log.Warn("domain", "domain", rt.Name, "error", err)
 			http.Error(w, "The application behind this address is not answering. Its owner can check it on capivaraflow's Infrastructure page.", http.StatusBadGateway)
 		},
 	}

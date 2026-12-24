@@ -24,10 +24,9 @@ labels, then its fields. Several resources go in one file separated by ---.
     DB_PASSWORD: {secret: db, key: password}
   volumes: [/var/lib/app]        # a volume of its own, or name:/path[:ro]
   ---
-  kind: route
-  name: api
-  host: api.example.com
-  to: {service: api, port: 8080}
+  kind: domain
+  name: api.example.com
+  to: api
 
   capi apply -f api.yaml      create or update (fields left out keep their value)
   capi diff -f api.yaml       what apply would change, changing nothing
@@ -36,8 +35,9 @@ labels, then its fields. Several resources go in one file separated by ---.
 The same verbs work for every kind: capi infra <kind> list|show|create|edit|delete.
 Changing the copies or the image is changing that field (capi infra container
 edit api --copies 3); there is no other command for it, so apply never undoes
-an edit. Other containers reach one at NAME:PORT; a route is the only way in
-from outside. Secrets, configs, networks and volumes given by name are created
+an edit. Other containers reach one at NAME:PORT; a domain leads people to
+one from outside, and publish: 5432 opens a port of the server for programs
+that are not a browser. Secrets, configs, networks and volumes given by name are created
 first: using one that does not exist is an error. A Kubernetes style file
 (metadata.name, spec:) is read too.
 `)

@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,7 +12,7 @@ import (
 	"capivaraflow/internal/routing"
 )
 
-// Check is what a route answered to a test request.
+// Check is what a domain answered to a test request.
 type Check struct {
 	URL    string `json:"url"`
 	Status int    `json:"status"`
@@ -21,21 +20,34 @@ type Check struct {
 	Note   string `json:"note,omitempty"`
 }
 
-// CheckRoute sends a GET for path (below the route's prefix) through the
-// router, as a visitor would, and returns the answer.
-func (g *Desk) CheckRoute(ctx context.Context, ws, name, path string) (Check, error) {
-	rt, err := g.store.Route(ctx, ws, name)
+// CheckDomain sends a GET for path through the router, as a visitor would,
+// and returns the answer.
+func (g *Desk) CheckDomain(ctx context.Context, ws, name, path string) (Check, error) {
+	row, err := g.records.Row(ctx, ws, "domain", name)
 	if err != nil {
-		return Check{}, fmt.Errorf("no route named %q", name)
+		return Check{}, err
 	}
-	if rt.TCP() {
-		return g.checkTCP(ctx, rt)
+	routes, err := routesOf(row)
+	if err != nil {
+		return Check{}, err
 	}
-	host := rt.Host
-	full := strings.TrimSuffix(rt.Path, "/") + "/" + strings.TrimPrefix(path, "/")
+	host, full := name, "/"+strings.TrimPrefix(path, "/")
+	if sub, ok := strings.CutPrefix(name, "*."); ok {
+		host = "check." + sub // some name it answers for
+	}
+	var rt domain.Route
+	asked, _, _ := strings.Cut(full, "?")
+	for _, r := range routes {
+		if r.Matches(asked) && len(r.Path) > len(rt.Path) {
+			rt = r
+		}
+	}
+	if rt.Name == "" {
+		return Check{URL: "http://" + host + full, Status: http.StatusNotFound, Note: "nothing leads anywhere from this address"}, nil
+	}
 	// Built from a parsed address: a path that is not one (a space in it)
 	// is refused here, where httptest's request would panic.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://route.invalid"+full, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://domain.invalid"+full, nil)
 	if err != nil || strings.ContainsAny(full, " \t\r\n") {
 		return Check{}, domain.Invalid("path", "not a path a request can carry")
 	}

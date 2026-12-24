@@ -182,9 +182,9 @@ func TestMCPDeleteWorkflowWithResources(t *testing.T) {
 	code, body = s.restDo(t, "GET", "/infra/volume/data-shop", s.viewer, "")
 	restWant(t, code, body, 200)
 
-	for _, topic := range []string{"infra", "routes", "jobs"} {
+	for _, topic := range []string{"infra", "domains", "jobs"} {
 		out, err = mcp("explain", map[string]any{"topic": topic})
-		restHas(t, out, err, "(kind: route)")
+		restHas(t, out, err, "(kind: domain)")
 	}
 }
 
@@ -224,7 +224,7 @@ func TestRealIPExported(t *testing.T) {
 		if seen != c.want {
 			t.Errorf("peer %s: got %s, want %s", c.peer, seen, c.want)
 		}
-		// The connection's own address is kept for the routes' firewalls.
+		// The connection's own address is kept for the firewalls.
 		if peer != c.peer {
 			t.Errorf("peer kept: %q, want %q", peer, c.peer)
 		}

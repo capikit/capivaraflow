@@ -58,6 +58,9 @@ type Service struct {
 	Lifecycle
 	// Runtime: entrypoint, user, folder, read-only files, tmpfs, DNS, hosts.
 	Runtime
+	// Publish are ports of the server that lead to it, passed on by whoever
+	// receives visitors (its copies do not change with them).
+	Publish []PublishedPort `json:"publish,omitempty"`
 	// Helpers are more containers of each copy (helpers.go).
 	Helpers []Helper `json:"helpers,omitempty"`
 	// RolloutPolicy: when a rolling update has failed and whether it goes
@@ -70,9 +73,15 @@ type Service struct {
 	Revision int `json:"revision,omitempty"`
 }
 
+// PublishedPort is a port of the server that leads to one of a container's.
+type PublishedPort struct {
+	Server int `json:"server"`
+	Port   int `json:"port"`
+}
+
 // ServicePort publishes a container port on a stable server port.
 type ServicePort struct {
-	Port   int    `json:"port,omitempty"`   // on the server (0: none, reached through routes)
+	Port   int    `json:"port,omitempty"`   // on the server (0: none, reached through domains)
 	Target int    `json:"target"`           // in the containers
 	Public bool   `json:"public,omitempty"` // listen on all interfaces, not only 127.0.0.1
 	Name   string `json:"name,omitempty"`
@@ -298,10 +307,11 @@ func desiredView(s Service) any {
 		Stopped  bool
 		Health   *ServiceHealth
 		Rollout  RolloutPolicy
-		Registry string `json:",omitempty"`
+		Registry string          `json:",omitempty"`
+		Publish  []PublishedPort `json:",omitempty"`
 		Limits   string
 		Sleep    int `json:",omitempty"`
-	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry, s.LimitsKey(), s.SleepAfterMin}
+	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry, s.Publish, s.LimitsKey(), s.SleepAfterMin}
 }
 
 // hostAccess refuses, outside the system workspace, what reaches the server

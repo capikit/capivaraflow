@@ -179,18 +179,18 @@ func TestApplyInfraRefusedCov(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
-		io.WriteString(w, `{"error":{"message":"route/a: the domain is taken"},"results":[{"kind":"route","name":"a","action":"created"}]}`)
+		io.WriteString(w, `{"error":{"message":"domain/a.example.com: already used"},"results":[{"kind":"domain","name":"a.example.com","action":"created"}]}`)
 	}))
 	defer srv.Close()
 	c, err := NewClient(Settings{Server: srv.URL, Token: "tok", Workspace: "w"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := Apply(context.Background(), c, []byte("kind: route\nname: a\n"), false, false)
-	if err == nil || !strings.Contains(err.Error(), "the domain is taken") {
+	res, err := Apply(context.Background(), c, []byte("kind: domain\nname: a.example.com\n"), false, false)
+	if err == nil || !strings.Contains(err.Error(), "already used") {
 		t.Fatalf("error: %v", err)
 	}
-	if res.Kind != "infra" || res.Message != "route/a created" {
+	if res.Kind != "infra" || res.Message != "domain/a.example.com created" {
 		t.Fatalf("result: %+v", res)
 	}
 }

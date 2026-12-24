@@ -81,7 +81,7 @@ func eventsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "events",
 		Aliases: []string{"event", "ev"},
-		Short:   "Show what happened to containers, jobs, routes and images (starts, restarts, failed checks, rollouts, runs)",
+		Short:   "Show what happened to containers, jobs, domains and images (starts, restarts, failed checks, rollouts, runs)",
 		Long: `Lists the workspace's infrastructure events, most recent last. An event says
 what capivaraflow did or noticed (a replica started, became ready or failed its
 check, an image was pulled, a job run failed, a certificate was issued).
@@ -129,7 +129,7 @@ FIRST and LAST. Events are kept 3 days, at most 100 per object.
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	cmd.Flags().StringVar(&kind, "kind", "", "only container, job, route or image")
+	cmd.Flags().StringVar(&kind, "kind", "", "only container, job, domain or image")
 	cmd.Flags().BoolVar(&warnings, "warnings", false, "only warnings")
 	cmd.Flags().BoolVarP(&watch, "watch", "w", false, "keep printing new events")
 	cmd.Flags().IntVar(&limit, "limit", 0, "how many (default 100, at most 1000)")

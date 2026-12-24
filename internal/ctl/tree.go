@@ -47,9 +47,9 @@ func Commands(annotations map[string]string) []*cobra.Command {
 	app.Short = "Low-code apps: list them, print one as YAML, who can open it, its pictures"
 	app.AddCommand(cur["media"])
 	infra := cur["infra"]
-	infra.Short = "Infrastructure: every kind (container, service, route...), the overview, events and usage"
+	infra.Short = "Infrastructure: every kind (container, domain, job...), the overview, events and usage"
 	infra.Long = `Each kind of infrastructure has the same verbs (list, show, create, edit, delete,
-and its own actions): capi infra container, service, route, domain, job, volume,
+and its own actions): capi infra container, domain, job, service, volume,
 secret, config, network, addresses, firewall, image, build. Files: capi apply -f, capi diff -f,
 capi export --kind KIND.
 
@@ -58,7 +58,7 @@ concern all of them.`
 	infra.Example = `  capi infra
   capi infra container list
   capi infra container create api --image nginx:1.27-alpine --copies 2 --port 80
-  capi infra route create site --host app.example.com --set to.service=api --set to.port=80
+  capi infra domain create app.example.com --to api
   capi infra events --kind container --warnings
   capi infra top`
 	for _, k := range resource.Kinds() {

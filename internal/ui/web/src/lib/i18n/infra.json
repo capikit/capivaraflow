@@ -7,10 +7,6 @@
     "um Dockerfile",
     "un Dockerfile"
   ],
-  "a domain this workspace owns: its routes may use it and every name under it, and no other workspace can; a route's first save claims its domain": [
-    "um domínio deste workspace: as rotas dele podem usá-lo e todo nome abaixo dele, e nenhum outro workspace pode; a primeira rota salva reserva o seu domínio",
-    "un dominio de este workspace: sus rutas pueden usarlo y todo nombre debajo de él, y ningún otro workspace puede; la primera ruta guardada reserva su dominio"
-  ],
   "a folder with what is in it": [
     "uma pasta com o que há dentro",
     "una carpeta con lo que contiene"
@@ -38,10 +34,6 @@
   "also those kept for later": [
     "também as guardadas para depois",
     "también las guardadas para después"
-  ],
-  "an address from outside (domain, subdomain or path) that reaches a service or an app, or a port of the server passed to a service (tcp)": [
-    "um endereço de fora (domínio, subdomínio ou caminho) que leva a um service ou app, ou uma porta do servidor repassada a um service (tcp)",
-    "una dirección de afuera (dominio, subdominio o ruta) que lleva a un service o app, o un puerto del servidor pasado a un service (tcp)"
   ],
   "an image kept on the server; creating one pulls it (the name is what to pull: nginx:1.27-alpine)": [
     "uma imagem guardada no servidor; criar uma a baixa (o nome é o que baixar: nginx:1.27-alpine)",
@@ -110,14 +102,6 @@
   "Dockerfile": [
     "Dockerfile",
     "Dockerfile"
-  ],
-  "Domain": [
-    "Domínio",
-    "Dominio"
-  ],
-  "domain or subdomain (shop.example.com, *.example.com, api.localhost); empty: any": [
-    "domínio ou subdomínio (loja.exemplo.com, *.exemplo.com, api.localhost); vazio: qualquer um",
-    "dominio o subdominio (tienda.ejemplo.com, *.ejemplo.com, api.localhost); vacío: cualquiera"
   ],
   "Entrypoint": [
     "Entrypoint",
@@ -218,10 +202,6 @@
   "how many runs to keep (50)": [
     "quantas execuções guardar (50)",
     "cuántas ejecuciones guardar (50)"
-  ],
-  "http (a domain and a path, the default) or tcp (a port of the server, for databases and other programs)": [
-    "http (um domínio e um caminho, o padrão) ou tcp (uma porta do servidor, para bancos de dados e outros programas)",
-    "http (un dominio y una ruta, por defecto) o tcp (un puerto del servidor, para bases de datos y otros programas)"
   ],
   "HTTPS": [
     "HTTPS",
@@ -335,10 +315,6 @@
     "Caminho",
     "Ruta"
   ],
-  "path prefix (default /)": [
-    "prefixo do caminho (padrão /)",
-    "prefijo de la ruta (predeterminado /)"
-  ],
   "Paused": [
     "Pausado",
     "Pausado"
@@ -350,10 +326,6 @@
   "Ports": [
     "Portas",
     "Puertos"
-  ],
-  "Protocol": [
-    "Protocolo",
-    "Protocolo"
   ],
   "reach one of its ports from this machine": [
     "alcançar uma das portas dele a partir desta máquina",
@@ -382,18 +354,6 @@
   "remove images nothing uses": [
     "remover imagens que nada usa",
     "eliminar imágenes que nada usa"
-  ],
-  "Remove the path": [
-    "Remover o caminho",
-    "Quitar la ruta"
-  ],
-  "remove the path before passing the request on": [
-    "remover o caminho antes de repassar a requisição",
-    "quitar la ruta antes de pasar la solicitud"
-  ],
-  "requests, errors, bytes and time of each route": [
-    "requisições, erros, bytes e tempo de cada rota",
-    "solicitudes, errores, bytes y tiempo de cada ruta"
   ],
   "Restart": [
     "Reiniciar",
@@ -442,10 +402,6 @@
   "send an HTTP request to it from inside and show the answer": [
     "enviar uma requisição HTTP a ele por dentro e mostrar a resposta",
     "enviarle una solicitud HTTP desde dentro y mostrar la respuesta"
-  ],
-  "Server port": [
-    "Porta do servidor",
-    "Puerto del servidor"
   ],
   "show its output (follow to keep watching)": [
     "mostrar a saída dele (acompanhar para continuar vendo)",
@@ -502,10 +458,6 @@
   "take it back from its workflow: it keeps running, changed by hand from now on, and its step leaves the workflow's draft": [
     "tomar de volta do fluxo: ele continua rodando, alterado à mão daqui em diante, e o passo sai do rascunho do fluxo",
     "recuperarlo de su flujo: sigue funcionando, cambiado a mano desde ahora, y su paso sale del borrador del flujo"
-  ],
-  "tcp: the port of the server people connect to": [
-    "tcp: a porta do servidor à qual as pessoas se conectam",
-    "tcp: el puerto del servidor al que la gente se conecta"
   ],
   "the command": [
     "o comando",
@@ -663,10 +615,6 @@
     "Se uma execução ainda está rodando",
     "Si una ejecución sigue en curso"
   ],
-  "where it goes: {service, port}, {app}, {panel: true} for capivaraflow's own pages, or {split: [{service, port, weight}, …]} to share the traffic between services": [
-    "para onde vai: {service, port}, {app}, {panel: true} para as páginas do próprio capivaraflow, ou {split: [{service, port, weight}, …]} para dividir o tráfego entre services",
-    "a dónde va: {service, port}, {app}, {panel: true} para las páginas del propio capivaraflow, o {split: [{service, port, weight}, …]} para repartir el tráfico entre services"
-  ],
   "With what is inside": [
     "Com o que há dentro",
     "Con lo que contiene"
@@ -779,14 +727,6 @@
     "enforce (recusar) ou observe (não recusar nada e registrar o que seria recusado, para testar uma regra antes)",
     "enforce (rechazar) u observe (no rechazar nada y registrar lo que se rechazaría, para probar una regla antes)"
   ],
-  "Routes": [
-    "Rotas",
-    "Rutas"
-  ],
-  "the routes it covers, by name; empty: every route of the workspace": [
-    "as rotas que ele cobre, pelo nome; vazio: todas as rotas do workspace",
-    "las rutas que cubre, por nombre; vacío: todas las rutas del espacio de trabajo"
-  ],
   "Must come through": [
     "Precisa vir por",
     "Debe venir por"
@@ -794,10 +734,6 @@
   "the connection itself must come from these (a proxy in front of the server); addresses, ranges or names of addresses lists; empty: from anywhere": [
     "a conexão em si precisa vir destes (um proxy na frente do servidor); endereços, faixas ou nomes de listas de endereços; vazio: de qualquer lugar",
     "la conexión en sí debe venir de estos (un proxy delante del servidor); direcciones, rangos o nombres de listas de direcciones; vacío: de cualquier lugar"
-  ],
-  "who may reach the workspace's routes: by the visitor's address and by where the connection comes from. It never covers capivaraflow's own pages or its management port": [
-    "quem pode chegar às rotas do workspace: pelo endereço do visitante e por onde a conexão vem. Nunca cobre as páginas do próprio capivaraflow nem a porta de gerenciamento",
-    "quién puede llegar a las rutas del espacio de trabajo: por la dirección del visitante y por dónde viene la conexión. Nunca cubre las páginas del propio capivaraflow ni el puerto de gestión"
   ],
   "Copy": [
     "Cópia",
@@ -882,5 +818,49 @@
   "the port the program listens on (8080), or a list; others reach it at NAME:PORT": [
     "a porta em que o programa escuta (8080), ou uma lista; os outros chegam a ele por NOME:PORTA",
     "el puerto en el que escucha el programa (8080), o una lista; los demás llegan a él por NOMBRE:PUERTO"
+  ],
+  "who came in through its published ports, newest first": [
+    "quem entrou pelas portas publicadas, do mais novo ao mais antigo",
+    "quién entró por los puertos publicados, del más nuevo al más antiguo"
+  ],
+  "Published port": [
+    "Porta publicada",
+    "Puerto publicado"
+  ],
+  "a port of the server that leads to it, for programs outside that are not a browser: 5432, or 15432:5432 (server:container); empty: none": [
+    "uma porta do servidor que leva até ele, para programas de fora que não são um navegador: 5432, ou 15432:5432 (servidor:container); vazio: nenhuma",
+    "un puerto del servidor que lleva hasta él, para programas de fuera que no son un navegador: 5432, o 15432:5432 (servidor:contenedor); vacío: ninguno"
+  ],
+  "requests, errors, bytes and time of each domain": [
+    "requisições, erros, bytes e tempo de cada domínio",
+    "solicitudes, errores, bytes y tiempo de cada dominio"
+  ],
+  "the container or app it leads to, by name (site), or one for each path ({/: site, /api: api}); empty: kept for later": [
+    "o container ou app para onde ele leva, pelo nome (site), ou um para cada caminho ({/: site, /api: api}); vazio: guardado para depois",
+    "el contenedor o app al que lleva, por nombre (site), o uno para cada ruta ({/: site, /api: api}); vacío: guardado para después"
+  ],
+  "an address on the internet: where it leads and who may come in; the workspace that uses a domain owns every name under it": [
+    "um endereço na internet: para onde leva e quem pode entrar; o workspace que usa um domínio é dono de todos os nomes abaixo dele",
+    "una dirección en internet: adónde lleva y quién puede entrar; el espacio de trabajo que usa un dominio es dueño de todos los nombres debajo de él"
+  ],
+  "Containers": [
+    "Containers",
+    "Contenedores"
+  ],
+  "the containers whose published ports it covers": [
+    "os containers cujas portas publicadas ele cobre",
+    "los contenedores cuyos puertos publicados cubre"
+  ],
+  "Domains": [
+    "Domínios",
+    "Dominios"
+  ],
+  "the domains it covers (shop.example.com, or shop.example.com/admin for one path); with no domains and no containers it covers everything": [
+    "os domínios que ele cobre (loja.exemplo.com, ou loja.exemplo.com/admin para um caminho); sem domínios nem containers, cobre tudo",
+    "los dominios que cubre (tienda.ejemplo.com, o tienda.ejemplo.com/admin para una ruta); sin dominios ni contenedores, lo cubre todo"
+  ],
+  "who may come in from outside, for many domains and published ports at once: by the visitor's address and by where the connection comes from. It never covers capivaraflow's own pages or its management port": [
+    "quem pode entrar de fora, para vários domínios e portas publicadas de uma vez: pelo endereço do visitante e por onde a conexão chega. Nunca cobre as páginas do próprio capivaraflow nem a porta de gerenciamento",
+    "quién puede entrar desde fuera, para varios dominios y puertos publicados a la vez: por la dirección del visitante y por dónde llega la conexión. Nunca cubre las páginas del propio capivaraflow ni su puerto de gestión"
   ]
 }

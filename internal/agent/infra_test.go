@@ -304,7 +304,7 @@ func TestListInfra(t *testing.T) {
 	f := &fakeInfra{
 		lists: map[string][]resource.Object{
 			"volume": {{Kind: "volume", Name: "data"}},
-			"route":  {{Kind: "route", Name: "shop"}, {Kind: "route", Name: "api"}},
+			"domain": {{Kind: "domain", Name: "shop.example.com"}, {Kind: "domain", Name: "api.example.com"}},
 		},
 		errs: map[string]error{"container": infra.ErrUnavailable, "job": infra.ErrUnavailable},
 	}
@@ -319,7 +319,7 @@ func TestListInfra(t *testing.T) {
 	if n := len(f.called()); n != len(resource.KindNames()) {
 		t.Fatalf("listed %d kinds: %v", n, f.called())
 	}
-	out, err = r.listInfra(map[string]any{"kind": "route"})
+	out, err = r.listInfra(map[string]any{"kind": "domain"})
 	if err != nil || len(out.(map[string]any)["resources"].([]map[string]any)) != 2 {
 		t.Fatalf("one kind: %v %v", out, err)
 	}
@@ -382,14 +382,14 @@ func TestInfraUsesTheWorkflowsProject(t *testing.T) {
 	e := newInfraEnv(t)
 	f := &fakeInfra{outcomes: created}
 	r, _ := e.run(f, domain.AgentAuto)
-	if _, err := r.applyInfra(map[string]any{"yaml": "kind: route\nname: shop\nhost: shop.example.com\nto: { app: shop }\n"}); err != nil {
+	if _, err := r.applyInfra(map[string]any{"yaml": "kind: domain\nname: shop.example.com\nto: app/shop\n"}); err != nil {
 		t.Fatal(err)
 	}
 	if f.project != e.proj {
 		t.Fatalf("project %q, want %q", f.project, e.proj)
 	}
 	r.wfID = ""
-	if _, err := r.applyInfra(map[string]any{"yaml": "kind: route\nname: shop\n"}); err != nil {
+	if _, err := r.applyInfra(map[string]any{"yaml": "kind: domain\nname: shop.example.com\n"}); err != nil {
 		t.Fatal(err)
 	}
 	if f.project != "" {
@@ -404,10 +404,10 @@ func TestApplyInfraAsks(t *testing.T) {
 	f := &fakeInfra{outcomes: []infra.Outcome{
 		{Kind: "volume", Name: "data", Action: infra.ActUnchanged},
 		{Kind: "container", Name: "api", Action: infra.ActUpdated, Changes: []resource.Change{{Field: "copies", Before: 1, After: 3}}},
-		{Kind: "route", Name: "api", Action: infra.ActCreated},
+		{Kind: "domain", Name: "api.example.com", Action: infra.ActCreated},
 	}}
 	r, a := e.run(f, domain.AgentAsk)
-	yaml := "kind: volume\nname: data\n---\nkind: container\nname: api\ncopies: 3\n---\nkind: route\nname: api\n"
+	yaml := "kind: volume\nname: data\n---\nkind: container\nname: api\ncopies: 3\n---\nkind: domain\nname: api.example.com\n"
 	out, err, asked := answered(t, a, e.wf, Answer{Approved: true}, func() (any, error) { return r.applyInfra(map[string]any{"yaml": yaml}) })
 	if err != nil {
 		t.Fatal(err)
@@ -415,11 +415,11 @@ func TestApplyInfraAsks(t *testing.T) {
 	if asked == nil {
 		t.Fatal("nobody was asked")
 	}
-	if sum := asked["summary"].(string); sum != "updated container api; created route api" {
+	if sum := asked["summary"].(string); sum != "updated container api; created domain api.example.com" {
 		t.Fatalf("summary %q", sum)
 	}
 	diff := strings.Join(asked["diff"].([]string), "|")
-	if !strings.Contains(diff, "updated container/api|  ") || !strings.Contains(diff, "copies") || !strings.Contains(diff, "created route/api") ||
+	if !strings.Contains(diff, "updated container/api|  ") || !strings.Contains(diff, "copies") || !strings.Contains(diff, "created domain/api.example.com") ||
 		strings.Contains(diff, "volume") {
 		t.Fatalf("diff %q", diff)
 	}
@@ -453,7 +453,7 @@ func TestApplyInfraAsks(t *testing.T) {
 		}
 		acts = append(acts, ev.Action+" "+ev.Target)
 	}
-	if got := strings.Join(acts, ","); !strings.Contains(got, "infra.container.updated api") || !strings.Contains(got, "infra.route.created api") || len(acts) != 2 {
+	if got := strings.Join(acts, ","); !strings.Contains(got, "infra.container.updated api") || !strings.Contains(got, "infra.domain.created api.example.com") || len(acts) != 2 {
 		t.Fatalf("audit %v", acts)
 	}
 }
@@ -679,7 +679,7 @@ func TestInfraWriteErrors(t *testing.T) {
 	if _, err := r.applyInfra(map[string]any{"yaml": "kind: container\nname: api\n"}); err == nil || err.Error() != "image: required" {
 		t.Fatalf("dry run with secrets: %v", err)
 	}
-	f.need, f.dryErr, f.err = nil, nil, errors.New("route/api: host taken")
+	f.need, f.dryErr, f.err = nil, nil, errors.New("domain/api.example.com: already used")
 	out, err := r.applyInfra(map[string]any{"yaml": "kind: container\nname: api\n"})
 	if err == nil || out.(map[string]any)["results"] == nil {
 		t.Fatalf("real error: %v %v", out, err)

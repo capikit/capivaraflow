@@ -15,7 +15,7 @@ import (
 )
 
 // A container with sleepAfterMin shows as idle ("Asleep") once nobody
-// reaches it, keeps its route ready, and wakes for a connection that comes
+// reaches it, keeps its domain ready, and wakes for a connection that comes
 // by its own service or by a service that finds it by labels. The setting
 // is a field like any other: edited alone, it is kept; a copy refuses it.
 func TestDeploymentSleepSetting(t *testing.T) {
@@ -31,7 +31,7 @@ func TestDeploymentSleepSetting(t *testing.T) {
 	}
 	for _, o := range []resource.Object{
 		{Kind: "service", Name: "naps", Spec: map[string]any{"match": map[string]any{"app": "nap"}, "ports": []any{map[string]any{"port": 80, "targetPort": 8080}}}},
-		{Kind: "route", Name: "nap", Spec: map[string]any{"host": "nap.example.com", "to": map[string]any{"service": "nap"}}},
+		newDomain("nap.example.com", "nap"),
 	} {
 		if _, err := m.Create(ctx, ws, o, Opts{}); err != nil {
 			t.Fatal(err)
@@ -45,8 +45,8 @@ func TestDeploymentSleepSetting(t *testing.T) {
 		}
 	}
 	asleep()
-	if r, _ := m.Get(ctx, ws, "route", "nap"); r.Status.State != resource.StateReady {
-		t.Fatalf("the route of a sleeping container: %+v", r.Status)
+	if r, _ := m.Get(ctx, ws, "domain", "nap.example.com"); r.Status.State != resource.StateReady {
+		t.Fatalf("the domain of a sleeping container: %+v", r.Status)
 	}
 	// Its services say asleep, not "no copy is ready": nothing is wrong.
 	for _, name := range []string{"nap", "naps"} {

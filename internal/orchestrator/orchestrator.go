@@ -538,7 +538,7 @@ func (o *Orchestrator) syncPorts(st *state) {
 	defer o.mu.Unlock()
 	want := map[int]domain.ServicePort{}
 	for _, p := range st.svc.Ports {
-		if p.Port > 0 { // 0: reached through routes and the service name only
+		if p.Port > 0 { // 0: reached through domains and the service name only
 			want[p.Port] = p
 		}
 	}
@@ -885,8 +885,8 @@ func (o *Orchestrator) Logs(ctx context.Context, svc domain.Service, tail int) (
 }
 
 // DialService connects to a container port of one of a service's replicas,
-// preferring ready ones. Routes use it, so a service need not publish a
-// port on the server to be reachable through a route.
+// preferring ready ones. Domains use it, so a service need not publish a
+// port on the server to be reachable through a domain.
 func (o *Orchestrator) DialService(ctx context.Context, workspaceID, name string, port int) (net.Conn, error) {
 	svc, err := o.store.Service(ctx, workspaceID, name)
 	if err != nil {

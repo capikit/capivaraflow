@@ -58,9 +58,8 @@ func TestSpecErrorsNameTheField(t *testing.T) {
 	if !errors.As(err, &ve) || ve.Field != "port" {
 		t.Fatalf("%#v", err)
 	}
-	var rs RouteSpec
-	err = DecodeSpec(Object{Kind: "route", Spec: map[string]any{"host": "a.example.com", "to": map[string]any{"servce": "x"}}}, &rs)
-	if err == nil || strings.Contains(err.Error(), "route takes") {
+	err = DecodeSpec(Object{Kind: "container", Spec: map[string]any{"image": "x", "health": map[string]any{"redyness": "/"}}}, &spec)
+	if err == nil || strings.Contains(err.Error(), "container takes") {
 		t.Fatalf("%v", err)
 	}
 	var p Port

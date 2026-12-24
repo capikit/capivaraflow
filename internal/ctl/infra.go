@@ -22,13 +22,13 @@ import (
 
 // InfraCommand builds `capi infra`: what concerns the infrastructure as a
 // whole (events, use of CPU and memory) and the containers workflows start.
-// Each kind has its own group (capi infra container, capi infra route…).
+// Each kind has its own group (capi infra container, capi infra domain…).
 func InfraCommand(annotations map[string]string) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infra",
 		Short: "Infrastructure as a whole: the overview, events, CPU and memory, resources with no owner, and the containers",
 		Long: `Each kind of infrastructure has its own commands with the same verbs:
-capi infra container, service, route, domain, job, volume, secret, config, network,
+capi infra container, domain, job, service, volume, secret, config, network,
 addresses, firewall, image, build (list, show, create, edit, delete, and their actions).
 Files: capi apply -f, capi diff -f, capi export --kind KIND.
 

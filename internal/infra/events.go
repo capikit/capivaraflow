@@ -13,9 +13,9 @@ func (m *Manager) Events(ctx context.Context, q domain.InfraEventQuery) ([]domai
 		q.Kind = domain.EventKindApplication
 	}
 	switch q.Kind {
-	case "", domain.EventKindApplication, domain.EventKindJob, domain.EventKindRoute, domain.EventKindImage:
+	case "", domain.EventKindApplication, domain.EventKindJob, domain.EventKindDomain, domain.EventKindImage:
 	default:
-		return nil, domain.Invalid("kind", "kind is container, job, route or image")
+		return nil, domain.Invalid("kind", "kind is container, job, domain or image")
 	}
 	switch q.Type {
 	case "", domain.EventNormal, domain.EventWarning:
@@ -29,7 +29,7 @@ func (m *Manager) Events(ctx context.Context, q domain.InfraEventQuery) ([]domai
 	return out, err
 }
 
-// ObjectEvents lists the events of one application, job or route (by id
+// ObjectEvents lists the events of one application, job or domain (by id
 // or name), most recent first.
 func (m *Manager) ObjectEvents(ctx context.Context, ws, kind, ref string, q domain.InfraEventQuery) ([]domain.InfraEvent, error) {
 	var id string
@@ -46,14 +46,14 @@ func (m *Manager) ObjectEvents(ctx context.Context, ws, kind, ref string, q doma
 			return nil, err
 		}
 		id = j.ID
-	case domain.EventKindRoute:
-		rt, err := m.Store.Route(ctx, ws, ref)
+	case domain.EventKindDomain:
+		r, err := m.Store.InfraResource(ctx, ws, "domain", ref)
 		if err != nil {
 			return nil, err
 		}
-		id = rt.ID
+		id = r.ID
 	default:
-		return nil, domain.Invalid("kind", "kind is container, job, route or image")
+		return nil, domain.Invalid("kind", "kind is container, job, domain or image")
 	}
 	q.WorkspaceID, q.Kind, q.ObjectID = ws, kind, id
 	return m.Events(ctx, q)

@@ -317,17 +317,17 @@ func listCmd() *cobra.Command {
 	var failed bool
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "list workflows|executions|projects|connections|tables|apps|applications|routes|jobs|types",
+		Use:   "list workflows|executions|projects|connections|tables|apps|containers|domains|jobs|types",
 		Short: "List workflows, executions, projects, connections, data tables, apps, infrastructure or step types",
 		Example: `  capi workflow
   capi workflow --project Billing
   capi workflow execution --failed
   capi workflow execution --workflow "Daily report" -o json`,
 		Args:      cobra.ExactArgs(1),
-		ValidArgs: []string{"workflows", "executions", "projects", "connections", "tables", "apps", "applications", "routes", "jobs", "types"},
+		ValidArgs: []string{"workflows", "executions", "projects", "connections", "tables", "apps", "containers", "domains", "jobs", "types"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Infrastructure has its own commands now.
-			if name, ok := map[string]string{"application": "container", "route": "route", "job": "job"}[strings.TrimSuffix(args[0], "s")]; ok {
+			if name, ok := map[string]string{"container": "container", "domain": "domain", "job": "job"}[strings.TrimSuffix(args[0], "s")]; ok {
 				return fmt.Errorf("use: capi infra %s list", name)
 			}
 			c, err := connect()
@@ -1122,7 +1122,7 @@ See the format with: capi explain workflow`,
 	}
 	cmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default: standard output)")
 	cmd.Flags().BoolVar(&asApp, "app", false, "export the app with this slug instead of a workflow (same as --kind app)")
-	cmd.Flags().StringVar(&kind, "kind", "", "what to export: workflow (default), app, table, an infrastructure kind (container, route…) or infra (all of it)")
+	cmd.Flags().StringVar(&kind, "kind", "", "what to export: workflow (default), app, table, an infrastructure kind (container, domain…) or infra (all of it)")
 	return cmd
 }
 
@@ -1134,7 +1134,7 @@ func exportInfra(ctx context.Context, c *Client, kind, name string) ([]byte, err
 	return data, err
 }
 
-// applyResource applies an app, table, application, route or job file and says what happened.
+// applyResource applies an app, table or infrastructure file and says what happened.
 func applyResource(ctx context.Context, c *Client, kind string, data []byte, dryRun bool) (string, error) {
 	switch kind {
 	case "app":
@@ -1230,7 +1230,7 @@ makes it an error too, so a pipeline stops on a typo.
 
 A file that starts with app: creates or replaces the app with that slug; one
 that starts with table: creates the table or adds the columns it lacks (it
-never removes columns or rows). Documents with kind: (container, route,
+never removes columns or rows). Documents with kind: (container, domain,
 secret…) create or update infrastructure; fields they leave out keep their
 value, and capi diff -f shows what would change. See: capi explain
 app|table|infrastructure`,
@@ -1238,7 +1238,7 @@ app|table|infrastructure`,
   capi apply -f workflows/*.yaml --publish
   capi diff -f daily-report.yaml                 # what would change, first
   capi apply -f workflows/*.yaml --strict        # warnings are errors (CI)
-  capi apply -f api.yaml                         # kind: container, route…
+  capi apply -f api.yaml                         # kind: container, domain…
   cat daily-report.yaml | capi apply -f -`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(files) == 0 {
@@ -1385,7 +1385,7 @@ func explainCmd() *cobra.Command {
   capi explain app              app files and every block
   capi explain table            table files
   capi explain infrastructure   infrastructure files: every kind, its fields and actions
-  capi explain container        one kind (container, service, route, job, volume…)
+  capi explain container        one kind (container, domain, job, volume…)
   capi explain types            every step type, by category
   capi explain http.request     one type: its settings and an example`,
 		Args: cobra.ExactArgs(1),

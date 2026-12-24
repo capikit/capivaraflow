@@ -72,10 +72,10 @@ func capiFails(t *testing.T, want string, args ...string) string {
 
 // explain covers every kind.
 func TestExplainKinds(t *testing.T) {
-	if out := capiOK(t, "explain", "containers"); !strings.Contains(out, "CONTAINER (kind: container)") || strings.Contains(out, "kind: route") {
+	if out := capiOK(t, "explain", "containers"); !strings.Contains(out, "CONTAINER (kind: container)") || strings.Contains(out, "kind: domain") {
 		t.Fatalf("explain containers: %s", out)
 	}
-	if out := capiOK(t, "explain", "infrastructure"); !strings.Contains(out, "(kind: route)") {
+	if out := capiOK(t, "explain", "infrastructure"); !strings.Contains(out, "(kind: domain)") {
 		t.Fatalf("explain infrastructure: %s", out)
 	}
 }

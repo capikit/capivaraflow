@@ -22,7 +22,6 @@ var rowModels = []any{
 	(*triggerStateRow)(nil),
 	(*oauthClientRow)(nil),
 	(*oauthGrantRow)(nil),
-	(*routeRow)(nil),
 	(*jobRow)(nil),
 	(*jobRunRow)(nil),
 	(*volumeRow)(nil),
@@ -101,6 +100,8 @@ func TestMigrationsMatchRowTypes(t *testing.T) {
 			t.Errorf("%s.%s is in the database but not in %T", name, c, m)
 		}
 	}
+	// Kept from before domains, and read once to make them (see migrations).
+	delete(inDB, "routes")
 	var left []string
 	for n := range inDB {
 		left = append(left, n)

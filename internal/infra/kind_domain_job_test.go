@@ -22,57 +22,56 @@ import (
 
 func quietLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-func routeTo(host string, to map[string]any) resource.Object {
-	return objOf("route", "site", map[string]any{"host": host, "to": to})
-}
-
-func TestRouteToApp(t *testing.T) {
+func TestDomainToApp(t *testing.T) {
 	m, st := objSetup(t)
 	ctx := context.Background()
 	if _, err := st.SaveApp(ctx, domain.App{WorkspaceID: "ws", Name: "Shop", Slug: "shop"}); err != nil {
 		t.Fatal(err)
 	}
-	// A dry run checks the app, and a missing one is refused either way.
 	for _, dry := range []bool{true, false} {
-		if _, err := m.Create(ctx, "ws", routeTo("shop.localhost", map[string]any{"app": "nope"}), Opts{DryRun: dry}); !errors.Is(err, domain.ErrInvalid) {
+		if _, err := m.Create(ctx, "ws", newDomain("shop.localhost", "nope"), Opts{DryRun: dry}); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("missing app (dry %v): %v", dry, err)
 		}
 	}
-	if _, err := m.Create(ctx, "ws", routeTo("shop.localhost", map[string]any{"app": "shop"}), Opts{DryRun: true}); err != nil {
+	if _, err := m.Create(ctx, "ws", newDomain("shop.localhost", "shop"), Opts{DryRun: true}); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := m.List(ctx, "ws", "route", ""); len(list) != 0 {
-		t.Fatalf("a dry run made a route: %+v", list)
+	if list, _ := m.List(ctx, "ws", "domain", ""); len(list) != 0 {
+		t.Fatalf("a dry run made a domain: %+v", list)
 	}
-	r := routeTo("shop.localhost", map[string]any{"app": "shop"})
-	r.Labels = map[string]string{"site": "shop"}
-	if _, err := m.Create(ctx, "ws", r, Opts{UserID: "u1"}); err != nil {
+	d := newDomain("shop.localhost", "shop")
+	d.Labels = map[string]string{"site": "shop"}
+	if _, err := m.Create(ctx, "ws", d, Opts{UserID: "u1"}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := m.Get(ctx, "ws", "route", "site")
-	if err != nil || got.Status.State != resource.StateReady || got.Status.Summary != "shop.localhost/" || got.Labels["site"] != "shop" || got.Meta.CreatedBy != "u1" {
-		t.Fatalf("route: %+v %+v %v", got.Status, got.Meta, err)
-	}
-	if _, ok := got.Spec["path"]; ok {
-		t.Fatalf("the default path is shown: %+v", got.Spec)
+	got, err := m.Get(ctx, "ws", "domain", "shop.localhost")
+	if err != nil || got.Status.State != resource.StateReady || got.Status.Summary != "→ app shop" || got.Spec["to"] != "app/shop" || got.Labels["site"] != "shop" || got.Meta.CreatedBy != "u1" {
+		t.Fatalf("domain: %+v %+v %+v %v", got.Spec, got.Status, got.Meta, err)
 	}
 
-	// The same route again changes nothing; a path is a change.
-	outs, err := m.Apply(ctx, "ws", []resource.Object{routeTo("shop.localhost", map[string]any{"app": "shop"})}, Opts{})
+	// The same again, in its short form, changes nothing; a path does.
+	outs, err := m.Apply(ctx, "ws", []resource.Object{newDomain("shop.localhost", "shop")}, Opts{})
 	if err != nil || outs[0].Action != ActUnchanged {
 		t.Fatalf("apply same: %+v %v", outs, err)
 	}
-	out, err := m.Edit(ctx, "ws", "route", "site", resource.Object{Spec: map[string]any{"path": "/shop"}}, Opts{})
+	out, err := m.Edit(ctx, "ws", "domain", "shop.localhost", resource.Object{Spec: map[string]any{"to": map[string]any{"/shop": "shop"}}}, Opts{})
 	mustOutcome(t, out, err, ActUpdated)
-	if got, _ := m.Get(ctx, "ws", "route", "site"); got.Spec["path"] != "/shop" || got.Status.Summary != "shop.localhost/shop" {
+	if got, _ := m.Get(ctx, "ws", "domain", "shop.localhost"); fmt.Sprint(got.Spec["to"]) != "map[/shop:app/shop]" || got.Status.Summary != "/shop → app shop" {
 		t.Fatalf("path: %+v %+v", got.Spec, got.Status)
 	}
 
-	// Actions: check answers what a visitor who is not signed in gets, by
-	// the app's access; events list none.
+	// check answers what a visitor who is not signed in gets.
 	app, err := st.App(ctx, "ws", "shop")
 	if err != nil {
 		t.Fatal(err)
+	}
+	check := func(path string) gateway.Check {
+		t.Helper()
+		res, err := m.Act(ctx, "ws", "domain", "shop.localhost", "check", map[string]any{"path": path}, Opts{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.(gateway.Check)
 	}
 	for access, want := range map[string]struct {
 		status int
@@ -86,125 +85,156 @@ func TestRouteToApp(t *testing.T) {
 		if app, err = st.SaveApp(ctx, app); err != nil {
 			t.Fatal(err)
 		}
-		res, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/cart"}, Opts{})
-		if c, ok := res.(gateway.Check); err != nil || !ok || c.Status != want.status || !strings.Contains(c.Note, want.note) || c.URL != "http://shop.localhost/shop/cart" {
-			t.Fatalf("check of an app that is %s: %+v %v", access, res, err)
+		if c := check("/shop/cart?x=1"); c.Status != want.status || !strings.Contains(c.Note, want.note) || c.URL != "http://shop.localhost/shop/cart?x=1" {
+			t.Fatalf("check of an app that is %s: %+v", access, c)
 		}
 	}
-	if _, err := m.Act(ctx, "ws", "route", "site", "events", nil, Opts{}); err != nil {
+	if c := check("/elsewhere"); c.Status != 404 || !strings.Contains(c.Note, "nothing leads anywhere") {
+		t.Fatalf("a path that leads nowhere: %+v", c)
+	}
+	for _, path := range []string{"/shop/a b", "/shop/a\nb", "/shop/%zz"} {
+		if _, err := m.Act(ctx, "ws", "domain", "shop.localhost", "check", map[string]any{"path": path}, Opts{}); err == nil {
+			t.Errorf("check %q: no error", path)
+		}
+	}
+	if _, err := m.Act(ctx, "ws", "domain", "shop.localhost", "events", nil, Opts{}); err != nil {
 		t.Fatalf("events: %v", err)
 	}
-	if _, err := m.gateway().Routes().(desk.Actor).Act(ctx, "ws", &resource.Object{Name: "site"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := m.gateway().Domains().(desk.Actor).Act(ctx, "ws", &resource.Object{Name: "shop.localhost"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
 
-	// An app that is gone shows as a failure.
-	a, _ := st.App(ctx, "ws", "shop")
-	if err := st.DeleteApp(ctx, "ws", a.ID); err != nil {
+	// An app that is gone shows as a failure, and the domain can still be
+	// changed and pointed at something else.
+	if err := st.DeleteApp(ctx, "ws", app.ID); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := m.List(ctx, "ws", "route", ""); len(list) != 1 || list[0].Status.Reason != "NoApp" {
+	if list, _ := m.List(ctx, "ws", "domain", ""); len(list) != 1 || list[0].Status.Reason != "TargetGone" {
 		t.Fatalf("app gone: %+v", list)
 	}
-	if c, err := m.gateway().CheckRoute(ctx, "ws", "site", "/"); err != nil || c.Status != 404 {
-		t.Fatalf("check without the app: %+v %v", c, err)
+	if c := check("/shop"); c.Status != 404 {
+		t.Fatalf("check without the app: %+v", c)
 	}
-
-	out, err = m.Delete(ctx, "ws", "route", "site", Opts{})
+	out, err = m.Edit(ctx, "ws", "domain", "shop.localhost", resource.Object{Spec: map[string]any{"tls": "off"}}, Opts{})
+	mustOutcome(t, out, err, ActUpdated)
+	out, err = m.Edit(ctx, "ws", "domain", "shop.localhost", resource.Object{Spec: map[string]any{"to": nil}}, Opts{})
+	mustOutcome(t, out, err, ActUpdated)
+	if got, _ := m.Get(ctx, "ws", "domain", "shop.localhost"); got.Status.State != resource.StateIdle || got.Status.Summary != "leads nowhere yet" {
+		t.Fatalf("kept for later: %+v", got.Status)
+	}
+	out, err = m.Delete(ctx, "ws", "domain", "shop.localhost", Opts{})
 	mustOutcome(t, out, err, ActDeleted)
-	if _, err := m.Get(ctx, "ws", "route", "site"); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("still there: %v", err)
-	}
-	if err := m.gateway().Routes().Remove(ctx, "ws", objOf("route", "site", nil), Opts{}); !errors.Is(err, domain.ErrNotFound) {
+	if err := m.gateway().Domains().Remove(ctx, "ws", newDomain("shop.localhost", nil), Opts{}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("remove missing: %v", err)
 	}
 }
 
-func TestRouteTargets(t *testing.T) {
+func TestDomainTargets(t *testing.T) {
 	m, st := objSetup(t)
 	ctx := context.Background()
 	if _, err := st.SaveApp(ctx, domain.App{WorkspaceID: "ws", Name: "Shop", Slug: "shop"}); err != nil {
 		t.Fatal(err)
 	}
-	for name, to := range map[string]map[string]any{
-		"nothing":     {},
-		"two targets": {"app": "shop", "service": "api", "port": 80},
-		"panel+app":   {"app": "shop", "panel": true},
-	} {
-		if _, err := m.Create(ctx, "ws", routeTo("x.localhost", to), Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "one thing") {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	// Only the system workspace routes the panel.
+	sys := domain.SystemWorkspaceID
+	// Only the system workspace has the panel.
 	for _, dry := range []bool{true, false} {
-		if _, err := m.Create(ctx, "ws", routeTo("panel.localhost", map[string]any{"panel": true}), Opts{DryRun: dry}); !errors.Is(err, domain.ErrInvalid) {
+		if _, err := m.Create(ctx, "ws", newDomain("panel.localhost", "panel"), Opts{DryRun: dry}); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("panel in a workspace (dry %v): %v", dry, err)
 		}
 	}
-	if _, err := m.Create(ctx, domain.SystemWorkspaceID, routeTo("panel.localhost", map[string]any{"panel": true}), Opts{}); err != nil {
+	if _, err := m.Create(ctx, sys, newDomain("panel.localhost", map[string]any{"/admin": "panel"}), Opts{}); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("the panel at a path: %v", err)
+	}
+	if _, err := m.Create(ctx, sys, newDomain("panel.localhost", "panel"), Opts{}); err != nil {
 		t.Fatalf("panel in the system workspace: %v", err)
 	}
-	res, err := m.Act(ctx, domain.SystemWorkspaceID, "route", "site", "check", nil, Opts{})
+	res, err := m.Act(ctx, sys, "domain", "panel.localhost", "check", nil, Opts{})
 	if c, _ := res.(gateway.Check); err != nil || c.Status != 200 || !strings.Contains(c.Note, "panel") {
 		t.Fatalf("check panel: %+v %v", res, err)
 	}
-	// A domain another workspace routes is refused, dry or not.
 	for _, dry := range []bool{true, false} {
-		if _, err := m.Create(ctx, "ws", routeTo("panel.localhost", map[string]any{"app": "shop"}), Opts{DryRun: dry}); !errors.Is(err, domain.ErrInvalid) {
+		if _, err := m.Create(ctx, "ws", newDomain("panel.localhost", "shop"), Opts{DryRun: dry}); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("taken domain (dry %v): %v", dry, err)
 		}
 	}
-	bad := routeTo("x.localhost", map[string]any{"app": "shop"})
+	bad := newDomain("x.localhost", "shop")
 	bad.Project = "nope"
-	if _, err := m.Create(ctx, "ws", bad, Opts{}); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatalf("unknown project: %v", err)
-	}
-	if _, err := m.Create(ctx, "ws", objOf("route", "site", map[string]any{"to": "shop"}), Opts{}); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatalf("to as a string: %v", err)
+	for _, dry := range []bool{true, false} {
+		if _, err := m.Create(ctx, "ws", bad, Opts{DryRun: dry}); !errors.Is(err, domain.ErrInvalid) {
+			t.Fatalf("unknown project: %v", err)
+		}
 	}
 }
 
-func TestRouteToService(t *testing.T) {
+func TestDomainToContainer(t *testing.T) {
 	m, st := objSetup(t)
 	ctx := context.Background()
-	// Without containers a route to a service cannot be made.
-	if _, err := m.Create(ctx, "ws", routeTo("api.localhost", map[string]any{"service": "api", "port": 8080}), Opts{}); !errors.Is(err, ErrUnavailable) {
+	d := func(to any) resource.Object { return newDomain("api.localhost", to) }
+	// Without containers nothing but an app can be led to.
+	if _, err := m.Create(ctx, "ws", d("api"), Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("no orchestrator: %v", err)
 	}
 	m.Orch = orchestrator.New(st, nil, quietLog())
-	if _, err := m.Create(ctx, "ws", routeTo("api.localhost", map[string]any{"service": "api", "port": 8080}), Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), `no service "api"`) {
-		t.Fatalf("missing service: %v", err)
+	if _, err := m.Create(ctx, "ws", d("api"), Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), `no container or app named "api"`) {
+		t.Fatalf("missing container: %v", err)
 	}
-	if _, _, err := st.SaveService(ctx, domain.Service{WorkspaceID: "ws", Name: "api", Image: "nginx:1", Replicas: 1,
-		Ports: []domain.ServicePort{{Target: 8080}, {Target: 9090}}}); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"api", "next"} {
+		if _, _, err := st.SaveService(ctx, domain.Service{WorkspaceID: "ws", Name: name, Image: "nginx:1", Replicas: 1,
+			Ports: []domain.ServicePort{{Target: 8080}, {Target: 9090}}}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := m.Create(ctx, "ws", routeTo("api.localhost", map[string]any{"service": "api", "port": 81}), Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "no port 81") {
+	if _, err := m.Create(ctx, "ws", d("api:81"), Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "no port 81") {
 		t.Fatalf("wrong port: %v", err)
 	}
-	// Without a port the service's first is used.
-	if _, err := m.Create(ctx, "ws", routeTo("api.localhost", map[string]any{"service": "api"}), Opts{}); err != nil {
+	if _, err := m.Create(ctx, "ws", d("api"), Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := m.Get(ctx, "ws", "route", "site")
-	to, _ := got.Spec["to"].(map[string]any)
-	if fmt.Sprint(to["port"]) != "8080" || to["service"] != "api" {
-		t.Fatalf("to: %+v", to)
+	got, _ := m.Get(ctx, "ws", "domain", "api.localhost")
+	if got.Spec["to"] != "container/api" || got.Status.State != resource.StateProgressing || got.Status.Reason != "NoReadyCopies" {
+		t.Fatalf("domain: %+v %+v", got.Spec, got.Status)
 	}
-	// Nothing runs: no copy is ready to answer.
-	if got.Status.State != resource.StateProgressing || got.Status.Reason != "NoReadyCopies" {
-		t.Fatalf("status: %+v", got.Status)
-	}
-	// Checking needs the router.
-	if _, err := m.Act(ctx, "ws", "route", "site", "check", nil, Opts{}); !errors.Is(err, ErrUnavailable) {
+	if _, err := m.Act(ctx, "ws", "domain", "api.localhost", "check", nil, Opts{}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("check without a router: %v", err)
 	}
-	svc, _ := st.Service(ctx, "ws", "api")
+	// Sharing the traffic replaces where it led, whole.
+	out, err := m.Edit(ctx, "ws", "domain", "api.localhost", resource.Object{Spec: map[string]any{"to": map[string]any{"api": 90, "next:9090": 10}}}, Opts{})
+	mustOutcome(t, out, err, ActUpdated)
+	got, _ = m.Get(ctx, "ws", "domain", "api.localhost")
+	if fmt.Sprint(got.Spec["to"]) != "map[container/api:90 container/next:9090:10]" {
+		t.Fatalf("shared: %+v", got.Spec)
+	}
+	out, err = m.Edit(ctx, "ws", "domain", "api.localhost", resource.Object{Spec: map[string]any{"to": map[string]any{"next": 1, "api": 0}}}, Opts{})
+	mustOutcome(t, out, err, ActUpdated)
+	if got, _ = m.Get(ctx, "ws", "domain", "api.localhost"); fmt.Sprint(got.Spec["to"]) != "map[container/api:0 container/next:1]" {
+		t.Fatalf("shared again: %+v", got.Spec)
+	}
+	for what, to := range map[string]any{
+		"one of two is an app": map[string]any{"api": 1, "app/api": 1},
+		"nothing gets any":     map[string]any{"api": 0, "next": 0},
+		"too many ways":        map[string]any{"/": map[string]any{"api": -1, "next": 1}},
+	} {
+		if _, err := m.Edit(ctx, "ws", "domain", "api.localhost", resource.Object{Spec: map[string]any{"to": to}}, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	// An app of the same name: it is asked which.
+	if _, err := st.SaveApp(ctx, domain.App{WorkspaceID: "ws", Name: "Api", Slug: "api"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Create(ctx, "ws", newDomain("b.localhost", "api"), Opts{}); err == nil || !strings.Contains(err.Error(), "write app/api or container/api") {
+		t.Fatalf("two of the name: %v", err)
+	}
+	if _, err := m.Create(ctx, "ws", newDomain("b.localhost", "app/api"), Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	// The container goes: the domain stays and says so.
+	svc, _ := st.Service(ctx, "ws", "next")
 	if err := st.DeleteService(ctx, "ws", svc.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := m.Get(ctx, "ws", "route", "site"); got.Status.Reason != "NoService" || got.Status.State != resource.StateFailed {
-		t.Fatalf("service gone: %+v", got.Status)
+	if got, _ := m.Get(ctx, "ws", "domain", "api.localhost"); got.Status.Reason != "TargetGone" || got.Status.State != resource.StateFailed || !strings.Contains(got.Status.Message, "next, which is gone") {
+		t.Fatalf("container gone: %+v", got.Status)
 	}
 }
 
@@ -456,12 +486,12 @@ func TestJobSecretsAndRegistry(t *testing.T) {
 	}
 }
 
-func TestRouteAndJobClosedStore(t *testing.T) {
+func TestDomainAndJobClosedStore(t *testing.T) {
 	m, st := objSetup(t)
 	ctx := context.Background()
 	st.Close()
-	if _, err := m.List(ctx, "ws", "route", ""); err == nil {
-		t.Error("route list")
+	if _, err := m.List(ctx, "ws", "domain", ""); err == nil {
+		t.Error("domain list")
 	}
 	if _, err := m.List(ctx, "ws", "job", ""); err == nil {
 		t.Error("job list")
@@ -497,72 +527,47 @@ func TestJobSchedule(t *testing.T) {
 	}
 }
 
-// With the router, a route shows its HTTPS certificate; a manual one that
+// With the router, a domain shows its HTTPS certificate; a manual one that
 // capivaraflow does not have is a failure.
-func TestRouteCertificateStatus(t *testing.T) {
+func TestDomainCertificateStatus(t *testing.T) {
 	m, st := objSetup(t)
 	ctx := context.Background()
-	m.Routes = routing.New(st, nil, quietLog())
+	m.Routes = routing.New(m.WaysIn(), nil, quietLog())
 	if _, err := st.SaveApp(ctx, domain.App{WorkspaceID: "ws", Name: "Shop", Slug: "shop"}); err != nil {
 		t.Fatal(err)
 	}
-	r := routeTo("shop.example.com", map[string]any{"app": "shop"})
-	r.Spec["tls"] = "manual"
-	if _, err := m.Create(ctx, "ws", r, Opts{}); err != nil {
+	d := newDomain("shop.example.com", "shop")
+	d.Spec["tls"] = "manual"
+	if _, err := m.Create(ctx, "ws", d, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := m.Get(ctx, "ws", "route", "site")
+	got, _ := m.Get(ctx, "ws", "domain", d.Name)
 	if got.Status.State != resource.StateFailed || got.Status.Reason != "CertificateError" || statusDetails(got)["tls"] == nil {
 		t.Fatalf("manual certificate: %+v", got.Status)
 	}
-	if _, err := m.Edit(ctx, "ws", "route", "site", resource.Object{Spec: map[string]any{"tls": "off"}}, Opts{}); err != nil {
+	if _, err := m.Edit(ctx, "ws", "domain", d.Name, resource.Object{Spec: map[string]any{"tls": "off"}}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := m.Get(ctx, "ws", "route", "site"); got.Status.State != resource.StateReady || statusDetails(got)["tls"] == nil {
+	if got, _ := m.Get(ctx, "ws", "domain", d.Name); got.Status.State != resource.StateReady || statusDetails(got)["tls"] == nil {
 		t.Fatalf("no HTTPS: %+v", got.Status)
 	}
 }
 
-// A path no request can carry is refused, not passed to a request builder
-// that panics on it (the assistant runs this action with no approval).
-func TestRouteCheckRefusesABrokenPath(t *testing.T) {
-	m, st := objSetup(t)
+// With the router, the check goes through it as a visitor's request would,
+// by the path that leads there: a container nobody answers for gets the
+// router's own answer.
+func TestDomainCheckGoesThroughTheRouter(t *testing.T) {
+	m := offlineManager(t)
 	ctx := context.Background()
-	if _, err := st.SaveApp(ctx, domain.App{WorkspaceID: "ws", Name: "Shop", Slug: "shop"}); err != nil {
+	m.Routes = routing.New(m.WaysIn(), m.Workloads(), quietLog())
+	if _, err := m.Create(ctx, "ws", objOf("container", "web", map[string]any{"image": "nginx:1", "port": 80}), Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Apply(ctx, "ws", []resource.Object{routeTo("shop.example.com", map[string]any{"app": "shop"})}, Opts{}); err != nil {
+	if _, err := m.Create(ctx, "ws", newDomain("*.example.com", map[string]any{"/shop": map[string]any{"to": "web", "stripPath": true}}), Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/a b", "/a\nb", "/%zz"} {
-		if _, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": path}, Opts{}); err == nil {
-			t.Fatalf("check %q: no error", path)
-		}
-	}
-	if _, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/cart?x=1"}, Opts{}); err != nil {
-		t.Fatalf("a good path: %v", err)
-	}
-}
-
-// With the router, the check goes through it as a visitor's request would:
-// a route to a service nobody answers for gets the router's own answer.
-func TestRouteCheckGoesThroughTheRouter(t *testing.T) {
-	m, st := objSetup(t)
-	ctx := context.Background()
-	m.Routes = routing.New(st, m.Workloads(), quietLog())
-	// Straight into the store: the service behind it is not what is checked.
-	if _, err := st.SaveRoute(ctx, domain.Route{WorkspaceID: "ws", Name: "site", Host: "shop.example.com", Service: "web", Port: 80}); err != nil {
-		t.Fatal(err)
-	}
-	m.Routes.Reload(ctx)
-	res, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/cart?x=1"}, Opts{})
-	if err != nil {
-		t.Fatalf("check: %v", err)
-	}
-	if c, ok := res.(gateway.Check); !ok || c.Status == 0 || c.URL != "http://shop.example.com/cart?x=1" {
-		t.Fatalf("check answer: %+v", res)
-	}
-	if _, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/a b"}, Opts{}); err == nil {
-		t.Fatal("a broken path passed")
+	res, err := m.Act(ctx, "ws", "domain", "*.example.com", "check", map[string]any{"path": "/shop/cart?x=1"}, Opts{})
+	if c, ok := res.(gateway.Check); err != nil || !ok || c.Status < 500 || c.URL != "http://check.example.com/shop/cart?x=1" {
+		t.Fatalf("check answer: %+v %v", res, err)
 	}
 }

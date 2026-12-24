@@ -2219,6 +2219,7 @@ export const dict: Record<string, [string, string, string]> = {
 	"infra.action.port-forward": ["Port forward", "Encaminhar porta", "Reenviar puerto"],
 	"infra.action.request": ["Test from inside", "Testar por dentro", "Probar desde dentro"],
 	"infra.action.events": ["Events", "Eventos", "Eventos"],
+	"infra.action.visits": ["Visitors", "Visitantes", "Visitantes"],
 	"infra.action.revisions": ["Versions", "Versões", "Versiones"],
 	"infra.action.rollback": ["Go back to a version", "Voltar a uma versão", "Volver a una versión"],
 	"infra.action.check": ["Check the address", "Testar o endereço", "Probar la dirección"],

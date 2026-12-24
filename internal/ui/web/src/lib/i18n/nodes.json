@@ -3954,5 +3954,9 @@
   "one name for several containers: it reaches every container with some labels; a container with a port has one of its own (http://api:8080 inside the workspace)": [
     "um nome para vários contêineres: alcança todo contêiner com certos rótulos; um contêiner com porta já tem o seu (http://api:8080 dentro do workspace)",
     "un nombre para varios contenedores: alcanza todo contenedor con ciertas etiquetas; un contenedor con puerto ya tiene el suyo (http://api:8080 dentro del workspace)"
+  ],
+  "an address on the internet: where it leads and who may come in; the workspace that uses a domain owns every name under it": [
+    "um endereço na internet: para onde leva e quem pode entrar; o workspace que usa um domínio é dono de todos os nomes abaixo dele",
+    "una dirección en internet: adónde lleva y quién puede entrar; el espacio de trabajo que usa un dominio es dueño de todos los nombres debajo de él"
   ]
 }

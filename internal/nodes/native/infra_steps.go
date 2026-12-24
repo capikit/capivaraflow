@@ -20,7 +20,7 @@ import (
 // container after a build, run a job, roll back.
 
 // infraIcons are the steps' icons, by kind.
-var infraIcons = map[string]string{"container": "box", "service": "share-2", "route": "globe", "job": "play",
+var infraIcons = map[string]string{"container": "box", "service": "share-2", "domain": "globe", "job": "play",
 	"volume": "hard-drive", "secret": "key-round", "config": "file-cog", "network": "network"}
 
 func infraSteps() []nodes.Node {
@@ -43,7 +43,7 @@ func declareStep(k resource.Kind) nodes.Node {
 	example := map[string]string{
 		"container": "name: api\nimage: ghcr.io/me/api:1.2\nport: 8080\ncopies: 2",
 		"service":   "name: web\nmatch: {app: web}\nports: [80]",
-		"route":     "name: api\nhost: api.example.com\nto: {service: api, port: 8080}",
+		"domain":    "name: api.example.com\nto: api",
 		"job":       "name: backup\nimage: alpine:3\ncommand: [sh, -c, \"tar czf /backup/x.tgz /data\"]\nschedule: \"0 3 * * *\"",
 		"volume":    "name: data\nsizeMb: 2048",
 		"secret":    "name: db",

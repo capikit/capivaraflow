@@ -68,6 +68,9 @@ type ContainerSpec struct {
 	// NAME:PORT.
 	Port   Ports   `json:"port,omitempty"`
 	Health *Health `json:"health,omitempty"`
+	// Publish: ports of the server that lead to it, for programs outside
+	// that are not a browser: 5432, or "15432:5432" (server:container).
+	Publish Published `json:"publish,omitempty"`
 	// Copies: how many run at once (1).
 	Copies  *int `json:"copies,omitempty"`
 	Stopped bool `json:"stopped,omitempty"`
@@ -121,45 +124,6 @@ type ServiceSpec struct {
 	Ports []Port            `json:"ports,omitempty"`
 }
 
-// RouteSpec: an address outside reaches a service or app through.
-type RouteSpec struct {
-	// Host: domain or subdomain (shop.example.com, *.example.com,
-	// api.localhost); empty answers on any host.
-	Host string `json:"host,omitempty"`
-	// Path is a prefix (/shop matches /shop/cart); default /.
-	Path string      `json:"path,omitempty"`
-	To   RouteTarget `json:"to"`
-	// StripPath removes Path before the request goes on.
-	StripPath bool `json:"stripPath,omitempty"`
-	// TLS: auto (a certificate is fetched for the host), manual or off.
-	TLS string `json:"tls,omitempty"`
-	// Protocol: http (default) or tcp, which passes ListenPort, a port of
-	// the server, to the service's port.
-	Protocol   string `json:"protocol,omitempty"`
-	ListenPort int    `json:"listenPort,omitempty"`
-}
-
-// DomainSpec: a domain has no fields; its name is the domain.
-type DomainSpec struct{}
-
-// SplitTarget is one service of a route that splits its traffic: it gets
-// weight parts of the requests (90 and 10 send nine in ten to the first).
-type SplitTarget struct {
-	Service string `json:"service"`
-	Port    int    `json:"port,omitempty"`
-	Weight  int    `json:"weight"`
-}
-
-// RouteTarget is a service and port, services sharing the traffic, an app,
-// or capivaraflow's panel.
-type RouteTarget struct {
-	Service string        `json:"service,omitempty"`
-	Port    int           `json:"port,omitempty"`
-	Split   []SplitTarget `json:"split,omitempty"`
-	App     string        `json:"app,omitempty"`
-	Panel   bool          `json:"panel,omitempty"`
-}
-
 // JobSpec: a container run to the end, by hand, on a schedule or from a
 // workflow.
 type JobSpec struct {
@@ -210,11 +174,14 @@ type AddressesSpec struct {
 	RefreshMin int      `json:"refreshMin,omitempty"`
 }
 
-// FirewallSpec: who may reach the workspace's routes. Entries of through,
+// FirewallSpec: who may come in from outside. Entries of through,
 // allow and deny are an address, a range or the name of an addresses list.
 type FirewallSpec struct {
-	// Routes it covers; empty: every route of the workspace.
-	Routes []string `json:"routes,omitempty"`
+	// Domains it covers (shop.example.com, or shop.example.com/admin for one
+	// of its paths) and Containers whose published ports it covers; both
+	// empty: everything that comes in from outside.
+	Domains    []string `json:"domains,omitempty"`
+	Containers []string `json:"containers,omitempty"`
 	// Through: the connection must come from these (a proxy in front).
 	Through []string `json:"through,omitempty"`
 	// Allow: visitors let in; empty: everyone not denied.

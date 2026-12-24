@@ -10,7 +10,7 @@ import (
 
 // A dry run of a file (diff, apply --dry-run) changes nothing, so a
 // resource the file creates is not there when a later one refers to it (a
-// route to a service, a container on a volume). The plan remembers what the dry
+// domain to a container, a container on a volume). The plan remembers what the dry
 // run would have made, and the reference checks accept it.
 
 type planKey struct{}

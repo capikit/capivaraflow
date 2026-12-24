@@ -116,7 +116,7 @@ func TestGuardOnHTTPRoutes(t *testing.T) {
 			refused = append(refused, a)
 		}
 	}
-	if len(refused) != 1 || refused[0].IP != "203.0.113.9" || refused[0].Route != "web" || refused[0].Service != "" {
+	if len(refused) != 1 || refused[0].IP != "203.0.113.9" || refused[0].Route != "web.example.com" || refused[0].Service != "" {
 		t.Fatalf("the access log of the refusal: %+v", refused)
 	}
 }

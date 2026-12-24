@@ -13,7 +13,7 @@ import (
 )
 
 // Projects organise everything a workspace holds: workflows, apps and the
-// infrastructure (applications, routes, jobs, volumes, image definitions).
+// infrastructure (containers, domains, jobs, volumes, image definitions).
 // Names stay unique per workspace whatever the project, so moving a resource
 // changes nothing that refers to it by name.
 
@@ -23,12 +23,12 @@ var placed = map[string]struct {
 	model any
 	key   string
 }{
-	"app":         {(*appRow)(nil), "id"},
-	"application": {(*serviceRow)(nil), "id"},
-	"route":       {(*routeRow)(nil), "id"},
-	"job":         {(*jobRow)(nil), "id"},
-	"volume":      {(*volumeRow)(nil), "name"},
-	"image":       {(*imageBuildRow)(nil), "id"},
+	"app":       {(*appRow)(nil), "id"},
+	"container": {(*serviceRow)(nil), "id"},
+	"domain":    {(*infraResourceRow)(nil), "id"},
+	"job":       {(*jobRow)(nil), "id"},
+	"volume":    {(*volumeRow)(nil), "name"},
+	"image":     {(*imageBuildRow)(nil), "id"},
 }
 
 // SetProject moves one resource of a workspace (kind as in placed, key its
@@ -60,19 +60,19 @@ func (s *Store) SetProject(ctx context.Context, kind, workspaceID, key, projectI
 
 // ProjectCounts is how many of each kind a project holds.
 type ProjectCounts struct {
-	Apps         int `json:"apps"`
-	Applications int `json:"applications"`
-	Routes       int `json:"routes"`
-	Jobs         int `json:"jobs"`
-	Volumes      int `json:"volumes"`
-	Images       int `json:"images"`
-	// Other counts secrets, configs, networks and builds.
+	Apps       int `json:"apps"`
+	Containers int `json:"containers"`
+	Domains    int `json:"domains"`
+	Jobs       int `json:"jobs"`
+	Volumes    int `json:"volumes"`
+	Images     int `json:"images"`
+	// Other counts secrets, configs, networks, firewalls and builds.
 	Other int `json:"other"`
 }
 
 // Infra is the number of infrastructure resources.
 func (c ProjectCounts) Infra() int {
-	return c.Applications + c.Routes + c.Jobs + c.Volumes + c.Images + c.Other
+	return c.Containers + c.Domains + c.Jobs + c.Volumes + c.Images + c.Other
 }
 
 // CountInProject counts the apps and infrastructure of a workspace placed in
@@ -83,7 +83,7 @@ func (s *Store) CountInProject(ctx context.Context, workspaceID, projectID strin
 
 func countInProject(ctx context.Context, db bun.IDB, workspaceID, projectID string) (ProjectCounts, error) {
 	var c ProjectCounts
-	for kind, to := range map[string]*int{"app": &c.Apps, "application": &c.Applications, "route": &c.Routes,
+	for kind, to := range map[string]*int{"app": &c.Apps, "container": &c.Containers,
 		"job": &c.Jobs, "image": &c.Images} {
 		n, err := db.NewSelect().Model(placed[kind].model).Where("workspace_id = ? AND project_id = ?", workspaceID, projectID).Count(ctx)
 		if err != nil {
@@ -91,7 +91,7 @@ func countInProject(ctx context.Context, db bun.IDB, workspaceID, projectID stri
 		}
 		*to = int(n)
 	}
-	// Volumes, secrets, configs, networks and builds are resource rows.
+	// Volumes, domains, secrets, configs, networks and builds are resource rows.
 	var rows []struct {
 		Kind string
 		N    int
@@ -101,9 +101,12 @@ func countInProject(ctx context.Context, db bun.IDB, workspaceID, projectID stri
 		return c, err
 	}
 	for _, r := range rows {
-		if r.Kind == "volume" {
+		switch r.Kind {
+		case "volume":
 			c.Volumes += r.N
-		} else {
+		case "domain":
+			c.Domains += r.N
+		default:
 			c.Other += r.N
 		}
 	}
@@ -228,7 +231,7 @@ func (s *Store) DeleteProject(ctx context.Context, workspaceID, id string) error
 			return domain.Invalid("project", "move or delete its apps first")
 		}
 		if c.Infra() > 0 {
-			return domain.Invalid("project", "move or delete its infrastructure (applications, routes, jobs, volumes, images) first")
+			return domain.Invalid("project", "move or delete its infrastructure (containers, domains, jobs, volumes, images) first")
 		}
 		if _, err := tx.NewDelete().Model((*folderRow)(nil)).Where("project_id = ?", id).Exec(ctx); err != nil {
 			return err

@@ -88,4 +88,3 @@ func TestKindsOfBefore(t *testing.T) {
 		t.Errorf("list: %v", err)
 	}
 }
-

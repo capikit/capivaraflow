@@ -35,8 +35,7 @@ import (
 //	  - { name: price, type: number }
 
 // Kind tells what a file describes: "workflow", "app", "table",
-// "application", "route", "job" or "image". Image comes last: application
-// and job files have an image: key too.
+// or "infra" (kind: container, domain…).
 func Kind(data []byte) (string, error) {
 	var top map[string]any
 	if err := yaml.Unmarshal(data, &top); err != nil {
@@ -319,7 +318,7 @@ var AppReference = `App files (capi apply -f app.yaml):
   app: Quotes                  # the name
   project: Finance             # optional: the project it belongs to (by name); left
                                # out, an app stays where it is (a new one: no project)
-  slug: quotes                 # its name in files and routes (it opens at /apps/<id>)
+  slug: quotes                 # its name in files and domains (it opens at /apps/<id>)
   access: internal             # internal (signed-in members) or public (anyone)
   description: Dollar and euro today
   theme: { accent: "#0a84c6", mode: dark, headingFont: serif, radius: 8 }

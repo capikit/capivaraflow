@@ -481,16 +481,15 @@ const InfraGuide = `A resource is flat YAML: kind, name, optional project and la
 kind: container
 name: api
 image: ghcr.io/me/api:1.2
-replicas: 2
-ports: [8080]
+port: 8080
+copies: 2
 env:
   LOG_LEVEL: info
   DB_PASSWORD: {secret: db, key: password}
-volumes: ["data:/var/lib/app"]
+volumes: [/var/lib/app]
 ---
-kind: route
-name: api
-host: api.example.com
-to: {service: api, port: 8080}
-Other containers reach it at NAME:PORT; a route leads people to it. Volumes, secrets, configs and networks are created first (they are never made by mistake). Changing copies or the image is changing that field.
-Infrastructure a workflow owns is a step: infra.<kind> (infra.container, infra.route, infra.volume…) whose "resource" setting is the YAML above without its kind. Publishing the workflow creates or updates it (and deletes what a removed step declared; volumes and secrets are kept with no owner); edit and delete by hand are refused for it. infra.action does an action during a run (restart a container after image.build). attach hands an existing resource to a workflow, detach takes it back.`
+kind: domain
+name: api.example.com
+to: api
+Other containers reach it at NAME:PORT; a domain leads people to it (to: the name of a container or an app, or {/: site, /api: api}); publish: 5432 on the container opens a port of the server for programs that are not a browser. A volume given by path only is made with the container; volumes with a name, secrets, configs and networks are created first (they are never made by mistake). Changing copies or the image is changing that field.
+Infrastructure a workflow owns is a step: infra.<kind> (infra.container, infra.domain, infra.volume…) whose "resource" setting is the YAML above without its kind. Publishing the workflow creates or updates it (and deletes what a removed step declared; volumes and secrets are kept with no owner); edit and delete by hand are refused for it. infra.action does an action during a run (restart a container after image.build). attach hands an existing resource to a workflow, detach takes it back.`

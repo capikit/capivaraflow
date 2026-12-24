@@ -22,6 +22,8 @@ import (
 	"capivaraflow/internal/container/containertest"
 	"capivaraflow/internal/crypto"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra"
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/orchestrator"
 	"capivaraflow/internal/runconfig"
 )
@@ -485,22 +487,22 @@ func TestResourceErrorMapping(t *testing.T) {
 	}
 }
 
-// Every workspace's routes, for instance administrators only.
-func TestResourceAdminRoutes(t *testing.T) {
+// Every workspace's domains, for instance administrators only.
+func TestAdminDomains(t *testing.T) {
 	s := restServer(t)
 	ctx := context.Background()
 	other, err := s.st.CreateWorkspace(ctx, "Second", s.editorUser.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, ws := range []string{s.ws, other.ID} {
-		if _, err := s.st.SaveRoute(ctx, domain.Route{WorkspaceID: ws, Name: fmt.Sprintf("r%d", i), Host: fmt.Sprintf("h%d.example.com", i), Path: "/", App: "shop"}); err != nil {
+	for name, ws := range map[string]string{"shop.example.com": s.ws, "shop.example.org": other.ID} {
+		if _, err := s.api.Infra.Create(ctx, ws, resource.Object{Kind: "domain", Name: name}, infra.Opts{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	code, out, _ := doReq(t, "GET", s.server+"/api/v1/routes", s.editor, nil)
+	code, out, _ := doReq(t, "GET", s.server+"/api/v1/domains", s.editor, nil)
 	restWant(t, code, out, 403, "only instance administrators")
-	code, out, _ = doReq(t, "GET", s.server+"/api/v1/routes", s.admin, nil)
+	code, out, _ = doReq(t, "GET", s.server+"/api/v1/domains", s.admin, nil)
 	restWant(t, code, out, 200, `"workspace":"Main"`, `"workspace":"Second"`)
 }
 
@@ -715,24 +717,24 @@ func TestResourceServerErrors(t *testing.T) {
 		t.Fatalf("name %q", got)
 	}
 
-	// Every route of the instance, with the database gone.
+	// Every domain of the instance, with the database gone.
 	s.st.Close()
-	code, out, _ := doReq(t, "GET", s.server+"/api/v1/routes", s.admin, nil)
+	code, out, _ := doReq(t, "GET", s.server+"/api/v1/domains", s.admin, nil)
 	if code < 400 {
-		t.Fatalf("routes without a database: %d %s", code, out)
+		t.Fatalf("domains without a database: %d %s", code, out)
 	}
 }
 
-// listAllRoutes with a store that fails after authentication: the routes,
+// listAllDomains with a store that fails after authentication: the domains,
 // then the workspace names.
-func TestResourceAdminRoutesStoreErrors(t *testing.T) {
+func TestAdminDomainsStoreErrors(t *testing.T) {
 	s := restServer(t)
 	admin := s.ctlFixture.admin
 	call := func() *httptest.ResponseRecorder {
-		r := httptest.NewRequest("GET", "/api/v1/routes", nil)
+		r := httptest.NewRequest("GET", "/api/v1/domains", nil)
 		r = r.WithContext(context.WithValue(r.Context(), ctxUser, admin))
 		rec := httptest.NewRecorder()
-		s.api.listAllRoutes(rec, r)
+		s.api.listAllDomains(rec, r)
 		return rec
 	}
 	if rec := call(); rec.Code != 200 {
@@ -745,10 +747,10 @@ func TestResourceAdminRoutesStoreErrors(t *testing.T) {
 	if rec := call(); rec.Code != 500 {
 		t.Fatalf("no workspaces table: %d %s", rec.Code, rec.Body)
 	}
-	if _, err := s.st.DB().ExecContext(ctx, "DROP TABLE routes"); err != nil {
+	if _, err := s.st.DB().ExecContext(ctx, "DROP TABLE infra_resources"); err != nil {
 		t.Skipf("cannot break the store: %v", err)
 	}
 	if rec := call(); rec.Code != 500 {
-		t.Fatalf("no routes table: %d %s", rec.Code, rec.Body)
+		t.Fatalf("no table of resources: %d %s", rec.Code, rec.Body)
 	}
 }

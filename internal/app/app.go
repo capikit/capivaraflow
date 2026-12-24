@@ -256,17 +256,18 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return p
 	}
 	mods.InUse = sch.HooksInUse
-	routes := routing.New(st, dialer, log)
+	routes := routing.New(nil, dialer, log)
 	routes.UseEvents(rec)
 	access := routing.NewAccessLog(st, time.Duration(cfg.AccessLogDays)*24*time.Hour)
 	routes.UseAccessLog(access)
 	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec,
 		Engine: ctrs, ImageGC: supply.ImageGC{HighPercent: cfg.ImageGCHigh, LowPercent: cfg.ImageGCLow, Every: cfg.ImageGCInterval},
 		VolumeUploadMax: int64(max(cfg.VolumeUploadMaxMB, 0)) << 20, BuildContextMax: int64(max(cfg.BuildContextMaxMB, 0)) << 20}
-	// The firewalls of the routes: lists fetched through the outbound guard,
+	// The firewalls: lists fetched through the outbound guard,
 	// kept on disk between runs.
 	guard := firewall.NewGuard(&firewall.Keeper{Client: netguard.Client(30 * time.Second), Dir: filepath.Join(cfg.DataDir, "firewall"), Log: log})
 	im.Firewall = guard
+	routes.SetSource(im.WaysIn())
 	routes.UseGuard(guard)
 	if vault != nil {
 		im.Vault = vault
@@ -277,7 +278,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	// Containers and jobs read secrets and configs through the manager.
 	runCfg.UseSources(im.Workloads())
 	if orch != nil {
-		// Routes reach services of one's own (chosen by label) through the
+		// Domains reach services of one's own (chosen by label) through the
 		// manager, and new copies are found by those services' names.
 		routes.SetDialer(im.Workloads())
 		orch.UseAliases(func(s domain.Service) []string { return im.Workloads().ServiceAliases(context.Background(), s) })
@@ -367,16 +368,16 @@ func (a *App) Run(sig context.Context) error {
 	}
 	acmeCerts := a.setupRouteTLS(ctx, certs)
 	if err := a.Routes.Reload(ctx); err != nil {
-		a.Log.Warn("routes: load", "error", err)
+		a.Log.Warn("domains: load", "error", err)
 	}
 	if a.Infra != nil && a.Infra.Firewall != nil {
 		a.Infra.LoadFirewall(ctx, 5*time.Second, func(err error) {
-			a.Log.Error("firewalls: not loaded; every route is refused until they are", "error", err)
+			a.Log.Error("firewalls: not loaded; every visitor is refused until they are", "error", err)
 		})
 		go a.Infra.Firewall.Keeper.Run(ctx)
 	}
 	if ports, err := routing.ParseTCPPorts(a.Cfg.TCPPorts); err != nil {
-		a.Log.Warn("tcp routes are off", "error", err)
+		a.Log.Warn("containers cannot publish ports", "error", err)
 	} else if ports.Min > 0 {
 		a.Routes.ServeTCP(ctx, a.Cfg.TCPHost, ports)
 	}

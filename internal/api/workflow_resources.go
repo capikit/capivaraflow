@@ -21,7 +21,7 @@ import (
 
 // linked is one table, app or piece of infrastructure tied to a workflow.
 type linked struct {
-	// Kind: table, app, application, route, job or image.
+	// Kind: table, app, or a kind of infrastructure.
 	Kind   string `json:"kind"`
 	Name   string `json:"name"`
 	ID     string `json:"id,omitempty"` // apps

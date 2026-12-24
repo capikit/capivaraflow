@@ -2,14 +2,13 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/desk"
@@ -37,13 +36,15 @@ func (s services) Answering(_ context.Context, _, name string) (int, bool) {
 	return n, ok
 }
 
-func (s services) DialService(_ context.Context, _, name string, _ int) (net.Conn, error) {
-	if s[name] == 0 {
-		return nil, errors.New("nobody answers")
+func (s services) ServiceKind(_ context.Context, _, name string) string {
+	if _, ok := s[name]; ok {
+		return "container"
 	}
-	a, b := net.Pipe()
-	b.Close()
-	return a, nil
+	return ""
+}
+
+func (s services) Published(context.Context, string) ([]domain.Route, error) {
+	return []domain.Route{{WorkspaceID: "ws", Name: "container/db", Protocol: domain.ProtocolTCP, ListenPort: 20001, Service: "db", Port: 5432}}, nil
 }
 
 func setup(t *testing.T, svcs Services) (*Desk, *store.Store) {
@@ -57,23 +58,25 @@ func setup(t *testing.T, svcs Services) (*Desk, *store.Store) {
 	if _, err := st.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	rt := routing.New(st, routing.NoServices{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	rt := routing.New(nil, routing.NoServices{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	rt.SetTLS(routing.TLSOptions{UIHost: "panel.example.net"})
-	return New(st, Config{Store: st, Router: rt, Services: svcs, App: st.App, WakeTimeout: time.Second,
+	return New(st, Config{Store: st, Router: rt, Services: svcs, App: st.App,
 		TCPPorts: routing.TCPPorts{Min: 20000, Max: 20010}}), st
 }
 
-func routeTo(name string, spec map[string]any) resource.Object {
-	return resource.Object{Kind: "route", Name: name, Spec: spec}
+func leads(name string, to any) resource.Object {
+	spec := map[string]any{}
+	if to != nil {
+		spec["to"] = to
+	}
+	return resource.Object{Kind: "domain", Name: name, Spec: spec}
 }
 
-func TestRouteSaysWhetherItsServiceAnswers(t *testing.T) {
+func TestDomainSaysWhetherItsContainerAnswers(t *testing.T) {
 	svcs := services{"web": 2, "worker": 0}
 	g, _ := setup(t, svcs)
-	ctx, k := context.Background(), g.Routes()
-	save := func(name, service string) error {
-		return k.Save(ctx, "ws", routeTo(name, map[string]any{"host": name + ".example.com", "to": map[string]any{"service": service}}), nil, desk.Opts{})
-	}
+	ctx, k := context.Background(), g.Domains()
+	save := func(name string, to any) error { return k.Save(ctx, "ws", leads(name, to), nil, desk.Opts{}) }
 	state := func(name string) string {
 		o, err := k.Get(ctx, "ws", name)
 		if err != nil {
@@ -81,89 +84,135 @@ func TestRouteSaysWhetherItsServiceAnswers(t *testing.T) {
 		}
 		return o.Status.State + " " + o.Status.Reason
 	}
-	for _, s := range []string{"web", "worker"} {
-		if err := save(s, s); err != nil {
+	for name, to := range map[string]any{"web.example.com": "web", "worker.example.com": "worker", "later.example.com": nil,
+		"both.example.com": map[string]any{"/": "web", "/jobs/": "worker"}} {
+		if err := save(name, to); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := save("none", "missing"); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatalf("a route to a service that is not there: %v", err)
+	if err := save("none.example.com", "missing"); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("a domain to a container that is not there: %v", err)
 	}
-	if got := state("web"); got != resource.StateReady+" " {
-		t.Errorf("two copies answer: %q", got)
-	}
-	if got := state("worker"); got != resource.StateProgressing+" NoReadyCopies" {
-		t.Errorf("no copy answers: %q", got)
+	for name, want := range map[string]string{
+		"web.example.com":    resource.StateReady + " ",
+		"worker.example.com": resource.StateProgressing + " NoReadyCopies",
+		"later.example.com":  resource.StateIdle + " LeadsNowhere",
+		"both.example.com":   resource.StateProgressing + " NoReadyCopies",
+	} {
+		if got := state(name); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
 	}
 	delete(svcs, "web")
-	if got := state("web"); got != resource.StateFailed+" NoService" {
-		t.Errorf("the service is gone: %q", got)
+	if got := state("web.example.com"); got != resource.StateFailed+" TargetGone" {
+		t.Errorf("the container is gone: %q", got)
 	}
-	if names, err := g.RoutesTo(ctx, "ws", "web"); err != nil || strings.Join(names, ",") != "web" {
-		t.Errorf("routes to web: %v %v", names, err)
+	if names, err := g.LeadingTo(ctx, "ws", "container", "web"); err != nil || strings.Join(names, ",") != "both.example.com,web.example.com" {
+		t.Errorf("leading to web: %v %v", names, err)
 	}
-	if !g.HasRoute(ctx, "ws", "web") || g.HasRoute(ctx, "ws", "nope") || g.HasRoute(ctx, "other", "web") {
-		t.Error("HasRoute")
+	for name, want := range map[string]bool{"both.example.com": true, "both.example.com/jobs": true, "both.example.com/x": false, "nope.example.com": false} {
+		if g.Has(ctx, "ws", name) != want {
+			t.Errorf("Has %s", name)
+		}
 	}
-}
-
-func TestTCPRoute(t *testing.T) {
-	svcs := services{"db": 1}
-	g, _ := setup(t, svcs)
-	ctx, k := context.Background(), g.Routes()
-	save := func(name string, port int) error {
-		return k.Save(ctx, "ws", routeTo(name, map[string]any{"protocol": "tcp", "listenPort": port, "to": map[string]any{"service": "db"}}), nil, desk.Opts{})
+	if g.Has(ctx, "other", "web.example.com") {
+		t.Error("another workspace has it")
 	}
-	if err := save("out", 1); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatalf("a port this server does not give: %v", err)
+	// What the router reads: each path of each domain, and published ports.
+	list, err := g.Routes(ctx, "")
+	var names []string
+	for _, r := range list {
+		names = append(names, r.Name)
 	}
-	if err := save("db", 20001); err != nil {
-		t.Fatal(err)
-	}
-	if err := save("db2", 20001); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatalf("a port already taken: %v", err)
-	}
-	if c, err := g.CheckRoute(ctx, "ws", "db", ""); err != nil || c.Status != 200 {
-		t.Errorf("check: %+v %v", c, err)
-	}
-	svcs["db"] = 0
-	if c, err := g.CheckRoute(ctx, "ws", "db", ""); err != nil || c.Status != 502 {
-		t.Errorf("check with nobody answering: %+v %v", c, err)
+	if err != nil || strings.Join(names, " ") != "both.example.com both.example.com/jobs web.example.com worker.example.com container/db" {
+		t.Errorf("routes: %v %v", names, err)
 	}
 }
 
-// With no containers on the server a route to a service is refused, and
-// domains still work.
+func TestPortsFree(t *testing.T) {
+	g, _ := setup(t, services{"db": 1})
+	ctx := context.Background()
+	for _, c := range []struct {
+		ws, name string
+		port     int
+		ok       bool
+	}{{"ws", "db", 20001, true}, {"ws", "db2", 20001, false}, {"other", "db", 20001, false}, {"ws", "db2", 20002, true}, {"ws", "db2", 1, false}} {
+		err := g.PortsFree(ctx, c.ws, c.name, []domain.PublishedPort{{Server: c.port, Port: 5432}})
+		if (err == nil) != c.ok {
+			t.Errorf("%s/%s on %d: %v", c.ws, c.name, c.port, err)
+		}
+	}
+	g.router = nil
+	if open, _, _ := g.PortState(20001); open {
+		t.Error("open with no router")
+	}
+}
+
+// With no containers on the server a domain can only be kept, or lead to an
+// app; a closed store is said by every question.
 func TestWithoutServices(t *testing.T) {
 	g, st := setup(t, nil)
-	ctx := context.Background()
-	err := g.Routes().Save(ctx, "ws", routeTo("web", map[string]any{"host": "a.example.com", "to": map[string]any{"service": "web"}}), nil, desk.Opts{})
-	if !errors.Is(err, desk.ErrUnavailable) {
-		t.Fatalf("a route to a service: %v", err)
+	ctx, k := context.Background(), g.Domains()
+	if err := k.Save(ctx, "ws", leads("a.example.com", "web"), nil, desk.Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "runs no containers") {
+		t.Fatalf("a domain to a container: %v", err)
 	}
-	if err := g.Domains().Save(ctx, "ws", resource.Object{Kind: "domain", Name: "example.com"}, nil, desk.Opts{}); err != nil {
+	if err := k.Save(ctx, "ws", leads("a.example.com", nil), nil, desk.Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	if v := Views(nil, []domain.Route{{Name: "x"}}); len(v) != 1 || v[0].TLSStatus != nil {
-		t.Errorf("views without a router: %+v", v)
+	if list, err := g.Routes(ctx, "ws"); err != nil || len(list) != 0 {
+		t.Fatalf("routes: %v %v", list, err)
 	}
-	if got := g.claimFor("github.io"); got != "github.io" {
-		t.Errorf("claim for a public suffix: %q", got)
-	}
-
-	// A closed store: every way to a claim says so.
 	st.Close()
-	rt := domain.Route{WorkspaceID: "ws", Name: "z", Host: "z.example.net", App: "shop"}
-	for name, err := range map[string]error{
-		"claim":       g.checkClaim(ctx, "ws", "example.net"),
-		"routeDomain": g.routeDomain(ctx, rt, true),
-		"routeFree":   g.routeFree(ctx, rt),
-	} {
+	_, errRoutes := g.Routes(ctx, "ws")
+	_, errAll := g.Routes(ctx, "")
+	_, errRules := g.Rules(ctx)
+	_, errLead := g.LeadingTo(ctx, "ws", "container", "web")
+	_, _, errEvery := g.Everywhere(ctx)
+	_, errPanel := g.PanelDomain(ctx)
+	_, errList := k.List(ctx, "ws")
+	_, errCheck := g.CheckDomain(ctx, "ws", "a.example.com", "")
+	_, errUsage := k.(desk.Actor).Act(ctx, "ws", &resource.Object{}, "usage", nil, desk.Opts{})
+	for name, err := range map[string]error{"routes": errRoutes, "all routes": errAll, "rules": errRules, "leading to": errLead, "everywhere": errEvery,
+		"panel": errPanel, "list": errList, "check": errCheck, "usage": errUsage, "seed": g.SeedPanel(ctx, "panel.example.org"),
+		"save": k.Save(ctx, "ws", leads("b.example.com", nil), nil, desk.Opts{}), "remove": k.Remove(ctx, "ws", leads("a.example.com", nil), desk.Opts{})} {
 		if err == nil {
 			t.Errorf("%s on a closed store", name)
 		}
 	}
-	if _, err := g.RoutesTo(ctx, "ws", "web"); err == nil {
-		t.Error("RoutesTo on a closed store")
+}
+
+// The panel's domain is made once, from the configuration, and never takes
+// a workspace's.
+func TestSeedPanel(t *testing.T) {
+	g, st := setup(t, nil)
+	ctx := context.Background()
+	if err := st.EnsureSystemWorkspace(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Domains().Save(ctx, "ws", leads("site.example.org", nil), nil, desk.Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.SeedPanel(ctx, "site.example.org"); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("a workspace's domain: %v", err)
+	}
+	if h, err := g.PanelDomain(ctx); err != nil || h != "" {
+		t.Fatalf("none yet: %q %v", h, err)
+	}
+	if err := g.SeedPanel(ctx, "Panel.example.net"); err != nil {
+		t.Fatal(err)
+	}
+	if h, err := g.PanelDomain(ctx); err != nil || h != "panel.example.net" {
+		t.Fatalf("the panel's: %q %v", h, err)
+	}
+	// A record nobody can read closes no other.
+	if _, err := g.records.Save(ctx, "ws", resource.Object{Kind: "domain", Name: "bad.example.org"}, json.RawMessage(`{"to":{"app/x":1,"container/y":1}}`), nil, "", desk.Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := g.Routes(ctx, "")
+	if err != nil || len(list) != 1 || !list[0].Panel {
+		t.Fatalf("routes: %+v %v", list, err)
+	}
+	if o, _ := g.Domains().Get(ctx, "ws", "bad.example.org"); o.Status.Reason != "BadDomain" {
+		t.Fatalf("its status: %+v", o.Status)
 	}
 }

@@ -1,7 +1,7 @@
 // Package workload keeps containers running as they were asked for: in how
 // many copies, the services they are reached by, jobs, and the secrets and
 // configs they read. It asks for images, volumes and networks (Supply); of
-// domains and routes it only knows who leads to a service of its own.
+// domains it only knows who leads to a service of its own.
 package workload
 
 import (
@@ -43,8 +43,16 @@ type Store interface {
 
 // Routes is what this part asks of whoever receives visitors.
 type Routes interface {
-	// RoutesTo names the routes that lead to a service.
-	RoutesTo(ctx context.Context, ws, service string) ([]string, error)
+	// LeadingTo names the domains that lead to a service of one's own
+	// ("service") or a container.
+	LeadingTo(ctx context.Context, ws, kind, name string) ([]string, error)
+	// PortsFree refuses server ports that cannot be published, or are
+	// another container's; PortState is how a published one is doing.
+	PortsFree(ctx context.Context, ws, name string, ports []domain.PublishedPort) error
+	PortState(server int) (open bool, conns int64, problem string)
+	// Visits is the log of who came in through a container's published
+	// ports ("container/db").
+	Visits(ctx context.Context, ws, door string, args map[string]any) ([]domain.RouteAccess, error)
 	// Reload makes a changed service reachable.
 	Reload(ctx context.Context) error
 }

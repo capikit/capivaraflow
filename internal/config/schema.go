@@ -28,8 +28,8 @@ type Key struct {
 var sections = []struct{ prefix, title string }{
 	{"", "Server"},
 	{"tls", "HTTPS. With a certificate and key capivaraflow serves HTTPS itself; behind a reverse proxy leave them empty and set secure_cookies"},
-	{"routes", "Routes: the access log of every request that comes in through one"},
-	{"acme", "Automatic HTTPS for routes: certificates from an ACME CA (Let's Encrypt by default) for the domains of routes with tls auto, served on https_addr"},
+	{"routes", "What comes in from outside: the access log, and the ports containers may publish"},
+	{"acme", "Automatic HTTPS for domains: certificates from an ACME CA (Let's Encrypt by default) for the domains with tls auto, served on https_addr"},
 	{"db", "Database"},
 	{"log", "Logs"},
 	{"containers", "Built-in container engine: unused images are removed when the disk holding data_dir/containers fills up; files uploaded into volumes"},
@@ -49,9 +49,9 @@ var sections = []struct{ prefix, title string }{
 var Keys = []Key{
 	{Name: "address", Default: "127.0.0.1", Help: "address to listen on (0.0.0.0 for every interface)"},
 	{Name: "port", Default: "7731", Help: "port to listen on", Kind: "port"},
-	{Name: "http_addr", Default: "", Help: "public HTTP listener for routes, e.g. :80: ACME challenges, redirects to HTTPS and routes with tls off (empty: none; :80 when acme.enabled)"},
-	{Name: "https_addr", Default: "", Help: "public HTTPS listener for routes, e.g. :443 (empty: none; :443 when acme.enabled). Ports below 1024 need CAP_NET_BIND_SERVICE: sudo capi local install --public-ports"},
-	{Name: "public_host", Default: "", Help: "capivaraflow's own domain on the public listeners (gets a certificate like a route); empty keeps capivaraflow's pages off them"},
+	{Name: "http_addr", Default: "", Help: "public HTTP listener for the domains, e.g. :80: ACME challenges, redirects to HTTPS and domains with tls off (empty: none; :80 when acme.enabled)"},
+	{Name: "https_addr", Default: "", Help: "public HTTPS listener for the domains, e.g. :443 (empty: none; :443 when acme.enabled). Ports below 1024 need CAP_NET_BIND_SERVICE: sudo capi local install --public-ports"},
+	{Name: "public_host", Default: "", Help: "capivaraflow's own domain on the public listeners (gets a certificate like the others); empty keeps capivaraflow's pages off them"},
 	{Name: "data_dir", Default: "", Help: "database (SQLite), files, images and containers; empty: /opt/capivaraflow/data for root, ~/.capivaraflow/data for anyone else"},
 	{Name: "master_key_file", Default: "", Help: "file holding the master key; the key itself never goes in this file (or set CAPIVARAFLOW_MASTER_KEY)"},
 	{Name: "workers", Default: 8, Help: "workflow steps run at the same time"},
@@ -74,10 +74,10 @@ var Keys = []Key{
 	{Name: "tls.cert_file", Default: "", Help: "PEM certificate (full chain)"},
 	{Name: "tls.key_file", Default: "", Help: "PEM private key"},
 
-	{Name: "routes.access_log_days", Default: 14, Help: "days the access log of routes (every request that came in through one) is kept"},
-	{Name: "routes.own_port", Default: "auto", Values: []string{"auto", "always", "never"}, Help: "whether routes also answer on capivaraflow's own port (address:port, the management port). auto: only when no public listener (http_addr, https_addr) is set, so a server with public ports keeps its own port for the panel alone; the panel always answers there at the machine's own addresses, whatever the routes"},
-	{Name: "routes.tcp_ports", Default: "30000-30999", Help: "server ports tcp routes may take (a range like 30000-30999; empty: no tcp routes). A firewall may still need to let them in"},
-	{Name: "routes.tcp_host", Default: "", Help: "address the ports of tcp routes listen on (empty: every address; 127.0.0.1: this machine only)"},
+	{Name: "routes.access_log_days", Default: 14, Help: "days the access log (every request that came in through a domain or a published port) is kept"},
+	{Name: "routes.own_port", Default: "auto", Values: []string{"auto", "always", "never"}, Help: "whether domains also answer on capivaraflow's own port (address:port, the management port). auto: only when no public listener (http_addr, https_addr) is set, so a server with public ports keeps its own port for the panel alone; the panel always answers there at the machine's own addresses, whatever the domains"},
+	{Name: "routes.tcp_ports", Default: "30000-30999", Help: "server ports containers may publish (a range like 30000-30999; empty: none). A firewall may still need to let them in"},
+	{Name: "routes.tcp_host", Default: "", Help: "address the published ports listen on (empty: every address; 127.0.0.1: this machine only)"},
 
 	{Name: "acme.enabled", Default: false, Help: "request certificates automatically; turning it on accepts the CA's subscriber agreement"},
 	{Name: "acme.email", Default: "", Help: "contact for the CA account (expiry and policy notices), optional"},

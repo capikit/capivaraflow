@@ -78,9 +78,9 @@ func TestResourcesOutcomes(t *testing.T) {
 		o    outcome
 		want string
 	}{
-		{outcome{Kind: "route", Name: "a", Action: "created"}, "route/a created"},
-		{outcome{Kind: "route", Name: "a", Action: "updated", DryRun: true}, "route/a would be updated"},
-		{outcome{Kind: "route", Name: "a", Action: "unchanged", DryRun: true}, "route/a unchanged"},
+		{outcome{Kind: "domain", Name: "a.example.com", Action: "created"}, "domain/a.example.com created"},
+		{outcome{Kind: "domain", Name: "a.example.com", Action: "updated", DryRun: true}, "domain/a.example.com would be updated"},
+		{outcome{Kind: "domain", Name: "a.example.com", Action: "unchanged", DryRun: true}, "domain/a.example.com unchanged"},
 	} {
 		if got := c.o.line(); got != c.want {
 			t.Errorf("line = %q, want %q", got, c.want)
@@ -125,8 +125,8 @@ func TestResourcesPrintAction(t *testing.T) {
 			"status": 404.0, "bytes": 2048.0, "durationMs": 3.0, "service": "web"}}, "", "203.0.113.4 GET a.localhost/x 404 2.0KB 3ms → web\n"},
 		{"logs", []any{}, "", "no requests\n"},
 		{"usage", []any{}, "", "no requests in that time\n"},
-		{"usage", []any{map[string]any{"route": "site", "requests": 5.0, "errors": 1.0, "clientErrors": 2.0, "bytes": 3.0 * (1 << 20), "avgMs": 4.0, "maxMs": 9.0, "last": "bad"}},
-			"", "site   5         1    2    3.0MB  4ms  9ms  bad"},
+		{"usage", []any{map[string]any{"route": "a.example.com", "requests": 5.0, "errors": 1.0, "clientErrors": 2.0, "bytes": 3.0 * (1 << 20), "avgMs": 4.0, "maxMs": 9.0, "last": "bad"}},
+			"", "a.example.com  5         1    2    3.0MB  4ms  9ms  bad"},
 		{"logs", []any{map[string]any{"line": "x"}}, "", "- line: x\n"},
 		{"logs", []any{"x"}, "", "- x\n"},
 	} {

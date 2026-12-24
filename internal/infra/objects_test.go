@@ -330,7 +330,7 @@ func TestApplyOrderMergeAndUnchanged(t *testing.T) {
 
 func TestApplyOrder(t *testing.T) {
 	want := map[string]int{"network": 0, "Volume": 0, "secret": 0, "config": 0, "image": 1, "build": 1,
-		"container": 2, "job": 2, "service": 3, "route": 4}
+		"container": 2, "job": 2, "service": 3, "domain": 4, "firewall": 5}
 	for k, n := range want {
 		if got := applyOrder(k); got != n {
 			t.Errorf("%s: %d, want %d", k, got, n)

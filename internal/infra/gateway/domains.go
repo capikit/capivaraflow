@@ -2,10 +2,12 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/net/publicsuffix"
 
@@ -13,17 +15,17 @@ import (
 	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/routing"
+	"capivaraflow/internal/store"
 )
 
-// Domains. A workspace owns the domains it claims: its routes may use them
-// and every name under them, and no other workspace can. A route's first
-// save claims its registrable domain (shop.example.com claims example.com),
-// or only its own name when the domain is capivaraflow's (the panel's
-// domain is shared: each workspace gets the names it uses under it) or
-// already partly someone else's. The panel's own address is nobody's.
+// Domains. The first workspace that uses a domain owns it and every name
+// under it: shop.example.com makes example.com that workspace's. Only
+// capivaraflow's own domain (the panel's) and the names of this computer
+// (.localhost) are shared, name by name. The panel's own address is
+// nobody's to take.
 
-// claims serializes claims across workspaces, so two cannot take the same
-// domain at once.
+// claims serializes the saving of domains across workspaces, so two cannot
+// take the same one at once.
 var claims sync.Mutex
 
 // under reports whether name is d or a name under it.
@@ -31,8 +33,21 @@ func under(name, d string) bool {
 	return name == d || strings.HasSuffix(name, "."+d)
 }
 
-// routeName is the name a route's host stands for: a wildcard's domain.
-func routeName(host string) string { return strings.TrimPrefix(host, "*.") }
+// baseName is the name a domain stands for: a wildcard's own.
+func baseName(name string) string { return strings.TrimPrefix(name, "*.") }
+
+// registered is the domain somebody registers and pays for: example.com for
+// shop.example.com ("" for a name that is nobody's, like com).
+func registered(name string) string {
+	if strings.HasSuffix(name, ".localhost") {
+		return name
+	}
+	d, err := publicsuffix.EffectiveTLDPlusOne(name)
+	if err != nil {
+		return ""
+	}
+	return d
+}
 
 // panelNames are the addresses capivaraflow's own pages answer at.
 func (g *Desk) panelNames() []string {
@@ -42,162 +57,200 @@ func (g *Desk) panelNames() []string {
 	return g.router.PanelNames()
 }
 
-// panelDomains are the registrable domains of the panel's addresses: shared
-// between workspaces name by name.
-func (g *Desk) panelDomains() []string {
-	var out []string
+// shared reports whether a registered domain is divided between workspaces
+// name by name: capivaraflow's own.
+func (g *Desk) shared(reg string) bool {
+	if strings.HasSuffix(reg, ".localhost") {
+		return true
+	}
 	for _, h := range g.panelNames() {
-		if d, err := publicsuffix.EffectiveTLDPlusOne(h); err == nil {
-			out = append(out, d)
+		if registered(h) == reg {
+			return true
 		}
 	}
-	return out
+	return false
 }
 
-// checkClaim says why ws may not own d (nil when it may).
-func (g *Desk) checkClaim(ctx context.Context, ws, d string) error {
-	if routing.OwnHost(d) {
-		return domain.Invalid("name", d+" is a name of this server itself")
+// mayUse says why ws may not use the name (nil when it may).
+func (g *Desk) mayUse(ctx context.Context, ws, name string) error {
+	base := baseName(name)
+	if routing.OwnHost(base) {
+		return domain.Invalid("name", base+" is a name of this server itself; use a domain of your own")
 	}
-	if !strings.HasSuffix(d, ".localhost") {
-		if suffix, _ := publicsuffix.PublicSuffix(d); suffix == d {
-			return domain.Invalid("name", d+" is shared by many owners (a public suffix); claim a name under it")
-		}
+	reg := registered(base)
+	if reg == "" {
+		return domain.Invalid("name", base+" is shared by many owners (a public suffix); use a name under it")
 	}
 	if ws != domain.SystemWorkspaceID {
 		for _, p := range g.panelNames() {
-			if under(p, d) {
-				return domain.Invalid("name", fmt.Sprintf("%s holds %s, capivaraflow's own address; claim a name under it, like shop.%s", d, p, p))
-			}
-		}
-		for _, p := range g.panelDomains() {
-			if p == d {
-				return domain.Invalid("name", fmt.Sprintf("%s is capivaraflow's domain, shared name by name; claim a name under it, like shop.%s", d, d))
+			if under(p, base) {
+				return domain.Invalid("name", fmt.Sprintf("%s is, or holds, an address of capivaraflow itself; use a domain of your own, or a name under it like shop.%s", name, p))
 			}
 		}
 	}
-	others, err := g.records.Everywhere(ctx, "domain")
+	rows, err := g.records.Everywhere(ctx, "domain")
 	if err != nil {
 		return err
 	}
-	for _, o := range others {
-		if o.WorkspaceID != ws && (under(d, o.Name) || under(o.Name, d)) {
-			return domain.Invalid("name", fmt.Sprintf("%s overlaps %s, which another workspace owns", d, o.Name))
+	// Who has the longest domain that covers the name has the name.
+	owner, best := "", ""
+	taken := false
+	for _, r := range rows {
+		if specOf(r).panel() {
+			if r.Name == name && r.WorkspaceID != ws {
+				taken = true
+			}
+			continue
+		}
+		b := baseName(r.Name)
+		if under(base, b) && (len(b) > len(best) || (len(b) == len(best) && r.WorkspaceID == ws)) {
+			owner, best = r.WorkspaceID, b
 		}
 	}
-	routes, err := g.store.Routes(ctx, "")
-	if err != nil {
-		return err
-	}
-	for _, rt := range routes {
-		if rt.WorkspaceID != ws && !rt.Panel && under(routeName(rt.Host), d) {
-			return domain.Invalid("name", fmt.Sprintf("another workspace has a route at %s", rt.Host))
+	switch {
+	case taken:
+	case best != "" && owner == ws:
+		return nil
+	case best != "":
+		taken = true
+	default:
+		for _, r := range rows {
+			if r.WorkspaceID == ws || specOf(r).panel() {
+				continue
+			}
+			b := baseName(r.Name)
+			// Nobody covers it: it is still not free when it holds another
+			// workspace's name, or is part of a domain another one uses.
+			if under(b, base) || (!g.shared(reg) && registered(b) == reg) {
+				taken = true
+			}
 		}
+	}
+	if taken {
+		return domain.Invalid("name", fmt.Sprintf("%s is already used by another workspace of this server", name))
 	}
 	return nil
 }
 
-// owner finds the claim that covers name: the workspace and the domain.
-func (g *Desk) owner(ctx context.Context, name string) (string, string, error) {
-	list, err := g.records.Everywhere(ctx, "domain")
-	if err != nil {
-		return "", "", err
-	}
-	ws, best := "", ""
-	for _, o := range list {
-		if under(name, o.Name) && len(o.Name) > len(best) {
-			ws, best = o.WorkspaceID, o.Name
-		}
-	}
-	return ws, best, nil
+type domainSpec resource.DomainSpec
+
+func specOf(r store.InfraResource) domainSpec {
+	var s domainSpec
+	_ = json.Unmarshal(r.Spec, &s)
+	return s
 }
 
-// claimFor is the domain a route's first save claims: the registrable
-// domain, or the route's own name under capivaraflow's domain or under
-// .localhost.
-func (g *Desk) claimFor(host string) string {
-	name := routeName(host)
-	if strings.HasSuffix(name, ".localhost") {
-		return name
-	}
-	reg, err := publicsuffix.EffectiveTLDPlusOne(name)
-	if err != nil {
-		return name
-	}
-	for _, p := range g.panelDomains() {
-		if reg == p {
-			return name
-		}
-	}
-	return reg
+func (s domainSpec) panel() bool {
+	return len(s.To) == 1 && len(s.To[0].Targets) == 1 && s.To[0].Targets[0].Kind == resource.TargetPanel
 }
 
-// routeDomain checks that a route of ws may use its host, and claims the
-// domain when nobody has (unless dryRun).
-func (g *Desk) routeDomain(ctx context.Context, rt domain.Route, dryRun bool) error {
-	if rt.Panel || rt.Host == "" {
-		return nil
-	}
-	claims.Lock()
-	defer claims.Unlock()
-	name := routeName(rt.Host)
-	ws, d, err := g.owner(ctx, name)
-	if err != nil {
-		return err
-	}
-	if d != "" {
-		if ws != rt.WorkspaceID {
-			return domain.Invalid("host", fmt.Sprintf("%s belongs to another workspace", d))
-		}
-		return nil
-	}
-	// Nobody owns it: the registrable domain, or the name alone when
-	// part of the domain is someone else's.
-	want := g.claimFor(rt.Host)
-	if err := g.checkClaim(ctx, rt.WorkspaceID, want); err != nil {
-		if want == name {
-			return domain.Invalid("host", strings.TrimPrefix(err.Error(), "invalid name: "))
-		}
-		want = name
-		if err := g.checkClaim(ctx, rt.WorkspaceID, want); err != nil {
-			return domain.Invalid("host", strings.TrimPrefix(err.Error(), "invalid name: "))
+// resolve says which kind of thing each target is, so a container and an
+// app that later get the same name change nothing. before is where the
+// domain led: what did not change is not looked for again (it may be gone,
+// and the rest can still be changed).
+func (g *Desk) resolve(ctx context.Context, ws string, to, before resource.DomainTo) (resource.DomainTo, error) {
+	had := map[string]bool{}
+	for _, p := range before {
+		for _, t := range p.Targets {
+			had[t.String()] = true
 		}
 	}
-	if dryRun {
-		return nil
-	}
-	_, err = g.records.Save(ctx, rt.WorkspaceID, resource.Object{Kind: "domain", Name: want}, resource.DomainSpec{}, nil, "", desk.Opts{UserID: rt.CreatedBy})
-	return err
-}
-
-// domainRoutes are the routes of ws under d.
-func (g *Desk) domainRoutes(ctx context.Context, ws, d string) ([]domain.Route, error) {
-	list, err := g.store.Routes(ctx, ws)
-	if err != nil {
-		return nil, err
-	}
-	var out []domain.Route
-	for _, rt := range list {
-		if !rt.Panel && under(routeName(rt.Host), d) {
-			out = append(out, rt)
+	out := make(resource.DomainTo, len(to))
+	for i, p := range to {
+		out[i] = p
+		out[i].Targets = make([]resource.Target, len(p.Targets))
+		for j, t := range p.Targets {
+			if !had[t.String()] {
+				var err error
+				if t, err = g.target(ctx, ws, t); err != nil {
+					return nil, err
+				}
+			}
+			out[i].Targets[j] = t
 		}
 	}
 	return out, nil
 }
 
-func (k domainKind) object(ctx context.Context, ws string, o resource.Object) resource.Object {
-	routes, _ := k.d.domainRoutes(ctx, ws, o.Name)
-	names := make([]string, 0, len(routes))
-	for _, rt := range routes {
-		names = append(names, rt.Host+rt.Path)
+// target finds what a name means.
+func (g *Desk) target(ctx context.Context, ws string, t resource.Target) (resource.Target, error) {
+	if t.Kind == resource.TargetPanel {
+		if ws != domain.SystemWorkspaceID {
+			return t, domain.Invalid("to", "only the system workspace has the domain of capivaraflow's panel")
+		}
+		return t, nil
 	}
-	sort.Strings(names)
-	summary := fmt.Sprintf("%d routes", len(names))
-	if len(names) == 1 {
-		summary = "1 route"
+	isApp := false
+	if t.Kind == "" || t.Kind == "app" {
+		if a, err := g.app(ctx, ws, t.Name); err == nil && a.Slug == t.Name {
+			isApp = true
+		} else if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return t, err
+		}
 	}
-	o.Status = &resource.Status{State: resource.StateReady, Summary: summary, Details: map[string]any{"routes": names}}
-	return o
+	kind := ""
+	if t.Kind != "app" && g.services != nil {
+		kind = g.services.ServiceKind(ctx, ws, t.Name)
+	}
+	switch {
+	case t.Kind == "app" && isApp:
+		return t, nil
+	case t.Kind == "app":
+		return t, domain.Invalid("to", fmt.Sprintf("there is no app %q in this workspace", t.Name))
+	case t.Kind == "" && isApp && kind != "":
+		return t, domain.Invalid("to", fmt.Sprintf("there is an app and a %s named %s: write app/%s or %s/%s", kind, t.Name, t.Name, kind, t.Name))
+	case isApp && t.Port != 0:
+		return t, domain.Invalid("to", fmt.Sprintf("%s is an app: it has no port", t.Name))
+	case isApp:
+		t.Kind = "app"
+		return t, nil
+	case kind == "" && g.services == nil:
+		return t, domain.Invalid("to", fmt.Sprintf("there is no app named %q in this workspace, and this server runs no containers", t.Name))
+	case kind == "" && t.Kind == "":
+		return t, domain.Invalid("to", fmt.Sprintf("there is no container or app named %q in this workspace; make it first, or leave to empty and set it later", t.Name))
+	case kind == "":
+		return t, domain.Invalid("to", fmt.Sprintf("there is no %s %q in this workspace", t.Kind, t.Name))
+	}
+	t.Kind = kind
+	if _, err := g.services.ServicePort(ctx, ws, t.Name, t.Port); err != nil {
+		return t, err
+	}
+	return t, nil
+}
+
+// routesOf are the routes a domain makes, one for each path.
+func routesOf(r store.InfraResource) ([]domain.Route, error) {
+	s := specOf(r)
+	out := make([]domain.Route, 0, len(s.To))
+	for _, p := range s.To {
+		rt := domain.Route{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, Name: r.Name, Host: r.Name, Path: p.Path,
+			StripPath: p.StripPath, TLS: s.TLS, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		if p.Path != "/" {
+			rt.Name += p.Path
+		}
+		if len(p.Targets) == 1 {
+			switch t := p.Targets[0]; t.Kind {
+			case resource.TargetPanel:
+				rt.Panel = true
+			case "app":
+				rt.App = t.Name
+			default:
+				rt.Service, rt.Port = t.Name, t.Port
+			}
+		} else {
+			for _, t := range p.Targets {
+				if t.Kind == "app" || t.Kind == resource.TargetPanel {
+					return nil, domain.Invalid("to", "traffic is shared between containers, not with an app or the panel")
+				}
+				rt.Split = append(rt.Split, domain.RouteBackend{Service: t.Name, Port: t.Port, Weight: t.Weight})
+			}
+		}
+		if err := rt.Normalize(); err != nil {
+			return nil, err
+		}
+		out = append(out, rt)
+	}
+	return out, nil
 }
 
 func (k domainKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
@@ -207,7 +260,7 @@ func (k domainKind) List(ctx context.Context, ws string) ([]resource.Object, err
 	}
 	out := make([]resource.Object, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, k.object(ctx, ws, k.d.records.Object(ctx, r)))
+		out = append(out, k.d.domainObject(ctx, r))
 	}
 	return out, nil
 }
@@ -217,49 +270,135 @@ func (k domainKind) Get(ctx context.Context, ws, name string) (resource.Object, 
 	if err != nil {
 		return resource.Object{}, err
 	}
-	return k.object(ctx, ws, k.d.records.Object(ctx, r)), nil
+	return k.d.domainObject(ctx, r), nil
+}
+
+// Comparable: site and container/site are the same when they mean the same.
+func (k domainKind) Comparable(ctx context.Context, ws string, obj resource.Object) (map[string]any, error) {
+	var spec resource.DomainSpec
+	if err := resource.DecodeSpec(obj, &spec); err != nil {
+		return nil, err
+	}
+	for i, p := range spec.To {
+		for j, t := range p.Targets {
+			if found, err := k.d.target(ctx, ws, t); err == nil {
+				spec.To[i].Targets[j] = found // one that is not there is told when it is saved
+			}
+		}
+	}
+	return resource.EncodeSpec(spec), nil
 }
 
 func (k domainKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
+	g := k.d
+	var spec, before resource.DomainSpec
+	if err := resource.DecodeSpec(obj, &spec); err != nil {
+		return err
+	}
+	if cur != nil {
+		_ = resource.DecodeSpec(*cur, &before)
+	}
 	claims.Lock()
 	defer claims.Unlock()
-	if err := k.d.checkClaim(ctx, ws, obj.Name); err != nil {
+	if cur == nil {
+		if err := g.mayUse(ctx, ws, obj.Name); err != nil {
+			return err
+		}
+	}
+	var err error
+	if spec.To, err = g.resolve(ctx, ws, spec.To, before.To); err != nil {
 		return err
+	}
+	b, err := json.Marshal(spec)
+	if err != nil {
+		return err
+	}
+	if _, err := routesOf(store.InfraResource{WorkspaceID: ws, Name: obj.Name, Spec: b}); err != nil {
+		return err
+	}
+	if g.checkAddresses != nil {
+		for field, list := range map[string][]string{"allow": spec.Allow, "deny": spec.Deny} {
+			if err := g.checkAddresses(ctx, ws, field, list); err != nil {
+				return err
+			}
+		}
 	}
 	if opt.DryRun {
-		_, err := k.d.records.ProjectRef(ctx, ws, obj.Project)
+		_, err := g.records.ProjectRef(ctx, ws, obj.Project)
 		return err
 	}
-	_, err := k.d.records.Save(ctx, ws, obj, resource.DomainSpec{}, nil, "", opt)
-	return err
+	if _, err := g.records.Save(ctx, ws, obj, spec, nil, "", opt); err != nil {
+		return err
+	}
+	// Who may come in is known before anybody can.
+	if g.guardChanged != nil {
+		if err := g.guardChanged(ctx); err != nil {
+			return err
+		}
+	}
+	return g.Reload(ctx)
 }
 
 func (k domainKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
-	routes, err := k.d.domainRoutes(ctx, ws, obj.Name)
-	if err != nil {
-		return err
-	}
-	// A route under it keeps it unless another claim of the workspace
-	// covers the route too.
-	rows, err := k.d.records.Rows(ctx, ws, "domain")
-	if err != nil {
-		return err
-	}
-	var by []string
-	for _, rt := range routes {
-		covered := false
-		for _, r := range rows {
-			covered = covered || (r.Name != obj.Name && under(routeName(rt.Host), r.Name))
-		}
-		if !covered {
-			by = append(by, "route/"+rt.Name)
-		}
-	}
-	if len(by) > 0 {
-		return desk.InUse("domain", obj.Name, by)
-	}
 	if opt.DryRun {
 		return nil
 	}
-	return k.d.records.Delete(ctx, ws, "domain", obj.Name)
+	if err := k.d.records.Delete(ctx, ws, "domain", obj.Name); err != nil {
+		return err
+	}
+	// Its log goes with it: a new one of the same name starts afresh.
+	if err := k.d.store.DeleteRouteAccess(ctx, ws, domain.AccessKey(obj.Name)); err != nil {
+		return err
+	}
+	if err := k.d.Reload(ctx); err != nil {
+		return err
+	}
+	if k.d.guardChanged == nil {
+		return nil
+	}
+	return k.d.guardChanged(ctx)
+}
+
+func (k domainKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
+	switch action {
+	case "check":
+		return k.d.CheckDomain(ctx, ws, obj.Name, desk.ArgString(args, "path"))
+	case "events":
+		return k.d.events(ctx, ws, domain.EventKindDomain, obj.Name, domain.InfraEventQuery{Limit: 50})
+	case "logs":
+		return k.d.Visits(ctx, ws, obj.Name, args)
+	case "usage":
+		since, err := sinceArg(args, 24*time.Hour)
+		if err != nil {
+			return nil, err
+		}
+		list, err := k.d.store.RouteUsage(ctx, ws, since)
+		if err != nil {
+			return nil, err
+		}
+		routes, err := k.d.Routes(ctx, ws)
+		if err != nil {
+			return nil, err
+		}
+		for i := range list { // a long name is kept short in the log
+			for _, rt := range routes {
+				if domain.AccessKey(rt.Door()) == list[i].Route {
+					list[i].Route = rt.Door()
+				}
+			}
+		}
+		return list, nil
+	}
+	return nil, domain.Invalid("action", "unknown action "+action)
+}
+
+// Visits is the log of who came in through a domain, or through the
+// published ports of a container ("container/db").
+func (g *Desk) Visits(ctx context.Context, ws, door string, args map[string]any) ([]domain.RouteAccess, error) {
+	since, err := sinceArg(args, 0)
+	if err != nil {
+		return nil, err
+	}
+	return g.store.RouteAccess(ctx, ws, domain.RouteAccessQuery{Route: domain.AccessKey(door), Since: since,
+		Status: desk.ArgString(args, "status"), Path: desk.ArgString(args, "path"), Limit: desk.ArgInt(args, "limit")})
 }

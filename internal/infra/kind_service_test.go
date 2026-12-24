@@ -73,30 +73,21 @@ func TestLabelService(t *testing.T) {
 		t.Fatalf("aliases of another: %v", a)
 	}
 
-	// A route reaches it on its own port, and splits with another service.
-	route := resource.Object{Kind: "route", Name: "site", Spec: map[string]any{"host": "site.example.com", "to": map[string]any{"service": "web"}}}
-	if _, err := m.Create(ctx, ws, route, Opts{}); err != nil {
+	// A domain leads to it, and shares its traffic with a container.
+	if _, err := m.Create(ctx, ws, newDomain("site.example.com", "web"), Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	r, _ := m.Get(ctx, ws, "route", "site")
-	if to := r.Spec["to"].(map[string]any); fmt.Sprint(to["port"]) != "80" {
-		t.Fatalf("route port: %+v", to)
-	}
-	split := resource.Object{Kind: "route", Name: "split", Spec: map[string]any{"host": "split.example.com", "to": map[string]any{
-		"split": []any{map[string]any{"service": "web", "weight": 9}, map[string]any{"service": "other", "weight": 1}}}}}
-	if _, err := m.Create(ctx, ws, split, Opts{}); err != nil {
+	if _, err := m.Create(ctx, ws, newDomain("split.example.com", map[string]any{"web": 9, "other": 1}), Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	r, _ = m.Get(ctx, ws, "route", "split")
-	if parts := r.Spec["to"].(map[string]any)["split"].([]any); len(parts) != 2 {
+	r, _ := m.Get(ctx, ws, "domain", "split.example.com")
+	if fmt.Sprint(r.Spec["to"]) != "map[container/other:1 service/web:9]" {
 		t.Fatalf("split: %+v", r.Spec)
 	}
 	if r.Status.State != resource.StateReady {
 		t.Fatalf("split status: %+v", r.Status)
 	}
-	bad := resource.Object{Kind: "route", Name: "bad", Spec: map[string]any{"host": "bad.example.com", "to": map[string]any{
-		"split": []any{map[string]any{"service": "web", "weight": 1}, map[string]any{"service": "ghost", "weight": 1}}}}}
-	if _, err := m.Create(ctx, ws, bad, Opts{}); err == nil || !strings.Contains(err.Error(), "no service \"ghost\"") {
+	if _, err := m.Create(ctx, ws, newDomain("bad.example.com", map[string]any{"web": 1, "ghost": 1}), Opts{}); err == nil || !strings.Contains(err.Error(), "named \"ghost\"") {
 		t.Fatalf("split to nothing: %v", err)
 	}
 
@@ -116,12 +107,12 @@ func TestLabelService(t *testing.T) {
 		t.Fatalf("a copy's service applied: %v", err)
 	}
 
-	// Routes use it: it stays.
-	if _, err := m.Delete(ctx, ws, "service", "web", Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "route/site") {
+	// Domains lead to it: it stays.
+	if _, err := m.Delete(ctx, ws, "service", "web", Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "domain/site.example.com") {
 		t.Fatalf("delete in use: %v", err)
 	}
-	for _, name := range []string{"site", "split"} {
-		if _, err := m.Delete(ctx, ws, "route", name, Opts{}); err != nil {
+	for _, name := range []string{"site.example.com", "split.example.com"} {
+		if _, err := m.Delete(ctx, ws, "domain", name, Opts{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -175,15 +166,14 @@ func TestLabelServiceChecks(t *testing.T) {
 	}
 }
 
-// A dry run of a file knows what the file itself creates: a route may lead
+// A dry run of a file knows what the file itself creates: a domain may lead
 // to a service of the same file, a copy mount one of its volumes.
 func TestDiffSeesTheFile(t *testing.T) {
 	m := workloadManager(t)
 	ctx := context.Background()
 	ws := domain.SystemWorkspaceID
 	file := []resource.Object{
-		{Kind: "route", Name: "front", Spec: map[string]any{"host": "front.localhost", "to": map[string]any{"split": []any{
-			map[string]any{"service": "web", "port": 80, "weight": 9}, map[string]any{"service": "api", "weight": 1}}}}},
+		newDomain("front.localhost", map[string]any{"web:80": 9, "api": 1}),
 		{Kind: "service", Name: "web", Spec: map[string]any{"match": map[string]any{"app": "web"}, "ports": []any{80}}},
 		{Kind: "container", Name: "api", Spec: map[string]any{"image": containertest.Image, "port": []any{8080},
 			"volumes": []any{"data:/data"}, "network": "back"}},
@@ -199,7 +189,7 @@ func TestDiffSeesTheFile(t *testing.T) {
 	if _, err := m.Get(ctx, ws, "volume", "data"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("a dry run made a volume: %v", err)
 	}
-	// A route to a service the file does not have still fails, and so does
+	// A domain to a service the file does not have still fails, and so does
 	// one to a copy without ports.
 	for _, bad := range [][]resource.Object{
 		{file[0]},

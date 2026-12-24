@@ -80,8 +80,8 @@ func intentStep(in resource.Intent) nodes.Node {
 			case "container":
 				item["host"] = r.Name
 				item["port"] = r.Spec["port"]
-			case "route":
-				item["url"] = "https://" + fmt.Sprint(r.Spec["host"])
+			case "domain":
+				item["url"] = "https://" + r.Name
 			case "secret":
 				// Where the password is, never the password.
 				item["secret"] = map[string]any{"name": r.Name, "key": "password"}

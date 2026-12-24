@@ -86,7 +86,7 @@ inside a private network. The name comes from a DNS service you have a free
 account on (DuckDNS or deSEC); capivaraflow points it at this server's private
 address and proves it to the CA by writing a DNS record there, so nothing has
 to be reachable from the internet. The certificate also covers the names
-right under it (shop.my-home.duckdns.org), for routes and apps.
+right under it (shop.my-home.duckdns.org), for containers and apps.
 
 The name only works where the private address is reachable: on the same
 network or through a VPN.`,

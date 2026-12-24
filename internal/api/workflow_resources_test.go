@@ -88,7 +88,7 @@ func TestAssistantLinks(t *testing.T) {
 		{Role: "assistant", Parts: parts(t,
 			call("c1", "create_table", map[string]any{"name": "quotes"}),
 			call("c2", "save_app", map[string]any{"app": map[string]any{"name": "Quotes board"}}),
-			call("c3", "apply_infra", map[string]any{"yaml": "kind: container\nname: fetcher\nimage: alpine:3\n---\nkind: route\nname: fetcher\nhost: f.example.com\n"}),
+			call("c3", "apply_infra", map[string]any{"yaml": "kind: container\nname: fetcher\nimage: alpine:3\n---\nkind: domain\nname: f.example.com\nto: fetcher\n"}),
 			call("c4", "create_table", map[string]any{"name": "failed_one"}),
 			call("c5", "apply_infra", map[string]any{"yaml": "not: [valid"}),
 			call("c6", "apply_infra", map[string]any{"yaml": "workflow: x\n"}),
@@ -104,7 +104,7 @@ func TestAssistantLinks(t *testing.T) {
 	for _, it := range l.order {
 		got = append(got, it.Kind+":"+it.Name+":"+strings.Join(it.Via, ","))
 	}
-	if strings.Join(got, " ") != "table:quotes:assistant app:Quotes board:assistant container:fetcher:assistant route:fetcher:assistant" {
+	if strings.Join(got, " ") != "table:quotes:assistant app:Quotes board:assistant container:fetcher:assistant domain:f.example.com:assistant" {
 		t.Fatalf("%v", got)
 	}
 	if kn := infraKindNames("kind: job\nname: nightly\n"); len(kn) != 1 || kn[0] != [2]string{"job", "nightly"} {

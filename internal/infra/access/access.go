@@ -1,12 +1,13 @@
 // Package access keeps who may come in: a workspace's firewalls and the
-// addresses lists they name. It keeps only its own records; whether a route
-// exists it asks.
+// addresses lists they name. It keeps only its own records; whether a domain
+// or a container exists, and what a domain says of its visitors, it asks.
 package access
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -31,15 +32,24 @@ var Kinds = []string{"addresses", "firewall"}
 // Desk answers for the firewalls and the addresses lists.
 type Desk struct {
 	records desk.Records
-	// guard decides, for the routes (nil: firewalls are stored and do nothing).
+	// guard decides, for the ways in (nil: firewalls are stored and do nothing).
 	guard *firewall.Guard
-	// hasRoute says whether a workspace has a route of that name.
-	hasRoute func(ctx context.Context, ws, name string) bool
+	doors Doors
+}
+
+// Doors is what this part asks about the ways in from outside.
+type Doors struct {
+	// HasDomain says whether a workspace has a domain (or a path of it);
+	// Publishes whether it has a container of that name.
+	HasDomain    func(ctx context.Context, ws, name string) bool
+	HasContainer func(ctx context.Context, ws, name string) bool
+	// Rules are who may come in as the domains themselves say it.
+	Rules func(ctx context.Context) ([]firewall.Rule, error)
 }
 
 // New builds the desk.
-func New(st *store.Store, guard *firewall.Guard, hasRoute func(ctx context.Context, ws, name string) bool) *Desk {
-	return &Desk{records: desk.NewRecords(st, Kinds...), guard: guard, hasRoute: hasRoute}
+func New(st *store.Store, guard *firewall.Guard, doors Doors) *Desk {
+	return &Desk{records: desk.NewRecords(st, Kinds...), guard: guard, doors: doors}
 }
 
 // Addresses answers for the kind addresses.
@@ -66,19 +76,30 @@ func (d *Desk) Reload(ctx context.Context) error {
 		for _, r := range lrows {
 			lists = append(lists, listOf(r))
 		}
-		rules := make([]firewall.Rule, 0, len(frows))
+		rules, err := d.doors.Rules(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
 		for _, r := range frows {
 			var s resource.FirewallSpec
 			_ = json.Unmarshal(r.Spec, &s)
-			rules = append(rules, firewall.Rule{Workspace: r.WorkspaceID, Name: r.Name, Routes: s.Routes,
+			rules = append(rules, firewall.Rule{Workspace: r.WorkspaceID, Name: r.Name, Doors: doorsOf(s),
 				Through: s.Through, Allow: s.Allow, Deny: s.Deny, Mode: s.Mode})
 		}
 		return rules, lists, nil
 	})
 }
 
+func doorsOf(s resource.FirewallSpec) []string {
+	out := append([]string{}, s.Domains...)
+	for _, c := range s.Containers {
+		out = append(out, "container/"+c)
+	}
+	return out
+}
+
 // Load is Reload for the start of the server: when the
-// declared firewalls cannot be read the routes are refused, not served
+// declared firewalls cannot be read everything is refused, not served
 // without them, and the reading is tried again until it works. The
 // management port is never a route, so the panel stays reachable.
 func (d *Desk) Load(ctx context.Context, retry time.Duration, failed func(error)) {
@@ -110,7 +131,8 @@ func listOf(r store.InfraResource) firewall.List {
 
 // --- addresses --------------------------------------------------------------
 
-// listUsers names the firewalls of the workspace that use a list.
+// listUsers names the firewalls and the domains of the workspace that use
+// a list.
 func (d *Desk) listUsers(ctx context.Context, ws, name string) ([]string, error) {
 	rows, err := d.records.Rows(ctx, ws, "firewall")
 	if err != nil {
@@ -125,6 +147,15 @@ func (d *Desk) listUsers(ctx context.Context, ws, name string) ([]string, error)
 				out = append(out, "firewall/"+r.Name)
 				break
 			}
+		}
+	}
+	rules, err := d.doors.Rules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rules {
+		if r.Workspace == ws && slices.Contains(append(append([]string{}, r.Allow...), r.Deny...), name) {
+			out = append(out, r.Name)
 		}
 	}
 	return out, nil
@@ -246,25 +277,20 @@ func (k firewallKind) object(ctx context.Context, r store.InfraResource) resourc
 	o := k.d.records.Object(ctx, r)
 	var s resource.FirewallSpec
 	_ = json.Unmarshal(r.Spec, &s)
-	covers := "every route"
-	if len(s.Routes) > 0 {
-		covers = strings.Join(s.Routes, ", ")
+	covers := "everything that comes in"
+	if doors := doorsOf(s); len(doors) > 0 {
+		covers = strings.Join(doors, ", ")
 	}
 	o.Status = &resource.Status{State: resource.StateReady, Summary: "guards " + covers}
 	if s.Mode == firewall.ModeObserve {
 		o.Status.State, o.Status.Reason, o.Status.Summary = resource.StateIdle, "Observing", "observes "+covers+" (refuses nothing)"
 	}
-	// A route it names that is gone (deleted after the firewall was made):
-	// it guards nothing there, and says so instead of looking ready.
-	var gone []string
-	for _, name := range s.Routes {
-		if !k.d.hasRoute(ctx, r.WorkspaceID, name) {
-			gone = append(gone, name)
-		}
-	}
+	// One it names that is gone (deleted after the firewall was made): it
+	// guards nothing there, and says so instead of looking ready.
+	gone := k.d.missing(ctx, r.WorkspaceID, s)
 	if len(gone) > 0 {
-		o.Status.State, o.Status.Reason = resource.StateFailed, "MissingRoutes"
-		o.Status.Message = "there is no route named " + strings.Join(gone, ", ") + ": take it out of routes, or make the route again"
+		o.Status.State, o.Status.Reason = resource.StateFailed, "MissingDoors"
+		o.Status.Message = "there is no " + strings.Join(gone, ", no ") + ": take it out of the firewall, or make it again"
 	}
 	if k.d.guard == nil {
 		return o
@@ -294,6 +320,40 @@ func (k firewallKind) object(ctx context.Context, r store.InfraResource) resourc
 		o.Status.Message = "latest: " + strings.Join(last, "; ")
 	}
 	return o
+}
+
+// missing are what a firewall names and the workspace does not have.
+func (d *Desk) missing(ctx context.Context, ws string, s resource.FirewallSpec) []string {
+	var out []string
+	for _, name := range s.Domains {
+		if !d.doors.HasDomain(ctx, ws, name) {
+			out = append(out, "domain "+name)
+		}
+	}
+	for _, name := range s.Containers {
+		if !d.doors.HasContainer(ctx, ws, name) {
+			out = append(out, "container "+name)
+		}
+	}
+	return out
+}
+
+// CheckEntries checks what a rule lets in or refuses. A name that is neither
+// an address nor a list would refuse everyone (allow) or nobody (deny)
+// without a word: it is said when it is saved.
+func (d *Desk) CheckEntries(ctx context.Context, ws, field string, entries []string) error {
+	if len(entries) > 200 {
+		return domain.Invalid(field, "at most 200 entries; put more in an addresses list")
+	}
+	for _, e := range entries {
+		if _, ok := firewall.ParseEntry(e); ok {
+			continue
+		}
+		if _, err := d.records.Row(ctx, ws, "addresses", e); err != nil && !desk.IsPlanned(ctx, "addresses", e) {
+			return domain.Invalid(field, fmt.Sprintf("%q is not an address, a range or the name of an addresses list of this workspace", e))
+		}
+	}
+	return nil
 }
 
 func (k firewallKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
@@ -331,25 +391,22 @@ func (k firewallKind) Save(ctx context.Context, ws string, obj resource.Object, 
 	if len(spec.Through)+len(spec.Allow)+len(spec.Deny) == 0 {
 		return domain.Invalid("allow", "a firewall needs a rule: through, allow or deny")
 	}
-	// A name that is neither an address nor a list would refuse everyone
-	// (allow) or nobody (deny) without a word: say so now.
 	for field, entries := range map[string][]string{"through": spec.Through, "allow": spec.Allow, "deny": spec.Deny} {
-		if len(entries) > 200 {
-			return domain.Invalid(field, "at most 200 entries; put more in an addresses list")
-		}
-		for _, e := range entries {
-			if _, ok := firewall.ParseEntry(e); ok {
-				continue
-			}
-			if _, err := k.d.records.Row(ctx, ws, "addresses", e); err != nil && !desk.IsPlanned(ctx, "addresses", e) {
-				return domain.Invalid(field, fmt.Sprintf("%q is not an address, a range or the name of an addresses list of this workspace", e))
-			}
+		if err := k.d.CheckEntries(ctx, ws, field, entries); err != nil {
+			return err
 		}
 	}
-	sort.Strings(spec.Routes)
-	for _, name := range spec.Routes {
-		if !k.d.hasRoute(ctx, ws, name) && !desk.IsPlanned(ctx, "route", name) {
-			return domain.Invalid("routes", fmt.Sprintf("there is no route named %q", name))
+	sort.Strings(spec.Domains)
+	sort.Strings(spec.Containers)
+	for _, name := range spec.Domains {
+		host, _, _ := strings.Cut(name, "/")
+		if !k.d.doors.HasDomain(ctx, ws, name) && !desk.IsPlanned(ctx, "domain", host) {
+			return domain.Invalid("domains", fmt.Sprintf("there is no domain %q in this workspace", name))
+		}
+	}
+	for _, name := range spec.Containers {
+		if !k.d.doors.HasContainer(ctx, ws, name) && !desk.IsPlanned(ctx, "container", name) {
+			return domain.Invalid("containers", fmt.Sprintf("there is no container %q in this workspace", name))
 		}
 	}
 	if opt.DryRun {

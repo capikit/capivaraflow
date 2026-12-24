@@ -44,8 +44,6 @@ func (m *Manager) ops(kind string) (desk.Ops, *resource.Kind, error) {
 		return m.Workloads().Containers(), k, nil
 	case "service":
 		return m.Workloads().Services(), k, nil
-	case "route":
-		return m.gateway().Routes(), k, nil
 	case "job":
 		return m.Workloads().Jobs(), k, nil
 	case "volume":
@@ -202,6 +200,9 @@ func merged(cur, change resource.Object) resource.Object {
 	// and the kind merges it with what it keeps.
 	if k := resource.KindOf(cur.Kind); k != nil {
 		for _, f := range k.Fields {
+			if v, ok := change.Spec[f.Name]; ok && v != nil && f.Whole {
+				next.Spec[f.Name] = v
+			}
 			if v, ok := change.Spec[f.Name]; ok && f.WriteOnly {
 				next.Spec[f.Name] = v
 			}
@@ -235,7 +236,7 @@ func merged(cur, change resource.Object) resource.Object {
 // exists has the file's fields merged in (what the file leaves out keeps
 // its value). Objects are applied in the order that lets each find what it
 // uses (networks, volumes, secrets and configs before what mounts them,
-// routes last); the first error stops.
+// domains last); the first error stops.
 func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, opt Opts) ([]Outcome, error) {
 	sorted := append([]resource.Object{}, objs...)
 	sort.SliceStable(sorted, func(i, j int) bool { return applyOrder(sorted[i].Kind) < applyOrder(sorted[j].Kind) })
@@ -291,7 +292,7 @@ func (m *Manager) Diff(ctx context.Context, ws string, objs []resource.Object) (
 
 func applyOrder(kind string) int {
 	switch strings.ToLower(kind) {
-	case "network", "volume", "secret", "config", "domain", "addresses":
+	case "network", "volume", "secret", "config", "addresses":
 		return 0
 	case "image", "build":
 		return 1
@@ -301,9 +302,9 @@ func applyOrder(kind string) int {
 		return 3
 	}
 	if strings.EqualFold(kind, "firewall") {
-		return 5 // after the routes it names
+		return 5 // after the domains it names
 	}
-	return 4 // routes
+	return 4 // domains, after what they lead to
 }
 
 // checkObject checks what every kind shares: the name, labels and the

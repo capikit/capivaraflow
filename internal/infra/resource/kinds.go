@@ -37,7 +37,8 @@ type Field struct {
 	// Label is the field's name in forms (set from labels).
 	Label string `json:"label,omitempty"`
 	// Type: string, int, number, bool, strings (a list of text), map (text
-	// to text), or object (anything else: a file says it best).
+	// to text), target (what a domain leads to: a name, or a map), or object
+	// (anything else: a file says it best).
 	Type string   `json:"type"`
 	Help string   `json:"help"`
 	Enum []string `json:"enum,omitempty"`
@@ -45,6 +46,9 @@ type Field struct {
 	Required bool `json:"required,omitempty"`
 	// WriteOnly fields are never shown back (a secret's data).
 	WriteOnly bool `json:"writeOnly,omitempty"`
+	// Whole fields are replaced by a change, never merged key by key (where
+	// a domain leads).
+	Whole bool `json:"whole,omitempty"`
 	// Section groups a form's fields: general, run, storage, network,
 	// health, limits, rollout or runs.
 	Section string `json:"section,omitempty"`
@@ -57,6 +61,7 @@ var sections = map[string]string{
 	"readOnly": "storage", "tmpfs": "storage", "dns": "network", "hosts": "network", "helpers": "helpers",
 	"volumes":  "storage",
 	"network":  "network",
+	"publish":  "network",
 	"health":   "health",
 	"memoryMb": "limits", "cpus": "limits", "stopSignal": "limits", "stopTimeoutSec": "limits",
 	"logMaxSizeMb": "limits", "logMaxFiles": "limits",
@@ -67,7 +72,7 @@ var sections = map[string]string{
 // labels name fields and arguments in forms.
 var labels = map[string]string{
 	"image": "Image", "registry": "Registry login", "command": "Command", "env": "Environment variables",
-	"files": "Files", "volumes": "Volumes", "network": "Network", "memoryMb": "Memory (MB)", "cpus": "CPUs",
+	"files": "Files", "publish": "Published port", "volumes": "Volumes", "network": "Network", "memoryMb": "Memory (MB)", "cpus": "CPUs",
 	"stopSignal": "Stop signal", "stopTimeoutSec": "Time to stop (s)", "logMaxSizeMb": "Log size (MB)",
 	"logMaxFiles": "Log files kept", "ports": "Ports", "health": "Health checks", "restart": "Restart",
 	"stopped": "Stopped", "copies": "Copies", "entrypoint": "Entrypoint", "user": "User", "workDir": "Working folder",
@@ -97,7 +102,7 @@ func labelled(fs []Field) []Field {
 
 // declarable are the kinds a workflow step can declare (see infra's
 // managed.go): they all take attach and detach.
-var declarable = []string{"container", "service", "route", "job", "volume", "secret", "config", "network"}
+var declarable = []string{"container", "service", "domain", "job", "volume", "secret", "config", "network"}
 
 // ownerActions hand a resource to a workflow and take it back.
 var ownerActions = []Action{
@@ -281,6 +286,7 @@ var kinds = []*Kind{
 		Help: "a program kept running, in one or more copies replaced a few at a time on every change; others reach it at NAME:PORT, and a domain leads people to it",
 		Fields: with(containerFields,
 			Field{Name: "port", Type: "strings", Help: "the port the program listens on (8080), or a list; others reach it at NAME:PORT"},
+			Field{Name: "publish", Type: "strings", Help: "a port of the server that leads to it, for programs outside that are not a browser: 5432, or 15432:5432 (server:container); empty: none"},
 			Field{Name: "health", Type: "object", Help: "how to tell that it works: a path (/health), or checks {readiness, liveness, startup}, each {path, port} or {command}"},
 			Field{Name: "copies", Type: "int", Help: "how many run at once (1)"},
 			Field{Name: "stopped", Type: "bool", Help: "keep it turned off: no memory or processor, its volumes stay"},
@@ -291,6 +297,7 @@ var kinds = []*Kind{
 			Field{Name: "sleepAfterMin", Type: "int", Help: "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes from outside, from steps and from forwarded ports, not containers talking to each other"},
 		),
 		Actions: append(append([]Action{}, containerActions...),
+			Action{Name: "visits", Mode: ModeCall, Help: "who came in through its published ports, newest first", Args: accessArgs},
 			Action{Name: "revisions", Mode: ModeCall, Help: "its versions"},
 			Action{Name: "rollback", Mode: ModeCall, Write: true, Help: "go back to a version", Args: []Field{
 				{Name: "revision", Type: "int", Help: "the version (default: the one before)"},
@@ -310,16 +317,13 @@ var kinds = []*Kind{
 		spec:    reflect.TypeFor[ServiceSpec](),
 	},
 	{
-		Name: "route", Title: "Route", Create: true, Edit: true, Delete: true,
-		Help: "an address from outside (domain, subdomain or path) that reaches a service or an app, or a port of the server passed to a service (tcp)",
+		Name: "domain", Title: "Domain", Create: true, Edit: true, Delete: true, DomainNames: true,
+		Help: "an address on the internet: where it leads and who may come in; the workspace that uses a domain owns every name under it",
 		Fields: []Field{
-			{Name: "host", Type: "string", Help: "domain or subdomain (shop.example.com, *.example.com, api.localhost); empty: any"},
-			{Name: "path", Type: "string", Help: "path prefix (default /)"},
-			{Name: "to", Type: "object", Help: "where it goes: {service, port}, {app}, {panel: true} for capivaraflow's own pages, or {split: [{service, port, weight}, …]} to share the traffic between services", Required: true},
-			{Name: "stripPath", Type: "bool", Help: "remove the path before passing the request on"},
+			{Name: "to", Type: "target", Whole: true, Help: "the container or app it leads to, by name (site), or one for each path ({/: site, /api: api}); empty: kept for later"},
+			{Name: "allow", Type: "strings", Label: "Allowed visitors", Help: "visitors let in; addresses, ranges or names of addresses lists; empty: everyone not denied"},
+			{Name: "deny", Type: "strings", Label: "Denied visitors", Help: "visitors refused, whatever is allowed; addresses, ranges or names of addresses lists"},
 			{Name: "tls", Type: "string", Enum: []string{"auto", "manual", "off"}, Help: "HTTPS: auto (a certificate is fetched), manual or off"},
-			{Name: "protocol", Type: "string", Enum: []string{"http", "tcp"}, Help: "http (a domain and a path, the default) or tcp (a port of the server, for databases and other programs)"},
-			{Name: "listenPort", Type: "int", Help: "tcp: the port of the server people connect to"},
 		},
 		Actions: []Action{
 			{Name: "check", Mode: ModeCall, Help: "send a request through it and show the answer", Args: []Field{
@@ -327,15 +331,10 @@ var kinds = []*Kind{
 			}},
 			{Name: "events", Mode: ModeCall, Help: "what happened to it lately"},
 			{Name: "logs", Mode: ModeCall, Help: "the requests that came in through it, newest first", Args: accessArgs},
-			{Name: "usage", Mode: ModeCall, Scope: ScopeKind, Help: "requests, errors, bytes and time of each route", Args: []Field{
+			{Name: "usage", Mode: ModeCall, Scope: ScopeKind, Help: "requests, errors, bytes and time of each domain", Args: []Field{
 				{Name: "since", Type: "string", Help: "how far back: 1h, 24h, 7d (default 24h)"},
 			}},
 		},
-		spec: reflect.TypeFor[RouteSpec](),
-	},
-	{
-		Name: "domain", Title: "Domain", Create: true, Delete: true, DomainNames: true,
-		Help: "a domain this workspace owns: its routes may use it and every name under it, and no other workspace can; a route's first save claims its domain",
 		spec: reflect.TypeFor[DomainSpec](),
 	},
 	{
@@ -427,9 +426,10 @@ var kinds = []*Kind{
 	},
 	{
 		Name: "firewall", Title: "Firewall", Create: true, Edit: true, Delete: true,
-		Help: "who may reach the workspace's routes: by the visitor's address and by where the connection comes from. It never covers capivaraflow's own pages or its management port",
+		Help: "who may come in from outside, for many domains and published ports at once: by the visitor's address and by where the connection comes from. It never covers capivaraflow's own pages or its management port",
 		Fields: []Field{
-			{Name: "routes", Type: "strings", Label: "Routes", Help: "the routes it covers, by name; empty: every route of the workspace"},
+			{Name: "domains", Type: "strings", Label: "Domains", Help: "the domains it covers (shop.example.com, or shop.example.com/admin for one path); with no domains and no containers it covers everything"},
+			{Name: "containers", Type: "strings", Label: "Containers", Help: "the containers whose published ports it covers"},
 			{Name: "through", Type: "strings", Label: "Must come through", Help: "the connection itself must come from these (a proxy in front of the server); addresses, ranges or names of addresses lists; empty: from anywhere"},
 			{Name: "allow", Type: "strings", Label: "Allowed visitors", Help: "visitors let in; addresses, ranges or names of addresses lists; empty: everyone not denied"},
 			{Name: "deny", Type: "strings", Label: "Denied visitors", Help: "visitors refused, whatever is allowed; addresses, ranges or names of addresses lists"},
@@ -479,6 +479,7 @@ func Kinds() []Kind {
 // gone are kinds of before, and how what they did is written now.
 var gone = map[string]string{
 	"pod":        "a pod is a container now: write kind: container (one copy is the default)",
+	"route":      "where an address leads is said by the domain now: write kind: domain, name: shop.example.com, to: site (a port of the server is the container's publish)",
 	"deployment": "a deployment is a container now: write kind: container, and copies instead of replicas",
 }
 

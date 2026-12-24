@@ -99,7 +99,7 @@ func TestTCPRoute(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go log.Run(ctx)
-	if open, _, problem := r.TCPState("ws", "db"); open || !strings.Contains(problem, "not served") {
+	if open, _, problem := r.TCPState(port); open || !strings.Contains(problem, "not served") {
 		t.Fatalf("before ServeTCP: %v %q", open, problem)
 	}
 	if err := r.Reload(ctx); err != nil {
@@ -123,7 +123,7 @@ func TestTCPRoute(t *testing.T) {
 	if err != nil || line != "HELLO\n" {
 		t.Fatalf("through the route: %q %v", line, err)
 	}
-	if open, n, _ := r.TCPState("ws", "db"); !open || n != 1 {
+	if open, n, _ := r.TCPState(port); !open || n != 1 {
 		t.Fatalf("state: %v %d", open, n)
 	}
 	c.Close()
@@ -131,7 +131,7 @@ func TestTCPRoute(t *testing.T) {
 	if err := r.Reload(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if open, _, problem := r.TCPState("ws", "db"); !open {
+	if open, _, problem := r.TCPState(port); !open {
 		t.Fatalf("after a reload: %q", problem)
 	}
 
@@ -141,13 +141,13 @@ func TestTCPRoute(t *testing.T) {
 	}
 	io.ReadAll(d) // the route closes it: the service is not there
 	d.Close()
-	if _, _, problem := r.TCPState("ws", "far"); !strings.Contains(problem, "outside") {
+	if _, _, problem := r.TCPState(70); !strings.Contains(problem, "outside") {
 		t.Fatalf("far: %q", problem)
 	}
-	if _, _, problem := r.TCPState("ws", "busy"); !strings.Contains(problem, "could not be opened") {
+	if _, _, problem := r.TCPState(taken); !strings.Contains(problem, "could not be opened") {
 		t.Fatalf("busy: %q", problem)
 	}
-	if _, _, problem := r.TCPState("ws", "nope"); problem != "not open yet" {
+	if _, _, problem := r.TCPState(port + 2); problem != "not open yet" {
 		t.Fatalf("nope: %q", problem)
 	}
 
@@ -173,7 +173,7 @@ func TestTCPRoute(t *testing.T) {
 	if err := r.Reload(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, problem := r.TCPState("ws", "far"); problem != "not open yet" {
+	if _, _, problem := r.TCPState(70); problem != "not open yet" {
 		t.Fatalf("deleted route: %q", problem)
 	}
 	cancel()

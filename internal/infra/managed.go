@@ -15,7 +15,7 @@ import (
 )
 
 // Managed resources: a workflow declares infrastructure with one step per
-// resource ("infra.container", "infra.route"...). Publishing the workflow
+// resource ("infra.container", "infra.domain"...). Publishing the workflow
 // makes the workspace match: what its steps declare is created or updated,
 // and what it declared before and no longer does is deleted, except volumes
 // and secrets, which hold data and are only let go (they then have no
@@ -122,7 +122,7 @@ func Declarations(g domain.Graph) ([]Declared, error) {
 
 // Declare makes the workspace's infrastructure match what a workflow's
 // steps declare (opt.DryRun: say what it would do). Resources are applied
-// first, then what the workflow no longer declares is removed, routes
+// first, then what the workflow no longer declares is removed, domains
 // before what they lead to.
 func (m *Manager) Declare(ctx context.Context, ws string, wf WorkflowRef, decl []Declared, opt Opts) ([]Outcome, error) {
 	opt.Workflow = wf.ID

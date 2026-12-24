@@ -69,7 +69,7 @@ func TestIntentsMakeResourcesOfTheCatalog(t *testing.T) {
 }
 
 func TestAPIAndSiteIntents(t *testing.T) {
-	// Only what is required: the defaults, and no route without a domain.
+	// Only what is required: the defaults, and no address without a domain.
 	objs := expand(t, "run.api", map[string]any{"name": "api", "image": "local/api"})
 	want := map[string]any{"image": "local/api", "copies": 1, "port": 8080, "memoryMb": 256}
 	if refs(objs) != "container/api" || !reflect.DeepEqual(objs[0].Spec, want) {
@@ -79,15 +79,15 @@ func TestAPIAndSiteIntents(t *testing.T) {
 	objs = expand(t, "run.api", map[string]any{"name": "api", "image": "local/api", "port": "3000", "copies": float64(2), "domain": " api.example.com ",
 		"health": "/health", "env": []any{map[string]any{"name": "LOG", "value": "info"}, map[string]any{"name": "", "value": "x"}}})
 	d, r := objs[0].Spec, objs[1].Spec
-	if refs(objs) != "container/api route/api" || d["copies"] != 2 || !reflect.DeepEqual(d["port"], 3000) ||
+	if refs(objs) != "container/api domain/api.example.com" || d["copies"] != 2 || !reflect.DeepEqual(d["port"], 3000) ||
 		!reflect.DeepEqual(d["env"], map[string]any{"LOG": "info"}) ||
 		!reflect.DeepEqual(d["health"], map[string]any{"readiness": map[string]any{"path": "/health", "port": 3000}}) ||
-		!reflect.DeepEqual(r, map[string]any{"host": "api.example.com", "to": map[string]any{"service": "api", "port": 3000}}) {
+		!reflect.DeepEqual(r, map[string]any{"to": "container/api"}) {
 		t.Fatalf("%v\n%v", d, r)
 	}
 	// A site has its domain, port 80 and a health check by default.
 	objs = expand(t, "run.site", map[string]any{"name": "www", "image": "local/site", "domain": "www.example.com"})
-	if refs(objs) != "container/www route/www" || !reflect.DeepEqual(objs[0].Spec["health"], map[string]any{"readiness": map[string]any{"path": "/", "port": 80}}) {
+	if refs(objs) != "container/www domain/www.example.com" || !reflect.DeepEqual(objs[0].Spec["health"], map[string]any{"readiness": map[string]any{"path": "/", "port": 80}}) {
 		t.Fatalf("%s %v", refs(objs), objs[0].Spec)
 	}
 }

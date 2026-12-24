@@ -11,7 +11,7 @@ import (
 
 // Sleeping when idle (a container's sleepAfterMin). An application nobody
 // has reached for that long is scaled to no copies, and the next connection
-// that comes for it through capivaraflow (a route, a step, a published
+// that comes for it through capivaraflow (a domain, a step, a published
 // port, a port-forward) wakes it: the copies are made again and the
 // connection waits for one to be ready. What it frees is memory and CPU;
 // what it costs is the first answer after a quiet time, which takes as
@@ -151,7 +151,7 @@ func (o *Orchestrator) awaitReplica(ctx context.Context, st *state) {
 }
 
 // WakeTimeout bounds a connection to a service from outside (a published
-// port, a tcp route, a check): long enough for a sleeping one to start. A
+// port, a check): long enough for a sleeping one to start. A
 // service that is not being woken is answered within dialWait.
 const WakeTimeout = 2 * time.Minute
 

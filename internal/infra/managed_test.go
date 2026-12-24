@@ -56,7 +56,7 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 		declStep("secret", "DB", "name: db"),
 		declStep("config", "Settings", "name: cfg\ndata: {LOG: info}"),
 		declStep("container", "API", "name: api\nimage: nginx:1\nport: [8080]\nvolumes: ['data:/data']"),
-		declStep("route", "Way in", "name: api\nhost: api.localhost\nto: {service: api, port: 8080}"),
+		declStep("domain", "Way in", "name: api.localhost\nto: api"),
 		{ID: "off", Type: NodePrefix + "network", Name: "Off", Disabled: true, Params: map[string]any{}},
 		{ID: "x", Type: "core.set", Name: "Other step"},
 	}
@@ -68,7 +68,7 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 	ref := WorkflowRef{ID: wf.ID, Name: wf.Name}
 
 	out, err := m.Declare(ctx, ws, ref, decl, Opts{DryRun: true})
-	if err != nil || actions(out) != "volume/data=created secret/db=created config/cfg=created container/api=created route/api=created" {
+	if err != nil || actions(out) != "volume/data=created secret/db=created config/cfg=created container/api=created domain/api.localhost=created" {
 		t.Fatalf("plan: %s %v", actions(out), err)
 	}
 	if _, err := m.Get(ctx, ws, "volume", "data"); !errors.Is(err, domain.ErrNotFound) {
@@ -93,7 +93,7 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 	if _, err := m.Edit(ctx, ws, "container", "api", resource.Object{Spec: map[string]any{"copies": 3}}, Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), `the workflow "Shop"`) {
 		t.Fatalf("edit by hand: %v", err)
 	}
-	if _, err := m.Delete(ctx, ws, "route", "api", Opts{}); !errors.Is(err, domain.ErrConflict) {
+	if _, err := m.Delete(ctx, ws, "domain", "api.localhost", Opts{}); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("delete by hand: %v", err)
 	}
 	if _, err := m.Edit(ctx, ws, "secret", "db", resource.Object{Spec: map[string]any{"data": map[string]any{"password": "s3cret"}}}, Opts{}); err != nil {
@@ -122,13 +122,13 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 		t.Fatal("an image declared")
 	}
 
-	// Steps dropped: the route goes, the volume and secret stay with no owner.
+	// Steps dropped: the domain goes, the volume and secret stay with no owner.
 	out, err = m.Declare(ctx, ws, ref, decl[2:4], Opts{})
-	if err != nil || !strings.Contains(actions(out), "route/api=deleted") || !strings.Contains(actions(out), "secret/db=released") || !strings.Contains(actions(out), "volume/data=released") {
+	if err != nil || !strings.Contains(actions(out), "domain/api.localhost=deleted") || !strings.Contains(actions(out), "secret/db=released") || !strings.Contains(actions(out), "volume/data=released") {
 		t.Fatalf("dropped: %s %v", actions(out), err)
 	}
-	if _, err := m.Get(ctx, ws, "route", "api"); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatal("the route stayed")
+	if _, err := m.Get(ctx, ws, "domain", "api.localhost"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatal("the domain stayed")
 	}
 	orphans, _ := m.Orphans(ctx, ws)
 	if len(orphans) != 2 || orphans[0].Meta.ReleasedFrom != "Shop" || orphans[0].Meta.ManagedBy != nil {
@@ -234,7 +234,7 @@ func TestDeclarationsAreChecked(t *testing.T) {
 			t.Errorf("%v: %v, want %q", c.steps[0].Params, err, c.want)
 		}
 	}
-	if kinds := strings.Join(DeclarableKinds(), ","); kinds != "container,service,route,job,volume,secret,config,network" {
+	if kinds := strings.Join(DeclarableKinds(), ","); kinds != "container,service,domain,job,volume,secret,config,network" {
 		t.Fatalf("kinds: %s", kinds)
 	}
 }

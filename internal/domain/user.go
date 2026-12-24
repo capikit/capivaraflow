@@ -34,7 +34,7 @@ type Workspace struct {
 }
 
 // SystemWorkspaceID is the workspace of capivaraflow itself, as kube-system is a
-// cluster's own namespace: it holds what serves the instance (the route of
+// cluster's own namespace: it holds what serves the instance (the domain of
 // the panel) and what its administrators run for everyone. It has no
 // members: every instance administrator is its owner, and nobody else sees
 // it.

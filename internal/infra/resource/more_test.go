@@ -310,12 +310,12 @@ func TestKindsCatalog(t *testing.T) {
 	if Kinds()[0].Name != "container" || KindNames()[0] != "container" {
 		t.Fatal("Kinds must return copies")
 	}
-	k := KindOf("  ROUTES ")
-	if k == nil || k.Name != "route" {
+	k := KindOf("  DOMAINS ")
+	if k == nil || k.Name != "domain" {
 		t.Fatalf("plural/case/space: %+v", k)
 	}
 	k.Name = "mutated"
-	if KindOf("route").Name != "route" {
+	if KindOf("domain").Name != "domain" {
 		t.Fatal("KindOf must return a copy")
 	}
 	for _, n := range []string{"", "s", "podss", "deploy"} {
@@ -351,8 +351,8 @@ func TestKindsCatalog(t *testing.T) {
 	if f, ok := KindOf("secret").Field("data"); !ok || !f.WriteOnly || f.Type != "map" {
 		t.Fatalf("secret data: %+v", f)
 	}
-	if f, ok := KindOf("route").Field("to"); !ok || !f.Required {
-		t.Fatalf("route to: %+v", f)
+	if f, ok := KindOf("domain").Field("to"); !ok || !f.Whole || f.Required {
+		t.Fatalf("domain to: %+v", f)
 	}
 	if len(KindOf("network").FieldNames()) != 0 {
 		t.Fatal("network has no fields")
@@ -363,7 +363,7 @@ func TestKindsCatalog(t *testing.T) {
 	if _, ok := KindOf("build").NewSpec().(*BuildSpec); !ok {
 		t.Fatal("build spec type")
 	}
-	if len(fieldOrder("nope")) != 0 || fieldOrder("volume")["sizeMb"] != 0 || fieldOrder("route")["to"] != 2 {
+	if len(fieldOrder("nope")) != 0 || fieldOrder("volume")["sizeMb"] != 0 || fieldOrder("domain")["to"] != 0 {
 		t.Fatal("field order")
 	}
 }
@@ -491,13 +491,12 @@ func TestPortJSON(t *testing.T) {
 
 func TestDecodeSpecAndEncodeSpec(t *testing.T) {
 	// A nested type error names the nested field.
-	var rs RouteSpec
-	err := DecodeSpec(Object{Kind: "route", Spec: map[string]any{"to": map[string]any{"port": "x"}}}, &rs)
-	if ve := fieldOf(t, err, "to.port"); !strings.Contains(ve.Message, "whole number") {
-		t.Fatalf("message: %v", ve)
-	}
-	for field, v := range map[string]any{"stripPath": "yes", "host": 1, "to": "svc"} {
-		err := DecodeSpec(Object{Kind: "route", Spec: map[string]any{field: v}}, &rs)
+	var ns ServiceSpec
+	err := DecodeSpec(Object{Kind: "service", Spec: map[string]any{"match": map[string]any{"app": 1}}}, &ns)
+	fieldOf(t, err, "match.app")
+	var ds DomainSpec
+	for field, v := range map[string]any{"allow": "yes", "tls": 1, "to": 7} {
+		err := DecodeSpec(Object{Kind: "domain", Spec: map[string]any{field: v}}, &ds)
 		fieldOf(t, err, field)
 	}
 	var js JobSpec
@@ -616,8 +615,8 @@ func TestDiffMore(t *testing.T) {
 }
 
 func TestFieldValueMore(t *testing.T) {
-	route := KindOf("route")
-	tls, _ := route.Field("tls")
+	kind := KindOf("domain")
+	tls, _ := kind.Field("tls")
 	// Enum: the error names the field and the choices.
 	_, err := FieldValue(tls, []string{"maybe"})
 	if ve := fieldOf(t, err, "tls"); ve.Message != "use one of auto, manual, off" {

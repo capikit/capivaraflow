@@ -83,11 +83,10 @@ env:
   DB: {secret: db, key: password}
 volumes: ["data:/var/lib/data:ro"]
 ---
-kind: route
-metadata: {name: web}
+kind: domain
+metadata: {name: api.localhost}
 spec:
-  host: api.localhost
-  to: {service: api, port: 8080}
+  to: api:8080
 ---
 `))
 	if err != nil {
@@ -111,12 +110,12 @@ spec:
 		t.Fatalf("mount: %+v", m)
 	}
 	r := objs[1]
-	if r.Name != "web" || r.Kind != "route" {
-		t.Fatalf("route: %+v", r)
+	if r.Name != "api.localhost" || r.Kind != "domain" {
+		t.Fatalf("domain: %+v", r)
 	}
-	var rs RouteSpec
-	if err := DecodeSpec(r, &rs); err != nil || rs.To.Port != 8080 {
-		t.Fatalf("route spec: %+v %v", rs, err)
+	var ds DomainSpec
+	if err := DecodeSpec(r, &ds); err != nil || ds.To[0].Targets[0].Port != 8080 {
+		t.Fatalf("domain spec: %+v %v", ds, err)
 	}
 
 	// Back out: ports without names are numbers, env values strings.

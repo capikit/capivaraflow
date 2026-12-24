@@ -52,7 +52,7 @@ func moveToProjectCmd(kind, path, prefix string) *cobra.Command {
 		Use:   "move NAME (--project PROJECT | --no-project)",
 		Short: "Move " + article(kind) + " to another project, or out of any project",
 		Long: `Moves ` + article(kind) + ` to another project of the workspace. Its name stays,
-so everything that reaches it by name (networks, routes, volume mounts, steps)
+so everything that reaches it by name (networks, domains, volume mounts, steps)
 keeps working, and nothing restarts.`,
 		Example: fmt.Sprintf("  %s move NAME --project \"Web shop\"\n  %s move NAME --no-project", prefix, prefix),
 		Args:    cobra.ExactArgs(1),
@@ -102,7 +102,7 @@ keeps working, and nothing restarts.`,
 
 func article(kind string) string {
 	switch kind {
-	case "application", "image", "app":
+	case "image", "app":
 		return "an " + kind
 	case "addresses":
 		return "an addresses list"

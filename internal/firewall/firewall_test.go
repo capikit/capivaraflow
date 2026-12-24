@@ -51,10 +51,10 @@ func TestTableRules(t *testing.T) {
 		t.Fatal("an empty table refused")
 	}
 	tb.Compile([]Rule{
-		{Workspace: "ws", Name: "front", Routes: []string{"shop"}, Through: []string{"proxy"}},
-		{Workspace: "ws", Name: "staff", Routes: []string{"admin"}, Allow: []string{"office", "2001:db8::/32"}, Deny: []string{"10.0.0.66"}},
+		{Workspace: "ws", Name: "front", Doors: []string{"shop"}, Through: []string{"proxy"}},
+		{Workspace: "ws", Name: "staff", Doors: []string{"admin"}, Allow: []string{"office", "2001:db8::/32"}, Deny: []string{"10.0.0.66"}},
 		{Workspace: "ws", Name: "watch", Deny: []string{"198.51.100.0/24"}, Mode: ModeObserve},
-		{Workspace: "ws", Name: "typo", Routes: []string{"blog"}, Allow: []string{"ofice"}},
+		{Workspace: "ws", Name: "typo", Doors: []string{"blog"}, Allow: []string{"ofice"}},
 		{Workspace: "other", Name: "all", Deny: []string{"0.0.0.0/0"}},
 	}, lists(map[string][]string{"ws/proxy": {"192.0.2.0/24"}, "ws/office": {"10.0.0.0/8"}, "other/office": {"172.16.0.0/12"}}))
 

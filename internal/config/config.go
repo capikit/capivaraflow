@@ -40,9 +40,9 @@ type Config struct {
 
 	ExecTimeout       time.Duration
 	ExecRetentionDays int
-	// AccessLogDays is how long the access log of routes is kept.
+	// AccessLogDays is how long the access log is kept.
 	AccessLogDays int
-	// TCPPorts is the range of server ports tcp routes may take
+	// TCPPorts is the range of server ports containers may publish
 	// ("30000-30999"; empty: none) and TCPHost the address they listen on.
 	TCPPorts string
 	TCPHost  string
@@ -109,15 +109,15 @@ type Config struct {
 	TLSCertFile string
 	TLSKeyFile  string
 
-	// HTTPAddr and HTTPSAddr are the public listeners for routes (:80, :443).
+	// HTTPAddr and HTTPSAddr are the public listeners for the domains (:80, :443).
 	HTTPAddr  string
 	HTTPSAddr string
-	// RoutesOwnPort: whether routes also answer on capivaraflow's own port
+	// RoutesOwnPort: whether domains also answer on capivaraflow's own port
 	// ("auto", "always", "never").
 	RoutesOwnPort string
 	// PublicHost is capivaraflow's own domain on the public listeners.
 	PublicHost string
-	// ACMEEnabled requests certificates for routes with tls auto.
+	// ACMEEnabled requests certificates for domains with tls auto.
 	ACMEEnabled   bool
 	ACMEEmail     string
 	ACMEDirectory string
@@ -223,8 +223,8 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	fs.String("data-dir", "", "directory for the SQLite database and files (default: /opt/capivaraflow/data for root, ~/.capivaraflow/data for anyone else)")
 	fs.Int("workers", 8, "number of workflow worker goroutines")
 	fs.String("container-engine", "auto", "engine for capivaraflow's containers: auto (built-in when the kernel allows it), builtin, docker or off")
-	fs.String("http-addr", "", "public HTTP listener for routes, e.g. :80")
-	fs.String("https-addr", "", "public HTTPS listener for routes, e.g. :443")
+	fs.String("http-addr", "", "public HTTP listener for the domains, e.g. :80")
+	fs.String("https-addr", "", "public HTTPS listener for the domains, e.g. :443")
 	fs.String("master-key-file", "", "file holding the master key (default: $CAPIVARAFLOW_MASTER_KEY or $CAPIVARAFLOW_MASTER_KEY_FILE)")
 	_ = v.BindPFlag("address", fs.Lookup("address"))
 	_ = v.BindPFlag("port", fs.Lookup("port"))

@@ -85,11 +85,11 @@ func TestAccessLog(t *testing.T) {
 		t.Fatalf("recorded: %+v", got)
 	}
 	w := got[0]
-	if w.Route != "web" || w.WorkspaceID != "ws" || w.Method != "POST" || w.Path != "/cart" || w.Status != 200 || w.IP != "203.0.113.9" ||
+	if w.Route != "web.example.com" || w.WorkspaceID != "ws" || w.Method != "POST" || w.Path != "/cart" || w.Status != 200 || w.IP != "203.0.113.9" ||
 		w.Agent != "test-browser" || w.Service != "a" || w.Bytes != int64(len("a web.example.com")) || w.TLS || w.Host != "web.example.com" {
 		t.Fatalf("request: %+v", w)
 	}
-	if p := got[1]; p.Route != "promo" || p.Status != http.StatusFound || p.Service != "" {
+	if p := got[1]; p.Route != "promo.example.com" || p.Status != http.StatusFound || p.Service != "" {
 		t.Fatalf("app request: %+v", p)
 	}
 	if len(mem.pruned) == 0 || time.Since(mem.pruned[0]) < 13*24*time.Hour {

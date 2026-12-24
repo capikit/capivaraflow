@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -139,7 +140,23 @@ func (m *Desk) workloadObject(ctx context.Context, s domain.Service, vols map[st
 		Spec: resource.EncodeSpec(workloadSpec(s, vols)),
 		Meta: &resource.Meta{CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, CreatedBy: s.CreatedBy}}
 	st := m.orch.Status(s)
+	closed := ""
+	for _, p := range s.Publish {
+		_, _, problem := m.routes().PortState(p.Server)
+		end := domain.ServiceEndpoint{Address: fmt.Sprintf(":%d", p.Server), Target: p.Port, Error: problem}
+		if i := slices.IndexFunc(st.Endpoints, func(e domain.ServiceEndpoint) bool { return e.Address == "" && e.Target == p.Port }); i >= 0 {
+			st.Endpoints[i] = end
+		} else {
+			st.Endpoints = append(st.Endpoints, end)
+		}
+		if problem != "" && closed == "" {
+			closed = fmt.Sprintf("port %d of the server is closed: %s", p.Server, problem)
+		}
+	}
 	o.Status = workloadStatus(s, st)
+	if closed != "" && o.Status.State == resource.StateReady {
+		o.Status.State, o.Status.Reason, o.Status.Message = resource.StateFailed, "PortClosed", closed
+	}
 	return o
 }
 
@@ -155,6 +172,9 @@ func workloadSpec(s domain.Service, vols map[string]string) resource.ContainerSp
 	}
 	for _, p := range s.Ports {
 		cs.Port = append(cs.Port, resource.Port{Port: p.Target, Name: p.Name})
+	}
+	for _, p := range s.Publish {
+		cs.Publish = append(cs.Publish, resource.PublishedPort{Server: p.Server, Port: p.Port})
 	}
 	return cs
 }
@@ -488,6 +508,19 @@ func (m *Desk) saveWorkload(ctx context.Context, ws string, obj resource.Object,
 	for _, p := range cs.Port {
 		svc.Ports = append(svc.Ports, domain.ServicePort{Target: p.Port, Name: p.Name})
 	}
+	for _, p := range cs.Publish {
+		if !slices.ContainsFunc(cs.Port, func(o resource.Port) bool { return o.Port == p.Port }) {
+			return domain.Invalid("publish", fmt.Sprintf("the container listens on no port %d: write it in port too", p.Port))
+		}
+		svc.Publish = append(svc.Publish, domain.PublishedPort{Server: p.Server, Port: p.Port})
+	}
+	if len(svc.Publish) > 0 {
+		publishing.Lock() // two containers cannot take a port at once
+		defer publishing.Unlock()
+		if err := m.routes().PortsFree(ctx, ws, svc.Name, svc.Publish); err != nil {
+			return err
+		}
+	}
 	var err error
 	if svc.ProjectID, err = m.records.ProjectRef(ctx, ws, obj.Project); err != nil {
 		return err
@@ -515,9 +548,17 @@ func (m *Desk) saveWorkload(ctx context.Context, ws string, obj resource.Object,
 	if opt.DryRun {
 		return m.checkService(ctx, svc)
 	}
-	_, _, err = m.SaveService(ctx, svc)
-	return err
+	was, _ := m.orch.Get(ctx, ws, svc.Name)
+	if _, _, err = m.SaveService(ctx, svc); err != nil {
+		return err
+	}
+	if len(svc.Publish)+len(was.Publish) > 0 {
+		return m.routes().Reload(ctx)
+	}
+	return nil
 }
+
+var publishing sync.Mutex
 
 // checkService checks a container without saving it.
 func (m *Desk) checkService(ctx context.Context, svc domain.Service) error {
@@ -540,7 +581,11 @@ func (m *Desk) removeWorkload(ctx context.Context, ws, name string) error {
 	if m.orch == nil {
 		return desk.ErrUnavailable
 	}
+	was, _ := m.orch.Get(ctx, ws, name)
 	_, err := m.orch.Remove(ctx, ws, name)
+	if err == nil && len(was.Publish) > 0 {
+		err = m.routes().Reload(ctx) // its ports close
+	}
 	return err
 }
 
@@ -587,6 +632,8 @@ func (m *Desk) workloadAction(ctx context.Context, ws string, obj *resource.Obje
 		return m.execIn(ctx, s, desk.ArgString(args, "copy"), argStrings(args, "command"))
 	case "request":
 		return m.Request(ctx, ws, s.Name, desk.ArgInt(args, "port"), desk.ArgString(args, "method"), desk.ArgString(args, "path"), desk.ArgString(args, "body"))
+	case "visits":
+		return m.routes().Visits(ctx, ws, ref(s), args)
 	case "events":
 		return m.objectEvents(ctx, ws, domain.EventKindApplication, s.Name)
 	case "revisions":

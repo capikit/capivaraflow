@@ -99,12 +99,15 @@ func targetPort(spec resource.ServiceSpec, port int) (int, error) {
 
 // DialService connects to a port of a service: the one a container
 // comes with, or one of one's own, which picks among the workloads it
-// reaches by their ready copies. Routes go through it.
+// reaches by their ready copies. Port 0 is its first. Domains go through it.
 func (m *Desk) DialService(ctx context.Context, ws, name string, port int) (net.Conn, error) {
 	if m.orch == nil {
 		return nil, desk.ErrUnavailable
 	}
-	if _, err := m.orch.Get(ctx, ws, name); err == nil {
+	if s, err := m.orch.Get(ctx, ws, name); err == nil {
+		if port == 0 && len(s.Ports) > 0 {
+			port = s.Ports[0].Target
+		}
 		return m.orch.DialService(ctx, ws, name, port)
 	}
 	_, spec, ok := m.labelService(ctx, ws, name)
@@ -316,10 +319,9 @@ func (k serviceKind) Save(ctx context.Context, ws string, obj resource.Object, c
 	return err
 }
 
-// serviceName reports whether name may name a service (and a route's target).
+// serviceName reports whether name may name a service (and what a domain leads to).
 func serviceName(name string) bool {
-	err := (&domain.Route{Name: name, Host: "x.example.com", Service: "x", Port: 1}).Normalize()
-	return err == nil
+	return domain.ValidServiceName(name)
 }
 
 func (k serviceKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
@@ -329,13 +331,13 @@ func (k serviceKind) Remove(ctx context.Context, ws string, obj resource.Object,
 	if _, _, ok := k.m.labelService(ctx, ws, obj.Name); !ok {
 		return fmt.Errorf("%w: service %q", domain.ErrNotFound, obj.Name)
 	}
-	routes, err := k.m.routes().RoutesTo(ctx, ws, obj.Name)
+	routes, err := k.m.routes().LeadingTo(ctx, ws, "service", obj.Name)
 	if err != nil {
 		return err
 	}
 	var by []string
 	for _, name := range routes {
-		if ref := "route/" + name; !desk.Dropped(ctx, ref) {
+		if ref := "domain/" + name; !desk.Dropped(ctx, ref) {
 			by = append(by, ref)
 		}
 	}
@@ -361,7 +363,46 @@ func (k serviceKind) Act(ctx context.Context, ws string, obj *resource.Object, a
 	return nil, domain.Invalid("action", "unknown action "+action)
 }
 
-// ServicePort finds the port a route reaches a service on: the one given,
+// ServiceKind is what a name others reach means: a container, a service of
+// one's own, or nothing.
+func (m *Desk) ServiceKind(ctx context.Context, ws, name string) string {
+	if m.orch == nil {
+		return ""
+	}
+	if s, err := m.orch.Get(ctx, ws, name); err == nil && s.Name == name {
+		return "container"
+	}
+	if _, _, ok := m.labelService(ctx, ws, name); ok {
+		return "service"
+	}
+	for _, kind := range []string{"container", "service"} {
+		if desk.IsPlanned(ctx, kind, name) {
+			return kind
+		}
+	}
+	return ""
+}
+
+// Published are the ports containers publish, in one workspace or in all.
+func (m *Desk) Published(ctx context.Context, ws string) ([]domain.Route, error) {
+	if m.orch == nil {
+		return nil, nil
+	}
+	list, err := m.orch.List(ctx, ws, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Route
+	for _, s := range list {
+		for _, p := range s.Publish {
+			out = append(out, domain.Route{ID: s.ID, WorkspaceID: s.WorkspaceID, ProjectID: s.ProjectID, Name: ref(s),
+				Protocol: domain.ProtocolTCP, ListenPort: p.Server, Service: s.Name, Port: p.Port})
+		}
+	}
+	return out, nil
+}
+
+// ServicePort finds the port a domain reaches a service on: the one given,
 // checked, or the service's first.
 func (m *Desk) ServicePort(ctx context.Context, ws, name string, port int) (int, error) {
 	if m.orch == nil {
@@ -379,10 +420,10 @@ func (m *Desk) ServicePort(ctx context.Context, ws, name string, port int) (int,
 	} else if pp, ok := desk.PlannedPorts(ctx, name); ok {
 		ports = pp
 	} else {
-		return 0, domain.Invalid("to", fmt.Sprintf("there is no service %q; a container with a port makes one", name))
+		return 0, domain.Invalid("to", fmt.Sprintf("there is no container %q", name))
 	}
 	if len(ports) == 0 {
-		return 0, domain.Invalid("to", fmt.Sprintf("service %s has no ports", name))
+		return 0, domain.Invalid("to", fmt.Sprintf("the container %s says no port: set the one its program listens on (port: 8080)", name))
 	}
 	if port == 0 {
 		return ports[0], nil
@@ -392,7 +433,7 @@ func (m *Desk) ServicePort(ctx context.Context, ws, name string, port int) (int,
 			return port, nil
 		}
 	}
-	return 0, domain.Invalid("to", fmt.Sprintf("service %s has no port %d", name, port))
+	return 0, domain.Invalid("to", fmt.Sprintf("%s has no port %d", name, port))
 }
 
 // Answering is how many ready copies a service has (one asleep counts: a

@@ -403,8 +403,6 @@ func createExample(k resource.Kind) string {
 	switch k.Name {
 	case "container":
 		return "  capi infra container create api --image ghcr.io/me/api:1.2 --port 8080 --copies 3\n  capi infra container create db --image postgres:17 --port 5432 --env POSTGRES_PASSWORD=secret:db/password --volumes /var/lib/postgresql/data\n  capi infra container create api -f api.yaml"
-	case "route":
-		return "  capi infra route create api --host api.example.com --to '{\"service\": \"api\", \"port\": 8080}'\n  capi infra route create shop --host shop.example.com --set to.app=shop\n  capi infra route create web --host '*.example.com' --to '{\"split\": [{\"service\": \"v1\", \"port\": 80, \"weight\": 9}, {\"service\": \"v2\", \"port\": 80, \"weight\": 1}]}'"
 	case "job":
 		return "  capi infra job create backup --image alpine:3 --command sh,-c,'tar czf /backup/x.tgz /data' --schedule '0 3 * * *'"
 	case "volume":
@@ -418,11 +416,11 @@ func createExample(k resource.Kind) string {
 	case "addresses":
 		return "  capi infra addresses create office --cidrs 203.0.113.7 --hostnames home.example.org"
 	case "firewall":
-		return "  capi infra firewall create staff --routes admin --allow office --mode observe"
+		return "  capi infra firewall create staff --domains admin.example.com --allow office --mode observe"
 	case "service":
 		return "  capi infra service create web --match app=web --ports 80"
 	case "domain":
-		return "  capi infra domain create example.com"
+		return "  capi infra domain create shop.example.com --to site\n  capi infra domain create example.com --to /=site --to /api=api\n  capi infra domain create api.example.com --to '{\"api\": 90, \"api-next\": 10}'\n  capi infra domain create admin.example.com --to admin --allow office"
 	case "image":
 		return "  capi infra image create nginx:1.27-alpine\n  capi infra image create ghcr.io/me/api:1.2 --registry ghcr"
 	case "build":
@@ -635,7 +633,7 @@ func printAction(action string, out any, output string) error {
 	return render(output, out, nil)
 }
 
-// accessShaped reports whether a list is a route's access log or usage.
+// accessShaped reports whether a list is an access log or the usage of the domains.
 func accessShaped(list []any) bool {
 	if len(list) == 0 {
 		return true
@@ -650,8 +648,8 @@ func accessShaped(list []any) bool {
 	return req || (status && path)
 }
 
-// printAccess shows a route's requests one per line, the way a web server
-// logs them, or each route's usage as a table.
+// printAccess shows the requests that came in one per line, the way a web server
+// logs them, or each domain's usage as a table.
 func printAccess(action string, list []any) {
 	if len(list) == 0 {
 		if action == "usage" {
@@ -668,7 +666,7 @@ func printAccess(action string, list []any) {
 	str := func(v any) string { s, _ := v.(string); return s }
 	if action == "usage" {
 		t := newTable()
-		t.head("ROUTE", "REQUESTS", "5XX", "4XX", "SENT", "AVG", "MAX", "LAST")
+		t.head("DOMAIN", "REQUESTS", "5XX", "4XX", "SENT", "AVG", "MAX", "LAST")
 		for _, x := range list {
 			m, _ := x.(map[string]any)
 			t.row(str(m["route"]), fmt.Sprint(num(m["requests"])), fmt.Sprint(num(m["errors"])), fmt.Sprint(num(m["clientErrors"])),
@@ -1137,7 +1135,9 @@ func isResourceFile(data []byte) bool {
 			continue
 		}
 		if v, ok := strings.CutPrefix(l, "kind:"); ok {
-			return resource.KindOf(strings.Trim(strings.TrimSpace(v), `"'`)) != nil
+			kind := strings.Trim(strings.TrimSpace(v), `"'`)
+			// One of a kind of before too: it is told how to write it now.
+			return resource.KindOf(kind) != nil || resource.Gone(kind) != ""
 		}
 		if strings.HasPrefix(l, "apiVersion:") {
 			continue

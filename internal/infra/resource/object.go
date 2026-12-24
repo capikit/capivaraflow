@@ -1,5 +1,5 @@
 // Package resource is capivaraflow's infrastructure model as every interface
-// sees it: the kinds of resources (container, service, route, domain, job,
+// sees it: the kinds of resources (container, service, domain, job,
 // volume, secret, config, network, image, build), the one shape an object has
 // in the REST API, YAML files, the CLI, MCP and the assistant, the verbs and
 // actions each kind takes, and how a change is merged and compared.
@@ -447,10 +447,10 @@ func ValidImageName(name string) error {
 var domainRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // ValidDomainName checks a domain used as a name (example.com,
-// shop.localhost).
+// shop.localhost, *.example.com).
 func ValidDomainName(name string) error {
-	if len(name) > 128 || !domainRe.MatchString(name) {
-		return domain.Invalid("name", "a domain, like example.com or shop.localhost, without http://, a port or *")
+	if len(name) > 128 || !domainRe.MatchString(strings.TrimPrefix(name, "*.")) {
+		return domain.Invalid("name", "a domain, like example.com or shop.localhost, or *.example.com, without http:// or a port")
 	}
 	return nil
 }

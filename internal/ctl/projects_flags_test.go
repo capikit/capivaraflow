@@ -6,7 +6,7 @@ import "testing"
 // already reads as several, so it is an "addresses list".
 func TestKindNamesInHelp(t *testing.T) {
 	for kind, want := range map[string][2]string{
-		"route":     {"a route", "routes"},
+		"domain":    {"a domain", "domains"},
 		"image":     {"an image", "images"},
 		"addresses": {"an addresses list", "addresses lists"},
 	} {

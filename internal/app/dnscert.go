@@ -57,7 +57,7 @@ func (a *App) setupDNSCert(ctx context.Context) *dnscert.Manager {
 	m.OnChange = func() {
 		a.privateListeners()
 		if err := a.Routes.Reload(context.WithoutCancel(ctx)); err != nil {
-			a.Log.Warn("routes: load", "error", err)
+			a.Log.Warn("domains: load", "error", err)
 		}
 	}
 	var saved *dnscert.Settings

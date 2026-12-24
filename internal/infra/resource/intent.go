@@ -10,7 +10,7 @@ import (
 // Intents are the layer above the kinds: what a person wants to run ("an
 // API", "a database", "a site", "a scheduled task"), in a handful of plain
 // settings. Each one becomes the resources that do it (a container and
-// its route, a volume and a secret…), named after it and with the defaults
+// its domain, a volume and a secret…), named after it and with the defaults
 // one would otherwise have to know. Nothing is hidden: the resources show
 // on the Infrastructure page as any other, managed by the workflow whose
 // step declares the intent.
@@ -165,7 +165,7 @@ func obj(kind, name string, spec map[string]any) Object {
 	return Object{Kind: kind, Name: name, Spec: spec}
 }
 
-// web is the container and route of something that answers HTTP.
+// web is the container and domain of something that answers HTTP.
 func web(p intentValues, defaultHealth string) ([]Object, error) {
 	name := p.str("name")
 	port, err := p.positive("port")
@@ -200,7 +200,7 @@ func web(p intentValues, defaultHealth string) ([]Object, error) {
 	}
 	out := []Object{obj("container", name, spec)}
 	if domain := p.str("domain"); domain != "" {
-		out = append(out, obj("route", name, map[string]any{"host": domain, "to": map[string]any{"service": name, "port": port}}))
+		out = append(out, obj("domain", domain, map[string]any{"to": "container/" + name}))
 	}
 	return out, nil
 }
@@ -244,7 +244,7 @@ var intents = []Intent{
 	{
 		Name: "api", Title: "Run an API", Icon: "server", Main: "container",
 		Help:  "A program that answers HTTP, kept running: copies of an image, restarted when they stop, updated one by one, with an address when a domain is given.",
-		Makes: "a container NAME and, with a domain, a route NAME to it",
+		Makes: "a container NAME and, with a domain, that domain leading to it",
 		Params: []IntentParam{
 			{Name: "name", Label: "Name", Type: "string", Required: true, Help: "lower-case letters, digits and '-'; other steps and containers reach it at http://NAME:PORT"},
 			{Name: "image", Label: "Image", Type: "string", Required: true, Help: "the image to run, e.g. ghcr.io/me/api:1.2 or one built here (local/api)"},
@@ -260,7 +260,7 @@ var intents = []Intent{
 	{
 		Name: "site", Title: "Run a site", Icon: "globe", Main: "container",
 		Help:  "A site at a domain: an image that serves pages, kept running, with HTTPS at its address.",
-		Makes: "a container NAME and a route NAME at the domain",
+		Makes: "a container NAME and the domain leading to it",
 		Params: []IntentParam{
 			{Name: "name", Label: "Name", Type: "string", Required: true, Help: "lower-case letters, digits and '-'"},
 			{Name: "image", Label: "Image", Type: "string", Required: true, Help: "the image that serves the site, e.g. one built here from its files (local/site)"},
