@@ -17,8 +17,8 @@ type Node interface {
 | `Type` | stable id, `<family>.<action>` (`http.request`, `ssh.command`). Never rename a published type; add a new version instead |
 | `DisplayName`, `Description` | our own wording, never copied from other products |
 | `Category` | `trigger`, `logic`, `data`, `ai`, `infra`, `communication`, `http`. Drives grouping |
-| `Layer` | `flow`, `data`, `apps` or `infra`: the part of capivaraflow the step belongs to, shown by its wire colour and palette tab. Empty: `infra` for the infra category, `flow` otherwise |
-| `Product` | Only for integrations with an outside product (`Docker`, `Telegram`, `Jenkins`, `AWX`): the palette lists them under Integrations by product. The rest of the interface never names other products |
+| `Layer` | `flow`, `data`, `apps` or `infra`: the part of capivaraflow the step belongs to, shown by its wire colour. Empty: `infra` for the infra category, `flow` otherwise |
+| `Product` | Only for integrations with an outside product (`Docker`, `Telegram`, `Slack`): the step picker shows one entry per product, with its logo, holding every step that names it, built in or from a module. Always set it for those. The rest of the interface never names other products |
 | `Kind` | `trigger`, `action` or `logic` |
 | `Risk` | `read`, `write` or `destructive`. Drives approvals (see [agent.md](agent.md)). Be honest: anything that changes external state is at least `write` |
 | `RiskBy` | refines `Risk` by a parameter value (`operation`: list is read, remove destructive). `Risk` stays the highest level; `nodes.RiskFor` gives one node's level |

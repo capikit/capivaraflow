@@ -4,6 +4,7 @@ name: To Do
 description: Lists and tasks of Microsoft To Do.
 product: Microsoft To Do
 icon: badge-check
+brand: microsoft
 license: Apache-2.0
 hosts: [graph.microsoft.com]
 credentials:

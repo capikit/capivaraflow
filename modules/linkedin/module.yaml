@@ -4,6 +4,7 @@ name: LinkedIn
 description: Publish posts on LinkedIn as the connected person.
 product: LinkedIn
 icon: users
+brand: linkedin
 license: Apache-2.0
 hosts: [api.linkedin.com]
 credentials:

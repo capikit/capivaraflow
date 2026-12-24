@@ -4,6 +4,7 @@ name: Slack
 description: Messages and channels of a Slack workspace.
 product: Slack
 icon: message-square
+brand: slack
 license: Apache-2.0
 hosts: [slack.com]
 credentials:

@@ -23,14 +23,15 @@
 	} = $props();
 
 	const logo = $derived(brandFor(type, node));
+	const box = $derived(logo?.box ?? 24);
 	const Icon = $derived(iconFor(type?.icon));
 </script>
 
 {#if logo}
-	<!-- The logos fill their 24px box edge to edge; the wider view box gives
+	<!-- The logos fill their box edge to edge; the wider view box gives
 	     them the same margin as the line icons beside them. -->
 	<svg
-		viewBox="-2 -2 28 28"
+		viewBox="{-box / 12} {-box / 12} {(box * 7) / 6} {(box * 7) / 6}"
 		class={cls}
 		{style}
 		fill="currentColor"

@@ -35,7 +35,7 @@ capivaraflow**: they are embedded in the binary, loaded at start, updated with i
 cannot be removed (`included` in the list). Installing a module with the same name takes
 its place only while the installed one has a newer version. Any other module is
 installed for the whole instance into `<data_dir>/modules/<module>/`, and its steps show
-up in every palette, under Integrations, by product. Installing a newer version
+up in the step picker inside their product, together with any built-in steps for it. Installing a newer version
 replaces the old one in place; workflows keep working because step types do not
 change. Removing a module leaves workflows that use its steps failing with an unknown step
 until it is installed again; it is refused while active workflows start with one of its
@@ -314,13 +314,11 @@ draw it instead of `icon`, in the same colour the icon would have (the step's la
 category colour), so every mark reads the same way in light and dark mode. The interface
 carries only the logos it imports one by one in `internal/ui/web/src/lib/brands.ts`; a
 slug it does not carry, or a module without `brand`, shows `icon`. `openai` is the one
-logo not from simple-icons (it has none): it comes from the AI providers' logos below. An official module's
-brand must be in that file (`go test ./internal/modules` checks it). Some products have
-no logo in simple-icons (it removed several on their owners' request, such as Microsoft's
-and Amazon's, LinkedIn and Slack): leave `brand` out for them, so they keep their icon.
-Official modules without a logo today: excel-online, exchange-rates,
-linkedin, microsoft-teams, microsoft-todo, monday, onedrive, openweather,
-outlook, pipedrive, s3-storage and slack-app.
+logo not from simple-icons (it has none): it comes from the AI providers' logos below. Amazon, LinkedIn,
+Microsoft and Slack come from Ionicons. An official module's
+brand must be in that file (`go test ./internal/modules` checks it). Official modules
+without a logo today, so they show their icon: exchange-rates, monday, openweather and
+pipedrive.
 
 ## Writing one
 

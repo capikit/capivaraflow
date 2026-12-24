@@ -6,7 +6,7 @@ import {
 	Sigma, CopyMinus, Replace, GitCompare, CalendarClock, ShieldCheck, BadgeCheck, CodeXml, FileCode, FileType,
 	Sheet, Braces, FilePlus, FileInput,
 	Repeat, OctagonX, Reply, UserCheck, Siren, ClipboardList, Rss,
-	FileCog, TextCursorInput, Package, Activity, UserCog, BrickWall, Type as TypeIcon
+	FileCog, TextCursorInput, Package, Activity, UserCog, BrickWall, Table2, Zap, Share2, Type as TypeIcon
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
 import type { GraphNode, NodeType } from './types';
@@ -17,6 +17,7 @@ const icons: Record<string, Component<any>> = {
 	'git-branch': GitBranch, globe: Globe, group: Group, hammer: Hammer, 'key-round': KeyRound, 'list-end': ListEnd,
 	mail: Mail, merge: Merge, 'message-square': MessageSquare, 'pen-line': PenLine, play: Play, send: Send,
 	'file-cog': FileCog, 'text-cursor-input': TextCursorInput, package: Package, activity: Activity, 'user-cog': UserCog, 'brick-wall': BrickWall,
+	table: Table2, zap: Zap, 'share-2': Share2,
 	server: Server, sparkles: Sparkles, split: Split, terminal: Terminal, timer: Timer, ungroup: Ungroup,
 	webhook: Webhook, workflow: Workflow, 'list-filter': ListFilter, layers: Layers, 'corner-down-right': CornerDownRight, network: Network, 'hard-drive': HardDrive,
 	// Data shaping and formats.
