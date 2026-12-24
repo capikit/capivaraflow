@@ -143,6 +143,12 @@ are recreated as they were (a volume's links point inside its container), but no
 written through a link that leads outside those folders.
 
 
+## Official modules
+
+They are part of the binary, so the release's signature covers them, and installing one
+downloads nothing. Only an administrator signed in to the panel installs or removes one,
+never an API key; both are audited.
+
 ## Community modules
 
 Modules made by other people (`internal/modules`, [modules.md](modules.md)) are held to

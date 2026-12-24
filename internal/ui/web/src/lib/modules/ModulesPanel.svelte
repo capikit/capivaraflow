@@ -5,7 +5,7 @@
 	import { api, ApiError } from '#lib/api.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import { loadCatalog, session } from '#lib/session.svelte.js';
+	import { installOfficial, loadCatalog, session } from '#lib/session.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -15,33 +15,11 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import type { ModuleInfo } from '#lib/types.js';
 	import StepIcon from '#lib/components/StepIcon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 
-	type ModuleInfo = {
-		module: string;
-		version: string;
-		name: string;
-		description?: string;
-		license?: string;
-		icon?: string;
-		logo?: string;
-		logoDark?: string;
-		brand?: string;
-		hosts: string[];
-		nodes: string[];
-		triggers: string[];
-		credentials: string[];
-		source?: string;
-		/** Official: it comes with capivaraflow and is updated with it. */
-		included?: boolean;
-		/** Written by someone else; nobody at capivaraflow checked it. */
-		community?: boolean;
-		digest?: string;
-		error?: string;
-	};
-
-	let mods = $state<ModuleInfo[]>([]);
+	const mods = $derived(session.modules);
 	let allowed = $state(false);
 	let query = $state('');
 	let source = $state('');
@@ -59,15 +37,9 @@
 	);
 	const community = $derived(mods.filter((m) => !m.included));
 
-	async function load() {
-		const [list, options] = await Promise.all([
-			api.get<ModuleInfo[]>('/modules'),
-			api.get<{ community: boolean }>('/modules/options')
-		]);
-		mods = list;
-		allowed = options.community;
-	}
-	onMount(load);
+	onMount(async () => {
+		allowed = (await api.get<{ community: boolean }>('/modules/options')).community;
+	});
 
 	const failed = (err: unknown) =>
 		toast.error(err instanceof ApiError ? err.message : t('error.generic'));
@@ -115,7 +87,7 @@
 			toast.success(t('module.installed', { name: m.name, version: m.version }));
 			seen = null;
 			source = '';
-			await Promise.all([load(), loadCatalog()]);
+			await loadCatalog();
 		} catch (err) {
 			failed(err);
 		} finally {
@@ -123,11 +95,25 @@
 		}
 	}
 
+	// The official module being installed.
+	let adding = $state('');
+	async function add(m: ModuleInfo) {
+		adding = m.module;
+		try {
+			await installOfficial(m);
+			toast.success(t('module.ready', { name: m.name }));
+		} catch (err) {
+			failed(err);
+		} finally {
+			adding = '';
+		}
+	}
+
 	async function remove(m: ModuleInfo) {
 		if (
 			!(await confirmAction({
 				title: t('module.remove.confirm', { name: m.name }),
-				body: t('module.remove.body'),
+				body: t(m.included ? 'module.remove.official' : 'module.remove.body'),
 				action: t('Remove'),
 				destructive: true
 			}))
@@ -135,7 +121,7 @@
 			return;
 		try {
 			await api.del(`/modules/${m.module}`);
-			await Promise.all([load(), loadCatalog()]);
+			await loadCatalog();
 		} catch (err) {
 			failed(err);
 		}
@@ -155,6 +141,14 @@
 	{#each m.hosts as h (h)}<code class="rounded bg-muted px-1 break-all">{h}</code>{/each}
 {/snippet}
 
+{#snippet removeButton(m: ModuleInfo)}
+	<Tip text={t('Remove')}>
+		{#snippet trigger(props)}
+			<Button {...props} variant="ghost" size="icon-sm" aria-label={t('module.remove.name', { name: m.name })} onclick={() => remove(m)}><Trash2 /></Button>
+		{/snippet}
+	</Tip>
+{/snippet}
+
 <div class="flex flex-col gap-8">
 	<div class="flex flex-col gap-3">
 		<div>
@@ -165,16 +159,24 @@
 			<Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
 			<Input class="pl-9" placeholder={t('module.search')} aria-label={t('module.search')} bind:value={query} />
 		</div>
-		<ul class="grid max-h-96 gap-x-4 overflow-y-auto rounded-xl border bg-card p-2 sm:grid-cols-2">
+		<ul class="max-h-96 overflow-y-auto rounded-xl border bg-card p-2">
 			{#each official as m (m.module)}
-				<li class="flex items-start gap-3 rounded-lg px-2 py-2.5">
-					<StepIcon type={asType(m)} class="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+				<li class="flex items-center gap-3 rounded-lg px-2 py-2">
+					<StepIcon type={asType(m)} class="size-5 shrink-0 text-muted-foreground" />
 					<div class="min-w-0 flex-1">
 						<div class="text-sm font-medium">{m.name}</div>
 						<p class="text-[13px] {m.error ? 'text-destructive' : 'text-muted-foreground'}">
 							{m.error ?? tn(m.description ?? '')}
 						</p>
 					</div>
+					{#if m.installed}
+						<Badge variant="secondary">{t('module.on')}</Badge>
+						{#if session.user?.isAdmin}{@render removeButton(m)}{/if}
+					{:else if session.user?.isAdmin && !m.error}
+						<Button variant="outline" size="sm" disabled={!!adding} aria-label={t('steps.module.install', { name: m.name })} onclick={() => add(m)}>
+							{#if adding === m.module}<Spinner />{/if}{t('module.install')}
+						</Button>
+					{/if}
 				</li>
 			{:else}
 				<li class="px-2 py-3 text-sm text-muted-foreground">{t('steps.none')}</li>
@@ -214,11 +216,7 @@
 							{/if}
 						</div>
 						{#if session.user?.isAdmin}
-							<Tip text={t('Remove')}>
-								{#snippet trigger(props)}
-									<Button {...props} variant="ghost" size="icon-sm" aria-label={t('Remove')} onclick={() => remove(m)}><Trash2 /></Button>
-								{/snippet}
-							</Tip>
+							{@render removeButton(m)}
 						{/if}
 					</li>
 				{/each}

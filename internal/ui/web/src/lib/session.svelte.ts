@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { User, Workspace, NodeType, CredentialType, Provider } from './types';
+import type { User, Workspace, NodeType, CredentialType, ModuleInfo, Provider } from './types';
 import { setLocale, setModuleTexts, i18n, tn, type Locale } from './i18n/index.svelte';
 
 // App-wide state: who is signed in, which workspace is open, and catalogs
@@ -10,6 +10,7 @@ export const session = $state({
 	wsId: '' as string,
 	nodeTypes: [] as NodeType[],
 	credentialTypes: [] as CredentialType[],
+	modules: [] as ModuleInfo[],
 	providers: [] as Provider[],
 	loaded: false
 });
@@ -56,13 +57,21 @@ export async function loadSession() {
 
 /** Loads the step and connection types (again after a module changes). */
 export async function loadCatalog() {
-	const [nt, ct] = await Promise.all([
+	const [nt, ct, mods] = await Promise.all([
 		api.get<NodeType[]>('/node-types'),
 		api.get<CredentialType[]>('/credential-types'),
+		api.get<ModuleInfo[]>('/modules'),
 		loadModuleTexts(i18n.locale)
 	]);
 	rawNodeTypes = nt;
 	rawCredentialTypes = ct;
+	session.modules = mods;
+}
+
+/** Makes an official module's steps available on this server (administrators). */
+export async function installOfficial(m: ModuleInfo) {
+	await api.put(`/modules/${m.module}`, {});
+	await loadCatalog();
 }
 
 /** The texts modules bring in the person's language; English is what the types already say. */

@@ -133,6 +133,9 @@
 						onValueChange={() => { data = {}; error = ''; }}
 					/>
 				{/if}
+				{#if !types?.length && session.modules.some((m) => m.included && !m.installed)}
+					<Field.FieldDescription>{t('cred.modules')}</Field.FieldDescription>
+				{/if}
 			</Field.Field>
 		{/if}
 		<Field.Field>

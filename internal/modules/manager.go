@@ -52,7 +52,11 @@ type Info struct {
 	Credentials []string `json:"credentials"`
 	Source      string   `json:"source,omitempty"`
 	InstalledAt string   `json:"installedAt,omitempty"`
-	Included    bool     `json:"included,omitempty"` // it comes with capivaraflow (cannot be removed)
+	Included    bool     `json:"included,omitempty"` // official: it comes with capivaraflow
+	// Installed: its steps can be used. An official module waits in the list
+	// until an administrator installs it.
+	Installed bool     `json:"installed"`
+	Adds      []string `json:"adds"` // the names of its steps and triggers
 	// Community: written by someone else and installed by an administrator;
 	// capivaraflow's authors did not check it.
 	Community bool `json:"community,omitempty"`
@@ -66,6 +70,9 @@ type installed struct {
 	types []string
 	creds []string
 	face  face
+	// what the registry holds while the module is installed
+	nodes     []nodes.Node
+	credTypes []nodes.CredentialType
 }
 
 // Manager loads modules from a directory into the node registry and
@@ -80,9 +87,11 @@ type Manager struct {
 	// Reserved reports whether a module id is a prefix of capivaraflow's own
 	// step types (http, table...), so a module never mixes with them.
 	Reserved func(module string) bool
-	// Included holds the modules that come with capivaraflow, one folder each.
-	// Their names are theirs: no other module is installed with one.
+	// Included holds the official modules, which come with capivaraflow, one
+	// folder each. Their names are theirs: no other module is installed with one.
 	Included fs.FS
+	// Choices remembers which official modules are installed. Without it all are.
+	Choices Choices
 	// InUse counts the active workflows that start with one of these
 	// trigger types. A module whose triggers are in use is not removed,
 	// and an update may not drop them.
@@ -102,7 +111,7 @@ func (m *Manager) LoadAll() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.mods, m.bad = map[string]*installed{}, map[string]string{}
-	m.loadIncluded("")
+	m.loadIncluded()
 	entries, err := os.ReadDir(m.Dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -124,15 +133,15 @@ func (m *Manager) LoadAll() error {
 	return nil
 }
 
-// loadIncluded registers the modules that come with capivaraflow (only the
-// one named only, when given). Callers hold mu.
-func (m *Manager) loadIncluded(only string) {
+// loadIncluded reads the official modules and registers the installed ones.
+// Callers hold mu.
+func (m *Manager) loadIncluded() {
 	if m.Included == nil {
 		return
 	}
 	entries, _ := fs.ReadDir(m.Included, ".")
 	for _, e := range entries {
-		if !e.IsDir() || (only != "" && e.Name() != only) {
+		if !e.IsDir() {
 			continue
 		}
 		sub, err := fs.Sub(m.Included, e.Name())
@@ -142,10 +151,11 @@ func (m *Manager) loadIncluded(only string) {
 		if err != nil {
 			m.bad[e.Name()] = err.Error()
 			if m.Log != nil {
-				m.Log.Warn("included module not loaded", "module", e.Name(), "err", err)
+				m.Log.Warn("official module not loaded", "module", e.Name(), "err", err)
 			}
 		}
 	}
+	m.settle()
 }
 
 // load reads a module directory and registers it. Callers hold mu.
@@ -187,6 +197,7 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 	in := &installed{info: infoOf(man), face: look}
 	in.info.Included = dir == ""
 	in.info.Community = dir != ""
+	in.info.Installed = dir != ""
 	man.community = dir != ""
 	var ns []nodes.Node
 	for _, spec := range man.Nodes {
@@ -225,8 +236,11 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 	if old := m.mods[man.Module]; old != nil {
 		m.Registry.Unregister(old.types, old.creds)
 	}
-	m.Registry.Register(ns...)
-	m.Registry.RegisterCredential(cs...)
+	in.nodes, in.credTypes = ns, cs
+	if dir != "" { // the official ones wait for settle
+		m.Registry.Register(ns...)
+		m.Registry.RegisterCredential(cs...)
+	}
 	if b, err := fs.ReadFile(fsys, sourceFile); err == nil && dir != "" {
 		var src struct{ Source, InstalledAt, Digest string }
 		if json.Unmarshal(b, &src) == nil {
@@ -240,12 +254,16 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 
 func infoOf(man Manifest) Info {
 	in := Info{Module: man.Module, Version: man.Version, Name: man.Name, Description: man.Description, Product: man.Product,
-		Icon: man.Icon, Logo: man.logo, LogoDark: man.logoDark, Brand: man.Brand, License: man.License, Hosts: man.Hosts, Nodes: []string{}, Triggers: triggerTypes(man), Credentials: []string{}}
+		Icon: man.Icon, Logo: man.logo, LogoDark: man.logoDark, Brand: man.Brand, License: man.License, Hosts: man.Hosts, Nodes: []string{}, Triggers: triggerTypes(man), Credentials: []string{}, Adds: []string{}}
 	if isLogo(in.Icon) {
 		in.Icon = "puzzle"
 	}
 	for _, n := range man.Nodes {
 		in.Nodes = append(in.Nodes, man.Module+"."+n.Type)
+		in.Adds = append(in.Adds, n.DisplayName)
+	}
+	for _, t := range man.Triggers {
+		in.Adds = append(in.Adds, t.DisplayName)
 	}
 	for _, c := range man.Credentials {
 		in.Credentials = append(in.Credentials, man.CredentialType(c.Name))
@@ -318,14 +336,15 @@ func (m *Manager) List() []Info {
 		out = append(out, in.info)
 	}
 	for name, e := range m.bad {
-		out = append(out, Info{Module: name, Name: name, Error: e, Hosts: []string{}, Nodes: []string{}, Triggers: []string{}, Credentials: []string{}})
+		out = append(out, Info{Module: name, Name: name, Error: e, Hosts: []string{}, Nodes: []string{}, Triggers: []string{}, Credentials: []string{}, Adds: []string{}})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Module < out[j].Module })
 	return out
 }
 
-// Remove uninstalls a module. Workflows that use its steps fail with an
-// unknown step type until it is installed again.
+// Remove uninstalls a module. Workflows that use a community module's steps
+// fail with an unknown step type until it is installed again; an official one
+// in use is not removed.
 func (m *Manager) Remove(id string) error {
 	if !idRe.MatchString(id) {
 		return fmt.Errorf("unknown module %q", id)
@@ -337,11 +356,14 @@ func (m *Manager) Remove(id string) error {
 	if !ok && !bad {
 		return fmt.Errorf("module %s is not installed", id)
 	}
-	if in != nil && in.info.Included {
+	if in == nil && m.official(id) {
 		return fmt.Errorf("module %s comes with capivaraflow and cannot be removed", id)
 	}
+	if in != nil && in.info.Included {
+		return m.shelve(in)
+	}
 	if in != nil {
-		if err := m.checkInUse(id, in.info.Triggers, m.includedTriggers(id)); err != nil {
+		if err := m.checkInUse(id, in.info.Triggers, nil); err != nil {
 			return err
 		}
 	}
@@ -353,7 +375,6 @@ func (m *Manager) Remove(id string) error {
 	}
 	delete(m.mods, id)
 	delete(m.bad, id)
-	m.loadIncluded(id) // the one that comes with capivaraflow takes its place again
 	return nil
 }
 
@@ -704,21 +725,4 @@ func (m *Manager) checkInUse(module string, had, keep []string) error {
 			module, n, strings.Join(gone, ", "))
 	}
 	return nil
-}
-
-// includedTriggers lists the trigger types of the copy of a module that
-// comes with capivaraflow (none when there is no such copy).
-func (m *Manager) includedTriggers(id string) []string {
-	if m.Included == nil {
-		return nil
-	}
-	sub, err := fs.Sub(m.Included, id)
-	if err != nil {
-		return nil
-	}
-	man, _, err := readFS(sub)
-	if err != nil {
-		return nil
-	}
-	return triggerTypes(man)
 }

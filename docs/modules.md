@@ -22,8 +22,22 @@ whatever the answer to 3.
 ## Official and community modules
 
 **Official modules** live in [`modules/`](../modules) of this repository and come with
-capivaraflow: they are embedded in the binary, covered by the release's signature, loaded
-at start, updated with it, and cannot be removed (`included` in the list).
+capivaraflow: they are embedded in the binary, covered by the release's signature and
+updated with it (`included` in the list). Each one waits in the list until an
+administrator installs it, from the step picker ("More tools to install") or in
+**Settings → Server → Modules** (`PUT /api/v1/modules/{module}`). Nothing is downloaded, so
+it is instant and works without internet. Removing one puts it back in the list, and is
+refused while a workflow (as drawn or as published) or a connection uses it.
+
+A server decides about a module once, the first time it starts with it: installed when
+something saved there already uses its steps or connections, waiting in the list
+otherwise. An update therefore never takes a step away from a workflow, also when a step
+that was built in becomes a module. The choices are the `modules.official` setting
+(`internal/modules/choice.go`), so they are in the backup with everything else.
+
+A step of a module that is not installed says so: publishing, applying a YAML file and the
+assistant answer which module it needs. A workflow brought from another server can hold
+one; it is drawn, and publishes after the module is installed.
 
 **Community modules** are made by other people and kept in their own repositories.
 capivaraflow does not check or guarantee them. An administrator installs them for the

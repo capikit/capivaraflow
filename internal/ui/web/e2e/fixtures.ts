@@ -24,6 +24,12 @@ export async function createWorkflow(
 	return (await r.json()).id;
 }
 
+/** Installs an official module, as the administrator the tests sign in as. */
+export async function installModule(page: Page, module: string) {
+	const r = await page.request.put(`/api/v1/modules/${module}`, { headers: H });
+	expect(r.ok(), await r.text()).toBeTruthy();
+}
+
 /** Chooses the light or dark theme before the page loads. */
 export async function theme(page: Page, mode: 'light' | 'dark') {
 	await page.addInitScript((m) => localStorage.setItem('mode-watcher-mode', m), mode);

@@ -62,4 +62,27 @@ describe('the step picker', () => {
 		expect(titleIn(slack, 'Slack: post message')).toBe('Post message');
 		expect(titleIn(slack, 'Upload a file')).toBe('Upload a file');
 	});
+	it('offers the official modules that are not installed', () => {
+		const mod = (module, product, more = {}) => ({
+			module,
+			name: product,
+			product,
+			included: true,
+			installed: false,
+			triggers: [],
+			...more
+		});
+		const modules = [
+			mod('notion', 'Notion'),
+			mod('slack-app', 'Slack', { triggers: ['slack-app.event'] }),
+			mod('trello', 'Trello', { installed: true }),
+			mod('shop', 'Shop', { included: false })
+		];
+		const lists = toolsOf(types, false, modules);
+		expect(lists.more.map((t) => t.name)).toEqual(['Notion']);
+		// A tool that already has steps keeps its place and says there is more.
+		expect(lists.outside.find((t) => t.name === 'Slack').offers).toHaveLength(1);
+		// Looking for what starts a workflow offers only modules that can.
+		expect(toolsOf(types, true, modules).more.map((t) => t.name)).toEqual(['Slack']);
+	});
 });

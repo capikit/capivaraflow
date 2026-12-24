@@ -1,4 +1,4 @@
-import { test, expect, createWorkflow, noSidewaysScroll } from './fixtures';
+import { test, expect, createWorkflow, installModule, noSidewaysScroll } from './fixtures';
 
 const shots = process.env.SHOTS;
 
@@ -10,6 +10,8 @@ for (const theme of ['dark', 'light'] as const) {
 			if (shots)
 				await page.screenshot({ path: `${shots}/${name}-${theme}-${isMobile ? 390 : 1280}.png` });
 		};
+		await installModule(page, 'slack-app');
+		await installModule(page, 'notion');
 		const id = await createWorkflow(page, 'Picker', [
 			{ id: 'a', type: 'trigger.manual', name: 'Start', params: {}, position: { x: 0, y: 0 } }
 		]);

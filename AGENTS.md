@@ -19,7 +19,7 @@ automations on a visual canvas. It aims to centralise three kinds of work in one
 3. **Infrastructure**: containers, servers, networks, deployments.
 
 Pillar 1 is implemented. Integrations beyond the built-in core come as node modules
-(a `module.yaml` per product: the official ones in `modules/` come embedded, community ones are
+(a `module.yaml` per product: the official ones in `modules/` come embedded and are used once an administrator installs them (choice.go), community ones are
 installed at run time once an administrator allows them; a product's own API is a module, an open protocol or a stable
 system is built in; see [docs/modules.md](docs/modules.md)), so the
 binary does not grow with every product. Pillar 2 has started with low-code Apps: pages of blocks

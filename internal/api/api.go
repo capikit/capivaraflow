@@ -263,6 +263,7 @@ func (s *Server) Handler() http.Handler {
 			r.Put("/modules/options", s.signedIn(s.saveModuleOptions))
 			r.Post("/modules/preview", s.signedIn(s.previewModule))
 			r.Post("/modules", s.signedIn(s.installModule))
+			r.Put("/modules/{module}", s.signedIn(s.installOfficial))
 			r.Delete("/modules/{module}", s.signedIn(s.removeModule))
 			r.Post("/users", s.signedIn(s.createUser))
 			r.Get("/node-types", s.nodeTypes)

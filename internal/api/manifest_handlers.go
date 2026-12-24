@@ -19,6 +19,7 @@ import (
 // connections.
 func (s *Server) catalog(ctx context.Context, ws string) (manifest.Catalog, error) {
 	cat := manifest.NewCatalog(s.Engine.Registry().List())
+	cat.Unknown = s.Engine.Registry().UnknownType
 	creds, err := s.Store.ListCredentials(ctx, ws)
 	if err != nil {
 		return cat, err

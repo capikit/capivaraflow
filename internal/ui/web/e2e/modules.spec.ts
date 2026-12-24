@@ -1,10 +1,10 @@
-import { test, expect, noSidewaysScroll } from './fixtures';
+import { test, expect, createWorkflow, noSidewaysScroll } from './fixtures';
 
 const shots = process.env.SHOTS;
 const shop = {
 	module: 'shop', version: '1.2.0', name: 'Example shop', description: 'Orders and customers of a shop.', license: 'MIT',
 	icon: 'shopping-cart', hosts: ['api.shop.example.com', 'files.shop.example.com'], nodes: ['shop.orders', 'shop.customers'],
-	triggers: ['shop.sold'], credentials: ['shop.key'], community: true, source: 'gitlab.com/group/shop@v1.2.0', digest: 'abc'
+	triggers: ['shop.sold'], credentials: ['shop.key'], adds: ['List orders', 'List customers', 'New sale'], installed: true, community: true, source: 'gitlab.com/group/shop@v1.2.0', digest: 'abc'
 };
 
 for (const theme of ['dark', 'light'] as const) {
@@ -58,5 +58,56 @@ for (const theme of ['dark', 'light'] as const) {
 		await panel.scrollIntoViewIfNeeded();
 		await noSidewaysScroll(page);
 		await shot('modules');
+	});
+}
+
+// Each run installs its own module: the server is shared by the tests.
+const pick = { 'dark-1280': 'Asana', 'light-1280': 'Brevo', 'dark-390': 'Calendly', 'light-390': 'ClickUp' };
+
+for (const theme of ['dark', 'light'] as const) {
+	test(`an official module is installed from the step picker (${theme})`, async ({ page, isMobile }) => {
+		await page.emulateMedia({ colorScheme: theme });
+		await page.addInitScript((t) => localStorage.setItem('mode-watcher-mode', t), theme);
+		const run = `${theme}-${isMobile ? 390 : 1280}` as keyof typeof pick;
+		const name = pick[run];
+		const shot = async (what: string) => {
+			await page.waitForTimeout(300);
+			if (shots) await page.screenshot({ path: `${shots}/${what}-${run}.png` });
+		};
+		const id = await createWorkflow(page, 'Install', [
+			{ id: 'a', type: 'trigger.manual', name: 'Start', params: {}, position: { x: 0, y: 0 } }
+		]);
+		await page.goto(`/workflow/${id}`);
+		await page.waitForTimeout(500);
+		await page.keyboard.press('Tab');
+		const dialog = page.getByRole('dialog');
+		const tool = dialog.getByRole('group', { name: 'More tools to install' }).getByRole('option', { name });
+		await tool.scrollIntoViewIfNeeded();
+		await shot('more');
+		await tool.click();
+		await expect(dialog.getByText('What it adds')).toBeVisible();
+		await noSidewaysScroll(page);
+		await shot('offer');
+		await dialog.getByRole('combobox').press('Enter'); // the install is chosen
+		await expect(page.getByText(`${name} installed`)).toBeVisible();
+		await expect(dialog.getByText('What it adds')).toHaveCount(0);
+		await expect(dialog.getByRole('option').first()).toHaveAttribute('data-selected', '');
+		await shot('added');
+		await dialog.getByRole('option').first().click();
+		await expect(page.locator('[data-slot="command-list"]')).toHaveCount(0); // the step's settings open
+		await page.waitForTimeout(1500); // the workflow saves itself
+
+		// In the settings it shows as installed, and stays while a workflow uses it.
+		await page.goto('/settings/server');
+		const panel = page.locator('#modules');
+		await panel.getByRole('textbox', { name: 'Search official modules' }).fill(name);
+		await expect(panel.getByText('Installed', { exact: true })).toBeVisible();
+		await panel.getByRole('button', { name: `Remove ${name}` }).click();
+		await page.getByRole('button', { name: 'Remove', exact: true }).click();
+		await expect(page.getByText(`${name} is used by 1 workflow(s)`)).toBeVisible();
+		await panel.getByRole('textbox', { name: 'Search official modules' }).fill('');
+		await panel.scrollIntoViewIfNeeded();
+		await noSidewaysScroll(page);
+		await shot('official');
 	});
 }

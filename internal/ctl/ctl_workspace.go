@@ -1287,7 +1287,7 @@ func modulesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "modules",
 		Aliases: []string{"module"},
-		Short:   "List installed node modules (install and remove them in the panel)",
+		Short:   "List node modules (install and remove them in the panel)",
 		Long: `Node modules add step types and connection types for the whole server.
 Installing and removing one needs an instance administrator signed in to the
 panel (Settings > Server > Modules); an API key cannot, so a leaked key cannot add
@@ -1308,6 +1308,7 @@ code to the server.`,
 				Source    string   `json:"source"`
 				Error     string   `json:"error"`
 				Included  bool     `json:"included"`
+				Installed bool     `json:"installed"`
 				Community bool     `json:"community"`
 			}
 			if err := c.Do(cmd.Context(), "GET", "/modules", nil, &ms); err != nil {
@@ -1318,7 +1319,10 @@ code to the server.`,
 				for _, m := range ms {
 					st := "installed"
 					if m.Included {
-						st = "official"
+						st = "official, not installed"
+						if m.Installed {
+							st = "official"
+						}
 					}
 					if m.Community {
 						st = "community"

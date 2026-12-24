@@ -362,6 +362,20 @@ func (r *run) searchNodeTypes(in map[string]any) (any, error) {
 		}
 		out = append(out, map[string]any{"type": d.Type, "name": d.DisplayName, "category": d.Category, "risk": d.Risk, "description": d.Description})
 	}
+	var off []map[string]any
+	for _, d := range r.a.eng.Registry().SearchShelved(s(in, "query")) {
+		if len(off) == 20 {
+			break
+		}
+		off = append(off, map[string]any{"type": d.Type, "name": d.DisplayName, "module": d.Module})
+	}
+	if len(off) > 0 {
+		if out == nil {
+			out = []map[string]any{}
+		}
+		return map[string]any{"results": out, "notInstalled": off,
+			"hint": "The steps under notInstalled belong to official modules that are not installed here, so they cannot be used yet. When one fits better than the results, tell the user: an administrator installs the module in Settings > Server > Modules, or from the step picker."}, nil
+	}
 	if len(out) == 0 {
 		return map[string]any{"results": []any{}, "hint": "No matching node. Use http.request for any REST API, or core.code for custom logic."}, nil
 	}
@@ -371,6 +385,9 @@ func (r *run) searchNodeTypes(in map[string]any) (any, error) {
 func (r *run) getNodeType(in map[string]any) (any, error) {
 	t, ok := r.a.eng.Registry().Get(s(in, "type"))
 	if !ok {
+		if r.a.eng.Registry().ShelvedModule(s(in, "type")) != "" {
+			return nil, r.a.eng.Registry().UnknownType(s(in, "type"))
+		}
 		return nil, fmt.Errorf("unknown node type %q; use search_node_types", s(in, "type"))
 	}
 	r.inspected[t.Descriptor().Type] = true
@@ -440,7 +457,7 @@ func (r *run) validateOps(ops []domain.PatchOp) error {
 	for i, op := range ops {
 		if op.Op == "add_node" {
 			if _, ok := reg.Get(op.Type); !ok {
-				problems = append(problems, fmt.Sprintf("op %d: %v", i, nodes.UnknownType(op.Type)))
+				problems = append(problems, fmt.Sprintf("op %d: %v", i, reg.UnknownType(op.Type)))
 			}
 		}
 		if op.Credential != nil && *op.Credential != "" {
