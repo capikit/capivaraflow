@@ -10,6 +10,7 @@ var notChat = []string{
 	"whisper", "tts", "asr", "speech", "audio", "parakeet", "canary", "riva", "transcribe", "realtime",
 	"image", "dall-e", "sora", "diffusion", "flux", "clip", "ocr", "parse", "cosmos", "synthetic",
 	"starcoder", "codegemma", "translate", "retriev", "bge", "e5", "esm", "molmim", "protein",
+	"computer-use", "robotics", "-live", "nano-banana", "models/deep-research", "lyria", "genie-", "models/aqa",
 }
 
 // preferred orders model families for a first choice: general chat models
@@ -17,7 +18,7 @@ var notChat = []string{
 // the word.
 var preferred = []string{
 	"nemotron", "gpt-5", "gpt-4.1", "gpt-4o", "kimi", "qwen", "deepseek", "glm", "minimax",
-	"llama-4", "llama-3.3", "llama", "mistral", "gemma", "gpt",
+	"llama-4", "llama-3.3", "llama", "mistral", "gemini-flash-latest", "gemma", "gpt",
 }
 
 // PickModel chooses a chat model from a catalogue for a person who chose

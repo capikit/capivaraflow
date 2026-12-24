@@ -85,7 +85,7 @@ func (m *Manager) Chat(ctx context.Context, req nodes.ChatRequest) (nodes.ChatRe
 			if !json.Valid(args) {
 				args = json.RawMessage("{}")
 			}
-			out.ToolCalls = append(out.ToolCalls, nodes.ToolCall{ID: part.ID, Name: part.Name, Arguments: args})
+			out.ToolCalls = append(out.ToolCalls, nodes.ToolCall{ID: part.ID, Name: part.Name, Arguments: args, Signature: part.Signature, Origin: part.Origin})
 		}
 	}
 	return out, nil
@@ -104,7 +104,7 @@ func ToMessages(in []nodes.ChatMessage) []Message {
 				msg.Parts = append(msg.Parts, Part{Type: "text", Text: m.Text})
 			}
 			for _, c := range m.ToolCalls {
-				msg.Parts = append(msg.Parts, Part{Type: "tool_call", ID: c.ID, Name: c.Name, Input: c.Arguments})
+				msg.Parts = append(msg.Parts, Part{Type: "tool_call", ID: c.ID, Name: c.Name, Input: c.Arguments, Signature: c.Signature, Origin: c.Origin})
 			}
 			out = append(out, msg)
 		case "tool":

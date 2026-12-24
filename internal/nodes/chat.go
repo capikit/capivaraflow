@@ -43,6 +43,10 @@ type ToolCall struct {
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`
 	Arguments json.RawMessage `json:"arguments"`
+	// Signature and Origin (the provider kind) return with the call to the
+	// provider that signed it; nothing else reads them.
+	Signature string `json:"-"`
+	Origin    string `json:"-"`
 }
 
 // ToolSpec describes a tool offered to the model; Schema is the JSON
