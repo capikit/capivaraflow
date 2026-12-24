@@ -7,8 +7,10 @@ package modules
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -42,8 +44,9 @@ type Manifest struct {
 	// Triggers start workflows from the service's webhook calls.
 	Triggers []TriggerSpec `json:"triggers,omitempty"`
 
-	logo, logoDark string // where the interface gets the module's own logo
-	community      bool   // not one of the official modules
+	logo, logoDark string     // where the interface gets the module's own logo
+	community      bool       // not one of the official modules
+	doc            *yaml.Node // the file it comes from, while it is checked
 }
 
 // CredentialSpec declares a kind of secret the module's steps use.
@@ -112,7 +115,8 @@ func Parse(data []byte) (Manifest, error) {
 	// Through JSON, so settings use the same names as everywhere else
 	// (showIf, noExpr...), and unknown keys are refused.
 	var raw any
-	if err := yaml.Unmarshal(data, &raw); err != nil {
+	var doc yaml.Node
+	if err := cmp.Or(yaml.Unmarshal(data, &raw), yaml.Unmarshal(data, &doc)); err != nil {
 		return Manifest{}, fmt.Errorf("module.yaml: %w", err)
 	}
 	js, err := json.Marshal(raw)
@@ -123,9 +127,15 @@ func Parse(data []byte) (Manifest, error) {
 	dec := json.NewDecoder(bytes.NewReader(js))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&m); err != nil {
+		if at := located(&doc, reflect.TypeFor[Manifest]()); at != nil {
+			err = at
+		}
 		return m, fmt.Errorf("module.yaml: %w", err)
 	}
-	return m, m.check()
+	m.doc = &doc
+	err = m.check()
+	m.doc = nil
+	return m, err
 }
 
 func (m *Manifest) check() error {
@@ -192,7 +202,7 @@ func (m *Manifest) check() error {
 	}
 	seen := map[string]bool{}
 	for i, n := range m.Nodes {
-		where := fmt.Sprintf("module %s, node %q", m.Module, n.Type)
+		where := fmt.Sprintf("module %s, node %q%s", m.Module, n.Type, m.at("nodes", n.Type))
 		if !typeRe.MatchString(n.Type) || seen[n.Type] {
 			return fmt.Errorf("%s: type must be unique letters and digits", where)
 		}

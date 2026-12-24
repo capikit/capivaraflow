@@ -14,7 +14,7 @@ controls servers. **Every command says what it acts on**:
 | Servers | `login`, `logout`, `use`, `status` | contexts; a server's REST API |
 | Work (the sections of the panel) | `workflow` (with `execution` and `assistant`), `table`, `app` (with `links` and `media`), `infra` (one group per kind, plus `status`, `events`, `top`, `orphans`, `containers`), `room` | the current context's server, with its API key |
 | Your keys, the workspace and the server | `key`: your API keys; `workspace`: what belongs to one workspace (`connection`, `provider`, `member`, `project`, `folder`, `quota`, `audit`), `admin`: the whole server (`update`, `user`, `invite`, `backup`, `https`, `module`, `manifest`) | the current context's server |
-| Files and reference | `apply`, `diff`, `export`, `explain`, `api` | the current context's server |
+| Files and reference | `apply`, `diff`, `export`, `explain`, `api`; `module` (`new`, `check`): write a module | the current context's server; `module` only files of this machine |
 | This machine | `local`: `update`, the service (`install`, `uninstall`, `start`, `stop`, `restart`, `enable`, `disable`, `status`, `logs`), `run` (in the foreground), `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `recover`, `restore` | this machine: its config file and database |
 
 `capi version` prints this capi's version and the server's.

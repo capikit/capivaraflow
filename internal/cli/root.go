@@ -66,7 +66,7 @@ func newRoot() *cobra.Command {
 	root.AddGroup(ctl.HelpGroups()...)
 	client := map[string]string{noConfig: "1"}
 	root.AddCommand(ctl.Commands(client)...)
-	root.AddCommand(c.localCmd(serverFlags, serveFlags), versionCmd())
+	root.AddCommand(moduleCmd(), c.localCmd(serverFlags, serveFlags), versionCmd())
 
 	return root
 }

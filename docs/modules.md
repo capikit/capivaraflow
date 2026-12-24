@@ -496,8 +496,17 @@ capivaraflow's or another official module's. Official modules must have both lan
 
 ## Writing one
 
-1. Copy [`modules/exchange-rates`](../modules/exchange-rates) (declarative) or
+1. `capi module new tickets` creates the folder `tickets` with a module that already works
+   (`--script` adds a step in JavaScript; `--name "Tickets"` gives the name people read).
+   Change it into what you need. For larger examples, see
+   [`modules/exchange-rates`](../modules/exchange-rates) (declarative) and
    [`modules/github`](../modules/github) (declarative plus a script).
+   `capi module check ./tickets` checks it as installing would, and also the folder's name
+   and the names already taken. It needs no server, and runs and sends nothing. It says what
+   the module reaches, its connections and steps, and the texts not translated yet. An error
+   names the line and the step (`line 21, step "repository": unknown field "displayNmae"; did
+   you mean "displayName"?`), and the command exits with 1, so it can be a step of a CI job;
+   `-o json` is for programs.
 2. Put the folder in `<data_dir>/modules/` of your server: it is loaded within seconds,
    again each time you save a file. To share it, push it to a GitHub or GitLab repository,
    or zip it, and install it from the panel.

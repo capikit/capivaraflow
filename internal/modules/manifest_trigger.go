@@ -104,7 +104,7 @@ var fieldRe = typeRe
 
 func (m *Manifest) checkTriggers(creds, seen map[string]bool) error {
 	for _, t := range m.Triggers {
-		where := fmt.Sprintf("module %s, trigger %q", m.Module, t.Type)
+		where := fmt.Sprintf("module %s, trigger %q%s", m.Module, t.Type, m.at("triggers", t.Type))
 		if !typeRe.MatchString(t.Type) || seen[t.Type] {
 			return fmt.Errorf("%s: type must be unique letters and digits (and not a node's)", where)
 		}
