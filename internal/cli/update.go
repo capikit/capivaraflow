@@ -39,7 +39,7 @@ func (c *cli) updateCmd() *cobra.Command {
 			ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Minute)
 			defer cancel()
 			cfg := c.config()
-			client := &update.Client{Repository: cfg.UpdateRepository, API: cfg.UpdateAPIURL, Download: cfg.UpdateDownloadURL}
+			client := &update.Client{Repository: cfg.UpdateRepository, Key: cfg.UpdatePublicKey, API: cfg.UpdateAPIURL, Download: cfg.UpdateDownloadURL}
 			show := newUpdateProgress()
 			client.Progress = show.on
 			self, err := os.Executable()

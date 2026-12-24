@@ -1,0 +1,29 @@
+#!/bin/sh
+# Signs a published release: builds the same version here, checks that GitHub
+# published exactly the same files, signs their sums and uploads the signature.
+# Servers take the release only after this. Usage: scripts/sign-release.sh v1.2.3
+set -eu
+v="${1:?version, such as v1.2.3}"
+cd "$(git rev-parse --show-toplevel)"
+root="$PWD"
+work="$(mktemp -d)"
+trap 'git worktree remove --force "$work/src" 2>/dev/null || true; rm -rf "$work"' EXIT
+git fetch -q origin tag "$v"
+git worktree add -q --detach "$work/src" "$v"
+gh release download "$v" --pattern SHA256SUMS --dir "$work"
+echo "Building $v to compare it with what GitHub published..."
+(
+	cd "$work/src"
+	go="$(sed -n 's/^go //p' go.mod)"
+	make web >"$work/log" 2>&1 && GOTOOLCHAIN="go$go" make release VERSION="$v" >>"$work/log" 2>&1
+) || { tail -n 20 "$work/log"; exit 1; }
+if ! cmp -s "$work/SHA256SUMS" "$work/src/dist/release/SHA256SUMS"; then
+	echo "The published files are not the ones this source builds: not signing." >&2
+	diff "$work/SHA256SUMS" "$work/src/dist/release/SHA256SUMS" >&2 || true
+	exit 1
+fi
+echo "They are the same."
+cd "$root"
+go run ./scripts/release-sign sign "$v" "$work/SHA256SUMS"
+gh release upload "$v" "$work/SHA256SUMS.minisig" --clobber
+echo "$v is signed: servers can install it."

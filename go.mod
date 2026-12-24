@@ -3,6 +3,7 @@ module capivaraflow
 go 1.27.4
 
 require (
+	aead.dev/minisign v0.3.0
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/andybalholm/cascadia v1.3.3
 	github.com/anthropics/anthropic-sdk-go/v2 v2.21.0

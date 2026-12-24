@@ -35,7 +35,7 @@ func (c *cli) selfUpdateCmd() *cobra.Command {
 	su := &selfUpdate{
 		client: func() *update.Client {
 			cfg := c.config()
-			return &update.Client{Repository: cfg.UpdateRepository, API: cfg.UpdateAPIURL, Download: cfg.UpdateDownloadURL}
+			return &update.Client{Repository: cfg.UpdateRepository, Key: cfg.UpdatePublicKey, API: cfg.UpdateAPIURL, Download: cfg.UpdateDownloadURL}
 		},
 		executable: func() (string, error) {
 			self, err := os.Executable()

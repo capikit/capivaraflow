@@ -83,6 +83,9 @@ type Config struct {
 	UpdateCheck bool
 	// UpdateRepository is the GitHub repository releases come from.
 	UpdateRepository string
+	// UpdatePublicKey is the minisign key another repository signs its
+	// releases with; the official one's comes in the binary.
+	UpdatePublicKey string
 	// UpdateRequestFile, set by the systemd installer, is where the app asks the
 	// root updater for a version; without it the app only reports updates.
 	UpdateRequestFile string
@@ -240,6 +243,7 @@ func Load(v *viper.Viper) *Config {
 		Address:              v.GetString("address"),
 		UpdateCheck:          v.GetBool("update.check"),
 		UpdateRepository:     v.GetString("update.repository"),
+		UpdatePublicKey:      v.GetString("update.public_key"),
 		UpdateRequestFile:    v.GetString("update.request_file"),
 		UpdateAPIURL:         strings.TrimRight(v.GetString("update.api_url"), "/"),
 		UpdateDownloadURL:    strings.TrimRight(v.GetString("update.download_url"), "/"),

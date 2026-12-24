@@ -118,6 +118,7 @@ var Keys = []Key{
 
 	{Name: "update.check", Default: true, Help: "look up new releases"},
 	{Name: "update.repository", Default: "iagobragadasilva/capivaraflow", Help: "GitHub repository releases come from"},
+	{Name: "update.public_key", Default: "", Help: "the minisign public key releases must be signed with, when update.repository is not the official one (whose key comes in the binary). Empty: that repository's releases are not signed"},
 	{Name: "update.request_file", Default: "", Help: "set by the installer: where the app asks the root updater for a version"},
 	{Name: "update.api_url", Default: "https://api.github.com", Help: "a mirror or GitHub Enterprise serving the same paths can stand in"},
 	{Name: "update.download_url", Default: "https://github.com", Help: "where release files are downloaded from"},

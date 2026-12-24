@@ -2,7 +2,8 @@
 //
 // Releases carry one binary per platform, named capi_<os>_<arch> (with
 // ".exe" on Windows), and a SHA256SUMS file. Installing a release downloads
-// the binary for this platform, checks its sum, checks that it runs, and
+// the binary for this platform, checks the signature of the sums
+// (sign.go) and its sum, checks that it runs, and
 // replaces the current binary atomically. The binary it replaces is kept: when
 // the new one does not come up after the restart, the updater puts the old one
 // back and records why (guard.go).
@@ -133,7 +134,10 @@ func AssetName(goos, goarch string) string {
 // Client talks to GitHub releases.
 type Client struct {
 	Repository string
-	HTTP       *http.Client
+	// Key is the minisign public key of another repository's releases; the
+	// official ones are checked with the key inside this binary (sign.go).
+	Key  string
+	HTTP *http.Client
 	// API and Download default to GitHub; tests point them elsewhere.
 	API, Download string
 	// Progress, when set, is told each step of Install as it starts, and
@@ -193,6 +197,20 @@ func (c *Client) repo() string {
 
 // Latest returns the newest published release (pre-releases excluded).
 func (c *Client) Latest(ctx context.Context) (Release, error) {
+	// A release is published some minutes before it is signed: until then
+	// the newest signed one is the latest.
+	if k, err := c.key(); err != nil {
+		return Release{}, err
+	} else if k != nil {
+		list, err := c.Releases(ctx)
+		if err != nil {
+			return Release{}, err
+		}
+		if len(list) == 0 {
+			return Release{}, errors.New("no signed release found")
+		}
+		return list[0], nil
+	}
 	api := c.API
 	if api == "" {
 		api = "https://api.github.com"
@@ -274,6 +292,9 @@ func (c *Client) Install(ctx context.Context, version, target string) error {
 	var sums strings.Builder
 	c.say(Step{Name: StepChecksums})
 	if err := c.get(ctx, c.downloadURL(version, "SHA256SUMS"), &sums, 1<<20); err != nil {
+		return err
+	}
+	if err := c.checkSignature(ctx, version, []byte(sums.String())); err != nil {
 		return err
 	}
 	want := ""

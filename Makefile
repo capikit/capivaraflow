@@ -2,7 +2,7 @@ WEB     := internal/ui/web
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X capivaraflow/internal/app.Version=$(VERSION)
 
-.PHONY: build web backend release dev dev-web test cover limits e2e check clean
+.PHONY: build web backend release sign-release dev dev-web test cover limits e2e check clean
 
 build: web backend ## frontend + single binary in dist/capi
 
@@ -25,6 +25,10 @@ release:
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/release/$$name . || exit 1; \
 		(cd dist/release && sha256sum $$name >> SHA256SUMS); \
 	done
+
+# Signs a published release after building the same files here (its owner only).
+sign-release:
+	scripts/sign-release.sh $(VERSION)
 
 dev: ## backend on :7731 (run `make dev-web` in another terminal for hot reload on :5173)
 	@test -n "$$CAPIVARAFLOW_MASTER_KEY$$CAPIVARAFLOW_MASTER_KEY_FILE" || { echo "Set CAPIVARAFLOW_MASTER_KEY first (generate one with: go run . local keygen)"; exit 1; }
