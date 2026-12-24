@@ -275,12 +275,12 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		im.TCPPorts = ports
 	}
 	// Pods and jobs read secrets and configs through the manager.
-	runCfg.UseSources(im)
+	runCfg.UseSources(im.Workloads())
 	if orch != nil {
 		// Routes reach services of one's own (chosen by label) through the
 		// manager, and new pods are found by those services' names.
-		routes.SetDialer(im)
-		orch.UseAliases(func(s domain.Service) []string { return im.ServiceAliases(context.Background(), s) })
+		routes.SetDialer(im.Workloads())
+		orch.UseAliases(func(s domain.Service) []string { return im.Workloads().ServiceAliases(context.Background(), s) })
 	}
 	if im.Builder != nil {
 		eng.SetImages(im.Supply())

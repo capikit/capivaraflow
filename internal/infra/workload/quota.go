@@ -1,4 +1,4 @@
-package infra
+package workload
 
 import (
 	"context"
@@ -17,13 +17,13 @@ type QuotaView struct {
 }
 
 // Quota reports a workspace's quota and usage.
-func (m *Manager) Quota(ctx context.Context, ws string) (QuotaView, error) {
-	q, err := m.Store.Quota(ctx, ws)
+func (m *Desk) Quota(ctx context.Context, ws string) (QuotaView, error) {
+	q, err := m.store.Quota(ctx, ws)
 	if err != nil {
 		return QuotaView{}, err
 	}
 	v := QuotaView{Quota: q}
-	svcs, err := m.Store.Services(ctx, ws, "")
+	svcs, err := m.store.Services(ctx, ws, "")
 	if err != nil {
 		return v, err
 	}
@@ -39,11 +39,11 @@ func (m *Manager) Quota(ctx context.Context, ws string) (QuotaView, error) {
 // SetQuota sets or (empty) removes a workspace's quota. Lowering it below
 // what is in use stops nothing: changes that grow usage are refused until
 // the workspace is back under it.
-func (m *Manager) SetQuota(ctx context.Context, ws string, q domain.Quota) (QuotaView, error) {
+func (m *Desk) SetQuota(ctx context.Context, ws string, q domain.Quota) (QuotaView, error) {
 	if err := q.Validate(); err != nil {
 		return QuotaView{}, err
 	}
-	if _, err := m.Store.SaveQuota(ctx, ws, q); err != nil {
+	if _, err := m.store.SaveQuota(ctx, ws, q); err != nil {
 		return QuotaView{}, err
 	}
 	return m.Quota(ctx, ws)
@@ -51,8 +51,8 @@ func (m *Manager) SetQuota(ctx context.Context, ws string, q domain.Quota) (Quot
 
 // checkJobQuota refuses a job that could never run under the workspace's
 // quota: without the limits it caps, or bigger than the whole quota.
-func (m *Manager) checkJobQuota(ctx context.Context, j domain.Job) error {
-	q, err := m.Store.Quota(ctx, j.WorkspaceID)
+func (m *Desk) checkJobQuota(ctx context.Context, j domain.Job) error {
+	q, err := m.store.Quota(ctx, j.WorkspaceID)
 	if err != nil || q.Empty() {
 		return err
 	}

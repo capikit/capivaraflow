@@ -58,7 +58,7 @@ func TestDeploymentSleepSetting(t *testing.T) {
 		t.Helper()
 		dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		c, err := m.DialService(dctx, ws, service, port)
+		c, err := m.Workloads().DialService(dctx, ws, service, port)
 		if err != nil {
 			t.Fatalf("dial %s: %v", service, err)
 		}

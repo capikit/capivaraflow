@@ -6,8 +6,8 @@ package infra
 
 import (
 	"capivaraflow/internal/infra/supply"
+	"capivaraflow/internal/infra/workload"
 	"context"
-	"fmt"
 	"time"
 
 	"capivaraflow/internal/container"
@@ -71,16 +71,47 @@ func (m *Manager) Supply() *supply.Desk {
 	if m == nil { // a server with no infrastructure still has its limits
 		return supply.New(nil, supply.Config{})
 	}
-	return supply.New(m.Store, supply.Config{Store: m.Store, Users: m, Engine: m.Engine, Builder: m.Builder, Logins: m.Config, Events: m.Recorder,
+	return supply.New(m.Store, supply.Config{Store: m.Store, Users: m.Workloads(), Engine: m.Engine, Builder: m.Builder, Logins: m.Config, Events: m.Recorder,
 		GC: m.ImageGC, VolumeUploadMax: m.VolumeUploadMax, BuildContextMax: m.BuildContextMax, State: &m.supplied})
 }
 
+// Workloads is the part that keeps the containers running: pods,
+// deployments, services, jobs and the secrets and configs they read. The
+// parts it asks are given as functions: they ask it too.
+func (m *Manager) Workloads() *workload.Desk {
+	return workload.New(m.Store, workload.Config{Store: m.Store, Orch: m.Orch, Jobs: m.Jobs, Engine: m.Engine, Refs: m.Config, Vault: m.Vault, Events: m.Recorder,
+		Supply: m.Supply, Routes: func() workload.Routes { return m.gateway() }, Edit: m.Edit})
+}
+
+// records opens the generic table for no kind: projects only.
+func (m *Manager) records() desk.Records { return desk.NewRecords(m.Store) }
+
+// AllowSecrets marks ctx as coming from someone who may manage the
+// workspace's secrets (see workload.AllowSecrets).
+func AllowSecrets(ctx context.Context) context.Context { return workload.AllowSecrets(ctx) }
+
+// SecretsAllowed reports whether ctx carries that mark.
+func SecretsAllowed(ctx context.Context) bool { return workload.SecretsAllowed(ctx) }
+
+// SecretsNeeded is the refusal of a change that reads new secrets.
+type SecretsNeeded = workload.SecretsNeeded
+
+// UsageReport is what a workspace's running containers use now.
+type UsageReport = workload.UsageReport
+
+// QuotaView is a workspace's quota and what its applications use of it.
+type QuotaView = workload.QuotaView
+
+// Vault seals a secret's values.
+type Vault = workload.Vault
+
 // gateway is the part that receives visitors: domains and routes.
 func (m *Manager) gateway() *gateway.Desk {
+	w := m.Workloads()
 	c := gateway.Config{Store: m.Store, Router: m.Routes, TCPPorts: m.TCPPorts, WakeTimeout: orchestrator.WakeTimeout,
 		App: m.Store.App, Events: m.ObjectEvents}
 	if m.Orch != nil {
-		c.Services = m
+		c.Services = w
 	}
 	return gateway.New(m.Store, c)
 }
@@ -103,122 +134,4 @@ func (m *Manager) access() *access.Desk {
 // (see access.Desk.Load).
 func (m *Manager) LoadFirewall(ctx context.Context, retry time.Duration, failed func(error)) {
 	m.access().Load(ctx, retry, failed)
-}
-
-// SaveService creates an application or replaces its desired state (by
-// name); changed is false when nothing differs.
-func (m *Manager) SaveService(ctx context.Context, svc domain.Service) (domain.Service, bool, error) {
-	if m.Orch == nil {
-		return svc, false, ErrUnavailable
-	}
-	var before []string
-	cur, getErr := m.Orch.Get(ctx, svc.WorkspaceID, svc.Name)
-	if getErr == nil {
-		if svc.ProjectID == "" {
-			svc.ProjectID = cur.ProjectID
-		}
-		svc.CreatedBy, svc.WorkflowID = cur.CreatedBy, cur.WorkflowID
-		if !domain.IsRollback(ctx) { // a rollback brings back the revision's restart as it was
-			keepRestart(&svc, cur)
-		}
-		before = cur.Secrets()
-	}
-	if err := svc.Normalize(); err != nil {
-		return svc, false, err
-	}
-	if err := m.checkSecrets(ctx, svc.WorkspaceID, before, svc.Secrets(), runconfig.Of(svc)); err != nil {
-		return svc, false, err
-	}
-	if err := m.checkRegistry(ctx, svc.WorkspaceID, svc.Image, svc.Registry); err != nil {
-		return svc, false, err
-	}
-	pid, err := m.placeNew(ctx, svc.WorkspaceID, svc.ProjectID, getErr == nil)
-	if err != nil {
-		return svc, false, err
-	}
-	svc.ID, svc.ProjectID = "", pid
-	return m.Orch.Apply(ctx, svc)
-}
-
-// keepRestart carries the last restart over to a definition that does not
-// say (a file or form never does): it is part of the spec hash, so losing
-// it would replace every copy again and make an unchanged file "updated".
-func keepRestart(svc *domain.Service, cur domain.Service) {
-	if svc.RestartedAt == nil {
-		svc.RestartedAt = cur.RestartedAt
-	}
-}
-
-// SaveJob creates or replaces a job (by name) and updates the schedules.
-func (m *Manager) SaveJob(ctx context.Context, j domain.Job) (domain.Job, error) {
-	var before []string
-	cur, getErr := m.Store.Job(ctx, j.WorkspaceID, j.Name)
-	if getErr == nil {
-		j.CreatedBy = cur.CreatedBy
-		before = cur.Secrets()
-	}
-	if err := j.Normalize(); err != nil {
-		return j, err
-	}
-	if err := m.checkJobQuota(ctx, j); err != nil {
-		return j, err
-	}
-	if err := m.checkSecrets(ctx, j.WorkspaceID, before, j.Secrets(), runconfig.OfJob(j)); err != nil {
-		return j, err
-	}
-	if err := m.checkRegistry(ctx, j.WorkspaceID, j.Image, j.Registry); err != nil {
-		return j, err
-	}
-	pid, err := m.placeNew(ctx, j.WorkspaceID, j.ProjectID, getErr == nil)
-	if err != nil {
-		return j, err
-	}
-	j.ID, j.ProjectID = "", pid
-	out, err := m.Store.SaveJob(ctx, j)
-	if err == nil {
-		m.SyncJobs(ctx)
-	}
-	return out, err
-}
-
-// Job returns a job by id or name.
-func (m *Manager) Job(ctx context.Context, ws, ref string) (domain.Job, error) {
-	return m.Store.Job(ctx, ws, ref)
-}
-
-// DeleteJob removes a job and its schedule.
-func (m *Manager) DeleteJob(ctx context.Context, ws, id string) error {
-	if err := m.Store.DeleteJob(ctx, ws, id); err != nil {
-		return err
-	}
-	m.SyncJobs(ctx)
-	return nil
-}
-
-// SyncJobs makes schedule changes take effect.
-func (m *Manager) SyncJobs(ctx context.Context) {
-	if m.Jobs != nil {
-		m.Jobs.Sync(ctx)
-	}
-}
-
-// RunJob starts a run of a job, found by name.
-func (m *Manager) RunJob(ctx context.Context, ws, name string) (domain.JobRun, error) {
-	if m.Jobs == nil {
-		return domain.JobRun{}, ErrUnavailable
-	}
-	j, err := m.Store.Job(ctx, ws, name)
-	if err != nil {
-		return domain.JobRun{}, fmt.Errorf("no job named %q", name)
-	}
-	return m.Jobs.Launch(ctx, j, "manual", nil)
-}
-
-// Runs returns a job's latest runs, found by name.
-func (m *Manager) Runs(ctx context.Context, ws, name string, limit int) ([]domain.JobRun, error) {
-	j, err := m.Store.Job(ctx, ws, name)
-	if err != nil {
-		return nil, fmt.Errorf("no job named %q", name)
-	}
-	return m.Store.JobRuns(ctx, j.ID, limit)
 }

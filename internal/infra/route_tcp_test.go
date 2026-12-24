@@ -43,7 +43,7 @@ func TestTCPRoutes(t *testing.T) {
 		t.Fatalf("without a range: %v", err)
 	}
 	m.TCPPorts = routing.TCPPorts{Min: port, Max: port + 1}
-	m.Routes = routing.New(m.Store, m, quietLog())
+	m.Routes = routing.New(m.Store, m.Workloads(), quietLog())
 	m.Routes.ServeTCP(ctx, "127.0.0.1", m.TCPPorts)
 
 	if _, err := m.Create(ctx, ws, route("db", port+5), Opts{}); err == nil || !strings.Contains(err.Error(), "tcp routes take a port from") {

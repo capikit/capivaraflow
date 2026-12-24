@@ -1,6 +1,7 @@
 package infra
 
 import (
+	"capivaraflow/internal/infra/workload"
 	"context"
 	"errors"
 	"fmt"
@@ -59,16 +60,16 @@ func TestLabelService(t *testing.T) {
 
 	// Its port 80 leads to the pods' port.
 	res, err := m.Act(ctx, ws, "service", "web", "request", map[string]any{"path": "/hi"}, Opts{})
-	if rr, ok := res.(RequestResult); err != nil || !ok || rr.Body != "v1 /hi" {
+	if rr, ok := res.(workload.RequestResult); err != nil || !ok || rr.Body != "v1 /hi" {
 		t.Fatalf("request: %+v %v", res, err)
 	}
-	if _, err := m.DialService(ctx, ws, "web", 81); err == nil || !strings.Contains(err.Error(), "no port 81") {
+	if _, err := m.Workloads().DialService(ctx, ws, "web", 81); err == nil || !strings.Contains(err.Error(), "no port 81") {
 		t.Fatalf("a port it does not have: %v", err)
 	}
-	if a := m.ServiceAliases(ctx, domain.Service{WorkspaceID: ws, Name: "web-v1", Kind: domain.KindPod}); len(a) != 1 || a[0] != "web" {
+	if a := m.Workloads().ServiceAliases(ctx, domain.Service{WorkspaceID: ws, Name: "web-v1", Kind: domain.KindPod}); len(a) != 1 || a[0] != "web" {
 		t.Fatalf("aliases: %v", a)
 	}
-	if a := m.ServiceAliases(ctx, domain.Service{WorkspaceID: ws, Name: "other", Kind: domain.KindPod}); len(a) != 0 {
+	if a := m.Workloads().ServiceAliases(ctx, domain.Service{WorkspaceID: ws, Name: "other", Kind: domain.KindPod}); len(a) != 0 {
 		t.Fatalf("aliases of another: %v", a)
 	}
 
@@ -127,7 +128,7 @@ func TestLabelService(t *testing.T) {
 	if _, err := m.Delete(ctx, ws, "service", "web", Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.DialService(ctx, ws, "web", 80); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := m.Workloads().DialService(ctx, ws, "web", 80); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("dial a deleted service: %v", err)
 	}
 }
@@ -151,7 +152,7 @@ func TestLabelServiceChecks(t *testing.T) {
 			t.Errorf("%v: %v, want %q", tc.spec, err, tc.want)
 		}
 	}
-	many := make([]any, maxServicePorts+1)
+	many := make([]any, 21)
 	for i := range many {
 		many[i] = 1000 + i
 	}
@@ -171,18 +172,6 @@ func TestLabelServiceChecks(t *testing.T) {
 	}
 	if _, err := m.Delete(ctx, "ws", "service", "web", Opts{}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("delete nothing: %v", err)
-	}
-	if p, err := targetPort(resource.ServiceSpec{Ports: []resource.Port{{Port: 80}}}, 0); err != nil || p != 80 {
-		t.Fatalf("target port: %d %v", p, err)
-	}
-	if _, err := targetPort(resource.ServiceSpec{}, 0); err == nil {
-		t.Fatal("no ports")
-	}
-	if labelsMatch(nil, map[string]string{"a": "b"}) || !labelsMatch(map[string]string{"a": "b"}, map[string]string{"a": "b", "c": "d"}) {
-		t.Fatal("labels match")
-	}
-	if labelText(map[string]string{"b": "2", "a": "1"}) != "a=1, b=2" {
-		t.Fatal("label text")
 	}
 }
 

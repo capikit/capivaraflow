@@ -18,7 +18,7 @@ var parts = []struct {
 	mayUse   []string
 }{
 	{"engine (runs containers)", []string{"container", "oci", "runc", "docker", "build", "runconfig", "infra/supply"}, nil},
-	{"manager (keeps them running)", []string{"orchestrator", "jobs", "imagepull"}, []string{"engine (runs containers)"}},
+	{"manager (keeps them running)", []string{"orchestrator", "jobs", "imagepull", "infra/workload"}, []string{"engine (runs containers)"}},
 	{"gateway (receives visitors)", []string{"routing", "dnscert", "infra/gateway"}, nil},
 	{"access (who may come in)", []string{"firewall", "auth", "infra/access"}, nil},
 }

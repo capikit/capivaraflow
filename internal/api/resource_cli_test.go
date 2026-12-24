@@ -43,7 +43,7 @@ func cliInfraServer(t *testing.T, engine bool) *ctlFixture {
 	im := f.api.Infra
 	im.Vault = vault
 	im.Config = runconfig.New(f.st, vault)
-	im.Config.UseSources(im)
+	im.Config.UseSources(im.Workloads())
 	rec := events.New(f.st, log)
 	rec.Start(ctx)
 	im.Recorder = rec

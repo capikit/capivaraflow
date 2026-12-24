@@ -1,4 +1,4 @@
-package infra
+package workload
 
 import (
 	"context"
@@ -11,13 +11,13 @@ import (
 	"capivaraflow/internal/runconfig"
 )
 
-type jobKind struct{ m *Manager }
+type jobKind struct{ m *Desk }
 
 // Jobs.
 
-func (m *Manager) jobObject(ctx context.Context, j domain.Job, vols map[string]string) resource.Object {
+func (m *Desk) jobObject(ctx context.Context, j domain.Job, vols map[string]string) resource.Object {
 	if vols == nil {
-		vols = m.Supply().VolumeNames(ctx, j.WorkspaceID)
+		vols = m.supply().VolumeNames(ctx, j.WorkspaceID)
 	}
 	spec := resource.JobSpec{Container: containerOut(j.Image, j.Registry, j.Command, j.Env, j.SecretEnv, j.Files, j.Volumes, j.Network, j.MemoryMB, j.CPUs, j.Lifecycle, vols),
 		Schedule: j.Schedule, Paused: j.Paused, Retries: j.Retries}
@@ -33,16 +33,16 @@ func (m *Manager) jobObject(ctx context.Context, j domain.Job, vols map[string]s
 	}
 	status := &resource.Status{State: resource.StateIdle, Summary: "never ran"}
 	details := map[string]any{}
-	if m.Jobs != nil {
-		if n := m.Jobs.Running(j.ID); n > 0 {
+	if m.jobs != nil {
+		if n := m.jobs.Running(j.ID); n > 0 {
 			status.State, status.Summary = resource.StateProgressing, fmt.Sprintf("%d running", n)
 			details["running"] = n
 		}
-		if next := m.Jobs.Next(j.ID); next != nil && !j.Paused {
+		if next := m.jobs.Next(j.ID); next != nil && !j.Paused {
 			details["next"] = next
 		}
 	}
-	if runs, err := m.Store.JobRuns(ctx, j.ID, 1); err == nil && len(runs) == 1 {
+	if runs, err := m.store.JobRuns(ctx, j.ID, 1); err == nil && len(runs) == 1 {
 		last := runs[0]
 		details["last"] = map[string]any{"id": last.ID, "status": last.Status, "exitCode": last.ExitCode, "startedAt": last.StartedAt, "finishedAt": last.FinishedAt}
 		if status.State == resource.StateIdle {
@@ -61,16 +61,16 @@ func (m *Manager) jobObject(ctx context.Context, j domain.Job, vols map[string]s
 	if len(details) > 0 {
 		status.Details = details
 	}
-	return resource.Object{Kind: "job", Name: j.Name, Project: m.ProjectName(ctx, j.WorkspaceID, j.ProjectID),
+	return resource.Object{Kind: "job", Name: j.Name, Project: m.records.ProjectName(ctx, j.WorkspaceID, j.ProjectID),
 		Spec: resource.EncodeSpec(spec), Status: status, Meta: &resource.Meta{CreatedAt: j.CreatedAt, UpdatedAt: j.UpdatedAt, CreatedBy: j.CreatedBy}}
 }
 
 func (k jobKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
-	list, err := k.m.Store.Jobs(ctx, ws)
+	list, err := k.m.store.Jobs(ctx, ws)
 	if err != nil {
 		return nil, err
 	}
-	vols := k.m.Supply().VolumeNames(ctx, ws)
+	vols := k.m.supply().VolumeNames(ctx, ws)
 	out := make([]resource.Object, 0, len(list))
 	for _, j := range list {
 		out = append(out, k.m.jobObject(ctx, j, vols))
@@ -79,14 +79,14 @@ func (k jobKind) List(ctx context.Context, ws string) ([]resource.Object, error)
 }
 
 func (k jobKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
-	j, err := k.m.Store.Job(ctx, ws, name)
+	j, err := k.m.store.Job(ctx, ws, name)
 	if err != nil || j.Name != name {
 		return resource.Object{}, fmt.Errorf("%w: job %q", domain.ErrNotFound, name)
 	}
 	return k.m.jobObject(ctx, j, nil), nil
 }
 
-func (k jobKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k jobKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
 	var spec resource.JobSpec
 	if err := resource.DecodeSpec(obj, &spec); err != nil {
 		return err
@@ -99,12 +99,12 @@ func (k jobKind) Save(ctx context.Context, ws string, obj resource.Object, cur *
 		Env: parts.env, SecretEnv: parts.secretEnv, Files: parts.files, Volumes: parts.vols, Network: parts.network, Lifecycle: parts.lifecycle,
 		MemoryMB: spec.MemoryMB, CPUs: spec.CPUs, Schedule: spec.Schedule, Paused: spec.Paused, TimeoutSec: spec.TimeoutSec,
 		Retries: spec.Retries, Concurrency: spec.Concurrency, HistoryLimit: spec.HistoryLimit, CreatedBy: opt.UserID, Runtime: spec.Runtime, Helpers: parts.helpers}
-	if j.ProjectID, err = k.m.ProjectRef(ctx, ws, obj.Project); err != nil {
+	if j.ProjectID, err = k.m.records.ProjectRef(ctx, ws, obj.Project); err != nil {
 		return err
 	}
 	if opt.DryRun {
 		var before []string
-		if c, err := k.m.Store.Job(ctx, ws, j.Name); err == nil {
+		if c, err := k.m.store.Job(ctx, ws, j.Name); err == nil {
 			before = c.Secrets()
 		}
 		if err := j.Normalize(); err != nil {
@@ -119,19 +119,19 @@ func (k jobKind) Save(ctx context.Context, ws string, obj resource.Object, cur *
 	return err
 }
 
-func (k jobKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
-	j, err := k.m.Store.Job(ctx, ws, obj.Name)
+func (k jobKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
+	j, err := k.m.store.Job(ctx, ws, obj.Name)
 	if err != nil {
 		return err
 	}
-	if k.m.Jobs != nil && k.m.Jobs.Running(j.ID) > 0 {
-		_ = k.m.Jobs.Stop(ctx, j.ID, "")
+	if k.m.jobs != nil && k.m.jobs.Running(j.ID) > 0 {
+		_ = k.m.jobs.Stop(ctx, j.ID, "")
 	}
 	return k.m.DeleteJob(ctx, ws, j.ID)
 }
 
-func (k jobKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
-	j, err := k.m.Store.Job(ctx, ws, obj.Name)
+func (k jobKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
+	j, err := k.m.store.Job(ctx, ws, obj.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -142,20 +142,20 @@ func (k jobKind) Act(ctx context.Context, ws string, obj *resource.Object, actio
 		}
 		return k.m.RunJob(ctx, ws, j.Name)
 	case "runs":
-		return k.m.Store.JobRuns(ctx, j.ID, 50)
+		return k.m.store.JobRuns(ctx, j.ID, 50)
 	case "stop":
-		if k.m.Jobs == nil {
-			return nil, ErrUnavailable
+		if k.m.jobs == nil {
+			return nil, desk.ErrUnavailable
 		}
 		if opt.DryRun {
 			return map[string]any{"message": "job " + j.Name + " would stop"}, nil
 		}
-		if err := k.m.Jobs.Stop(ctx, j.ID, desk.ArgString(args, "run")); err != nil {
+		if err := k.m.jobs.Stop(ctx, j.ID, desk.ArgString(args, "run")); err != nil {
 			return nil, err
 		}
 		return map[string]any{"message": "stopping"}, nil
 	case "logs":
-		runs, err := k.m.Store.JobRuns(ctx, j.ID, 200)
+		runs, err := k.m.store.JobRuns(ctx, j.ID, 200)
 		if err != nil {
 			return nil, err
 		}
@@ -190,7 +190,7 @@ func (k jobKind) Act(ctx context.Context, ws string, obj *resource.Object, actio
 		}
 		return nil, fmt.Errorf("%w: job %s has not run yet", domain.ErrNotFound, j.Name)
 	case "events":
-		return k.m.ObjectEvents(ctx, ws, domain.EventKindJob, j.Name, domain.InfraEventQuery{Limit: 50})
+		return k.m.objectEvents(ctx, ws, domain.EventKindJob, j.Name)
 	}
 	return nil, domain.Invalid("action", "unknown action "+action)
 }

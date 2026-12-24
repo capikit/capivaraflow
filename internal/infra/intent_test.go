@@ -3,6 +3,8 @@ package infra
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,7 +55,7 @@ func TestWorkflowDeclaresIntents(t *testing.T) {
 	if err != nil || db.Meta.ManagedBy == nil || db.Meta.ManagedBy.Node != "Database" {
 		t.Fatalf("the database's deployment: %+v %v", db.Meta, err)
 	}
-	src, err := m.Source(ctx, ws, "secret", "shop-db")
+	src, err := m.Workloads().Source(ctx, ws, "secret", "shop-db")
 	password := src.Data["password"]
 	if err != nil || len(password) != 32 {
 		t.Fatalf("the generated password: %d characters, %v", len(password), err)
@@ -67,7 +69,7 @@ func TestWorkflowDeclaresIntents(t *testing.T) {
 	if err != nil || strings.Contains(actions(again), "=updated") || strings.Contains(actions(again), "=created") {
 		t.Fatalf("publishing again: %s %v", actions(again), err)
 	}
-	if src, _ := m.Source(ctx, ws, "secret", "shop-db"); src.Data["password"] != password {
+	if src, _ := m.Workloads().Source(ctx, ws, "secret", "shop-db"); src.Data["password"] != password {
 		t.Fatal("publishing again changed the password")
 	}
 
@@ -114,7 +116,7 @@ func TestSecretGeneratesKeys(t *testing.T) {
 	if _, err := m.Create(ctx, "ws", objOf("secret", "db", map[string]any{"generate": []any{"password"}, "data": map[string]any{"user": "app"}}), Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	src, _ := m.Source(ctx, "ws", "secret", "db")
+	src, _ := m.Workloads().Source(ctx, "ws", "secret", "db")
 	first := src.Data["password"]
 	if len(first) != 32 || src.Data["user"] != "app" || strings.ContainsAny(first, "+/=") {
 		t.Fatalf("data: %d characters", len(first))
@@ -123,23 +125,23 @@ func TestSecretGeneratesKeys(t *testing.T) {
 	if _, err := m.Edit(ctx, "ws", "secret", "db", resource.Object{Spec: map[string]any{"data": map[string]any{"user": "shop"}}}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	if src, _ := m.Source(ctx, "ws", "secret", "db"); src.Data["password"] != first || src.Data["user"] != "shop" {
+	if src, _ := m.Workloads().Source(ctx, "ws", "secret", "db"); src.Data["password"] != first || src.Data["user"] != "shop" {
 		t.Fatal("an edit changed the generated password")
 	}
 	// Removing the value makes a new one; clearing the list stops that.
 	if _, err := m.Edit(ctx, "ws", "secret", "db", resource.Object{Spec: map[string]any{"data": map[string]any{"password": nil}}}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	if src, _ := m.Source(ctx, "ws", "secret", "db"); src.Data["password"] == first || len(src.Data["password"]) != 32 {
+	if src, _ := m.Workloads().Source(ctx, "ws", "secret", "db"); src.Data["password"] == first || len(src.Data["password"]) != 32 {
 		t.Fatal("a removed generated key did not get a new value")
 	}
 	if _, err := m.Edit(ctx, "ws", "secret", "db", resource.Object{Spec: map[string]any{"generate": nil, "data": map[string]any{"password": nil}}}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	src, _ = m.Source(ctx, "ws", "secret", "db")
+	src, _ = m.Workloads().Source(ctx, "ws", "secret", "db")
 	o, _ := m.Get(ctx, "ws", "secret", "db")
 	if _, has := src.Data["password"]; has || o.Spec["generate"] != nil {
-		t.Fatalf("after clearing: keys %v, spec %v", keysOf(src.Data), o.Spec)
+		t.Fatalf("after clearing: keys %v, spec %v", slices.Collect(maps.Keys(src.Data)), o.Spec)
 	}
 	for _, bad := range []any{"password", []any{3}, []any{""}} {
 		if _, err := m.Edit(ctx, "ws", "secret", "db", resource.Object{Spec: map[string]any{"generate": bad}}, Opts{}); !errors.Is(err, domain.ErrInvalid) {

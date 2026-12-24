@@ -1,4 +1,4 @@
-package infra
+package workload
 
 import (
 	"context"
@@ -21,49 +21,21 @@ import (
 
 // Secrets and configs are kept in the generic table.
 
-// Vault seals a secret's values.
-type Vault interface {
-	EncryptJSON(ctx context.Context, ws string, val any) ([]byte, error)
-	DecryptJSON(ctx context.Context, ws string, data []byte, out any) error
-}
-
 // Limits of what secrets and configs hold.
 const (
 	maxSourceKeys  = 100
 	maxSourceBytes = 1 << 20
 )
 
-type secretKind struct{ m *Manager }
-type configKind struct{ m *Manager }
-
-// keptHere are the kinds of the generic table this package keeps itself: the
-// other parts (access) open the table for their own.
-var keptHere = []string{"pod", "deployment", "job", "service", "secret", "config"}
-
-func (m *Manager) records() desk.Records { return desk.NewRecords(m.Store, keptHere...) }
-
-func (m *Manager) rowObject(ctx context.Context, r store.InfraResource) resource.Object {
-	return m.records().Object(ctx, r)
-}
-
-func (m *Manager) rows(ctx context.Context, ws, kind string) ([]store.InfraResource, error) {
-	return m.records().Rows(ctx, ws, kind)
-}
-
-func (m *Manager) row(ctx context.Context, ws, kind, name string) (store.InfraResource, error) {
-	return m.records().Row(ctx, ws, kind, name)
-}
-
-func (m *Manager) saveRow(ctx context.Context, ws string, obj resource.Object, spec any, data []byte, ref string, opt Opts) (store.InfraResource, error) {
-	return m.records().Save(ctx, ws, obj, spec, data, ref, opt)
-}
+type secretKind struct{ m *Desk }
+type configKind struct{ m *Desk }
 
 // users lists the pods, deployments and jobs whose definition uses
 // something ("pod/web"), found by test.
-func (m *Manager) users(ctx context.Context, ws string, test func(network string, vols []domain.ServiceVolume, refs []string) bool) ([]string, error) {
+func (m *Desk) users(ctx context.Context, ws string, test func(network string, vols []domain.ServiceVolume, refs []string) bool) ([]string, error) {
 	var out []string
-	if m.Orch != nil {
-		svcs, err := m.Orch.List(ctx, ws, "")
+	if m.orch != nil {
+		svcs, err := m.orch.List(ctx, ws, "")
 		if err != nil {
 			return nil, err
 		}
@@ -73,7 +45,7 @@ func (m *Manager) users(ctx context.Context, ws string, test func(network string
 			}
 		}
 	}
-	jobs, err := m.Store.Jobs(ctx, ws)
+	jobs, err := m.store.Jobs(ctx, ws)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +71,7 @@ func withHelperVolumes(vols []domain.ServiceVolume, hs []domain.Helper) []domain
 }
 
 // MountingVolumes maps volume folders to who mounts them.
-func (m *Manager) MountingVolumes(ctx context.Context, ws string) (map[string][]string, error) {
+func (m *Desk) MountingVolumes(ctx context.Context, ws string) (map[string][]string, error) {
 	out := map[string][]string{}
 	add := func(who string, vols []domain.ServiceVolume) {
 		for _, v := range vols {
@@ -108,13 +80,13 @@ func (m *Manager) MountingVolumes(ctx context.Context, ws string) (map[string][]
 			}
 		}
 	}
-	if m.Orch != nil {
-		svcs, _ := m.Orch.List(ctx, ws, "")
+	if m.orch != nil {
+		svcs, _ := m.orch.List(ctx, ws, "")
 		for _, s := range svcs {
 			add(workloadKind(s)+"/"+s.Name, withHelperVolumes(s.Volumes, s.Helpers))
 		}
 	}
-	jobs, err := m.Store.Jobs(ctx, ws)
+	jobs, err := m.store.Jobs(ctx, ws)
 	for _, j := range jobs {
 		add("job/"+j.Name, withHelperVolumes(j.Volumes, j.Helpers))
 	}
@@ -122,21 +94,21 @@ func (m *Manager) MountingVolumes(ctx context.Context, ws string) (map[string][]
 }
 
 // UsingNetwork lists the pods, deployments and jobs on a network.
-func (m *Manager) UsingNetwork(ctx context.Context, ws, name string) ([]string, error) {
+func (m *Desk) UsingNetwork(ctx context.Context, ws, name string) ([]string, error) {
 	return m.users(ctx, ws, func(n string, _ []domain.ServiceVolume, _ []string) bool { return n == name })
 }
 
 // ImagesInUse is every image an application or job of any workspace names,
 // and the workspaces that have some.
-func (m *Manager) ImagesInUse(ctx context.Context) (images, workspaces []string, err error) {
-	svcs, err := m.Store.Services(ctx, "", "")
+func (m *Desk) ImagesInUse(ctx context.Context) (images, workspaces []string, err error) {
+	svcs, err := m.store.Services(ctx, "", "")
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, s := range svcs {
 		images, workspaces = append(images, s.Image), append(workspaces, s.WorkspaceID)
 	}
-	jobs, err := m.Store.Jobs(ctx, "")
+	jobs, err := m.store.Jobs(ctx, "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -167,15 +139,15 @@ func sourceData(data map[string]string) error {
 }
 
 // secretData reads a secret's values.
-func (m *Manager) secretData(ctx context.Context, r store.InfraResource) (map[string]string, error) {
+func (m *Desk) secretData(ctx context.Context, r store.InfraResource) (map[string]string, error) {
 	data := map[string]string{}
 	if len(r.Data) == 0 {
 		return data, nil
 	}
-	if m.Vault == nil {
+	if m.vault == nil {
 		return nil, errors.New("secrets are unavailable on this server")
 	}
-	if err := m.Vault.DecryptJSON(ctx, r.WorkspaceID, r.Data, &data); err != nil {
+	if err := m.vault.DecryptJSON(ctx, r.WorkspaceID, r.Data, &data); err != nil {
 		return nil, fmt.Errorf("secret %q cannot be read: %w", r.Name, err)
 	}
 	return data, nil
@@ -183,11 +155,11 @@ func (m *Manager) secretData(ctx context.Context, r store.InfraResource) (map[st
 
 // Source reads a secret or config for the pods that use it
 // (runconfig.Sources).
-func (m *Manager) Source(ctx context.Context, ws, kind, name string) (runconfig.Source, error) {
+func (m *Desk) Source(ctx context.Context, ws, kind, name string) (runconfig.Source, error) {
 	if kind != "secret" && kind != "config" {
 		return runconfig.Source{}, fmt.Errorf("%w: a %s holds no values to read", domain.ErrNotFound, kind)
 	}
-	r, err := m.row(ctx, ws, kind, name)
+	r, err := m.records.Row(ctx, ws, kind, name)
 	if o, ok := desk.Planned(ctx, kind, name); ok && errors.Is(err, domain.ErrNotFound) {
 		// The dry run would have made it: its keys are known, and no
 		// value is needed, since nothing starts.
@@ -229,7 +201,7 @@ func keysOf(m map[string]string) []string {
 }
 
 // sourceUsers lists who reads a secret or config.
-func (m *Manager) sourceUsers(ctx context.Context, ws, kind, name string) ([]string, error) {
+func (m *Desk) sourceUsers(ctx context.Context, ws, kind, name string) ([]string, error) {
 	want := kind + "/" + name
 	return m.users(ctx, ws, func(_ string, _ []domain.ServiceVolume, refs []string) bool {
 		for _, r := range refs {
@@ -242,7 +214,7 @@ func (m *Manager) sourceUsers(ctx context.Context, ws, kind, name string) ([]str
 }
 
 func (k secretKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
-	rows, err := k.m.rows(ctx, ws, "secret")
+	rows, err := k.m.records.Rows(ctx, ws, "secret")
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +226,7 @@ func (k secretKind) List(ctx context.Context, ws string) ([]resource.Object, err
 }
 
 func (k secretKind) object(ctx context.Context, r store.InfraResource) resource.Object {
-	o := k.m.rowObject(ctx, r)
+	o := k.m.records.Object(ctx, r)
 	var keys []string
 	_ = json.Unmarshal(r.Spec, &struct {
 		Keys *[]string `json:"keys"`
@@ -280,7 +252,7 @@ func (k secretKind) object(ctx context.Context, r store.InfraResource) resource.
 }
 
 func (k secretKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
-	r, err := k.m.row(ctx, ws, "secret", name)
+	r, err := k.m.records.Row(ctx, ws, "secret", name)
 	if err != nil {
 		return resource.Object{}, err
 	}
@@ -354,7 +326,7 @@ func randomSecret() (string, error) {
 // data merged in (a key set to null is removed).
 func (k secretKind) fullData(ctx context.Context, ws string, obj resource.Object) (map[string]string, error) {
 	data := map[string]string{}
-	if r, err := k.m.row(ctx, ws, "secret", obj.Name); err == nil {
+	if r, err := k.m.records.Row(ctx, ws, "secret", obj.Name); err == nil {
 		if data, err = k.m.secretData(ctx, r); err != nil {
 			return nil, err
 		}
@@ -389,7 +361,7 @@ func (k secretKind) fullData(ctx context.Context, ws string, obj resource.Object
 	return data, nil
 }
 
-func (k secretKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k secretKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
 	data, err := k.fullData(ctx, ws, obj)
 	if err != nil {
 		return err
@@ -398,13 +370,13 @@ func (k secretKind) Save(ctx context.Context, ws string, obj resource.Object, cu
 		return err
 	}
 	if opt.DryRun {
-		_, err := k.m.ProjectRef(ctx, ws, obj.Project)
+		_, err := k.m.records.ProjectRef(ctx, ws, obj.Project)
 		return err
 	}
-	if k.m.Vault == nil {
+	if k.m.vault == nil {
 		return errors.New("secrets are unavailable on this server")
 	}
-	sealed, err := k.m.Vault.EncryptJSON(ctx, ws, data)
+	sealed, err := k.m.vault.EncryptJSON(ctx, ws, data)
 	if err != nil {
 		return err
 	}
@@ -412,14 +384,14 @@ func (k secretKind) Save(ctx context.Context, ws string, obj resource.Object, cu
 	if gen, _ := k.generate(obj); len(gen) > 0 {
 		spec["generate"] = gen
 	}
-	if _, err := k.m.saveRow(ctx, ws, obj, spec, sealed, "", opt); err != nil {
+	if _, err := k.m.records.Save(ctx, ws, obj, spec, sealed, "", opt); err != nil {
 		return err
 	}
 	k.m.kickOrch()
 	return nil
 }
 
-func (k secretKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k secretKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
 	by, err := k.m.sourceUsers(ctx, ws, "secret", obj.Name)
 	if err != nil {
 		return err
@@ -430,11 +402,11 @@ func (k secretKind) Remove(ctx context.Context, ws string, obj resource.Object, 
 	if opt.DryRun {
 		return nil
 	}
-	return k.m.Store.DeleteInfraResource(ctx, ws, "secret", obj.Name)
+	return k.m.records.Delete(ctx, ws, "secret", obj.Name)
 }
 
 func (k configKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
-	rows, err := k.m.rows(ctx, ws, "config")
+	rows, err := k.m.records.Rows(ctx, ws, "config")
 	if err != nil {
 		return nil, err
 	}
@@ -446,7 +418,7 @@ func (k configKind) List(ctx context.Context, ws string) ([]resource.Object, err
 }
 
 func (k configKind) object(ctx context.Context, r store.InfraResource) resource.Object {
-	o := k.m.rowObject(ctx, r)
+	o := k.m.records.Object(ctx, r)
 	o.Meta.Version = r.Version
 	var spec resource.ConfigSpec
 	_ = json.Unmarshal(r.Spec, &spec)
@@ -463,14 +435,14 @@ func (k configKind) object(ctx context.Context, r store.InfraResource) resource.
 }
 
 func (k configKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
-	r, err := k.m.row(ctx, ws, "config", name)
+	r, err := k.m.records.Row(ctx, ws, "config", name)
 	if err != nil {
 		return resource.Object{}, err
 	}
 	return k.object(ctx, r), nil
 }
 
-func (k configKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k configKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
 	var spec resource.ConfigSpec
 	if err := resource.DecodeSpec(obj, &spec); err != nil {
 		return err
@@ -479,17 +451,17 @@ func (k configKind) Save(ctx context.Context, ws string, obj resource.Object, cu
 		return err
 	}
 	if opt.DryRun {
-		_, err := k.m.ProjectRef(ctx, ws, obj.Project)
+		_, err := k.m.records.ProjectRef(ctx, ws, obj.Project)
 		return err
 	}
-	if _, err := k.m.saveRow(ctx, ws, obj, spec, nil, "", opt); err != nil {
+	if _, err := k.m.records.Save(ctx, ws, obj, spec, nil, "", opt); err != nil {
 		return err
 	}
 	k.m.kickOrch()
 	return nil
 }
 
-func (k configKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k configKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
 	by, err := k.m.sourceUsers(ctx, ws, "config", obj.Name)
 	if err != nil {
 		return err
@@ -500,14 +472,14 @@ func (k configKind) Remove(ctx context.Context, ws string, obj resource.Object, 
 	if opt.DryRun {
 		return nil
 	}
-	return k.m.Store.DeleteInfraResource(ctx, ws, "config", obj.Name)
+	return k.m.records.Delete(ctx, ws, "config", obj.Name)
 }
 
 // kickOrch makes the orchestrator look again (a secret or config changed:
 // the pods that read it are replaced).
-func (m *Manager) kickOrch() {
-	if m.Orch != nil {
-		m.Orch.Kick()
+func (m *Desk) kickOrch() {
+	if m.orch != nil {
+		m.orch.Kick()
 	}
 }
 

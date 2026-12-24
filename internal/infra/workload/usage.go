@@ -1,4 +1,4 @@
-package infra
+package workload
 
 import (
 	"context"
@@ -39,18 +39,18 @@ const (
 )
 
 // Usage measures the workspace's running containers.
-func (m *Manager) Usage(ctx context.Context, ws string) (UsageReport, error) {
+func (m *Desk) Usage(ctx context.Context, ws string) (UsageReport, error) {
 	rep := UsageReport{Containers: []container.Usage{}, Applications: []AppUsage{}}
-	if m.Engine == nil {
+	if m.engine == nil {
 		rep.Note = noteNoContainers
 		return rep, nil
 	}
-	ur, ok := m.Engine.(container.UsageReader)
+	ur, ok := m.engine.(container.UsageReader)
 	if !ok {
 		rep.Note = noteNoUsage
 		return rep, nil
 	}
-	list, err := m.Engine.List(ctx, map[string]string{container.LabelManaged: "true", container.LabelWorkspace: ws}, false)
+	list, err := m.engine.List(ctx, map[string]string{container.LabelManaged: "true", container.LabelWorkspace: ws}, false)
 	if err != nil {
 		return rep, err
 	}
@@ -73,7 +73,7 @@ func (m *Manager) Usage(ctx context.Context, ws string) (UsageReport, error) {
 		rep.Containers = []container.Usage{}
 	}
 	names := map[string]string{}
-	if svcs, err := m.Store.Services(ctx, ws, ""); err == nil {
+	if svcs, err := m.store.Services(ctx, ws, ""); err == nil {
 		for _, s := range svcs {
 			names[s.ID] = s.Name
 		}

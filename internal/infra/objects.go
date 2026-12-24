@@ -21,22 +21,14 @@ import (
 type Opts = desk.Opts
 
 // Outcome is what a change did (or, in a dry run, would do).
-type Outcome struct {
-	Kind    string            `json:"kind"`
-	Name    string            `json:"name"`
-	Action  string            `json:"action"` // created | updated | unchanged | deleted
-	DryRun  bool              `json:"dryRun,omitempty"`
-	Changes []resource.Change `json:"changes,omitempty"`
-	Message string            `json:"message"`
-	Object  *resource.Object  `json:"object,omitempty"`
-}
+type Outcome = desk.Outcome
 
 // Outcome actions.
 const (
-	ActCreated   = "created"
-	ActUpdated   = "updated"
-	ActUnchanged = "unchanged"
-	ActDeleted   = "deleted"
+	ActCreated   = desk.ActCreated
+	ActUpdated   = desk.ActUpdated
+	ActUnchanged = desk.ActUnchanged
+	ActDeleted   = desk.ActDeleted
 )
 
 func (m *Manager) ops(kind string) (desk.Ops, *resource.Kind, error) {
@@ -46,21 +38,21 @@ func (m *Manager) ops(kind string) (desk.Ops, *resource.Kind, error) {
 	}
 	switch k.Name {
 	case "pod":
-		return podKind{m}, k, nil
+		return m.Workloads().Pods(), k, nil
 	case "deployment":
-		return deploymentKind{m}, k, nil
+		return m.Workloads().Deployments(), k, nil
 	case "service":
-		return serviceKind{m}, k, nil
+		return m.Workloads().Services(), k, nil
 	case "route":
 		return m.gateway().Routes(), k, nil
 	case "job":
-		return jobKind{m}, k, nil
+		return m.Workloads().Jobs(), k, nil
 	case "volume":
 		return m.Supply().VolumeOps(), k, nil
 	case "secret":
-		return secretKind{m}, k, nil
+		return m.Workloads().Secrets(), k, nil
 	case "config":
-		return configKind{m}, k, nil
+		return m.Workloads().Configs(), k, nil
 	case "network":
 		return m.Supply().NetworkOps(), k, nil
 	case "addresses":
@@ -284,7 +276,7 @@ func (m *Manager) applyOne(ctx context.Context, ws string, obj resource.Object, 
 	}
 	if !k.Edit {
 		if m.sameAs(ctx, ws, cur, next) {
-			return done(*k, next, ActUnchanged, nil, opt), nil
+			return desk.Done(*k, next, ActUnchanged, nil, opt), nil
 		}
 		return Outcome{}, domain.Invalid("kind", fmt.Sprintf("a %s cannot be changed; delete it and create another", k.Name))
 	}
@@ -357,7 +349,7 @@ func (m *Manager) write(ctx context.Context, ws string, ops desk.Ops, k resource
 			changes = append(changes, resource.Change{Field: "project", Before: cur.Project, After: next.Project})
 		}
 		if len(changes) == 0 {
-			return done(k, next, ActUnchanged, nil, opt), nil
+			return desk.Done(k, next, ActUnchanged, nil, opt), nil
 		}
 		// A managed secret's values are set by hand: they never sit in
 		// the workflow (whose steps are not encrypted).
@@ -385,16 +377,7 @@ func (m *Manager) write(ctx context.Context, ws string, ops desk.Ops, k resource
 	if cur != nil {
 		action = ActUpdated
 	}
-	return done(k, next, action, changes, opt), nil
-}
-
-func done(k resource.Kind, o resource.Object, action string, changes []resource.Change, opt Opts) Outcome {
-	verb := action
-	if opt.DryRun && action != ActUnchanged {
-		verb = "would be " + action
-	}
-	return Outcome{Kind: k.Name, Name: o.Name, Action: action, DryRun: opt.DryRun, Changes: changes,
-		Message: fmt.Sprintf("%s %q %s", k.Name, o.Name, verb)}
+	return desk.Done(k, next, action, changes, opt), nil
 }
 
 // compareSpec is what changes are measured on: the spec, or what the kind
@@ -523,7 +506,7 @@ func (m *Manager) Delete(ctx context.Context, ws, kind, name string, opt Opts) (
 			}
 		}
 	}
-	return done(*k, cur, ActDeleted, nil, opt), nil
+	return desk.Done(*k, cur, ActDeleted, nil, opt), nil
 }
 
 // Act does one of a kind's actions to an object (name is empty for an
@@ -685,7 +668,3 @@ func (m *Manager) Export(ctx context.Context, ws, kind, name string) ([]byte, er
 	}
 	return resource.EncodeYAML(objs...)
 }
-
-func (secretKind) DryRemove()  {}
-func (configKind) DryRemove()  {}
-func (serviceKind) DryRemove() {}

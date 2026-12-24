@@ -104,7 +104,7 @@ func TestUsageSumsApplications(t *testing.T) {
 		},
 	}
 	m.Engine = eng
-	rep, err := m.Usage(ctx, "ws")
+	rep, err := m.Workloads().Usage(ctx, "ws")
 	if err != nil || !rep.Available || len(rep.Containers) != 3 || len(rep.Applications) != 1 {
 		t.Fatalf("usage: %+v %v", rep, err)
 	}
@@ -113,7 +113,7 @@ func TestUsageSumsApplications(t *testing.T) {
 		t.Errorf("application usage = %+v", a)
 	}
 	eng.noUsage = true
-	if rep, err := m.Usage(ctx, "ws"); err != nil || rep.Available || rep.Note == "" {
+	if rep, err := m.Workloads().Usage(ctx, "ws"); err != nil || rep.Available || rep.Note == "" {
 		t.Errorf("unavailable usage: %+v %v", rep, err)
 	}
 }

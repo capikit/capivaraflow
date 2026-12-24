@@ -1,6 +1,7 @@
-package infra
+package workload
 
 import (
+	"capivaraflow/internal/infra/desk"
 	"context"
 	"errors"
 	"fmt"
@@ -15,11 +16,11 @@ import (
 // controlPods pauses, resumes or signals the running pods of a pod or
 // deployment (one of them when pod is given). These change no field: a
 // pause lasts until resume or until the pod is replaced.
-func (m *Manager) controlPods(ctx context.Context, kind string, s domain.Service, action, pod, sig string, opt Opts) (any, error) {
-	if m.Orch == nil {
-		return nil, ErrUnavailable
+func (m *Desk) controlPods(ctx context.Context, kind string, s domain.Service, action, pod, sig string, opt desk.Opts) (any, error) {
+	if m.orch == nil {
+		return nil, desk.ErrUnavailable
 	}
-	ctrl, ok := m.Orch.Controller()
+	ctrl, ok := m.orch.Controller()
 	if !ok {
 		return nil, fmt.Errorf("%w: this engine cannot %s pods", domain.ErrConflict, action)
 	}
@@ -35,7 +36,7 @@ func (m *Manager) controlPods(ctx context.Context, kind string, s domain.Service
 	}
 	var picked []domain.ServiceReplica
 	found := false
-	for _, r := range m.Orch.Status(s).Replicas {
+	for _, r := range m.orch.Status(s).Replicas {
 		if pod != "" && r.Name != pod {
 			continue
 		}
@@ -58,7 +59,7 @@ func (m *Manager) controlPods(ctx context.Context, kind string, s domain.Service
 		return nil, fmt.Errorf("%w: %s %q has no running pod", domain.ErrConflict, kind, s.Name)
 	}
 	if opt.DryRun {
-		return done(*resource.KindOf(kind), resource.Object{Kind: kind, Name: s.Name}, ActUpdated, nil, opt), nil
+		return desk.Done(*resource.KindOf(kind), resource.Object{Kind: kind, Name: s.Name}, desk.ActUpdated, nil, opt), nil
 	}
 	var names []string
 	var errs []error
@@ -84,7 +85,7 @@ func (m *Manager) controlPods(ctx context.Context, kind string, s domain.Service
 		}
 		names = append(names, r.Name)
 	}
-	m.Orch.Kick()
+	m.orch.Kick()
 	if err := errors.Join(errs...); err != nil {
 		// Said as it is: no cgroups here, a pod that just ended. The pods
 		// it did reach are named too.

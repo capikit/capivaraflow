@@ -226,7 +226,7 @@ func (m *Manager) letGo(ctx context.Context, ws string, wf WorkflowRef, r store.
 		if !opt.DryRun {
 			_ = m.Store.DeleteInfraResource(ctx, ws, r.Kind, r.Name)
 		}
-		return done(*k, resource.Object{Kind: r.Kind, Name: r.Name}, ActDeleted, nil, opt), nil
+		return desk.Done(*k, resource.Object{Kind: r.Kind, Name: r.Name}, ActDeleted, nil, opt), nil
 	}
 	return o, err
 }

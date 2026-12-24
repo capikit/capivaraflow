@@ -2,8 +2,9 @@ package infra
 
 import (
 	"bytes"
+	"capivaraflow/internal/infra/desk"
+	"capivaraflow/internal/infra/workload"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -191,10 +192,10 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 	if _, err := m.Delete(ctx, ws, "service", "web", opt); err == nil {
 		t.Fatal("a service was deleted by hand")
 	}
-	if err := (serviceKind{m}).Save(ctx, ws, resource.Object{}, nil, opt); err == nil {
+	if err := m.Workloads().Services().Save(ctx, ws, resource.Object{}, nil, opt); err == nil {
 		t.Fatal("service save")
 	}
-	if err := (serviceKind{m}).Remove(ctx, ws, resource.Object{}, opt); err == nil {
+	if err := m.Workloads().Services().Remove(ctx, ws, resource.Object{}, opt); err == nil {
 		t.Fatal("service remove")
 	}
 	if _, err := m.Act(ctx, ws, "service", "web", "port-forward", nil, opt); err == nil {
@@ -235,14 +236,14 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 	// Exec, in the first ready pod, in a named replica and through the
 	// replica; standard output and error both come back.
 	res, err := m.Act(ctx, ws, "deployment", "web", "exec", map[string]any{"command": []any{"/bin/app", "echo", "hi"}}, opt)
-	if er, ok := res.(ExecResult); err != nil || !ok || er.ExitCode != 0 || !strings.Contains(er.Output, "out: hi") || !strings.Contains(er.Output, "err line") {
+	if er, ok := res.(workload.ExecResult); err != nil || !ok || er.ExitCode != 0 || !strings.Contains(er.Output, "out: hi") || !strings.Contains(er.Output, "err line") {
 		t.Fatalf("exec: %+v %v", res, err)
 	}
 	res, err = m.Act(ctx, ws, "pod", reps[1], "exec", map[string]any{"command": []string{"/bin/app", "exit"}}, opt)
-	if er, ok := res.(ExecResult); err != nil || !ok || er.ExitCode != 7 || er.Pod != reps[1] {
+	if er, ok := res.(workload.ExecResult); err != nil || !ok || er.ExitCode != 7 || er.Pod != reps[1] {
 		t.Fatalf("exec in a replica: %+v %v", res, err)
 	}
-	if res, err := m.Act(ctx, ws, "pod", "solo", "exec", map[string]any{"command": "true"}, opt); err == nil && res.(ExecResult).ExitCode == 0 {
+	if res, err := m.Act(ctx, ws, "pod", "solo", "exec", map[string]any{"command": "true"}, opt); err == nil && res.(workload.ExecResult).ExitCode == 0 {
 		t.Fatal("a shell command ran in an image without a shell")
 	}
 	if _, err := m.Act(ctx, ws, "deployment", "web", "exec", map[string]any{"command": []any{"/bin/app", "echo"}, "pod": "nope"}, opt); !errors.Is(err, domain.ErrNotFound) {
@@ -260,24 +261,27 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 	if _, err := m.Act(ctx, ws, "deployment", "web", "shell", nil, opt); err == nil || !strings.Contains(err.Error(), "live connection") {
 		t.Fatalf("shell: %v", err)
 	}
-	s, _ := m.workload(ctx, ws, "deployment", "web")
-	if _, err := m.workloadAction(ctx, ws, "deployment", &resource.Object{Name: "web"}, "fly", nil, opt); err == nil || !strings.Contains(err.Error(), "unknown action") {
+	if _, err := m.Workloads().Deployments().(desk.Actor).Act(ctx, ws, &resource.Object{Name: "web"}, "fly", nil, opt); err == nil || !strings.Contains(err.Error(), "unknown action") {
 		t.Fatalf("unknown action inside: %v", err)
 	}
-	if _, err := m.execIn(ctx, s, "", nil); err == nil {
+	if _, err := m.Workloads().Deployments().(desk.Actor).Act(ctx, ws, &resource.Object{Name: "web"}, "exec", nil, opt); err == nil {
 		t.Fatal("exec of nothing")
 	}
 
 	// Logs: the action, of one replica, and FollowLogs.
 	res, err = m.Act(ctx, ws, "pod", "solo", "logs", map[string]any{"tail": 5}, opt)
-	if lines, ok := res.([]LogLine); err != nil || !ok || len(lines) == 0 || lines[0].Text != "listening" {
+	if lines, ok := res.([]workload.LogLine); err != nil || !ok || len(lines) == 0 || lines[0].Text != "listening" {
 		t.Fatalf("logs: %+v %v", res, err)
 	}
 	res, err = m.Act(ctx, ws, "pod", reps[0], "logs", nil, opt)
-	if lines, ok := res.([]LogLine); err != nil || !ok || len(lines) != 1 || lines[0].Pod != reps[0] {
+	if lines, ok := res.([]workload.LogLine); err != nil || !ok || len(lines) != 1 || lines[0].Pod != reps[0] {
 		t.Fatalf("logs of a replica: %+v %v", res, err)
 	}
-	if lines, err := m.WorkloadLogs(ctx, s, "", 1); err != nil || len(lines) != 1 {
+	s, err := m.Store.Service(ctx, ws, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines, err := m.Workloads().WorkloadLogs(ctx, s, "", 1); err != nil || len(lines) != 1 {
 		t.Fatalf("tail 1: %+v %v", lines, err)
 	}
 	if _, err := m.Act(ctx, ws, "deployment", "web", "logs", map[string]any{"pod": "nope"}, opt); !errors.Is(err, domain.ErrNotFound) {
@@ -285,30 +289,30 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	flushed := 0
-	if err := m.FollowLogs(ctx, ws, "pod", reps[0], "", 10, false, &buf, func() { flushed++ }); err != nil || buf.String() != reps[0]+" | listening\n" || flushed != 1 {
+	if err := m.Workloads().FollowLogs(ctx, ws, "pod", reps[0], "", 10, false, &buf, func() { flushed++ }); err != nil || buf.String() != reps[0]+" | listening\n" || flushed != 1 {
 		t.Fatalf("follow logs: %q %d %v", buf.String(), flushed, err)
 	}
 	buf.Reset()
 	fctx, fcancel := context.WithTimeout(ctx, 1500*time.Millisecond)
-	if err := m.FollowLogs(fctx, ws, "deployment", "web", "", 0, true, &buf, func() {}); err != nil || strings.Count(buf.String(), "| listening") != 2 {
+	if err := m.Workloads().FollowLogs(fctx, ws, "deployment", "web", "", 0, true, &buf, func() {}); err != nil || strings.Count(buf.String(), "| listening") != 2 {
 		t.Fatalf("follow logs of the deployment: %q %v", buf.String(), err)
 	}
 	fcancel()
-	if err := m.FollowLogs(ctx, ws, "deployment", "nope", "", 0, false, &buf, func() {}); !errors.Is(err, domain.ErrNotFound) {
+	if err := m.Workloads().FollowLogs(ctx, ws, "deployment", "nope", "", 0, false, &buf, func() {}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("follow a missing deployment: %v", err)
 	}
-	if err := m.FollowLogs(ctx, ws, "deployment", "web", "nope", 0, false, &buf, func() {}); !errors.Is(err, domain.ErrNotFound) {
+	if err := m.Workloads().FollowLogs(ctx, ws, "deployment", "web", "nope", 0, false, &buf, func() {}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("follow a missing pod: %v", err)
 	}
 
 	// PodContainer.
-	if id, err := m.PodContainer(ctx, ws, "deployment", "web", ""); err != nil || id == "" {
+	if id, err := m.Workloads().PodContainer(ctx, ws, "deployment", "web", ""); err != nil || id == "" {
 		t.Fatalf("pod container: %q %v", id, err)
 	}
-	if id, err := m.PodContainer(ctx, ws, "pod", reps[0], ""); err != nil || id == "" {
+	if id, err := m.Workloads().PodContainer(ctx, ws, "pod", reps[0], ""); err != nil || id == "" {
 		t.Fatalf("pod container of a replica: %q %v", id, err)
 	}
-	if _, err := m.PodContainer(ctx, ws, "pod", "nope", ""); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := m.Workloads().PodContainer(ctx, ws, "pod", "nope", ""); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("pod container of a missing pod: %v", err)
 	}
 
@@ -321,14 +325,14 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 	if res, err := m.Act(ctx, ws, "deployment", "web", "restart", nil, Opts{DryRun: true}); err != nil || res.(Outcome).Action != ActUpdated {
 		t.Fatalf("dry restart: %+v %v", res, err)
 	}
-	if revs, _ := m.Revisions(ctx, ws, "web"); len(revs) != 1 {
+	if revs, _ := m.Workloads().Revisions(ctx, ws, "web"); len(revs) != 1 {
 		t.Fatalf("a dry restart made a revision: %+v", revs)
 	}
 	if res, err := m.Act(ctx, ws, "deployment", "web", "restart", nil, opt); err != nil || !strings.Contains(res.(map[string]any)["message"].(string), "restarting") {
 		t.Fatalf("restart: %+v %v", res, err)
 	}
 	res, err = m.Act(ctx, ws, "deployment", "web", "revisions", nil, opt)
-	revs, ok := res.([]Version)
+	revs, ok := res.([]workload.Version)
 	if err != nil || !ok || len(revs) != 2 || revs[0].Number != 2 || !revs[0].Current || revs[1].Current {
 		t.Fatalf("revisions: %+v %v", res, err)
 	}
@@ -376,7 +380,7 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 		sv, _ := m.Get(ctx, ws, "service", "solo")
 		return sv.Status.State == resource.StateStopped && sv.Status.Reason == "NoReadyPods"
 	})
-	if _, err := m.PodContainer(ctx, ws, "pod", "solo", ""); err == nil {
+	if _, err := m.Workloads().PodContainer(ctx, ws, "pod", "solo", ""); err == nil {
 		t.Fatal("a container of a stopped pod")
 	}
 	if _, err := m.Act(ctx, ws, "pod", "solo", "start", nil, opt); err != nil {
@@ -400,7 +404,7 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 		}
 		return len(names) == 2
 	})
-	if err := (podKind{m}).Remove(ctx, ws, resource.Object{Name: "ghost", Meta: &resource.Meta{Owner: "deployment/web"}}, opt); !errors.Is(err, domain.ErrNotFound) {
+	if err := m.Workloads().Pods().Remove(ctx, ws, resource.Object{Name: "ghost", Meta: &resource.Meta{Owner: "deployment/web"}}, opt); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("remove a missing replica: %v", err)
 	}
 
@@ -426,7 +430,7 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 	if pods, err := m.List(ctx, ws, "pod", ""); err != nil || len(pods) != 0 {
 		t.Fatalf("pods left: %+v %v", pods, err)
 	}
-	if err := m.removeWorkload(ctx, ws, "web"); err != nil {
+	if err := m.Workloads().Deployments().Remove(ctx, ws, resource.Object{Name: "web"}, opt); err != nil {
 		t.Fatalf("remove again: %v", err)
 	}
 }
@@ -467,26 +471,26 @@ func TestWorkloadPodRequest(t *testing.T) {
 	}
 
 	res, err := m.Act(ctx, ws, "pod", "front", "request", map[string]any{"method": "post", "path": "hi", "body": "b"}, Opts{})
-	rr, ok := res.(RequestResult)
+	rr, ok := res.(workload.RequestResult)
 	if err != nil || !ok || rr.Status != 200 || rr.Body != "hello" || rr.Headers["X-Seen"] != "POST /hi b" || rr.Truncated {
 		t.Fatalf("request: %+v %v", res, err)
 	}
-	rr, err = m.Request(ctx, ws, "front", port, "", "/big", "")
+	rr, err = m.Workloads().Request(ctx, ws, "front", port, "", "/big", "")
 	if err != nil || !rr.Truncated || len(rr.Body) != 64<<10 {
 		t.Fatalf("big answer: %d %v %v", len(rr.Body), rr.Truncated, err)
 	}
-	rr, err = m.Request(ctx, ws, "front", 0, "GET", "/moved", "")
+	rr, err = m.Workloads().Request(ctx, ws, "front", 0, "GET", "/moved", "")
 	if err != nil || rr.Status != http.StatusFound || rr.Headers["Location"] != "/elsewhere" {
 		t.Fatalf("redirect: %+v %v", rr, err)
 	}
-	if _, err := m.Request(ctx, ws, "front", 0, "G T", "/", ""); err == nil {
+	if _, err := m.Workloads().Request(ctx, ws, "front", 0, "G T", "/", ""); err == nil {
 		t.Fatal("a bad method was sent")
 	}
-	if _, err := m.Dial(ctx, ws, "nope", 0); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := m.Workloads().Dial(ctx, ws, "nope", 0); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("dial a missing service: %v", err)
 	}
 	waitState(t, m, ws, "pod", "noports", resource.StateReady)
-	if _, err := m.Dial(ctx, ws, "noports", 0); err == nil || !strings.Contains(err.Error(), "has no ports") {
+	if _, err := m.Workloads().Dial(ctx, ws, "noports", 0); err == nil || !strings.Contains(err.Error(), "has no ports") {
 		t.Fatalf("dial without ports: %v", err)
 	}
 	if svcs, _ := m.List(ctx, ws, "service", ""); len(svcs) != 1 || svcs[0].Name != "front" {
@@ -579,20 +583,20 @@ func TestWorkloadSaveErrors(t *testing.T) {
 		t.Fatalf("deployment: %+v %+v", d.Spec, d.Status)
 	}
 	// A pod saved over one with an owner is refused.
-	if err := (podKind{m}).Save(ctx, ws, resource.Object{Name: "x"}, &resource.Object{Meta: &resource.Meta{Owner: "deployment/d"}}, Opts{}); err == nil {
+	if err := m.Workloads().Pods().Save(ctx, ws, resource.Object{Name: "x"}, &resource.Object{Meta: &resource.Meta{Owner: "deployment/d"}}, Opts{}); err == nil {
 		t.Fatal("saved a deployment's pod")
 	}
 	// Engine-less: logs and containers are unavailable.
 	if _, err := m.Act(ctx, ws, "pod", "p", "logs", nil, Opts{}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("logs without an engine: %v", err)
 	}
-	if _, err := m.PodContainer(ctx, ws, "pod", "p", "x"); !errors.Is(err, ErrUnavailable) {
+	if _, err := m.Workloads().PodContainer(ctx, ws, "pod", "p", "x"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("pod container without an engine: %v", err)
 	}
-	if err := m.FollowLogs(ctx, ws, "pod", "p", "", 0, false, io.Discard, func() {}); !errors.Is(err, ErrUnavailable) {
+	if err := m.Workloads().FollowLogs(ctx, ws, "pod", "p", "", 0, false, io.Discard, func() {}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("follow without an engine: %v", err)
 	}
-	if _, err := m.Dial(ctx, ws, "p", 0); err == nil {
+	if _, err := m.Workloads().Dial(ctx, ws, "p", 0); err == nil {
 		t.Fatal("dial a pod that is not running")
 	}
 	if _, err := m.Act(ctx, ws, "deployment", "d", "rollback", nil, Opts{}); err == nil {
@@ -612,180 +616,26 @@ func TestWorkloadWithoutContainers(t *testing.T) {
 			t.Errorf("%s get: %v", kind, err)
 		}
 	}
-	if _, err := (podKind{m}).Get(ctx, "ws", "x"); !errors.Is(err, ErrUnavailable) {
+	if _, err := m.Workloads().Pods().Get(ctx, "ws", "x"); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("pod get: %v", err)
 	}
-	if _, err := (serviceKind{m}).Get(ctx, "ws", "x"); !errors.Is(err, ErrUnavailable) {
+	if _, err := m.Workloads().Services().Get(ctx, "ws", "x"); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("service get: %v", err)
 	}
-	if err := m.saveWorkload(ctx, "ws", "", resource.Object{Name: "x"}, nil, Opts{}); !errors.Is(err, ErrUnavailable) {
+	if err := m.Workloads().Pods().Save(ctx, "ws", resource.Object{Name: "x"}, nil, Opts{}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("save: %v", err)
 	}
-	if err := m.removeWorkload(ctx, "ws", "x"); !errors.Is(err, ErrUnavailable) {
+	if err := m.Workloads().Deployments().Remove(ctx, "ws", resource.Object{Name: "x"}, Opts{}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("remove: %v", err)
 	}
-	if _, err := m.Dial(ctx, "ws", "x", 0); !errors.Is(err, ErrUnavailable) {
+	if _, err := m.Workloads().Dial(ctx, "ws", "x", 0); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("dial: %v", err)
 	}
-	if _, err := m.Request(ctx, "ws", "x", 0, "", "", ""); err == nil {
+	if _, err := m.Workloads().Request(ctx, "ws", "x", 0, "", "", ""); err == nil {
 		t.Error("request")
 	}
 	if _, err := m.Create(ctx, "ws", resource.Object{Kind: "deployment", Name: "x", Spec: map[string]any{"image": "x:1"}}, Opts{}); err == nil {
 		t.Error("create")
-	}
-}
-
-func TestWorkloadStatusReasons(t *testing.T) {
-	pod := domain.Service{Kind: domain.KindPod}
-	dep := domain.Service{}
-	for name, tc := range map[string]struct {
-		s                      domain.Service
-		st                     domain.ServiceStatus
-		state, reason, summary string
-		msg                    string
-	}{
-		"stopped":        {domain.Service{Stopped: true}, domain.ServiceStatus{}, resource.StateStopped, "", "stopped", ""},
-		"zero replicas":  {dep, domain.ServiceStatus{Desired: 0}, resource.StateStopped, "", "0 replicas", ""},
-		"pod ended":      {domain.Service{Kind: domain.KindPod, Stopped: true}, domain.ServiceStatus{Replicas: []domain.ServiceReplica{{State: "exited", ExitCode: 3}}}, resource.StateStopped, "", "ended (exit 3)", ""},
-		"pod stopped":    {domain.Service{Kind: domain.KindPod, Stopped: true}, domain.ServiceStatus{Replicas: []domain.ServiceReplica{{State: "running"}}}, resource.StateStopped, "", "stopped", ""},
-		"rollout failed": {dep, domain.ServiceStatus{Desired: 2, Ready: 2, Rollout: &domain.RolloutStatus{State: "failed", Reason: "deadline"}}, resource.StateFailed, "RolloutFailed", "2/2 ready", "deadline"},
-		"rolled back": {dep, domain.ServiceStatus{Desired: 1, Rollout: &domain.RolloutStatus{State: "rolled-back", Reason: "crash", RestoredFrom: 4}},
-			resource.StateFailed, "RolledBack", "0/1 ready", "the update failed (crash) and went back to version 4"},
-		"ready":          {dep, domain.ServiceStatus{Desired: 2, Ready: 2, Rollout: &domain.RolloutStatus{State: "complete"}}, resource.StateReady, "", "2/2 ready", ""},
-		"error":          {pod, domain.ServiceStatus{Desired: 1, LastError: "pull access denied"}, resource.StateFailed, "ImageError", "0/1 ready", "pull access denied"},
-		"error, some up": {dep, domain.ServiceStatus{Desired: 2, Ready: 1, LastError: "exited with 1"}, resource.StateProgressing, "CrashLoop", "1/2 ready", "exited with 1"},
-		"starting":       {dep, domain.ServiceStatus{Desired: 2}, resource.StateProgressing, "Starting", "0/2 ready", ""},
-		"updating":       {dep, domain.ServiceStatus{Desired: 2, Ready: 2, Updating: true}, resource.StateProgressing, "Updating", "2/2 ready", ""},
-	} {
-		got := workloadStatus(tc.s, tc.st)
-		if got.State != tc.state || got.Reason != tc.reason || got.Summary != tc.summary || got.Message != tc.msg {
-			t.Errorf("%s: %+v", name, got)
-		}
-	}
-}
-
-func TestWorkloadErrorReason(t *testing.T) {
-	for msg, want := range map[string]string{
-		"pull access denied":        "ImageError",
-		"manifest unknown":          "ImageError",
-		"no such Image":             "ImageError",
-		"secret db is missing":      "ConfigError",
-		"config web has no key":     "ConfigError",
-		"over the workspace quota":  "QuotaExceeded",
-		"memory limit":              "QuotaExceeded",
-		"exited with code 1":        "CrashLoop",
-		"it crashed":                "CrashLoop",
-		"something else went wrong": "Error",
-		"":                          "Error",
-	} {
-		if got := errorReason(msg); got != want {
-			t.Errorf("%q: %s, want %s", msg, got, want)
-		}
-	}
-}
-
-// A container part goes out to the spec and back unchanged, through its
-// short forms ("data:/data:ro", a value for a plain variable).
-func TestWorkloadContainerRoundTrip(t *testing.T) {
-	m, _ := setup(t)
-	ctx := context.Background()
-	if _, err := m.Create(ctx, "system", resource.Object{Kind: "volume", Name: "data"}, Opts{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := m.Create(ctx, "system", resource.Object{Kind: "network", Name: "backnet"}, Opts{}); err != nil {
-		t.Fatal(err)
-	}
-	ref := domain.VolumeDisk("system", "data")
-	env := map[string]string{"PLAIN": "v"}
-	secretEnv := map[string]domain.SecretRef{"PASS": {Secret: "db", Key: "pw"}, "MODE": {Config: "web", Key: "mode"}}
-	files := []domain.ConfigFile{{Path: "/etc/a", Content: "x", Mode: "0600"}, {Path: "/etc/b", Secret: "db", Key: "pw"}}
-	vols := []domain.ServiceVolume{{Source: ref, Target: "/data", ReadOnly: true}, {Source: "/srv/www", Target: "/www"}}
-	lc := domain.Lifecycle{StopSignal: "SIGINT", StopTimeoutSec: 5, LogMaxSizeMB: 2, LogMaxFiles: 3}
-	c := containerOut("img:1", "hub", []string{"a", "b"}, env, secretEnv, files, vols, "backnet", 64, 0.5, lc, map[string]string{ref: "data"})
-
-	b, err := json.Marshal(c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{`"PLAIN":"v"`, `"volumes":["data:/data:ro","/srv/www:/www"]`, `"network":"backnet"`, `"PASS":{"secret":"db","key":"pw"}`} {
-		if !strings.Contains(string(b), want) {
-			t.Errorf("%s lacks %s", b, want)
-		}
-	}
-	var back resource.Container
-	if err := json.Unmarshal(b, &back); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(back, c) {
-		t.Fatalf("JSON round trip:\n%+v\n%+v", back, c)
-	}
-	p, err := m.containerIn(ctx, "system", back)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(p.env, env) || !reflect.DeepEqual(p.secretEnv, secretEnv) || !reflect.DeepEqual(p.files, files) ||
-		!reflect.DeepEqual(p.vols, vols) || p.network != "backnet" || p.lifecycle != lc {
-		t.Fatalf("back in: %+v", p)
-	}
-
-	// The default network is left out; a volume not known by its folder
-	// keeps the folder's name.
-	c = containerOut("img:1", "", nil, nil, nil, nil, []domain.ServiceVolume{{Source: "gone", Target: "/g"}}, domain.NetworkDefault, 0, 0, domain.Lifecycle{}, nil)
-	if c.Network != "" || c.Env != nil || c.Volumes[0].Volume != "gone" {
-		t.Fatalf("defaults: %+v", c)
-	}
-	p, err = m.containerIn(ctx, "system", resource.Container{Network: "none"})
-	if err != nil || p.network != domain.NetworkNone || p.env != nil {
-		t.Fatalf("no network: %+v %v", p, err)
-	}
-
-	// Probes.
-	if healthOut(nil) != nil || probeIn(nil) != nil || probeOut(nil) != nil {
-		t.Fatal("nil probes")
-	}
-	pr := &domain.Probe{Type: "http", Path: "/h", Port: 80, Command: []string{"x"}, InitialDelaySec: 1, PeriodSec: 2, TimeoutSec: 3, FailureThreshold: 4}
-	h := healthOut(&domain.ServiceHealth{Liveness: pr})
-	if h.Startup != nil || !reflect.DeepEqual(probeIn(h.Liveness), pr) {
-		t.Fatalf("probe round trip: %+v", h.Liveness)
-	}
-}
-
-func TestWorkloadArgsAndBuffer(t *testing.T) {
-	for _, tc := range []struct {
-		v    any
-		want []string
-	}{
-		{[]string{"a", "b"}, []string{"a", "b"}},
-		{[]any{"a", 1}, []string{"a", "1"}},
-		{"echo hi", []string{"sh", "-c", "echo hi"}},
-		{"", nil},
-		{42, nil},
-		{nil, nil},
-	} {
-		if got := argStrings(map[string]any{"c": tc.v}, "c"); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("%v: %v", tc.v, got)
-		}
-	}
-	var b limitedBuffer
-	big := bytes.Repeat([]byte("x"), 200<<10)
-	for range 2 {
-		if n, err := b.Write(big); n != len(big) || err != nil {
-			t.Fatal(n, err)
-		}
-	}
-	b.Write([]byte("more"))
-	if b.Len() != 256<<10 || len(b.String()) != 256<<10 {
-		t.Fatalf("kept %d bytes", b.Len())
-	}
-	// io.Copy from a file goes through Write too, and keeps to the limit.
-	var c limitedBuffer
-	f, _ := os.CreateTemp(t.TempDir(), "big")
-	f.Write(bytes.Repeat([]byte("y"), 1<<20))
-	f.Seek(0, 0)
-	io.Copy(&c, f)
-	f.Close()
-	if c.Len() != 256<<10 {
-		t.Fatalf("io.Copy kept %d bytes", c.Len())
 	}
 }
 
@@ -805,7 +655,7 @@ func TestWorkloadDeploymentUnreadyReplica(t *testing.T) {
 		pods, _ := m.List(ctx, ws, "pod", "")
 		return len(pods) == 1 && pods[0].Status.State == resource.StateProgressing && pods[0].Status.Reason == "Unready"
 	})
-	if id, err := m.PodContainer(ctx, ws, "deployment", "slow", ""); err != nil || id == "" {
+	if id, err := m.Workloads().PodContainer(ctx, ws, "deployment", "slow", ""); err != nil || id == "" {
 		t.Fatalf("container of a running, unready replica: %q %v", id, err)
 	}
 
@@ -813,10 +663,10 @@ func TestWorkloadDeploymentUnreadyReplica(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := m.Act(ctx, ws, "pod", "idle", "logs", nil, Opts{})
-	if lines, ok := res.([]LogLine); err != nil || !ok || lines == nil || len(lines) != 0 {
+	if lines, ok := res.([]workload.LogLine); err != nil || !ok || lines == nil || len(lines) != 0 {
 		t.Fatalf("logs of a pod that never ran: %#v %v", res, err)
 	}
-	if _, err := m.workloadAction(ctx, ws, "pod", &resource.Object{Name: "nope"}, "logs", nil, Opts{}); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := m.Workloads().Pods().(desk.Actor).Act(ctx, ws, &resource.Object{Name: "nope"}, "logs", nil, Opts{}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("action on a missing pod: %v", err)
 	}
 	// A dry run checks the secrets a pod would read.
@@ -835,16 +685,16 @@ func TestWorkloadStoreErrors(t *testing.T) {
 			t.Errorf("%s list on a closed store", kind)
 		}
 	}
-	if _, err := (podKind{m}).Get(ctx, "ws", "x"); err == nil {
+	if _, err := m.Workloads().Pods().Get(ctx, "ws", "x"); err == nil {
 		t.Error("pod get on a closed store")
 	}
 	if names := m.Supply().VolumeNames(ctx, "ws"); len(names) != 0 {
 		t.Errorf("volume names: %v", names)
 	}
-	if _, err := m.containerIn(ctx, "ws", resource.Container{Volumes: []resource.Mount{{Volume: "data", Path: "/data"}}}); err == nil || errors.Is(err, domain.ErrNotFound) {
+	if _, err := m.Supply().VolumeRef(ctx, "ws", "data"); err == nil || errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("volume on a closed store: %v", err)
 	}
-	if _, err := m.containerIn(ctx, "ws", resource.Container{Network: "backnet"}); err == nil {
+	if err := m.Supply().HasNetwork(ctx, "ws", "backnet"); err == nil || errors.Is(err, domain.ErrNotFound) {
 		t.Error("network on a closed store")
 	}
 }
@@ -861,7 +711,7 @@ func TestVersionsNameTheirAuthor(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := m.Act(ctx, "ws", "deployment", "web", "revisions", nil, Opts{})
-	revs, _ := res.([]Version)
+	revs, _ := res.([]workload.Version)
 	if err != nil || len(revs) != 1 || revs[0].By != "Ana" || !revs[0].Current {
 		t.Fatalf("versions: %+v %v", res, err)
 	}

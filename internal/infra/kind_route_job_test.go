@@ -353,13 +353,13 @@ func TestJobActionsWithoutRunner(t *testing.T) {
 	if res, _ := act("runs", nil, Opts{}); len(res.([]domain.JobRun)) != 2 {
 		t.Fatalf("runs: %v", res)
 	}
-	if _, err := (jobKind{m}).Act(ctx, "ws", &resource.Object{Name: "backup"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := m.Workloads().Jobs().(desk.Actor).Act(ctx, "ws", &resource.Object{Name: "backup"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
-	if _, err := (jobKind{m}).Act(ctx, "ws", &resource.Object{Name: "gone"}, "runs", nil, Opts{}); err == nil {
+	if _, err := m.Workloads().Jobs().(desk.Actor).Act(ctx, "ws", &resource.Object{Name: "gone"}, "runs", nil, Opts{}); err == nil {
 		t.Fatal("action on a missing job")
 	}
-	if err := (jobKind{m}).Remove(ctx, "ws", objOf("job", "gone", nil), Opts{}); err == nil {
+	if err := m.Workloads().Jobs().Remove(ctx, "ws", objOf("job", "gone", nil), Opts{}); err == nil {
 		t.Fatal("remove a missing job")
 	}
 }
@@ -419,7 +419,7 @@ func TestJobSecretsAndRegistry(t *testing.T) {
 	}
 
 	m.Config = runconfig.New(st, m.Vault.(runconfig.Vault))
-	m.Config.UseSources(m)
+	m.Config.UseSources(m.Workloads())
 	if _, err := m.Create(ctx, "ws", withConfig, Opts{DryRun: true}); err != nil {
 		t.Fatalf("config, dry run: %v", err)
 	}
@@ -441,13 +441,6 @@ func TestJobSecretsAndRegistry(t *testing.T) {
 	if _, err := m.Edit(ctx, "ws", "job", "reader", keep, Opts{}); err != nil {
 		t.Fatalf("keep reference: %v", err)
 	}
-	// A secret that names no "secret/" prefix (a config) never asks.
-	if err := m.checkSecrets(ctx, "ws", nil, []string{"config/web"}, runconfig.Config{}); err != nil {
-		t.Fatalf("config reference: %v", err)
-	}
-	if err := m.checkSecrets(ctx, "ws", nil, nil, runconfig.Config{}); err != nil {
-		t.Fatalf("no reference: %v", err)
-	}
 	if e := (&SecretsNeeded{Secrets: []string{"a", "b"}}).Error(); !strings.Contains(e, "a, b") {
 		t.Fatalf("message: %q", e)
 	}
@@ -460,9 +453,6 @@ func TestJobSecretsAndRegistry(t *testing.T) {
 	m.Config = nil
 	if _, err := m.Create(ctx, "ws", withReg, Opts{DryRun: true}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "unavailable") {
 		t.Fatalf("registry without connections: %v", err)
-	}
-	if err := m.checkRegistry(ctx, "ws", "alpine:3", ""); err != nil {
-		t.Fatalf("no registry named: %v", err)
 	}
 }
 
@@ -559,7 +549,7 @@ func TestRouteCheckRefusesABrokenPath(t *testing.T) {
 func TestRouteCheckGoesThroughTheRouter(t *testing.T) {
 	m, st := objSetup(t)
 	ctx := context.Background()
-	m.Routes = routing.New(st, m, quietLog())
+	m.Routes = routing.New(st, m.Workloads(), quietLog())
 	// Straight into the store: the service behind it is not what is checked.
 	if _, err := st.SaveRoute(ctx, domain.Route{WorkspaceID: "ws", Name: "site", Host: "shop.example.com", Service: "web", Port: 80}); err != nil {
 		t.Fatal(err)

@@ -1,4 +1,4 @@
-package infra
+package workload
 
 import (
 	"bufio"
@@ -27,16 +27,16 @@ import (
 // deployment's pods are its replicas; each pod and deployment with ports
 // has a service of the same name, the name other pods reach it by.
 
-type podKind struct{ m *Manager }
-type deploymentKind struct{ m *Manager }
-type serviceKind struct{ m *Manager }
+type podKind struct{ m *Desk }
+type deploymentKind struct{ m *Desk }
+type serviceKind struct{ m *Desk }
 
 // workloads lists the workspace's pods or deployments.
-func (m *Manager) workloads(ctx context.Context, ws, kind string) ([]domain.Service, error) {
-	if m.Orch == nil {
+func (m *Desk) workloads(ctx context.Context, ws, kind string) ([]domain.Service, error) {
+	if m.orch == nil {
 		return nil, nil
 	}
-	all, err := m.Orch.List(ctx, ws, "")
+	all, err := m.orch.List(ctx, ws, "")
 	if err != nil {
 		return nil, err
 	}
@@ -57,11 +57,11 @@ func workloadKind(s domain.Service) string {
 }
 
 // workload finds a pod or deployment by name.
-func (m *Manager) workload(ctx context.Context, ws, kind, name string) (domain.Service, error) {
-	if m.Orch == nil {
-		return domain.Service{}, ErrUnavailable
+func (m *Desk) workload(ctx context.Context, ws, kind, name string) (domain.Service, error) {
+	if m.orch == nil {
+		return domain.Service{}, desk.ErrUnavailable
 	}
-	s, err := m.Orch.Get(ctx, ws, name)
+	s, err := m.orch.Get(ctx, ws, name)
 	if err != nil || workloadKind(s) != kind {
 		return domain.Service{}, fmt.Errorf("%w: %s %q", domain.ErrNotFound, kind, name)
 	}
@@ -80,15 +80,15 @@ func (k deploymentKind) Get(ctx context.Context, ws, name string) (resource.Obje
 	return k.m.workloadObject(ctx, s, nil), nil
 }
 
-func (k deploymentKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k deploymentKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
 	return k.m.saveWorkload(ctx, ws, "", obj, cur, opt)
 }
 
-func (k deploymentKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k deploymentKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
 	return k.m.removeWorkload(ctx, ws, obj.Name)
 }
 
-func (k deploymentKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
+func (k deploymentKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
 	return k.m.workloadAction(ctx, ws, "deployment", obj, action, args, opt)
 }
 
@@ -111,7 +111,7 @@ func (k podKind) List(ctx context.Context, ws string) ([]resource.Object, error)
 func (k podKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
 	if s, err := k.m.workload(ctx, ws, "pod", name); err == nil {
 		return k.m.workloadObject(ctx, s, nil), nil
-	} else if errors.Is(err, ErrUnavailable) {
+	} else if errors.Is(err, desk.ErrUnavailable) {
 		return resource.Object{}, err
 	}
 	deps, err := k.m.workloads(ctx, ws, "deployment")
@@ -128,7 +128,7 @@ func (k podKind) Get(ctx context.Context, ws, name string) (resource.Object, err
 	return resource.Object{}, fmt.Errorf("%w: pod %q", domain.ErrNotFound, name)
 }
 
-func (k podKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k podKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
 	if cur != nil && cur.Meta != nil && cur.Meta.Owner != "" {
 		return domain.Invalid("name", fmt.Sprintf("pod %s belongs to %s; change the deployment", obj.Name, cur.Meta.Owner))
 	}
@@ -137,15 +137,15 @@ func (k podKind) Save(ctx context.Context, ws string, obj resource.Object, cur *
 
 // remove deletes a pod; a deployment's pod is stopped, and the deployment
 // starts another in its place.
-func (k podKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k podKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
 	if obj.Meta != nil && obj.Meta.Owner != "" {
 		_, dep, _ := strings.Cut(obj.Meta.Owner, "/")
-		return k.m.Orch.RemoveReplica(ctx, ws, dep, obj.Name)
+		return k.m.orch.RemoveReplica(ctx, ws, dep, obj.Name)
 	}
 	return k.m.removeWorkload(ctx, ws, obj.Name)
 }
 
-func (k podKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
+func (k podKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
 	if obj.Meta != nil && obj.Meta.Owner != "" {
 		// A deployment's pod: actions on its one container.
 		_, dep, _ := strings.Cut(obj.Meta.Owner, "/")
@@ -163,12 +163,12 @@ func (k podKind) Act(ctx context.Context, ws string, obj *resource.Object, actio
 	return k.m.workloadAction(ctx, ws, "pod", obj, action, args, opt)
 }
 
-func (m *Manager) workloadObjects(ctx context.Context, ws, kind string) ([]resource.Object, error) {
+func (m *Desk) workloadObjects(ctx context.Context, ws, kind string) ([]resource.Object, error) {
 	list, err := m.workloads(ctx, ws, kind)
 	if err != nil {
 		return nil, err
 	}
-	vols := m.Supply().VolumeNames(ctx, ws)
+	vols := m.supply().VolumeNames(ctx, ws)
 	out := make([]resource.Object, 0, len(list))
 	for _, s := range list {
 		out = append(out, m.workloadObject(ctx, s, vols))
@@ -177,8 +177,8 @@ func (m *Manager) workloadObjects(ctx context.Context, ws, kind string) ([]resou
 }
 
 // replicaPods are a deployment's replicas as pods.
-func (m *Manager) replicaPods(ctx context.Context, d domain.Service) []resource.Object {
-	st := m.Orch.Status(d)
+func (m *Desk) replicaPods(ctx context.Context, d domain.Service) []resource.Object {
+	st := m.orch.Status(d)
 	out := make([]resource.Object, 0, len(st.Replicas))
 	for _, r := range st.Replicas {
 		state, reason := resource.StateProgressing, ""
@@ -196,7 +196,7 @@ func (m *Manager) replicaPods(ctx context.Context, d domain.Service) []resource.
 		if r.Ready {
 			summary = "ready"
 		}
-		o := resource.Object{Kind: "pod", Name: r.Name, Project: m.ProjectName(ctx, d.WorkspaceID, d.ProjectID),
+		o := resource.Object{Kind: "pod", Name: r.Name, Project: m.records.ProjectName(ctx, d.WorkspaceID, d.ProjectID),
 			Spec:   map[string]any{"image": d.Image},
 			Status: &resource.Status{State: state, Reason: reason, Summary: summary, Details: r},
 			Meta:   &resource.Meta{Owner: "deployment/" + d.Name, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt}}
@@ -210,14 +210,14 @@ func (m *Manager) replicaPods(ctx context.Context, d domain.Service) []resource.
 
 // workloadObject turns a stored pod or deployment into its object, with
 // its status.
-func (m *Manager) workloadObject(ctx context.Context, s domain.Service, vols map[string]string) resource.Object {
+func (m *Desk) workloadObject(ctx context.Context, s domain.Service, vols map[string]string) resource.Object {
 	if vols == nil {
-		vols = m.Supply().VolumeNames(ctx, s.WorkspaceID)
+		vols = m.supply().VolumeNames(ctx, s.WorkspaceID)
 	}
-	o := resource.Object{Kind: workloadKind(s), Name: s.Name, Project: m.ProjectName(ctx, s.WorkspaceID, s.ProjectID),
+	o := resource.Object{Kind: workloadKind(s), Name: s.Name, Project: m.records.ProjectName(ctx, s.WorkspaceID, s.ProjectID),
 		Spec: resource.EncodeSpec(workloadSpec(s, vols)),
 		Meta: &resource.Meta{CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, CreatedBy: s.CreatedBy}}
-	st := m.Orch.Status(s)
+	st := m.orch.Status(s)
 	o.Status = workloadStatus(s, st)
 	return o
 }
@@ -400,7 +400,7 @@ type containerParts struct {
 
 // mountsIn checks the volumes a container mounts and turns their names into
 // the engine's.
-func (m *Manager) mountsIn(ctx context.Context, ws string, list []resource.Mount) ([]domain.ServiceVolume, error) {
+func (m *Desk) mountsIn(ctx context.Context, ws string, list []resource.Mount) ([]domain.ServiceVolume, error) {
 	var out []domain.ServiceVolume
 	for _, v := range list {
 		if v.Path == "" || !strings.HasPrefix(v.Path, "/") {
@@ -413,7 +413,7 @@ func (m *Manager) mountsIn(ctx context.Context, ws string, list []resource.Mount
 			out = append(out, domain.ServiceVolume{Source: v.HostPath, Target: v.Path, ReadOnly: v.ReadOnly})
 			continue
 		}
-		ref, err := m.Supply().VolumeRef(ctx, ws, v.Volume)
+		ref, err := m.supply().VolumeRef(ctx, ws, v.Volume)
 		if _, ok := desk.Planned(ctx, "volume", v.Volume); ok && errors.Is(err, domain.ErrNotFound) {
 			ref, err = v.Volume, nil // the dry run would have made it
 		}
@@ -454,7 +454,7 @@ func helpersOut(hs []domain.Helper, volNames map[string]string) []resource.Helpe
 	return out
 }
 
-func (m *Manager) containerIn(ctx context.Context, ws string, c resource.Container) (containerParts, error) {
+func (m *Desk) containerIn(ctx context.Context, ws string, c resource.Container) (containerParts, error) {
 	p := containerParts{network: c.Network,
 		lifecycle: domain.Lifecycle{StopSignal: c.StopSignal, StopTimeoutSec: c.StopTimeoutSec, LogMaxSizeMB: c.LogMaxSizeMB, LogMaxFiles: c.LogMaxFiles}}
 	for k, v := range c.Env {
@@ -493,7 +493,7 @@ func (m *Manager) containerIn(ctx context.Context, ws string, c resource.Contain
 	}
 	p.network = n
 	if n != domain.NetworkDefault && n != domain.NetworkNone && n != domain.NetworkHost {
-		err := m.Supply().HasNetwork(ctx, ws, n)
+		err := m.supply().HasNetwork(ctx, ws, n)
 		if errors.Is(err, domain.ErrNotFound) && desk.IsPlanned(ctx, "network", n) {
 			err = nil // the dry run would have made it
 		}
@@ -514,9 +514,9 @@ func kindWord(kind string) string {
 }
 
 // saveWorkload stores a pod (kind pod) or deployment (kind "").
-func (m *Manager) saveWorkload(ctx context.Context, ws, kind string, obj resource.Object, cur *resource.Object, opt Opts) error {
-	if m.Orch == nil {
-		return ErrUnavailable
+func (m *Desk) saveWorkload(ctx context.Context, ws, kind string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
+	if m.orch == nil {
+		return desk.ErrUnavailable
 	}
 	other := "pod"
 	if kind == domain.KindPod {
@@ -566,7 +566,7 @@ func (m *Manager) saveWorkload(ctx context.Context, ws, kind string, obj resourc
 	if h := sv.Health; h != nil {
 		svc.Health = &domain.ServiceHealth{Startup: probeIn(h.Startup), Readiness: probeIn(h.Readiness), Liveness: probeIn(h.Liveness)}
 	}
-	if svc.ProjectID, err = m.ProjectRef(ctx, ws, obj.Project); err != nil {
+	if svc.ProjectID, err = m.records.ProjectRef(ctx, ws, obj.Project); err != nil {
 		return err
 	}
 	ctx = withSource(ctx, domain.RevisionAPI, opt.UserID)
@@ -578,9 +578,9 @@ func (m *Manager) saveWorkload(ctx context.Context, ws, kind string, obj resourc
 }
 
 // checkService checks a pod or deployment without saving it.
-func (m *Manager) checkService(ctx context.Context, svc domain.Service) error {
+func (m *Desk) checkService(ctx context.Context, svc domain.Service) error {
 	var before []string
-	if cur, err := m.Orch.Get(ctx, svc.WorkspaceID, svc.Name); err == nil {
+	if cur, err := m.orch.Get(ctx, svc.WorkspaceID, svc.Name); err == nil {
 		before = cur.Secrets()
 	}
 	if err := svc.Normalize(); err != nil {
@@ -594,16 +594,16 @@ func (m *Manager) checkService(ctx context.Context, svc domain.Service) error {
 
 // removeWorkload deletes a pod or deployment and the routes to it are left
 // pointing nowhere (a route check says so).
-func (m *Manager) removeWorkload(ctx context.Context, ws, name string) error {
-	if m.Orch == nil {
-		return ErrUnavailable
+func (m *Desk) removeWorkload(ctx context.Context, ws, name string) error {
+	if m.orch == nil {
+		return desk.ErrUnavailable
 	}
-	_, err := m.Orch.Remove(ctx, ws, name)
+	_, err := m.orch.Remove(ctx, ws, name)
 	return err
 }
 
 // workloadAction does a pod's or deployment's action.
-func (m *Manager) workloadAction(ctx context.Context, ws, kind string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
+func (m *Desk) workloadAction(ctx context.Context, ws, kind string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
 	s, err := m.workload(ctx, ws, kind, obj.Name)
 	if err != nil {
 		return nil, err
@@ -617,10 +617,10 @@ func (m *Manager) workloadAction(ctx context.Context, ws, kind string, obj *reso
 			return nil, fmt.Errorf("%w: %s %q has 0 replicas: edit replicas to run it", domain.ErrConflict, kind, s.Name)
 		}
 		if opt.DryRun {
-			return done(*resource.KindOf(kind), *obj, ActUpdated, nil, opt), nil
+			return desk.Done(*resource.KindOf(kind), *obj, desk.ActUpdated, nil, opt), nil
 		}
 		info := domain.RevisionInfo{Source: domain.RevisionAPI, Actor: opt.UserID, Reason: "restart"}
-		if _, err := m.Orch.Restart(domain.WithRevisionInfo(ctx, info), ws, s.Name); err != nil {
+		if _, err := m.orch.Restart(domain.WithRevisionInfo(ctx, info), ws, s.Name); err != nil {
 			return nil, err
 		}
 		return map[string]any{"message": fmt.Sprintf("%s %q is restarting: its pods are replaced", kind, s.Name)}, nil
@@ -634,7 +634,7 @@ func (m *Manager) workloadAction(ctx context.Context, ws, kind string, obj *reso
 		if action == "stop" && s.Stopped {
 			return nil, fmt.Errorf("%w: %s %q is already stopped", domain.ErrConflict, kind, s.Name)
 		}
-		return m.Edit(ctx, ws, kind, s.Name, resource.Object{Spec: map[string]any{"stopped": action == "stop"}}, opt)
+		return m.edit(ctx, ws, kind, s.Name, resource.Object{Spec: map[string]any{"stopped": action == "stop"}}, opt)
 	case "logs":
 		lines, err := m.WorkloadLogs(ctx, s, desk.ArgString(args, "pod"), desk.ArgInt(args, "tail"))
 		if err != nil {
@@ -646,12 +646,12 @@ func (m *Manager) workloadAction(ctx context.Context, ws, kind string, obj *reso
 	case "request":
 		return m.Request(ctx, ws, s.Name, desk.ArgInt(args, "port"), desk.ArgString(args, "method"), desk.ArgString(args, "path"), desk.ArgString(args, "body"))
 	case "events":
-		return m.ObjectEvents(ctx, ws, domain.EventKindApplication, s.Name, domain.InfraEventQuery{Limit: 50})
+		return m.objectEvents(ctx, ws, domain.EventKindApplication, s.Name)
 	case "revisions":
 		return m.revisionList(ctx, ws, s)
 	case "rollback":
 		if opt.DryRun {
-			return done(*resource.KindOf(kind), *obj, ActUpdated, nil, opt), nil
+			return desk.Done(*resource.KindOf(kind), *obj, desk.ActUpdated, nil, opt), nil
 		}
 		ctx = withSource(ctx, domain.RevisionAPI, opt.UserID)
 		out, rev, err := m.Rollback(ctx, ws, s.Name, desk.ArgInt(args, "revision"))
@@ -696,7 +696,7 @@ type LogLine struct {
 
 // WorkloadLogs returns the last lines of a pod's or deployment's pods (of
 // one pod when pod is set), oldest first.
-func (m *Manager) WorkloadLogs(ctx context.Context, s domain.Service, pod string, tail int) ([]LogLine, error) {
+func (m *Desk) WorkloadLogs(ctx context.Context, s domain.Service, pod string, tail int) ([]LogLine, error) {
 	if tail <= 0 {
 		tail = 200
 	}
@@ -706,7 +706,7 @@ func (m *Manager) WorkloadLogs(ctx context.Context, s domain.Service, pod string
 	}
 	var out []LogLine
 	for _, c := range ctrs {
-		lines, err := m.Engine.Logs(ctx, c.ID, tail)
+		lines, err := m.engine.Logs(ctx, c.ID, tail)
 		if err != nil {
 			continue
 		}
@@ -726,11 +726,11 @@ func (m *Manager) WorkloadLogs(ctx context.Context, s domain.Service, pod string
 
 // podContainers lists the containers of a pod or deployment (one pod's
 // when pod is set), newest first.
-func (m *Manager) podContainers(ctx context.Context, s domain.Service, pod string) ([]container.Info, error) {
-	if m.Engine == nil {
-		return nil, ErrUnavailable
+func (m *Desk) podContainers(ctx context.Context, s domain.Service, pod string) ([]container.Info, error) {
+	if m.engine == nil {
+		return nil, desk.ErrUnavailable
 	}
-	list, err := m.Engine.List(ctx, map[string]string{"io.capivaraflow.service": s.ID}, true)
+	list, err := m.engine.List(ctx, map[string]string{"io.capivaraflow.service": s.ID}, true)
 	if err != nil {
 		return nil, err
 	}
@@ -747,7 +747,7 @@ func (m *Manager) podContainers(ctx context.Context, s domain.Service, pod strin
 
 // PodContainer is the container a terminal, an exec or a copy reaches: the
 // named pod's, or the first ready one's.
-func (m *Manager) PodContainer(ctx context.Context, ws, kind, name, pod string) (string, error) {
+func (m *Desk) PodContainer(ctx context.Context, ws, kind, name, pod string) (string, error) {
 	if kind == "pod" && pod == "" {
 		if o, err := (podKind{m}).Get(ctx, ws, name); err == nil && o.Meta != nil && o.Meta.Owner != "" {
 			_, dep, _ := strings.Cut(o.Meta.Owner, "/")
@@ -765,7 +765,7 @@ func (m *Manager) PodContainer(ctx context.Context, ws, kind, name, pod string) 
 		}
 		return ctrs[0].ID, nil
 	}
-	st := m.Orch.Status(s)
+	st := m.orch.Status(s)
 	for _, r := range st.Replicas {
 		if r.Ready {
 			return r.ID, nil
@@ -786,11 +786,11 @@ type ExecResult struct {
 	Output   string `json:"output"`
 }
 
-func (m *Manager) execIn(ctx context.Context, s domain.Service, pod string, cmd []string) (ExecResult, error) {
+func (m *Desk) execIn(ctx context.Context, s domain.Service, pod string, cmd []string) (ExecResult, error) {
 	if len(cmd) == 0 {
 		return ExecResult{}, domain.Invalid("command", "say what to run")
 	}
-	ex, ok := m.Engine.(container.Execer)
+	ex, ok := m.engine.(container.Execer)
 	if !ok {
 		return ExecResult{}, domain.Invalid("command", "this server's engine cannot run commands in containers")
 	}
@@ -839,11 +839,11 @@ func (b *limitedBuffer) Len() int {
 
 // Dial connects to a port of a pod's or deployment's pods, the way its
 // service does (port 0: the first).
-func (m *Manager) Dial(ctx context.Context, ws, name string, port int) (net.Conn, error) {
-	if m.Orch == nil {
-		return nil, ErrUnavailable
+func (m *Desk) Dial(ctx context.Context, ws, name string, port int) (net.Conn, error) {
+	if m.orch == nil {
+		return nil, desk.ErrUnavailable
 	}
-	s, err := m.Orch.Get(ctx, ws, name)
+	s, err := m.orch.Get(ctx, ws, name)
 	if err != nil {
 		if _, spec, ok := m.labelService(ctx, ws, name); ok {
 			if port == 0 && len(spec.Ports) > 0 {
@@ -859,7 +859,7 @@ func (m *Manager) Dial(ctx context.Context, ws, name string, port int) (net.Conn
 		}
 		port = s.Ports[0].Target
 	}
-	return m.Orch.DialService(ctx, ws, name, port)
+	return m.orch.DialService(ctx, ws, name, port)
 }
 
 // RequestResult is the answer to a request sent from inside.
@@ -873,7 +873,7 @@ type RequestResult struct {
 
 // Request sends an HTTP request to a pod's or deployment's service from
 // inside capivaraflow and returns the answer (the first 64 KiB of the body).
-func (m *Manager) Request(ctx context.Context, ws, name string, port int, method, path, body string) (RequestResult, error) {
+func (m *Desk) Request(ctx context.Context, ws, name string, port int, method, path, body string) (RequestResult, error) {
 	if method == "" {
 		method = http.MethodGet
 	}
@@ -912,7 +912,7 @@ func (m *Manager) Request(ctx context.Context, ws, name string, port int, method
 // FollowLogs writes a pod's or deployment's new output to w as it comes,
 // one "pod | line" per line, until ctx ends; without follow it writes the
 // last tail lines and returns.
-func (m *Manager) FollowLogs(ctx context.Context, ws, kind, name, pod string, tail int, follow bool, w io.Writer, flush func()) error {
+func (m *Desk) FollowLogs(ctx context.Context, ws, kind, name, pod string, tail int, follow bool, w io.Writer, flush func()) error {
 	if kind == "pod" {
 		if o, err := (podKind{m}).Get(ctx, ws, name); err == nil && o.Meta != nil && o.Meta.Owner != "" {
 			_, dep, _ := strings.Cut(o.Meta.Owner, "/")
@@ -970,7 +970,7 @@ func (m *Manager) FollowLogs(ctx context.Context, ws, kind, name, pod string, ta
 	return nil
 }
 
-func (m *Manager) serviceObject(ctx context.Context, s domain.Service) resource.Object {
+func (m *Desk) serviceObject(ctx context.Context, s domain.Service) resource.Object {
 	owner := workloadKind(s) + "/" + s.Name
 	spec := resource.ServiceSpec{Selector: owner}
 	ports := make([]string, 0, len(s.Ports))
@@ -978,7 +978,7 @@ func (m *Manager) serviceObject(ctx context.Context, s domain.Service) resource.
 		spec.Ports = append(spec.Ports, resource.Port{Port: p.Target, Name: p.Name})
 		ports = append(ports, fmt.Sprintf("%s:%d", s.Name, p.Target))
 	}
-	st := m.Orch.Status(s)
+	st := m.orch.Status(s)
 	status := &resource.Status{State: resource.StateReady, Summary: fmt.Sprintf("%s (%d ready)", strings.Join(ports, ", "), st.Ready),
 		Details: map[string]any{"address": ports, "ready": st.Ready}}
 	switch {
@@ -993,7 +993,7 @@ func (m *Manager) serviceObject(ctx context.Context, s domain.Service) resource.
 			status.State = resource.StateStopped
 		}
 	}
-	return resource.Object{Kind: "service", Name: s.Name, Project: m.ProjectName(ctx, s.WorkspaceID, s.ProjectID),
+	return resource.Object{Kind: "service", Name: s.Name, Project: m.records.ProjectName(ctx, s.WorkspaceID, s.ProjectID),
 		Spec: resource.EncodeSpec(spec), Status: status, Meta: &resource.Meta{Owner: owner, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}}
 }
 
@@ -1014,12 +1014,12 @@ type Version struct {
 }
 
 // revisionList lists a deployment's versions, newest first.
-func (m *Manager) revisionList(ctx context.Context, ws string, s domain.Service) ([]Version, error) {
+func (m *Desk) revisionList(ctx context.Context, ws string, s domain.Service) ([]Version, error) {
 	revs, err := m.Revisions(ctx, ws, s.Name)
 	if err != nil {
 		return nil, err
 	}
-	vols := m.Supply().VolumeNames(ctx, ws)
+	vols := m.supply().VolumeNames(ctx, ws)
 	names := map[string]string{}
 	out := make([]Version, 0, len(revs))
 	for _, r := range revs {
@@ -1031,7 +1031,7 @@ func (m *Manager) revisionList(ctx context.Context, ws string, s domain.Service)
 		}
 		if r.Actor != "" && r.Actor != "system" {
 			if _, ok := names[r.Actor]; !ok {
-				if u, err := m.Store.UserByID(ctx, r.Actor); err == nil {
+				if u, err := m.store.UserByID(ctx, r.Actor); err == nil {
 					names[r.Actor] = u.Name
 				}
 			}
