@@ -45,6 +45,11 @@ func (s *Server) listWorkflows(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []store.WorkflowSummary{}
 	}
+	for _, wf := range list {
+		if wf.Failing != nil {
+			wf.Failing.NextTry = s.Scheduler.NextTry(r.Context(), wf.ID)
+		}
+	}
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -92,7 +97,15 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, s.redactWorkflow(wf))
+	out := struct {
+		domain.Workflow
+		// Failing is set while the published version keeps failing.
+		Failing *store.Failing `json:"failing,omitempty"`
+	}{Workflow: s.redactWorkflow(wf), Failing: s.Store.FailingOf(r.Context(), wf.ID, wf.Active, wf.PublishedVersionID)}
+	if out.Failing != nil {
+		out.Failing.NextTry = s.Scheduler.NextTry(r.Context(), wf.ID)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {

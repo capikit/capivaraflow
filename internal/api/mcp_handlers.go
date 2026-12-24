@@ -462,7 +462,7 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		if err := c.call("GET", c.wsPath(path), nil, &list); err != nil {
 			return "", err
 		}
-		keep := []string{"id", "name", "description", "projectId", "active", "publishedVersionId", "nodeCount", "updatedAt", "lastStatus", "lastRunAt"}
+		keep := []string{"id", "name", "description", "projectId", "active", "publishedVersionId", "nodeCount", "updatedAt", "lastStatus", "lastRunAt", "failing"}
 		return jsonText(pick(list, keep)), nil
 	case "get_workflow":
 		wf, err := c.findWorkflow(argString(a, "workflow"))

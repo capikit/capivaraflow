@@ -26,10 +26,13 @@ export interface Workflow {
 	active: boolean; publishedVersionId: string | null; publishedRevision: number; createdAt: string; updatedAt: string;
 	/** Workflow called (at its "When a workflow fails" step) when a run fails; "" for none. */
 	errorWorkflowId?: string;
+	failing?: Failing;
 }
+/** A published version whose runs keep failing; nextTry while its schedule waits longer because of it. */
+export interface Failing { runs: number; since: string; lastAt: string; executionId: string; error?: string; nextTry?: string }
 export interface WorkflowSummary {
 	id: string; projectId: string; folderId: string; name: string; description: string; active: boolean; publishedVersionId: string | null;
-	nodeCount: number; nodeTypes: string[]; updatedAt: string; lastStatus?: string; lastRunAt?: string;
+	nodeCount: number; nodeTypes: string[]; updatedAt: string; lastStatus?: string; lastRunAt?: string; failing?: Failing;
 }
 export interface Version { id: string; workflowId: string; number: number; message: string; createdAt: string; graph: Graph }
 export type ExecStatus = 'queued' | 'running' | 'success' | 'error' | 'canceled' | 'skipped' | 'waiting';

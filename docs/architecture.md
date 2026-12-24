@@ -251,6 +251,19 @@ Steps that steer the run itself reach the engine through the optional interface
   its draft) at its `trigger.error` step, mode `error`, with the workflow, the execution,
   the failing step, the message and the `core.stop` code. A failing error run does not
   call another one.
+- **Workflows that keep failing.** `Store.FailureStreak` counts the failed runs in a row
+  of the published version, from the runs themselves, so a restart changes nothing. A run
+  that works ends the streak, a test in the editor included, and so does publishing.
+  From the third on:
+  - a `trigger.schedule` step waits longer between tries (`scheduler/failing.go`):
+    5 minutes, doubling up to an hour, counted from the last failed run. The ticks in
+    between start nothing. A schedule that runs once an hour or less often never skips a
+    run. Triggers that bring something (webhooks, forms, feeds, e-mail, modules) never
+    wait, so nothing is lost;
+  - the workflow has `failing` (`runs`, `since`, `error`, `executionId`, and `nextTry`
+    while its schedule waits) in `GET /workflows`, `GET /workflows/{id}` and the MCP tool
+    `list_workflows`. The panel says it on the Automations page and in the editor, and
+    `capi workflow list` in the last run. To be told elsewhere, choose an error workflow.
 
 Workflows are **deterministic once built**: the engine runs the published graph
 exactly as configured, with no AI involved unless a step is an explicit AI node. The

@@ -283,6 +283,11 @@ type workflowSummary struct {
 	UpdatedAt          time.Time  `json:"updatedAt"`
 	LastStatus         string     `json:"lastStatus,omitempty"`
 	LastRunAt          *time.Time `json:"lastRunAt,omitempty"`
+	Failing            *struct {
+		Runs    int        `json:"runs"`
+		Error   string     `json:"error,omitempty"`
+		NextTry *time.Time `json:"nextTry,omitempty"`
+	} `json:"failing,omitempty"`
 }
 
 type project struct {
@@ -353,6 +358,12 @@ func listCmd() *cobra.Command {
 						last := "-"
 						if w.LastRunAt != nil {
 							last = w.LastStatus + " " + ago(*w.LastRunAt)
+						}
+						if w.Failing != nil {
+							last += fmt.Sprintf(" (%d in a row)", w.Failing.Runs)
+							if w.Failing.NextTry != nil {
+								last += ", next try " + w.Failing.NextTry.Local().Format("15:04")
+							}
 						}
 						t.row(w.Name, projectNameOf(projects, w.ProjectID), state(w), fmt.Sprint(w.NodeCount), last, ago(w.UpdatedAt))
 					}

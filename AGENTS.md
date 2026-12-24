@@ -260,7 +260,7 @@ internal/room           agent rooms: several agents (provider, model, instructio
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI, Claude Code CLI, Antigravity CLI and OpenCode adapters)
 internal/crypto         envelope-encryption vault
 internal/auth           password hashing, session and API-key tokens
-internal/scheduler      trigger activation: cron, webhooks, hosted forms, polling of feeds, mailboxes and module triggers that ask for news (poll.go)
+internal/scheduler      trigger activation: cron, webhooks, hosted forms, polling of feeds, mailboxes and module triggers that ask for news (poll.go), longer waits for a schedule that keeps failing (failing.go)
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
 internal/api            REST /api/v1, SSE, webhooks (hook_handlers.go: module triggers' /hooks/m/), /mcp for external agents (mcp_handlers.go) and its browser sign-in (mcp_oauth.go: OAuth 2.1 metadata, registration, consent, tokens that are API keys), /api/mcp/agent for the assistant
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)

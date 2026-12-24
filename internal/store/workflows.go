@@ -73,6 +73,8 @@ type WorkflowSummary struct {
 	UpdatedAt          time.Time  `json:"updatedAt"`
 	LastStatus         string     `json:"lastStatus,omitempty"`
 	LastRunAt          *time.Time `json:"lastRunAt,omitempty"`
+	// Failing is set while the published version keeps failing.
+	Failing *Failing `json:"failing,omitempty"`
 }
 
 // CreateWorkflow inserts a workflow.
@@ -129,6 +131,9 @@ func (s *Store) ListWorkflows(ctx context.Context, workspaceID, projectID string
 			sum.LastStatus = last.Status
 			t := last.CreatedAt
 			sum.LastRunAt = &t
+		}
+		if sum.LastStatus != string(domain.StatusSuccess) {
+			sum.Failing = s.FailingOf(ctx, r.ID, r.Active, r.PublishedVersionID)
 		}
 		out = append(out, sum)
 	}
