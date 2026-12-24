@@ -3,8 +3,7 @@ version: 1.0.0
 name: Calendly
 description: Meetings booked through Calendly and the people in them.
 product: Calendly
-icon: calendar-clock
-brand: calendly
+icon: icon.svg
 license: Apache-2.0
 hosts: [api.calendly.com]
 credentials:

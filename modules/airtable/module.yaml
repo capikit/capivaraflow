@@ -3,8 +3,8 @@ version: 1.0.0
 name: Airtable
 description: Records of Airtable bases.
 product: Airtable
-icon: database
-brand: airtable
+icon: icon.svg
+iconDark: icon-dark.svg
 license: Apache-2.0
 hosts: [api.airtable.com]
 credentials:

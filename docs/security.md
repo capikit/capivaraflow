@@ -142,6 +142,26 @@ entry through an `os.Root` of the data directory or of each volume: links in the
 are recreated as they were (a volume's links point inside its container), but no entry is
 written through a link that leads outside those folders.
 
+
+## Community modules
+
+Modules made by other people (`internal/modules`, [modules.md](modules.md)) are held to
+these rules:
+
+- Off until an administrator turns them on; only an administrator signed in to the panel
+  turns the switch, looks at a source or installs, never an API key. All three are audited.
+- Nothing is installed unseen: the preview answers the SHA-256 of the module's files, and
+  the install refuses anything else. A module never updates by itself.
+- It brings no programs, only data and scripts for the sandbox; its requests go through
+  `internal/netguard` and only to the hosts it declares, which the person saw.
+- It cannot take the name of an official module, in an install or on the disk, so
+  connections made for the official one never reach it. Its connection types carry its
+  own name, and it cannot name another module's.
+- Its logo is checked when installed (no scripts, event attributes, other documents or
+  addresses), drawn only as a picture and served with a policy that allows nothing. Its
+  translations apply only to its own texts.
+- Its steps carry a **Community** mark in the step picker.
+
 ## Authentication
 
 Authentication is in [`internal/auth`](../internal/auth):

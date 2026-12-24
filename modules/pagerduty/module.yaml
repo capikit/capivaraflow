@@ -3,8 +3,7 @@ version: 1.0.0
 name: PagerDuty
 description: Alerts that call the person on duty, sent to a PagerDuty service.
 product: PagerDuty
-icon: siren
-brand: pagerduty
+icon: icon.svg
 license: Apache-2.0
 hosts: [events.pagerduty.com]
 credentials:

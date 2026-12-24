@@ -35,7 +35,8 @@ homes=$(echo "$text" | grep -o -E '(/home/[a-z_][a-z0-9_-]*|/Users/[A-Za-z0-9_-]
 	grep -v -E '^/home/(user|runner|app|capivaraflow|you|me)$' | sort -u || true)
 report "Folders of someone's machine" "$homes"
 
-ips=$(echo "$text" | grep -o -E '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' | sort -u |
+# The line of a drawing (d="M12 .5C5.37...") is numbers and command letters only.
+ips=$(echo "$text" | sed -E 's/ d="[MmLlHhVvCcSsQqTtAaZz0-9eE ,.-]*"//g' | grep -o -E '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' | sort -u |
 	grep -v -E '^(0|10|127|169\.254|255)\.|^172\.(1[6-9]|2[0-9]|3[01])\.|^192\.168\.|^192\.0\.2\.|^198\.51\.100\.|^203\.0\.113\.|^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|^22[4-9]\.|^2[3-5][0-9]\.' |
 	grep -v -x -E '1\.1\.1\.1|1\.0\.0\.1|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.9|1\.2\.3\.4' |
 	awk -F. '$1<=255 && $2<=255 && $3<=255 && $4<=255' || true)

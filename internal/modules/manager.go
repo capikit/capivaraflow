@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"capivaraflow/internal/netguard"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +19,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,7 @@ import (
 const (
 	maxArchive = 20 << 20
 	maxFile    = 2 << 20
+	maxFiles   = 500
 	sourceFile = ".source.json"
 )
 
@@ -40,6 +42,8 @@ type Info struct {
 	Description string   `json:"description,omitempty"`
 	Product     string   `json:"product,omitempty"`
 	Icon        string   `json:"icon,omitempty"`
+	Logo        string   `json:"logo,omitempty"` // where its own logo is served
+	LogoDark    string   `json:"logoDark,omitempty"`
 	Brand       string   `json:"brand,omitempty"`
 	License     string   `json:"license,omitempty"`
 	Hosts       []string `json:"hosts"`
@@ -49,13 +53,19 @@ type Info struct {
 	Source      string   `json:"source,omitempty"`
 	InstalledAt string   `json:"installedAt,omitempty"`
 	Included    bool     `json:"included,omitempty"` // it comes with capivaraflow (cannot be removed)
-	Error       string   `json:"error,omitempty"`    // a module on disk that failed to load
+	// Community: written by someone else and installed by an administrator;
+	// capivaraflow's authors did not check it.
+	Community bool `json:"community,omitempty"`
+	// Digest names the exact content of the module, whatever its version says.
+	Digest string `json:"digest,omitempty"`
+	Error  string `json:"error,omitempty"` // a module on disk that failed to load
 }
 
 type installed struct {
 	info  Info
 	types []string
 	creds []string
+	face  face
 }
 
 // Manager loads modules from a directory into the node registry and
@@ -71,7 +81,7 @@ type Manager struct {
 	// step types (http, table...), so a module never mixes with them.
 	Reserved func(module string) bool
 	// Included holds the modules that come with capivaraflow, one folder each.
-	// A module installed with the same name takes its place.
+	// Their names are theirs: no other module is installed with one.
 	Included fs.FS
 	// InUse counts the active workflows that start with one of these
 	// trigger types. A module whose triggers are in use is not removed,
@@ -161,16 +171,23 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 	if m.Reserved != nil && m.Reserved(man.Module) {
 		return fmt.Errorf("module name %s is used by capivaraflow's own steps", man.Module)
 	}
-	if old := m.mods[man.Module]; dir != "" && old != nil && old.info.Included && !newer(man.Version, old.info.Version) {
-		// An installed copy takes the place of the one that comes with
-		// capivaraflow only while it is newer; an update brings it up to date.
+	if dir != "" && m.official(man.Module) {
+		// An official module's name is capivaraflow's: whatever lies on the
+		// disk under it would receive the connections made for the official one.
 		if m.Log != nil {
-			m.Log.Info("module: using the included version", "module", man.Module, "included", old.info.Version, "installed", man.Version)
+			m.Log.Warn("module: ignoring a community module with an official name", "module", man.Module, "version", man.Version)
 		}
 		return nil
 	}
-	in := &installed{info: infoOf(man)}
+	look, err := readFace(fsys, man)
+	if err != nil {
+		return err
+	}
+	man.setLogo(look)
+	in := &installed{info: infoOf(man), face: look}
 	in.info.Included = dir == ""
+	in.info.Community = dir != ""
+	man.community = dir != ""
 	var ns []nodes.Node
 	for _, spec := range man.Nodes {
 		n := &node{m: man, spec: spec, code: code[spec.Script], js: m.JS}
@@ -211,9 +228,9 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 	m.Registry.Register(ns...)
 	m.Registry.RegisterCredential(cs...)
 	if b, err := fs.ReadFile(fsys, sourceFile); err == nil && dir != "" {
-		var src struct{ Source, InstalledAt string }
+		var src struct{ Source, InstalledAt, Digest string }
 		if json.Unmarshal(b, &src) == nil {
-			in.info.Source, in.info.InstalledAt = src.Source, src.InstalledAt
+			in.info.Source, in.info.InstalledAt, in.info.Digest = src.Source, src.InstalledAt, src.Digest
 		}
 	}
 	m.mods[man.Module] = in
@@ -223,7 +240,10 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 
 func infoOf(man Manifest) Info {
 	in := Info{Module: man.Module, Version: man.Version, Name: man.Name, Description: man.Description, Product: man.Product,
-		Icon: man.Icon, Brand: man.Brand, License: man.License, Hosts: man.Hosts, Nodes: []string{}, Triggers: triggerTypes(man), Credentials: []string{}}
+		Icon: man.Icon, Logo: man.logo, LogoDark: man.logoDark, Brand: man.Brand, License: man.License, Hosts: man.Hosts, Nodes: []string{}, Triggers: triggerTypes(man), Credentials: []string{}}
+	if isLogo(in.Icon) {
+		in.Icon = "puzzle"
+	}
 	for _, n := range man.Nodes {
 		in.Nodes = append(in.Nodes, man.Module+"."+n.Type)
 	}
@@ -275,6 +295,9 @@ func readFS(root fs.FS) (Manifest, map[string]string, error) {
 			return man, nil, fmt.Errorf("trigger %s: %w", t.Type, err)
 		}
 		code[t.Events] = string(b)
+	}
+	if _, err := readFace(root, man); err != nil {
+		return man, nil, err
 	}
 	return man, code, nil
 }
@@ -334,54 +357,142 @@ func (m *Manager) Remove(id string) error {
 	return nil
 }
 
-var ghRe = regexp.MustCompile(`^(?:github\.com/|https://github\.com/)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)((?:/[A-Za-z0-9_.-]+)*)(?:@([A-Za-z0-9_./-]+))?$`)
+var (
+	ghRe = regexp.MustCompile(`^(?:(?:https://)?github\.com/)?([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+)((?:/[A-Za-z0-9_.-]+)*)(?:@([A-Za-z0-9_./-]+))?$`)
+	// On GitLab a project may sit in subgroups, so "/-/" ends its name, as
+	// in GitLab's own addresses.
+	glRe = regexp.MustCompile(`^(?:https://)?gitlab\.com/([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+?)(?:/-((?:/[A-Za-z0-9_.-]+)+))?(?:@([A-Za-z0-9_./-]+))?$`)
+	// The address of a folder as the browser shows it: .../tree/<ref>/<folder>.
+	treeRe = regexp.MustCompile(`^(https://(?:github|gitlab)\.com/.+?)(/-)?/tree/([A-Za-z0-9_.-]+)((?:/[A-Za-z0-9_.-]+)*)/?$`)
+)
 
 // Resolve turns a source into an archive URL and the folder of the module
-// inside it. Sources: owner/repo[/path][@ref] on GitHub, or an https URL
-// of a .zip.
+// inside it. Sources: owner/repo[/folder][@ref] on GitHub,
+// gitlab.com/group/project[/-/folder][@ref], the address of either in the
+// browser, or an https URL of a .zip.
 func Resolve(source string) (url, sub string, err error) {
 	source = strings.TrimSpace(source)
 	if strings.HasPrefix(source, "https://") && strings.HasSuffix(strings.ToLower(strings.SplitN(source, "?", 2)[0]), ".zip") {
 		return source, "", nil
 	}
-	g := ghRe.FindStringSubmatch(strings.TrimSuffix(source, ".git"))
+	if t := treeRe.FindStringSubmatch(source); t != nil {
+		sep := ""
+		if strings.HasPrefix(source, "https://gitlab.com/") && t[4] != "" {
+			sep = "/-"
+		}
+		source = t[1] + sep + t[4] + "@" + t[3]
+	}
+	source = strings.TrimSuffix(strings.TrimSuffix(source, "/"), ".git")
+	bad := fmt.Errorf("source %q: use owner/repo or owner/repo/folder@version (GitHub), gitlab.com/group/project, or an https link to a .zip", source)
+	ref := func(r string) (string, error) {
+		if r == "" {
+			return "HEAD", nil
+		}
+		if strings.Contains(r, "..") {
+			return "", fmt.Errorf("bad version %q", r)
+		}
+		return r, nil
+	}
+	if g := glRe.FindStringSubmatch(source); g != nil {
+		r, err := ref(g[3])
+		if err != nil || strings.Contains(source, "..") {
+			return "", "", bad
+		}
+		return fmt.Sprintf("https://gitlab.com/%s/-/archive/%s/%s.zip", g[1], r, path.Base(g[1])), strings.Trim(g[2], "/"), nil
+	}
+	g := ghRe.FindStringSubmatch(source)
 	if g == nil {
-		return "", "", fmt.Errorf("source %q: use owner/repo, owner/repo/folder@ref or an https link to a .zip", source)
+		return "", "", bad
 	}
-	ref := g[4]
-	if ref == "" {
-		ref = "HEAD"
+	r, err := ref(g[4])
+	if err != nil {
+		return "", "", err
 	}
-	if strings.Contains(ref, "..") {
-		return "", "", fmt.Errorf("bad ref %q", ref)
+	return fmt.Sprintf("https://codeload.github.com/%s/%s/zip/%s", g[1], g[2], r), strings.Trim(g[3], "/"), nil
+}
+
+// official reports whether a module of this name comes with capivaraflow.
+func (m *Manager) official(id string) bool {
+	if m.Included == nil {
+		return false
 	}
-	return fmt.Sprintf("https://codeload.github.com/%s/%s/zip/%s", g[1], g[2], ref), strings.Trim(g[3], "/"), nil
+	_, err := fs.Stat(m.Included, id+"/module.yaml")
+	return err == nil
+}
+
+// ErrChanged is returned when what a source serves now is not what the
+// person was shown and accepted.
+var ErrChanged = errors.New("the module changed since you saw it; look at it again")
+
+// Preview downloads a module and describes it without installing anything:
+// what it is, where it reaches and the digest to accept.
+func (m *Manager) Preview(ctx context.Context, source string) (Info, error) {
+	data, sub, err := m.get(ctx, source)
+	if err != nil {
+		return Info{}, err
+	}
+	p, err := m.unpack(data, sub)
+	if err != nil {
+		return Info{}, err
+	}
+	in := infoOf(p.man)
+	in.Source, in.Community, in.Digest = source, true, p.digest
+	return in, nil
 }
 
 // Install downloads a module and loads it, replacing an installed version.
-func (m *Manager) Install(ctx context.Context, source string) (Info, error) {
-	url, sub, err := Resolve(source)
+// digest is the one Preview showed; anything else is refused.
+func (m *Manager) Install(ctx context.Context, source, digest string) (Info, error) {
+	data, sub, err := m.get(ctx, source)
 	if err != nil {
 		return Info{}, err
+	}
+	p, err := m.unpack(data, sub)
+	if err != nil {
+		return Info{}, err
+	}
+	if p.digest != digest {
+		return Info{}, ErrChanged
+	}
+	return m.install(p, source)
+}
+
+func (m *Manager) get(ctx context.Context, source string) (data []byte, sub string, err error) {
+	url, sub, err := Resolve(source)
+	if err != nil {
+		return nil, "", err
 	}
 	fetch := m.Fetch
 	if fetch == nil {
 		fetch = download
 	}
-	data, err := fetch(ctx, url)
-	if err != nil {
-		return Info{}, err
-	}
-	return m.InstallArchive(data, sub, source)
+	data, err = fetch(ctx, url)
+	return data, sub, err
 }
 
 // InstallArchive installs a module from a .zip. The module is the folder
 // sub of the archive (GitHub archives wrap everything in one top folder,
 // which is skipped).
 func (m *Manager) InstallArchive(data []byte, sub, source string) (Info, error) {
+	p, err := m.unpack(data, sub)
+	if err != nil {
+		return Info{}, err
+	}
+	return m.install(p, source)
+}
+
+// parcel is a module read from an archive, not installed yet.
+type parcel struct {
+	man    Manifest
+	files  map[string][]byte
+	digest string
+}
+
+// unpack reads the module in an archive and checks it whole.
+func (m *Manager) unpack(data []byte, sub string) (parcel, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return Info{}, fmt.Errorf("not a zip archive: %w", err)
+		return parcel{}, fmt.Errorf("not a zip archive: %w", err)
 	}
 	files := map[string][]byte{}
 	prefix := sub
@@ -391,6 +502,7 @@ func (m *Manager) InstallArchive(data []byte, sub, source string) (Info, error) 
 	if prefix != "" {
 		prefix += "/"
 	}
+	total := 0
 	for _, f := range zr.File {
 		if f.FileInfo().IsDir() || !strings.HasPrefix(f.Name, prefix) {
 			continue
@@ -400,26 +512,57 @@ func (m *Manager) InstallArchive(data []byte, sub, source string) (Info, error) 
 			continue
 		}
 		if f.UncompressedSize64 > maxFile {
-			return Info{}, fmt.Errorf("%s is larger than %d MB", rel, maxFile>>20)
+			return parcel{}, fmt.Errorf("%s is larger than %d MB", rel, maxFile>>20)
 		}
 		rc, err := f.Open()
 		if err != nil {
-			return Info{}, err
+			return parcel{}, err
 		}
 		b, err := io.ReadAll(io.LimitReader(rc, maxFile+1))
 		rc.Close()
 		if err != nil {
-			return Info{}, err
+			return parcel{}, err
+		}
+		if total += len(b); total > maxArchive || len(files) >= maxFiles {
+			return parcel{}, fmt.Errorf("the module is larger than %d MB or %d files", maxArchive>>20, maxFiles)
 		}
 		files[rel] = b
 	}
 	if files["module.yaml"] == nil {
-		return Info{}, fmt.Errorf("no module.yaml in %q of the archive", strings.TrimSuffix(prefix, "/"))
+		return parcel{}, fmt.Errorf("no module.yaml in %q of the archive", strings.TrimSuffix(prefix, "/"))
 	}
-	man, err := Parse(files["module.yaml"])
+	all := memFS(files)
+	man, _, err := readFS(all)
 	if err != nil {
-		return Info{}, err
+		return parcel{}, err
 	}
+	if m.Reserved != nil && m.Reserved(man.Module) {
+		return parcel{}, fmt.Errorf("module name %s is used by capivaraflow's own steps", man.Module)
+	}
+	if m.official(man.Module) {
+		return parcel{}, fmt.Errorf("%s is the name of an official module; a module from elsewhere needs its own name", man.Module)
+	}
+	return parcel{man: man, files: files, digest: digestOf(files)}, nil
+}
+
+// digestOf is the SHA-256 of a module's files, names included.
+func digestOf(files map[string][]byte) string {
+	names := make([]string, 0, len(files))
+	for n := range files {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	h := sha256.New()
+	for _, n := range names {
+		fmt.Fprintf(h, "%d:%s%d:", len(n), n, len(files[n]))
+		h.Write(files[n])
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// install writes an unpacked module to the disk and loads it.
+func (m *Manager) install(p parcel, source string) (Info, error) {
+	man, files := p.man, p.files
 	if err := os.MkdirAll(m.Dir, 0o700); err != nil {
 		return Info{}, err
 	}
@@ -437,7 +580,7 @@ func (m *Manager) InstallArchive(data []byte, sub, source string) (Info, error) 
 			return Info{}, err
 		}
 	}
-	src, _ := json.Marshal(map[string]string{"source": source, "installedAt": time.Now().UTC().Format(time.RFC3339)})
+	src, _ := json.Marshal(map[string]string{"source": source, "installedAt": time.Now().UTC().Format(time.RFC3339), "digest": p.digest})
 	if err := os.WriteFile(filepath.Join(tmp, sourceFile), src, 0o600); err != nil {
 		return Info{}, err
 	}
@@ -534,24 +677,6 @@ func download(ctx context.Context, url string) ([]byte, error) {
 		return nil, fmt.Errorf("the archive is larger than %d MB", maxArchive>>20)
 	}
 	return b, nil
-}
-
-// newer reports whether version a is after b (dotted numbers: 1.10.0 > 1.9.2).
-func newer(a, b string) bool {
-	as, bs := strings.Split(strings.TrimPrefix(a, "v"), "."), strings.Split(strings.TrimPrefix(b, "v"), ".")
-	for i := 0; i < len(as) || i < len(bs); i++ {
-		var x, y int
-		if i < len(as) {
-			x, _ = strconv.Atoi(as[i])
-		}
-		if i < len(bs) {
-			y, _ = strconv.Atoi(bs[i])
-		}
-		if x != y {
-			return x > y
-		}
-	}
-	return false
 }
 
 // checkInUse refuses to take away trigger types (those in had and not in

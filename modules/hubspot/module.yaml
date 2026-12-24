@@ -3,8 +3,8 @@ version: 1.0.0
 name: HubSpot
 description: Contacts, deals and notes of a HubSpot CRM.
 product: HubSpot
-icon: users
-brand: hubspot
+icon: icon.svg
+iconDark: icon-dark.svg
 license: Apache-2.0
 hosts: [api.hubapi.com]
 credentials:

@@ -3,8 +3,8 @@ version: 1.0.0
 name: Trello
 description: Cards and lists of Trello boards.
 product: Trello
-icon: clipboard-list
-brand: trello
+icon: icon.svg
+iconDark: icon-dark.svg
 license: Apache-2.0
 hosts: [api.trello.com]
 credentials:

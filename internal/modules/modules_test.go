@@ -254,7 +254,7 @@ func TestOfficialModules(t *testing.T) {
 }
 
 // Modules that come with capivaraflow load without installing, cannot be
-// removed, and give way only to a newer installed copy.
+// removed, and never give way to another module that uses their name.
 func TestIncludedModules(t *testing.T) {
 	man := func(v string) string {
 		return "module: echo\nversion: " + v + "\nname: Echo\nhosts: [example.com]\nnodes:\n  - type: say\n    displayName: Say\n    description: Says.\n    request: {method: GET, url: \"https://example.com/\"}\n"
@@ -291,15 +291,13 @@ func TestIncludedModules(t *testing.T) {
 	if err := m.Remove("echo"); err == nil {
 		t.Fatal("an included module was removed")
 	}
-	write("1.1.9")
+	// Something on the disk with the official name, however new, is ignored:
+	// it would receive the connections made for the official module.
+	write("9.0.0")
 	if version() != "1.2.0 included" {
-		t.Fatalf("an older installed copy won: %q", version())
+		t.Fatalf("a module on the disk took an official name: %q", version())
 	}
-	write("1.10.0")
-	if version() != "1.10.0" {
-		t.Fatalf("a newer installed copy lost: %q", version())
-	}
-	if err := m.Remove("echo"); err != nil || version() != "1.2.0 included" {
-		t.Fatalf("after removing the installed copy: %q %v", version(), err)
+	if _, err := m.InstallArchive(zipOf(t, map[string]string{"module.yaml": man("9.0.0")}), "", "owner/repo"); err == nil || !strings.Contains(err.Error(), "official") {
+		t.Fatalf("a module was installed with an official name: %v", err)
 	}
 }

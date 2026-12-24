@@ -3,8 +3,8 @@ version: 1.0.0
 name: Zendesk
 description: Support tickets of a Zendesk account.
 product: Zendesk
-icon: message-square
-brand: zendesk
+icon: icon.svg
+iconDark: icon-dark.svg
 license: Apache-2.0
 hosts: ["*.zendesk.com"]
 credentials:

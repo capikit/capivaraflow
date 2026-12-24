@@ -3,8 +3,7 @@ version: 1.0.0
 name: ClickUp
 description: Tasks of ClickUp lists.
 product: ClickUp
-icon: list-end
-brand: clickup
+icon: icon.svg
 license: Apache-2.0
 hosts: [api.clickup.com]
 credentials:

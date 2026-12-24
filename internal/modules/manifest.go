@@ -24,7 +24,10 @@ type Manifest struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	Product     string `json:"product,omitempty"`
-	Icon        string `json:"icon,omitempty"`
+	// Icon is a .svg file of the module (its logo) or the name of a line icon.
+	Icon string `json:"icon,omitempty"`
+	// IconDark is the logo for the dark theme, when Icon does not read there.
+	IconDark string `json:"iconDark,omitempty"`
 	// Brand is the product's logo as a simple-icons slug ("stripe"); the
 	// interface draws it instead of Icon when it has that logo.
 	Brand       string           `json:"brand,omitempty"`
@@ -34,6 +37,9 @@ type Manifest struct {
 	Nodes       []NodeSpec       `json:"nodes"`
 	// Triggers start workflows from the service's webhook calls.
 	Triggers []TriggerSpec `json:"triggers,omitempty"`
+
+	logo, logoDark string // where the interface gets the module's own logo
+	community      bool   // not one of the official modules
 }
 
 // CredentialSpec declares a kind of secret the module's steps use.
@@ -112,6 +118,13 @@ func (m *Manifest) check() error {
 	}
 	if m.Brand != "" && !brandRe.MatchString(m.Brand) {
 		return fmt.Errorf("module %s: brand %q must be a simple-icons slug (lowercase letters and digits)", m.Module, m.Brand)
+	}
+	if isLogo(m.Icon) || m.IconDark != "" {
+		for _, name := range []string{m.Icon, m.IconDark} {
+			if err := checkLogoName(name); err != nil {
+				return fmt.Errorf("module %s: icon %w", m.Module, err)
+			}
+		}
 	}
 	for _, h := range m.Hosts {
 		if h == "" || strings.ContainsAny(h, "/: ") || h == "*" || strings.Count(h, "*") > 1 || (strings.Contains(h, "*") && !strings.HasPrefix(h, "*.")) {

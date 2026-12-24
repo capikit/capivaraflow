@@ -5,12 +5,12 @@
 //   SHOT_EMAIL     the demo account
 //   SHOT_PASSWORD  its password
 //   SHOT_WORKSPACE the workspace that holds the seed (default Harbor Coffee)
-//   SHOT_OUT       where the pictures go (default ../../../docs/images)
+//   SHOT_OUT       where the pictures go (default ../../../../docs/images)
 import { chromium } from '@playwright/test';
 import path from 'node:path';
 
 const base = process.env.SHOT_URL ?? 'http://127.0.0.1:7814';
-const out = path.resolve(process.env.SHOT_OUT ?? '../../../docs/images');
+const out = path.resolve(process.env.SHOT_OUT ?? '../../../../docs/images');
 const wsName = process.env.SHOT_WORKSPACE ?? 'Harbor Coffee';
 
 const browser = await chromium.launch();

@@ -62,8 +62,10 @@ export interface ParamSpec {
 }
 export interface NodeType {
 	type: string; version: number; displayName: string; description: string; category: string; layer: string; product?: string; icon: string;
-	/** The product's logo (a simple-icons slug), drawn instead of icon; brandBy picks it from a setting. */
-	brand?: string; brandBy?: { param: string; values: Record<string, string> };
+	/** The product's logo, drawn instead of icon: a module's own (logo, logoDark: addresses) or one we carry (brand, a simple-icons slug; brandBy picks it from a setting). */
+	/** From a module capivaraflow's authors did not check. */
+	community?: boolean;
+	brand?: string; logo?: string; logoDark?: string; brandBy?: { param: string; values: Record<string, string> };
 	kind: 'trigger' | 'action' | 'logic'; risk: 'read' | 'write' | 'destructive'; params: ParamSpec[];
 	inputs: string[]; outputs: string[]; dynamicOutputs?: { param: string; labelKey?: string; fallback: boolean };
 	credentials?: string[]; agentHints?: string; source: string;

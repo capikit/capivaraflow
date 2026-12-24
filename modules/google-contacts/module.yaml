@@ -3,8 +3,7 @@ version: 1.0.0
 name: Google Contacts
 description: The contacts of a Google account.
 product: Google Contacts
-brand: google
-icon: users
+icon: icon.svg
 license: Apache-2.0
 hosts: [people.googleapis.com]
 credentials:

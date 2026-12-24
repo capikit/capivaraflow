@@ -19,27 +19,42 @@ For each new integration, in this order:
 A module only calls web addresses over HTTPS, so what needs another protocol is built in
 whatever the answer to 3.
 
-## Installing
+## Official and community modules
 
-Administrators install modules in **Settings → Modules**, or through the API
-(`POST /api/v1/modules {"source": "..."}`). Sources:
+**Official modules** live in [`modules/`](../modules) of this repository and come with
+capivaraflow: they are embedded in the binary, covered by the release's signature, loaded
+at start, updated with it, and cannot be removed (`included` in the list).
+
+**Community modules** are made by other people and kept in their own repositories.
+capivaraflow does not check or guarantee them. An administrator installs them for the
+whole server in **Settings → Server → Modules**:
+
+1. Turn on **Community modules**. It is off on every server until an administrator turns
+   it on; turning it off later stops new installs and keeps the installed ones.
+2. Give the source and see what it is: name, version, licence, the addresses it reaches,
+   how many steps it adds and whether it asks for a password or key.
+3. Take responsibility for it and install. What is installed is exactly what was shown
+   (the server compares its digest); if the source changed meanwhile, it is refused and
+   the person looks again.
 
 | Source | Installs |
 |---|---|
-| `owner/repo` | the module at the root of a GitHub repository (default branch) |
-| `owner/repo/modules/github@v1.2.0` | the module in a folder of the repository, at a tag, branch or commit |
+| `owner/repo` or `github.com/owner/repo` | the module at the root of a GitHub repository (default branch) |
+| `owner/repo/folder@v1.2.0` | the module in a folder, at a tag, branch or commit |
+| `gitlab.com/group/project@v1.2.0` | the module at the root of a GitLab project (subgroups work) |
+| `gitlab.com/group/project/-/folder@v1.2.0` | the module in a folder of a GitLab project |
+| the address of a folder in the browser (`.../tree/main/folder`) | that folder |
 | `https://example.com/my-module.zip` | the module at the root of a .zip (or its single top folder) |
 
-The official modules live in [`modules/`](../modules) of this repository and **come with
-capivaraflow**: they are embedded in the binary, loaded at start, updated with it, and
-cannot be removed (`included` in the list). Installing a module with the same name takes
-its place only while the installed one has a newer version. Any other module is
-installed for the whole instance into `<data_dir>/modules/<module>/`, and its steps show
-up in every palette, under Integrations, by product. Installing a newer version
-replaces the old one in place; workflows keep working because step types do not
-change. Removing a module leaves workflows that use its steps failing with an unknown step
-until it is installed again; it is refused while active workflows start with one of its
-triggers. Installs and removals go to the audit trail.
+It lives in `<data_dir>/modules/<module>/`. Its steps show in the step picker inside their
+product with a **Community** mark. It never updates by itself: installing a newer version
+replaces it, and workflows keep working because step types do not change. It cannot use an
+official module's name, nor a prefix of the built-in steps, so nothing made for those
+reaches it. Removing it leaves workflows that use its steps failing with an unknown step until it is
+installed again; it is refused while active workflows start with one of its triggers.
+Installs, removals and the switch go to the audit trail. All of it needs a person signed in
+to the panel: an API key cannot do it (`POST /api/v1/modules/preview`, then
+`POST /api/v1/modules {source, digest}`).
 
 Included today (one folder each in `modules/`):
 
@@ -71,9 +86,9 @@ module: exchange-rates        # id: lowercase letters, digits, dashes; prefixes 
 version: 1.0.0
 name: Exchange rates
 description: Reference exchange rates published by central banks.
-product: Frankfurter          # the outside product (shown in the palette)
-icon: banknote                # see Icons
-brand: stripe                 # optional: the product's logo, a simple-icons slug (see Icons)
+product: Frankfurter          # the outside product (its entry in the step picker)
+icon: icon.svg                # its own logo, a file of the module, or a line icon's name (see Logo)
+iconDark: icon-dark.svg       # optional: the logo for the dark theme
 license: MIT
 hosts: [api.frankfurter.app]  # the only hosts its steps may call (*.example.com for subdomains)
 credentials:                  # optional: kinds of secret, filled in under Connections
@@ -301,26 +316,45 @@ These apply to declarative steps and scripts alike:
 - A module's id cannot be a prefix of capivaraflow's own steps (`http`, `table`, `docker`...).
 - Its step types are always `<module>.<type>`, so two modules never collide.
 
-## Icons
+## Logo
 
-`icon` is a line icon: `banknote`, `bell`, `calendar`, `chart-line`, `cloud`, `database`,
-`file-text`, `git-pull-request`, `puzzle`, `shopping-cart` and `users`, plus the ones the
-built-in steps use (`globe`, `mail`, `send`, `server`, `message-square`...). Unknown names
-show a box.
+A module brings its own logo, so it shows it on any server without capivaraflow
+knowing the product: put an `icon.svg` in the folder and name it in `icon`. Add
+`iconDark` when the drawing does not read on a dark background. The step picker, the
+canvas, the connections and the list of modules draw it in its own colours.
 
-`brand` is the product's logo, named by its [simple-icons](https://simpleicons.org) slug
-(`stripe`, `notion`, `googlesheets`). The canvas, the step picker and the step panel
-draw it instead of `icon`, in the same colour the icon would have (the step's layer or
-category colour), so every mark reads the same way in light and dark mode. The interface
-carries only the logos it imports one by one in `internal/ui/web/src/lib/brands.ts`; a
-slug it does not carry, or a module without `brand`, shows `icon`. `openai` is the one
-logo not from simple-icons (it has none): it comes from the AI providers' logos below. An official module's
-brand must be in that file (`go test ./internal/modules` checks it). Some products have
-no logo in simple-icons (it removed several on their owners' request, such as Microsoft's
-and Amazon's, LinkedIn and Slack): leave `brand` out for them, so they keep their icon.
-Official modules without a logo today: excel-online, exchange-rates,
-linkedin, microsoft-teams, microsoft-todo, monday, onedrive, openweather,
-outlook, pipedrive, s3-storage and slack-app.
+The file is at most 64 KB and holds a plain drawing. Scripts, event attributes,
+animations, other documents inside it, and anything loaded from an address are refused
+when the module is installed. The interface draws it only as a picture (`<img>`), where
+nothing in it can run, and the server sends it with a policy that allows nothing.
+
+Without a file, `icon` names a line icon: `banknote`, `bell`, `calendar`, `chart-line`,
+`cloud`, `database`, `file-text`, `git-pull-request`, `puzzle`, `shopping-cart` and
+`users`, plus the ones the built-in steps use (`globe`, `mail`, `send`, `server`,
+`message-square`...). Unknown names show a box. A step may name its own line icon, used when
+the module has no logo.
+
+The official modules follow the same rule. Their drawings come from simple-icons (CC0),
+Ionicons (MIT) and lobe-icons (MIT), see [NOTICE](../NOTICE); exchange-rates, monday,
+openweather and pipedrive have none we may use and show a line icon.
+
+## Languages
+
+Write the module's texts in English in `module.yaml`. For the interface's other
+languages, add `locales/pt-BR.json` and `locales/es.json`, each a list of
+`"English text": "translation"`:
+
+```json
+{
+ "List orders": "Listar pedidos",
+ "The latest orders.": "Os pedidos mais recentes."
+}
+```
+
+Names, descriptions, labels, help, options and placeholders can be translated. A text
+without a translation shows in English. A module translates only its own texts, never
+capivaraflow's or another official module's. Official modules must have both languages
+(`TestIncludedModulesTranslated`).
 
 ## Writing one
 
@@ -340,8 +374,7 @@ outlook, pipedrive, s3-storage and slack-app.
    - `go test ./internal/app` loads them next to the built-in steps (a module cannot take
      a name those use: `slack` and `discord` are taken, hence `slack-app`, `discord-bot`)
      and fails while one of their texts has no pt-BR and es version in
-     a file of `internal/ui/web/src/lib/i18n/modules/` (any name; keyed by the English text; texts that
-     `nodes.json` already has need no second entry, product names need none).
+     its `locales/` files (product names need none).
 
 Write names and descriptions in your own words; the rules in
 [conventions.md](conventions.md) apply to modules too.

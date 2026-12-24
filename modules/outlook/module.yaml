@@ -3,7 +3,7 @@ version: 1.0.0
 name: Outlook
 description: Send e-mail and read the messages of an Outlook or Microsoft 365 mailbox.
 product: Outlook
-icon: mail
+icon: icon.svg
 license: Apache-2.0
 hosts: [graph.microsoft.com]
 credentials:

@@ -62,9 +62,9 @@ func telegramSend() nodes.Node {
 	})
 }
 
-func webhookPost(typ, name, credType, textField string) nodes.Node {
+func webhookPost(typ, product, brand, credType, textField string) nodes.Node {
 	return define(nodes.Descriptor{
-		Type: typ, DisplayName: name, Category: "communication", Icon: "message-square", Risk: nodes.RiskWrite,
+		Type: typ, DisplayName: product + ": post message", Product: product, Brand: brand, Category: "communication", Icon: "message-square", Risk: nodes.RiskWrite,
 		Description: "Posts a message through an incoming webhook.",
 		Credentials: []string{credType},
 		Params: []nodes.ParamSpec{
@@ -103,11 +103,11 @@ func webhookPost(typ, name, credType, textField string) nodes.Node {
 }
 
 func slackWebhook() nodes.Node {
-	return webhookPost("slack.webhook", "Slack: post message", "slackWebhook", "text")
+	return webhookPost("slack.webhook", "Slack", "slack", "slackWebhook", "text")
 }
 
 func discordWebhook() nodes.Node {
-	return webhookPost("discord.webhook", "Discord: post message", "discordWebhook", "content")
+	return webhookPost("discord.webhook", "Discord", "discord", "discordWebhook", "content")
 }
 
 func emailSend() nodes.Node {

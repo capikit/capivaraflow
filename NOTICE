@@ -17,3 +17,8 @@ https://github.com/opencontainers/runc/releases
 The Go modules linked into the binaries and the packages of the web interface
 are listed with their licences in THIRD_PARTY_NOTICES.txt, published beside the
 binaries of each release (made by scripts/licenses).
+
+The web interface draws logos of other products so people can recognise them; they
+are trademarks of their owners, who do not endorse capivaraflow. The drawings come from
+simple-icons (CC0), lobe-icons (MIT, Copyright (c) LobeHub) and Ionicons (MIT,
+Copyright (c) 2015-present Ionic, http://ionic.io/).

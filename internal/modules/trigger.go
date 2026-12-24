@@ -53,6 +53,7 @@ func (t *trigger) Descriptor() nodes.Descriptor {
 	if d.Product == "" {
 		d.Product = t.m.Name
 	}
+	t.m.dress(&d)
 	if d.Params == nil {
 		d.Params = []nodes.ParamSpec{}
 	}

@@ -1,6 +1,6 @@
 import { api } from './api';
 import type { User, Workspace, NodeType, CredentialType, Provider } from './types';
-import { setLocale, i18n, tn, type Locale } from './i18n/index.svelte';
+import { setLocale, setModuleTexts, i18n, tn, type Locale } from './i18n/index.svelte';
 
 // App-wide state: who is signed in, which workspace is open, and catalogs
 // that rarely change (node and credential types).
@@ -58,10 +58,22 @@ export async function loadSession() {
 export async function loadCatalog() {
 	const [nt, ct] = await Promise.all([
 		api.get<NodeType[]>('/node-types'),
-		api.get<CredentialType[]>('/credential-types')
+		api.get<CredentialType[]>('/credential-types'),
+		loadModuleTexts(i18n.locale)
 	]);
 	rawNodeTypes = nt;
 	rawCredentialTypes = ct;
+}
+
+/** The texts modules bring in the person's language; English is what the types already say. */
+let textsOf = '';
+async function loadModuleTexts(locale: Locale) {
+	textsOf = locale;
+	const texts =
+		locale === 'en'
+			? {}
+			: await api.get<Record<string, string>>(`/modules/texts?locale=${locale}`);
+	if (textsOf === locale) setModuleTexts(texts); // the language may have changed again
 }
 
 // The catalog as the server sent it; session.nodeTypes is it in the user's
@@ -80,6 +92,9 @@ function localParams(ps: Param[] | undefined): Param[] | undefined {
 	}));
 }
 $effect.root(() => {
+	$effect(() => {
+		if (session.loaded && i18n.locale !== textsOf) void loadModuleTexts(i18n.locale);
+	});
 	$effect(() => {
 		i18n.locale;
 		session.nodeTypes = rawNodeTypes.map((n) => ({

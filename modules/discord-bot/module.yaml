@@ -3,8 +3,7 @@ version: 1.0.0
 name: Discord
 description: Messages in Discord channels, sent and read by a bot.
 product: Discord
-icon: message-square
-brand: discord
+icon: icon.svg
 license: Apache-2.0
 hosts: [discord.com]
 credentials:

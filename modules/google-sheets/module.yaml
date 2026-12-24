@@ -3,8 +3,7 @@ version: 1.0.0
 name: Google Sheets
 description: Read, add and change rows of Google Sheets spreadsheets.
 product: Google Sheets
-icon: sheet
-brand: googlesheets
+icon: icon.svg
 license: Apache-2.0
 hosts: [sheets.googleapis.com]
 credentials:

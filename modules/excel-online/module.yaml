@@ -3,7 +3,7 @@ version: 1.0.0
 name: Excel
 description: Read, add and change rows of Excel workbooks kept in OneDrive or SharePoint.
 product: Microsoft Excel
-icon: sheet
+icon: icon.svg
 license: Apache-2.0
 hosts: [graph.microsoft.com]
 credentials:

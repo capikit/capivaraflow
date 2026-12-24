@@ -3,7 +3,7 @@ version: 1.0.0
 name: OneDrive
 description: Files and folders of a OneDrive.
 product: OneDrive
-icon: cloud
+icon: icon.svg
 license: Apache-2.0
 # Graph hands a file's bytes over from the storage hosts, not from itself.
 hosts: [graph.microsoft.com, "*.sharepoint.com", "*.1drv.com", "*.microsoftpersonalcontent.com"]

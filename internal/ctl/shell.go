@@ -59,10 +59,11 @@ func (c *Client) terminal(ctx context.Context, path string, cmd []string, user s
 	if err := conn.Write(ctx, websocket.MessageText, raw); err != nil {
 		return -1, err
 	}
+	stdin := os.Stdin
 	go func() {
 		buf := make([]byte, 4096)
 		for {
-			n, err := os.Stdin.Read(buf)
+			n, err := stdin.Read(buf)
 			if n > 0 {
 				if conn.Write(ctx, websocket.MessageBinary, buf[:n]) != nil {
 					return

@@ -3,7 +3,8 @@ version: 1.0.0
 name: LinkedIn
 description: Publish posts on LinkedIn as the connected person.
 product: LinkedIn
-icon: users
+icon: icon.svg
+iconDark: icon-dark.svg
 license: Apache-2.0
 hosts: [api.linkedin.com]
 credentials:

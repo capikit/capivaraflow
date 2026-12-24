@@ -3,8 +3,7 @@ version: 1.0.0
 name: Brevo
 description: Transactional e-mail, contacts and lists of a Brevo account.
 product: Brevo
-icon: mail
-brand: brevo
+icon: icon.svg
 license: Apache-2.0
 hosts: [api.brevo.com]
 credentials:

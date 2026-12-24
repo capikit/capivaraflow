@@ -1,0 +1,18 @@
+{
+ "At most": "No máximo",
+ "Created in the account settings, under Personal tokens, with the scopes forms:read and responses:read.": "Criado nas configurações da conta, em Personal tokens, com os scopes forms:read e responses:read.",
+ "Form": "Formulário",
+ "Forms of a Typeform account and the answers people sent.": "Formulários de uma conta do Typeform e as respostas que as pessoas enviaram.",
+ "Include unfinished responses": "Incluir respostas não finalizadas",
+ "Its id or address.": "O id ou endereço.",
+ "List forms": "Listar formulários",
+ "Only forms whose title has these words.": "Só formulários cujo título tem estas palavras.",
+ "Personal access token": "Token de acesso pessoal",
+ "Responses of a form": "Respostas de um formulário",
+ "Sent after": "Enviadas depois de",
+ "Sent before": "Enviadas antes de",
+ "The forms of the account, one item per form.": "Os formulários da conta, um item por formulário.",
+ "The responses people sent to a form, newest first, with each answer under the title of its question.": "As respostas enviadas a um formulário, as mais novas primeiro, com cada resposta sob o título da pergunta.",
+ "Typeform token": "Token do Typeform",
+ "Words": "Palavras"
+}

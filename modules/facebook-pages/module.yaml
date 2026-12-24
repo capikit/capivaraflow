@@ -3,8 +3,7 @@ version: 1.0.0
 name: Facebook Pages
 description: Posts and comments of a Facebook page.
 product: Facebook Pages
-icon: users
-brand: facebook
+icon: icon.svg
 license: Apache-2.0
 hosts: [graph.facebook.com]
 credentials:

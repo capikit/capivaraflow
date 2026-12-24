@@ -3,8 +3,8 @@ version: 1.0.0
 name: Jira
 description: Issues of a Jira Cloud site.
 product: Jira
-icon: clipboard-list
-brand: jira
+icon: icon.svg
+iconDark: icon-dark.svg
 license: Apache-2.0
 hosts: ["*.atlassian.net"]
 credentials:

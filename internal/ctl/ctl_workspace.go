@@ -1290,7 +1290,7 @@ func modulesCmd() *cobra.Command {
 		Short:   "List installed node modules (install and remove them in the panel)",
 		Long: `Node modules add step types and connection types for the whole server.
 Installing and removing one needs an instance administrator signed in to the
-panel (Settings > Modules); an API key cannot, so a leaked key cannot add
+panel (Settings > Server > Modules); an API key cannot, so a leaked key cannot add
 code to the server.`,
 		Example: `  capi settings module`,
 		Args:    cobra.NoArgs,
@@ -1300,14 +1300,15 @@ code to the server.`,
 				return err
 			}
 			var ms []struct {
-				Module   string   `json:"module"`
-				Version  string   `json:"version"`
-				Name     string   `json:"name"`
-				Hosts    []string `json:"hosts"`
-				Nodes    []string `json:"nodes"`
-				Source   string   `json:"source"`
-				Error    string   `json:"error"`
-				Included bool     `json:"included"`
+				Module    string   `json:"module"`
+				Version   string   `json:"version"`
+				Name      string   `json:"name"`
+				Hosts     []string `json:"hosts"`
+				Nodes     []string `json:"nodes"`
+				Source    string   `json:"source"`
+				Error     string   `json:"error"`
+				Included  bool     `json:"included"`
+				Community bool     `json:"community"`
 			}
 			if err := c.Do(cmd.Context(), "GET", "/modules", nil, &ms); err != nil {
 				return err
@@ -1317,7 +1318,10 @@ code to the server.`,
 				for _, m := range ms {
 					st := "installed"
 					if m.Included {
-						st = "included"
+						st = "official"
+					}
+					if m.Community {
+						st = "community"
 					}
 					if m.Error != "" {
 						st = "error: " + m.Error

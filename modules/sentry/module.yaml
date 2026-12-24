@@ -3,8 +3,8 @@ version: 1.0.0
 name: Sentry
 description: Errors that Sentry groups into issues, by project.
 product: Sentry
-icon: activity
-brand: sentry
+icon: icon.svg
+iconDark: icon-dark.svg
 license: Apache-2.0
 hosts: [sentry.io]
 credentials:
