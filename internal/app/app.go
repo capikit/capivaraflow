@@ -176,11 +176,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, err
 	}
 	core.SetCodeRuntimes(runtimes)
-	reg := nodes.NewRegistry()
-	reg.Register(core.All()...)
-	reg.Register(native.All()...)
-	reg.RegisterCredential(native.Credentials()...)
-	reg.RegisterCredential(core.Credentials()...)
+	reg := ownSteps()
 	builtin := ownNames(reg)
 	mods := &modules.Manager{Dir: filepath.Join(cfg.DataDir, "modules"), Registry: reg, JS: script.New(2 * time.Second), Log: log,
 		Reserved: func(id string) bool { return builtin[id] }, Choices: moduleChoices{st}, Version: Version}
@@ -711,6 +707,19 @@ func waitForWork(log *slog.Logger, limit time.Duration, busy func() (int, int), 
 
 // ownNames lists the first word of capivaraflow's own step and connection
 // types (http, table, slack...): a module cannot be called one of them.
+// ownSteps are the steps and connections that are part of the program.
+func ownSteps() *nodes.Registry {
+	reg := nodes.NewRegistry()
+	reg.Register(core.All()...)
+	reg.Register(native.All()...)
+	reg.RegisterCredential(native.Credentials()...)
+	reg.RegisterCredential(core.Credentials()...)
+	return reg
+}
+
+// OwnNames are the module names taken by capivaraflow's own steps.
+func OwnNames() map[string]bool { return ownNames(ownSteps()) }
+
 func ownNames(reg *nodes.Registry) map[string]bool {
 	own := map[string]bool{}
 	for _, d := range reg.List() {
