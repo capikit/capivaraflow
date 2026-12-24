@@ -11,6 +11,7 @@
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import Failing from '#lib/workspace/Failing.svelte';
 	import WorkflowCard from '#lib/workspace/WorkflowCard.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import NameDialog from '#lib/workspace/NameDialog.svelte';
@@ -101,6 +102,7 @@
 <div class="h-full overflow-y-auto">
 	<div class="px-4 pt-6 pb-6 sm:px-8 sm:pt-7">
 		<PageHeader icon={WorkflowIcon} title={t('Automations')} count={list ? inView.length : null} lead={t('automations.lead')} />
+		<Failing list={inView.filter((w) => w.failing)} />
 
 		<!-- The starting point: describe an automation; the editor opens and the
 		     assistant starts on it right away. -->

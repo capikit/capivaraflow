@@ -455,6 +455,9 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
   disable, frame with a note, delete; delete and frame act on the selection when the
   step is part of it), a connection (add a step after, remove), a note (delete) and the
   empty canvas (add a step or a note there, arrange, select all, fit view).
+- Workflows that keep failing are said on top of the Automations page
+  (`workspace/Failing.svelte`), in their row and under the header of the editor
+  (`editor/FailingNotice.svelte`: the error, the next try, a button to the run).
 - Workflow rows (`WorkflowCard.svelte`): open, open in a new tab, activate, rename,
   duplicate, move, delete.
 - Data page: rows (copy, edit, duplicate, delete) and column headers (sort, rename, delete).

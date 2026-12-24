@@ -23,6 +23,7 @@ type Store interface {
 	ActiveWorkflows(ctx context.Context) ([]store.ActiveWorkflow, error)
 	TriggerState(ctx context.Context, workflowID, nodeID string) (map[string]any, error)
 	SaveTriggerState(ctx context.Context, workflowID, nodeID string, state map[string]any) error
+	FailureStreak(ctx context.Context, workflowID, versionID, startNode string) (store.Failing, error)
 }
 
 // Submitter queues executions.
@@ -95,6 +96,8 @@ type Scheduler struct {
 	Poller func(typ string) nodes.PollTrigger
 	// asks: the active workflows with such a trigger, by step type.
 	asks map[string]map[string]bool
+	// timed: the schedules of each active workflow.
+	timed map[string][]timed
 }
 
 // ModuleHook is an active workflow that starts from a module trigger's
@@ -145,6 +148,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	forms := map[string]Form{}
 	mods := map[string]ModuleHook{}
 	asks := map[string]map[string]bool{}
+	schedules := map[string][]timed{}
 	jobs := 0
 	for _, aw := range active {
 		for _, n := range aw.Version.Graph.Nodes {
@@ -184,18 +188,18 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					continue
 				}
 				aw, n := aw, n
+				var when cron.Schedule
 				if d, ok := everySpec(spec); ok {
 					// An interval counts from when the schedule was first seen,
 					// not from this reload, so publishing another workflow or
 					// restarting the server does not push it back.
-					c.Schedule(every{from: s.anchor(ctx, aw.Workflow.ID, n.ID, d, true), d: d}, cron.FuncJob(func() { s.fire(aw, n.ID) }))
-					jobs++
-					continue
-				}
-				if _, err := c.AddFunc(spec, func() { s.fire(aw, n.ID) }); err != nil {
+					when = every{from: s.anchor(ctx, aw.Workflow.ID, n.ID, d, true), d: d}
+				} else if when, err = cron.ParseStandard(spec); err != nil {
 					s.log.Warn("invalid schedule", "workflow", aw.Workflow.ID, "spec", spec, "error", err)
 					continue
 				}
+				c.Schedule(when, cron.FuncJob(func() { s.fire(aw, n.ID) }))
+				schedules[aw.Workflow.ID] = append(schedules[aw.Workflow.ID], timed{versionID: aw.Version.ID, nodeID: n.ID, when: when})
 				jobs++
 			case "trigger.webhook":
 				path := NormalizePath(fmt.Sprint(n.Params["path"]))
@@ -257,7 +261,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	c.Start()
 	s.mu.Lock()
 	old := s.cron
-	s.cron, s.hooks, s.forms, s.jobs, s.mods, s.asks = c, hooks, forms, jobs, mods, asks
+	s.cron, s.hooks, s.forms, s.jobs, s.mods, s.asks, s.timed = c, hooks, forms, jobs, mods, asks, schedules
 	s.mu.Unlock()
 	if old != nil {
 		old.Stop()
@@ -309,6 +313,10 @@ func (s *Scheduler) HooksInUse(types []string) int {
 func (s *Scheduler) fire(aw store.ActiveWorkflow, nodeID string) {
 	now := time.Now().UTC()
 	vid := aw.Version.ID
+	if from := s.tryFrom(context.Background(), aw.Workflow.ID, vid, nodeID); now.Before(from) {
+		s.log.Debug("schedule waits: its last runs failed", "workflow", aw.Workflow.ID, "from", from)
+		return
+	}
 	ex := &domain.Execution{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: &vid,
 		Mode: domain.ModeSchedule, Graph: aw.Version.Graph, StartNode: nodeID,
 		TriggerData: map[string]any{"timestamp": now.Format(time.RFC3339), "scheduledFor": now.Truncate(time.Minute).Format(time.RFC3339)}}

@@ -45,6 +45,7 @@
 	import NodePalette from '#lib/editor/NodePalette.svelte';
 	import NodeInspector from '#lib/editor/NodeInspector.svelte';
 	import StepList from '#lib/editor/StepList.svelte';
+	import FailingNotice from '#lib/editor/FailingNotice.svelte';
 	import ExecutionsMenu from '#lib/editor/ExecutionsMenu.svelte';
 	import ResourcesDialog from '#lib/editor/ResourcesDialog.svelte';
 	import PlanPanel from '#lib/editor/PlanPanel.svelte';
@@ -520,6 +521,7 @@
 				</DropdownMenu.Root>
 			</div>
 		</header>
+		{#if published && !empty}<FailingNotice />{/if}
 		{#if idle}
 			<div
 				transition:reveal

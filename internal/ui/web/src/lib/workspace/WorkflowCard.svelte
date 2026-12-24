@@ -147,6 +147,9 @@
 						{:else}
 							<span>{t('Draft')}</span>
 						{/if}
+						{#if w.failing}
+							<span class="text-destructive">{t('failing.times', { n: w.failing.runs })}</span>
+						{/if}
 						<span>{t('Updated {time}', { time: relTime(w.updatedAt) })}</span>
 					</div>
 				</div>

@@ -31,7 +31,7 @@ func triggers() []nodes.Node {
 					Description: "Standard 5-field cron (minute hour day month weekday).", ShowIf: map[string][]string{"mode": {"cron"}}},
 				{Name: "timezone", Label: "Timezone", Type: nodes.TString, Placeholder: "America/Sao_Paulo", NoExpr: true},
 			},
-			AgentHints: `Fires only for the published + active version. Output item: {"timestamp": ISO, "scheduledFor": ISO}. Example params: {"mode":"cron","cron":"0 8 * * *","timezone":"America/Sao_Paulo"}.`,
+			AgentHints: `Fires only for the published + active version. Output item: {"timestamp": ISO, "scheduledFor": ISO}. Example params: {"mode":"cron","cron":"0 8 * * *","timezone":"America/Sao_Paulo"}. After 3 failed runs in a row it waits longer between tries (5 minutes, doubling up to 1 hour) until a run works.`,
 		}, passTrigger),
 		define(nodes.Descriptor{
 			Type: "trigger.webhook", DisplayName: "On webhook", Category: "trigger", Icon: "webhook", Kind: nodes.KindTrigger,

@@ -19,6 +19,9 @@ type memStore struct {
 	active []store.ActiveWorkflow
 }
 
+func (m *memStore) FailureStreak(context.Context, string, string, string) (store.Failing, error) {
+	return store.Failing{}, nil
+}
 func (m *memStore) ActiveWorkflows(context.Context) ([]store.ActiveWorkflow, error) {
 	return m.active, nil
 }
