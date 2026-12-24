@@ -66,7 +66,7 @@
 						<span class="grid size-9 place-items-center rounded-lg" style:background="color-mix(in oklch, {catColor('http')} 13%, var(--card))" style:color={catColor('http')}><StepIcon type={tool ?? { type: c.type, icon: type?.icon ?? '', params: [] }} class="size-4" /></span>
 						<div class="min-w-0 flex-1">
 							<div class="truncate text-sm font-medium">{c.name}</div>
-							<div class="flex gap-3 text-xs text-muted-foreground"><span>{type?.displayName ?? c.type}</span><span>{relTime(c.createdAt)}</span>{#if c.connected === false}<span class="text-destructive">{t('Not connected')}</span>{/if}</div>
+							<div class="flex flex-wrap gap-x-3 text-xs text-muted-foreground"><span>{type?.displayName ?? c.type}</span><span>{relTime(c.createdAt)}</span>{#if c.connected === false}<span class="text-destructive">{t('Not connected')}</span>{/if}</div>
 						</div>
 						{#if can('credentials')}
 							<Button variant="ghost" size="icon-sm" onclick={() => (editing = c)} aria-label={t('Edit')}><Pencil /></Button>
