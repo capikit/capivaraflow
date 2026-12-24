@@ -133,6 +133,9 @@ func OpenStore(ctx context.Context, cfg *config.Config, log *slog.Logger, migrat
 		if len(applied) > 0 {
 			log.Info("migrations applied", "names", applied)
 		}
+		if newer, err := st.NewerMigrations(ctx); err == nil && len(newer) > 0 {
+			log.Warn("a newer release changed this database; what it added is not used by this version. Update again when you can", "migrations", newer)
+		}
 	}
 	return st, nil
 }

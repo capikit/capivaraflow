@@ -250,7 +250,7 @@ func TestResourceCLIStoreKinds(t *testing.T) {
 	capiFails(t, "", "infra", "volume", "remove", "assets", "--path", "x", "--recursive=maybe")
 
 	// Routes: an object flag (JSON), a bool flag, an enum, and check.
-	capiOK(t, "apply", "-f", cliWrite(t, dir, "app.yaml", "app: Shop\nslug: shop\npages:\n  - title: Home\n    blocks: []\n"))
+	capiOK(t, "apply", "-f", cliWrite(t, dir, "app.yaml", "app: Shop\nslug: shop\naccess: public\npages:\n  - title: Home\n    blocks: []\n"))
 	cliHas(t, capiOK(t, "infra", "route", "create", "shop", "--host", "shop.example.com", "--to", `{"app": "shop"}`, "--strip-path", "--tls", "off"), "route/shop created")
 	capiFails(t, "JSON", "infra", "route", "create", "bad", "--to", "{nope")
 	capiFails(t, "use one of", "infra", "route", "create", "bad", "--to", `{"app": "shop"}`, "--tls", "sometimes")

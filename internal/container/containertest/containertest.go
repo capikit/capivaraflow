@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"capivaraflow/internal/container"
@@ -53,6 +54,9 @@ func EngineAt(t *testing.T, root string) *container.Native {
 	}
 	eng, err := container.NewNative(root, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
+		if strings.Contains(os.Getenv("CAPIVARAFLOW_TEST_REQUIRE"), "engine") {
+			t.Fatalf("built-in engine unavailable: %v", err)
+		}
 		t.Skipf("built-in engine unavailable: %v", err)
 	}
 	app, _ := os.ReadFile(bin)

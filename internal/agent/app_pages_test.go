@@ -145,3 +145,28 @@ func TestShapePage(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A page about a documentation page is compared with what was read of it.
+func TestDocsThin(t *testing.T) {
+	r := &run{}
+	site := func(text string) domain.App {
+		return domain.App{Pages: []domain.AppPage{
+			{Title: "Home", Sections: []domain.AppSection{{Blocks: []domain.AppBlock{block("text", 0, 1, "Welcome")}}}},
+			{Title: "CLI", Path: "cli", Sections: []domain.AppSection{{Blocks: []domain.AppBlock{block("text", 0, 1, text)}}}},
+		}}
+	}
+	if got := r.docsThin(site("short")); got != "" {
+		t.Errorf("nothing was read: %q", got)
+	}
+	for i := range docParts(docPages()["cli"]) {
+		if _, err := r.productDocs(map[string]any{"page": "cli", "part": float64(i + 1)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := r.docsThin(site("short")); !strings.Contains(got, "/cli (5 characters, from ") || !strings.Contains(got, "at least 6000") || strings.Contains(got, "Home") {
+		t.Errorf("got %q", got)
+	}
+	if got := r.docsThin(site(strings.Repeat("word ", 1300))); got != "" {
+		t.Errorf("a full page: %q", got)
+	}
+}

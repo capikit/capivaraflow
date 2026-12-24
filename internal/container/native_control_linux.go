@@ -107,6 +107,10 @@ func (n *Native) SetLimits(ctx context.Context, id string, memoryMB int64, cpus 
 	if err := os.WriteFile(filepath.Join(dir, "memory.max"), []byte(mem), 0o644); err != nil {
 		return fmt.Errorf("memory limit: %w", err)
 	}
+	// Not every kernel counts swap.
+	if err := os.WriteFile(filepath.Join(dir, "memory.swap.max"), []byte(n.cg.swapMax(memoryMB)), 0o644); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("swap limit: %w", err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "cpu.max"), []byte(cpu), 0o644); err != nil {
 		return fmt.Errorf("CPU limit: %w", err)
 	}

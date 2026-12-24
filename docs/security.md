@@ -744,7 +744,11 @@ the step's *Logs* tab.
 - A container that sets no memory limit of its own still gets one
   (`containers.default_memory_mb`: `auto` by default, the machine's memory less a reserve
   for the server of 15% and at least 512 MB; `off`; or megabytes; built-in engine only),
-  so a program that leaks is stopped alone instead of taking the server down.
+  so a program that leaks is stopped alone instead of taking the server down. It may use
+  as much swap again; a container with its own `memoryMb` uses none.
+- A container runs at most 4096 processes and threads. Memory, CPU and process limits need
+  a cgroup delegated to capivaraflow, which `capi local install` sets up; the
+  Infrastructure page says when they are not enforced.
 - Code in container languages runs without network (unless the runtime
   sets `network: true`), with memory, CPU and time limits, in a container removed after
   the run.

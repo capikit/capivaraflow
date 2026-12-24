@@ -57,8 +57,7 @@ func (s *Store) ListCredentials(ctx context.Context, workspaceID string) ([]doma
 
 // DeleteCredential removes a credential.
 func (s *Store) DeleteCredential(ctx context.Context, workspaceID, id string) error {
-	_, err := s.db.NewDelete().Model((*credentialRow)(nil)).Where("id = ? AND workspace_id = ?", id, workspaceID).Exec(ctx)
-	return err
+	return deleteOne(ctx, s.db.NewDelete().Model((*credentialRow)(nil)).Where("id = ? AND workspace_id = ?", id, workspaceID))
 }
 
 type credentialRow struct {

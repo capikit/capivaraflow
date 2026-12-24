@@ -287,8 +287,7 @@ func (s *Store) DeleteFolder(ctx context.Context, projectID, id string) error {
 		if sub+wf > 0 {
 			return domain.Invalid("folder", "the folder is not empty")
 		}
-		_, err = tx.NewDelete().Model((*folderRow)(nil)).Where("id = ? AND project_id = ?", id, projectID).Exec(ctx)
-		return err
+		return deleteOne(ctx, tx.NewDelete().Model((*folderRow)(nil)).Where("id = ? AND project_id = ?", id, projectID))
 	})
 }
 

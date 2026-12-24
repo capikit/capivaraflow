@@ -198,6 +198,7 @@ is an integration reached through a Docker host connection. The vision and how e
 | Tests | `go test ./...` (`go test -race ./internal/agent` for concurrency) |
 | Coverage rule | `make cover` (85% of what the branch changes, total not below `.coverage-baseline`) |
 | Measure the assistant | `capi workflow assistant check scenarios/*.yaml` (on a test server with a model; spends tokens; see docs/agent.md) |
+| Limits of containers | `make limits` (memory, CPU and processes, on real cgroups) |
 | Browser tests | `make e2e` (Playwright on a throwaway server; first time: `cd internal/ui/web && bunx playwright install chromium`) |
 | Full check | `make check` (tests, `go vet`, `svelte-check`) |
 | Frontend type-check | `cd internal/ui/web && bun run check` |

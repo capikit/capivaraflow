@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 
 	"capivaraflow/internal/docker"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -110,6 +111,9 @@ func TestControls(t *testing.T) {
 	} else if !strings.Contains(pauseErr.Error(), "cgroup") {
 		t.Fatalf("pause: %v", pauseErr)
 	} else {
+		if strings.Contains(os.Getenv("CAPIVARAFLOW_TEST_REQUIRE"), "limits") {
+			t.Fatal(pauseErr)
+		}
 		t.Logf("no cgroups here: %v", pauseErr)
 	}
 

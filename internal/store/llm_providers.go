@@ -56,8 +56,7 @@ func (s *Store) ListProviders(ctx context.Context, workspaceID string) ([]domain
 
 // DeleteProvider removes a provider.
 func (s *Store) DeleteProvider(ctx context.Context, workspaceID, id string) error {
-	_, err := s.db.NewDelete().Model((*providerRow)(nil)).Where("id = ? AND workspace_id = ?", id, workspaceID).Exec(ctx)
-	return err
+	return deleteOne(ctx, s.db.NewDelete().Model((*providerRow)(nil)).Where("id = ? AND workspace_id = ?", id, workspaceID))
 }
 
 type providerRow struct {

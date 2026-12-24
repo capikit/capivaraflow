@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -36,6 +37,16 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// skipOrFail skips what this machine cannot run, unless the environment says
+// it must (CAPIVARAFLOW_TEST_REQUIRE="engine limits", as in CI).
+func skipOrFail(t *testing.T, what, why string) {
+	t.Helper()
+	if strings.Contains(os.Getenv("CAPIVARAFLOW_TEST_REQUIRE"), what) {
+		t.Fatal(why)
+	}
+	t.Skip(why)
+}
+
 // engine builds a static test program, packs it as a "docker save" archive
 // with the image name "test/app:1" and imports it. Nothing is downloaded.
 func engine(t *testing.T) *Native {
@@ -49,7 +60,7 @@ func engine(t *testing.T) *Native {
 	}
 	n, err := NewNative(filepath.Join(dir, "containers"), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
-		t.Skipf("built-in engine unavailable here: %v", err)
+		skipOrFail(t, "engine", fmt.Sprintf("built-in engine unavailable here: %v", err))
 	}
 	appBytes, _ := os.ReadFile(bin)
 	var layer bytes.Buffer
