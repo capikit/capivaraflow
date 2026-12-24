@@ -51,8 +51,8 @@ nodes:
       output: "{{ (Array.isArray(response.body) ? response.body : []).map(m => ({ id: m.id, author: (m.author || {}).username || '', text: m.content || '', at: m.timestamp })) }}"
   - type: webhook
     as: discord.webhook
-    displayName: "Discord: post message"
-    description: Posts a message through an incoming webhook.
+    displayName: "Discord: post through a webhook"
+    description: Posts a message in the channel of a webhook address, without a bot.
     category: communication
     risk: write
     credential: webhook

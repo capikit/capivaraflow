@@ -28,7 +28,7 @@ for (const theme of ['dark', 'light'] as const) {
 		// One tool holds everything it can do, built in or from a module.
 		await dialog.getByRole('option', { name: 'Slack' }).click();
 		await expect(dialog.getByRole('heading', { name: 'Slack' })).toBeVisible();
-		await expect(dialog.getByText('Posts a message through an incoming webhook.')).toBeVisible();
+		await expect(dialog.getByText('Posts a message in the channel of a webhook address, without a bot.')).toBeVisible();
 		expect(await dialog.getByRole('option').count()).toBeGreaterThan(4);
 		// The logo is the module's own, drawn as a picture and really loaded.
 		const logo = dialog.locator('img[data-logo]').first();

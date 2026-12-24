@@ -95,8 +95,8 @@ nodes:
       output: "{{ response.body.ok ? ({ ok: true }) : (() => { throw new Error('Slack refused: ' + response.body.error) })() }}"
   - type: webhook
     as: slack.webhook
-    displayName: "Slack: post message"
-    description: Posts a message through an incoming webhook.
+    displayName: "Slack: post through a webhook"
+    description: Posts a message in the channel of a webhook address, without a bot.
     category: communication
     risk: write
     credential: webhook
