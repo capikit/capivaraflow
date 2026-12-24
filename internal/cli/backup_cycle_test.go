@@ -150,13 +150,14 @@ func TestBackupBringsAServerBack(t *testing.T) {
 		}
 		return res.Stdout
 	}
-	eng := containertest.EngineAt(t, filepath.Join(from.data, "containers"))
-	many := container.NewVolumeRestorer() != nil // container users other than root exist here
-	vol, err := eng.EnsureVolume("shop")
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Volumes take part where container users other than root exist.
+	many := container.NewVolumeRestorer() != nil
 	if many {
+		eng := containertest.EngineAt(t, filepath.Join(from.data, "containers"))
+		vol, err := eng.EnsureVolume("shop")
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := os.Chmod(vol, 0o777); err != nil {
 			t.Fatal(err)
 		}
@@ -249,7 +250,7 @@ func TestBackupBringsAServerBack(t *testing.T) {
 	if !many {
 		t.Skip("containers have a single user on this machine: file owners not checked")
 	}
-	eng = containertest.EngineAt(t, filepath.Join(to.data, "containers"))
+	eng := containertest.EngineAt(t, filepath.Join(to.data, "containers"))
 	if out := in(eng, "cat", "/data/kept"); !strings.Contains(out, "the order") {
 		t.Errorf("the volume after the restore: %q", out)
 	}
