@@ -108,3 +108,40 @@ func TestDocsLeft(t *testing.T) {
 		t.Errorf("everything was read: %q", got)
 	}
 }
+
+// Blocks written without "props", with YAML's "with" or without places are
+// read as they were meant; a text block that says nothing is refused.
+func TestShapePage(t *testing.T) {
+	raw := map[string]any{"title": "P", "blocks": []any{
+		map[string]any{"type": "heading", "title": "Hello"},
+		map[string]any{"type": "text", "text": "Words", "style": map[string]any{"size": "lg"}},
+		map[string]any{"type": "stat", "w": 6.0, "h": 3.0, "with": map[string]any{"label": "A"}},
+		map[string]any{"type": "stat", "w": 6.0, "h": 3.0, "props": map[string]any{"label": "B"}, "label": "ignored"},
+		map[string]any{"type": "text", "content": "End"},
+		"not a block",
+	}, "sections": []any{map[string]any{"blocks": []any{
+		map[string]any{"type": "text", "props": map[string]any{"text": "a"}},
+		map[string]any{"type": "text", "y": 7.0, "props": map[string]any{"text": "b"}},
+	}}, "not a section"}}
+	eachPage(map[string]any{"pages": []any{raw}}, shapePage)
+	want := []struct {
+		x, y      float64
+		key, text string
+	}{{0, 0, "text", "Hello"}, {0, 2, "text", "Words"}, {0, 4, "label", "A"}, {6, 4, "label", "B"}, {0, 7, "text", "End"}}
+	for i, w := range want {
+		b := raw["blocks"].([]any)[i].(map[string]any)
+		if b["x"] != w.x || b["y"] != w.y || b["props"].(map[string]any)[w.key] != w.text {
+			t.Errorf("block %d: %v", i, b)
+		}
+	}
+	second := raw["sections"].([]any)[0].(map[string]any)["blocks"].([]any)[1].(map[string]any)
+	if second["y"] != 7.0 {
+		t.Errorf("a block that says its row keeps it: %v", second)
+	}
+	if err := wordless([]domain.AppPage{{Title: "P", Blocks: []domain.AppBlock{block("text", 0, 1, " ")}}}); err == nil || !strings.Contains(err.Error(), "nothing was saved") {
+		t.Errorf("a blank page was accepted: %v", err)
+	}
+	if err := wordless([]domain.AppPage{{Title: "P", Blocks: []domain.AppBlock{{Type: "divider"}, block("text", 0, 1, "x")}}}); err != nil {
+		t.Error(err)
+	}
+}

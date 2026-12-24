@@ -145,6 +145,7 @@ func TestDocsAndProjectsTools(t *testing.T) {
 			call("g3", "save_app_page", map[string]any{"app": "guide", "page": page("Setup again", "setup", "## First steps\n\nAgain.")}),
 			call("g4", "save_app_page", map[string]any{"app": "no-such-app", "page": page("X", "x", "x")}),
 			call("g5", "save_app_page", map[string]any{"app": "guide", "page": map[string]any{"title": "Empty", "path": "empty"}}),
+			call("g8", "save_app_page", map[string]any{"app": "guide", "page": map[string]any{"title": "Blank", "path": "blank", "blocks": []any{map[string]any{"type": "text"}}}}),
 			call("g6", "save_app_page", map[string]any{"app": "guide", "page": map[string]any{"path": "untitled"}}),
 			call("g7", "save_app_page", map[string]any{"app": "guide", "page": map[string]any{"title": 7}}),
 		}},
@@ -166,7 +167,7 @@ func TestDocsAndProjectsTools(t *testing.T) {
 	}
 	got := all.String()
 	for _, want := range []string{`infrastructure`, `\"parts\":`, `There is no page \\\"nope\\\"`, `has `, `\"sections\":[`, `has no section`, `check-private`, `\"created\":true`, `\"existed\":true`,
-		`Pages not read: `, `Read in part: cli (`, `no project \"Nowhere\"`, `nothing was saved yet`, `leads nowhere: no page has the path /nowhere`, `save_app creates it with its first page`, `has no blocks`, `give it a title`, `\"saved\":\"guide\"`, `\"apps\":1`} {
+		`Pages not read: `, `Read in part: cli (`, `no project \"Nowhere\"`, `nothing was saved yet`, `leads nowhere: no page has the path /nowhere`, `save_app creates it with its first page`, `has no blocks`, `give it a title`, `block without text`, `\"saved\":\"guide\"`, `\"apps\":1`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the conversation lacks %s", want)
 		}
