@@ -84,11 +84,15 @@ is an integration reached through a Docker host connection. The vision and how e
   names, layout or code. This is a legal concern. Node names, screens and terms must be
   our own. Existing exception, kept on purpose: the `{{ $json }}` expression
   syntax.
-- **Learn from mature projects, write our own.** For the container engine and the
-  infrastructure layer, read how Podman, Moby, runc, Buildah or Kubernetes/k3s solve a
-  problem (their public source) before building it, then write our own version with only
-  what capivaraflow needs, the way k3s is Kubernetes with just the essentials. Understand the
-  logic; never copy code.
+- **Look for a proven component before writing one.** Before building anything that is not
+  specific to capivaraflow (containers, networking, protocols, parsers, cryptography,
+  sign-in, queues, editors…), search for a library or project that already does it and is
+  widely used, and compare: maintenance and security history, license (see below), size,
+  whether the binary still works alone, and how much of our code it would replace. Say in
+  the pull request what was looked at and why it was used or not. Write our own only when
+  nothing fits or the need is small; then study how mature projects solve it (their public
+  source) and never copy code. Replacing something we already wrote is a proposal to the
+  owner first, with a practical test, not a change made in passing.
 - **One way in for every feature: the REST API.** The interface, the CLI (`capi`),
   YAML files (`capi apply`/`export`), MCP and the assistant all go through
   `/api/v1`, and the handlers call one service per area (`internal/infra.Manager` for

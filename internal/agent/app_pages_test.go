@@ -170,3 +170,49 @@ func TestDocsThin(t *testing.T) {
 		t.Errorf("a full page: %q", got)
 	}
 }
+
+// A turn that wrote a site of the documentation goes back once for each page
+// left out or only summarised; a turn about one subject, a subagent and a
+// site that holds its pages in full end as they are.
+func TestDocsNext(t *testing.T) {
+	page := func(path string, n int) domain.AppPage {
+		return domain.AppPage{Title: path, Path: path, Sections: []domain.AppSection{{Blocks: []domain.AppBlock{block("text", 0, 1, strings.Repeat("a", n))}}}}
+	}
+	r := &run{docsSite: &domain.App{Pages: []domain.AppPage{page("infra", 700)}}}
+	for i, n := range []string{"agent", "cli", "nodes"} {
+		r.noteRead(n, []string{"x"})
+		if got := r.docsNext(); got != "" {
+			t.Fatalf("after %d pages read: %q", i+1, got)
+		}
+	}
+	r.noteRead("infrastructure", []string{"x"})
+	r.sub = &subState{}
+	if got := r.docsNext(); got != "" {
+		t.Fatalf("a subagent: %q", got)
+	}
+	r.sub = nil
+	var all []string
+	for range len(userDocs) {
+		all = append(all, r.docsNext())
+	}
+	text := strings.Join(all, "\n")
+	for _, want := range []string{`/infra holds 700 characters of the documentation page "infrastructure"`, "/infra (same path)", `no page of the site has the path of the documentation page "security"`, "at least 6000 characters"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	if got := r.docsNext(); got != "" {
+		t.Errorf("asked again: %q", got)
+	}
+	full := &domain.App{}
+	for n := range userDocs {
+		full.Pages = append(full.Pages, page(n, fullPage))
+	}
+	r.docsSite, r.docsAsked = full, nil
+	if got := r.docsNext(); got != "" {
+		t.Errorf("a full site: %q", got)
+	}
+	if aboutDoc("", "cli") || aboutDoc("in", "infrastructure") || !aboutDoc("cli-commands", "cli") {
+		t.Error("which page is about which documentation page")
+	}
+}

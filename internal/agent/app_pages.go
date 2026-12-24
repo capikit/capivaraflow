@@ -77,6 +77,9 @@ func (r *run) storeApp(a domain.App, action string) (any, error) {
 		blocks += len(p.AllBlocks())
 		pages = append(pages, "/"+p.Path+" "+p.Title)
 	}
+	r.docsMu.Lock()
+	r.docsSite = &out
+	r.docsMu.Unlock()
 	res := map[string]any{"saved": out.Slug, "id": out.ID, "address": r.a.link("/apps/" + out.ID), "editor": r.a.link("/apps/" + out.ID + "/edit"),
 		"access": out.Access, "pages": pages, "blocks": blocks}
 	if n := appNotes(out); len(n) > 0 {

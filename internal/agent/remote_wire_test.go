@@ -29,6 +29,7 @@ func (h *stubHost) Save(role string, _ []llm.Part, _, _ string, _ llm.Usage) err
 	h.saved = append(h.saved, role)
 	return h.fail
 }
+func (h *stubHost) Left() (string, error)               { return "one more page", h.fail }
 func (h *stubHost) Emit(event string, _ map[string]any) { h.emitted = append(h.emitted, event) }
 func (h *stubHost) Call(c llm.Part, cutOff bool) llm.Part {
 	return llm.Part{Type: "tool_result", ID: c.ID, Content: "ran " + c.Name}
@@ -55,8 +56,11 @@ func TestServerAnswersTheAssistantsRequests(t *testing.T) {
 	if strings.Join(h.saved, ",") != "assistant" || strings.Join(h.emitted, ",") != "agent.delta" || strings.Join(h.warned, ",") != "careful" {
 		t.Fatalf("host saw: %v %v %v", h.saved, h.emitted, h.warned)
 	}
+	if f := s.answer(h, frame{Op: "left"}); string(f.Body) != `"one more page"` {
+		t.Fatalf("left: %+v", f)
+	}
 	h.fail = errors.New("database is closed")
-	for _, op := range []string{"history", "compact", "save"} {
+	for _, op := range []string{"history", "compact", "save", "left"} {
 		if f := s.answer(h, frame{Op: op, Body: []byte(`{}`)}); f.Err != "database is closed" {
 			t.Errorf("%s with a failing host: %+v", op, f)
 		}
