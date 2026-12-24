@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestServesGzipWhenAccepted(t *testing.T) {
@@ -14,7 +15,7 @@ func TestServesGzipWhenAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := spa.gzipped["index.html"]; !ok {
+	if spa.index == nil {
 		t.Skip("no built interface in this checkout")
 	}
 
@@ -67,5 +68,73 @@ func TestServeAppMarksThePage(t *testing.T) {
 	s.ServeApp(w, httptest.NewRequest("GET", "/favicon.svg", nil), "a", "/")
 	if strings.Contains(w.Body.String(), "capivaraflow-app") || w.Code != 200 {
 		t.Fatalf("a build file was replaced by the page: %d", w.Code)
+	}
+}
+
+func packed(t *testing.T, body string) *fstest.MapFile {
+	t.Helper()
+	var b strings.Builder
+	zw := gzip.NewWriter(&b)
+	_, _ = io.WriteString(zw, body)
+	zw.Close()
+	return &fstest.MapFile{Data: []byte(b.String())}
+}
+
+// Files kept compressed and files kept as they are reach every client the
+// same, whether or not it takes gzip or asks for a part.
+func TestServesPackedFiles(t *testing.T) {
+	s, err := newSPA(fstest.MapFS{
+		"index.html.gz":            packed(t, "<html><head></head><script>one()</script></html>"),
+		"_app/immutable/app.js.gz": packed(t, "console.log(1)"),
+		"icon.svg":                 {Data: []byte("<svg/>")},
+		"broken.js.gz":             {Data: []byte("not gzip")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(s.csp, "sha256-") {
+		t.Errorf("policy: %s", s.csp)
+	}
+	get := func(path string, h ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		for i := 0; i < len(h); i += 2 {
+			r.Header.Set(h[i], h[i+1])
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		return w
+	}
+	w := get("/_app/immutable/app.js", "Accept-Encoding", "gzip")
+	if w.Header().Get("Content-Encoding") != "gzip" || !strings.Contains(w.Header().Get("Content-Type"), "javascript") || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("compressed: %v", w.Header())
+	}
+	if w := get("/_app/immutable/app.js"); w.Body.String() != "console.log(1)" || w.Header().Get("Content-Encoding") != "" {
+		t.Errorf("without gzip: %v %q", w.Header(), w.Body)
+	}
+	if w := get("/_app/immutable/app.js", "Accept-Encoding", "gzip", "Range", "bytes=0-6"); w.Code != http.StatusPartialContent || w.Body.String() != "console" {
+		t.Errorf("a part: %d %q", w.Code, w.Body)
+	}
+	if w := get("/icon.svg", "Accept-Encoding", "gzip"); w.Body.String() != "<svg/>" || w.Header().Get("Content-Encoding") != "" {
+		t.Errorf("a file kept as it is: %v %q", w.Header(), w.Body)
+	}
+	for _, page := range []string{"/", "/workflow/1", "/_app2"} {
+		if w := get(page); !strings.Contains(w.Body.String(), "one()") || w.Header().Get("Content-Security-Policy") == "" || w.Header().Get("Cache-Control") != "no-cache" {
+			t.Errorf("%s: %v %q", page, w.Header(), w.Body)
+		}
+	}
+	for path, want := range map[string]int{"/_app/immutable": 404, "/_app/old.js": 404, "/broken.js": 500} {
+		if w := get(path); w.Code != want {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+	if _, err := newSPA(fstest.MapFS{"index.html.gz": {Data: []byte("not gzip")}}); err == nil {
+		t.Error("a broken page")
+	}
+	if s, _ = newSPA(fstest.MapFS{}); get("/").Code != http.StatusServiceUnavailable {
+		t.Error("a build without the interface")
+	}
+	w = httptest.NewRecorder()
+	if s.ServeApp(w, httptest.NewRequest("GET", "/x", nil), "a", "/"); w.Code != http.StatusServiceUnavailable {
+		t.Error("an app without the interface")
 	}
 }

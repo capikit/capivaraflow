@@ -15,7 +15,8 @@ echo "Building $v to compare it with what GitHub published..."
 (
 	cd "$work/src"
 	go="$(sed -n 's/^go //p' go.mod)"
-	make web >"$work/log" 2>&1 && GOTOOLCHAIN="go$go" make release VERSION="$v" >>"$work/log" 2>&1
+	export GOTOOLCHAIN="go$go"
+	make web >"$work/log" 2>&1 && make release VERSION="$v" >>"$work/log" 2>&1
 ) || { tail -n 20 "$work/log"; exit 1; }
 if ! cmp -s "$work/SHA256SUMS" "$work/src/dist/release/SHA256SUMS"; then
 	echo "The published files are not the ones this source builds: not signing." >&2

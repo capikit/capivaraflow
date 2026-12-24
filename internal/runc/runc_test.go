@@ -1,8 +1,9 @@
 package runc
 
 import (
+	"bytes"
+	"compress/gzip"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,12 +58,16 @@ func TestInstallRefuses(t *testing.T) {
 	if _, err := install(t.TempDir(), fstest.MapFS{}); !errors.Is(err, ErrMissing) {
 		t.Errorf("a build without runc: %v", err)
 	}
-	other := fstest.MapFS{"bin/" + name(): {Data: []byte("not runc")}}
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write([]byte("not runc"))
+	zw.Close()
+	other := fstest.MapFS{"bin/" + name() + ".gz": {Data: gz.Bytes()}}
 	if _, err := install(t.TempDir(), other); err == nil || !strings.Contains(err.Error(), "not the official") {
 		t.Errorf("another binary: %v", err)
 	}
-	if _, err := install(t.TempDir(), fstest.MapFS{"bin/" + name(): {Mode: fs.ModeDir}}); err == nil {
-		t.Error("a folder in its place")
+	if _, err := install(t.TempDir(), fstest.MapFS{"bin/" + name() + ".gz": {Data: []byte("not gzip")}}); err == nil {
+		t.Error("a file that is not compressed")
 	}
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {

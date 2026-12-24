@@ -8,6 +8,7 @@ build: web backend ## frontend + single binary in dist/capi
 
 web:
 	cd $(WEB) && bun install --frozen-lockfile && bun run build
+	go run ./scripts/pack $(WEB)/build
 
 # The official runc binaries the build embeds (internal/runc), checked against
 # the sums in the repository.

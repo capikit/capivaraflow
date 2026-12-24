@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/gomodule/redigo/redis"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/nodes"
@@ -20,7 +20,9 @@ import (
 // The user's own Redis (or a compatible server), reached through a
 // connection. The step does one thing per item.
 
-func redisOptions(cred map[string]any) (*redis.Options, error) {
+// redisPool opens connections as the credential says, through dial. A
+// connection that broke is not used again; the next item gets a new one.
+func redisPool(cred map[string]any, dial func(ctx context.Context, addr string) (net.Conn, error)) (*redis.Pool, error) {
 	host := credString(cred, "host")
 	if host == "" {
 		return nil, errors.New("the connection has no host")
@@ -30,12 +32,21 @@ func redisOptions(cred map[string]any) (*redis.Options, error) {
 		port = "6379"
 	}
 	db, _ := strconv.Atoi(credString(cred, "database"))
-	o := &redis.Options{Addr: net.JoinHostPort(host, port), Username: credString(cred, "username"), Password: credString(cred, "password"),
-		DB: db, DialTimeout: 15 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, MaxRetries: 1, PoolSize: 2}
-	if cred["tls"] == true {
-		o.TLSConfig = &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+	opts := []redis.DialOption{
+		redis.DialUsername(credString(cred, "username")), redis.DialPassword(credString(cred, "password")), redis.DialDatabase(db),
+		redis.DialReadTimeout(30 * time.Second), redis.DialWriteTimeout(30 * time.Second),
+		redis.DialContextFunc(func(ctx context.Context, _, addr string) (net.Conn, error) {
+			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			return dial(ctx, addr)
+		}),
 	}
-	return o, nil
+	if cred["tls"] == true {
+		opts = append(opts, redis.DialUseTLS(true), redis.DialTLSConfig(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}))
+	}
+	return &redis.Pool{MaxIdle: 1, DialContext: func(ctx context.Context) (redis.Conn, error) {
+		return redis.DialContext(ctx, "tcp", net.JoinHostPort(host, port), opts...)
+	}}, nil
 }
 
 // redisRisk is the risk of each operation.
@@ -89,14 +100,11 @@ func redisRun() nodes.Node {
 		if cred == nil {
 			return nil, errors.New("choose a Redis connection")
 		}
-		opt, err := redisOptions(cred)
+		pool, err := redisPool(cred, c.Dial)
 		if err != nil {
 			return nil, err
 		}
-		dial := c.Dial
-		opt.Dialer = func(ctx context.Context, _, addr string) (net.Conn, error) { return dial(ctx, addr) }
-		rdb := redis.NewClient(opt)
-		defer rdb.Close()
+		defer pool.Close()
 		op := str(c.Raw("operation"))
 		if c.Check() && redisRisk[op] != nodes.RiskRead {
 			return nodes.Main([]domain.Item{{"wouldRun": op}}), nil
@@ -104,7 +112,12 @@ func redisRun() nodes.Node {
 		out, err := perItem(c, 1, func(i int, _ domain.Item) ([]domain.Item, error) {
 			ctx, cancel := context.WithTimeout(c.Ctx(), time.Minute)
 			defer cancel()
-			return redisDo(ctx, rdb, c, op, i)
+			conn, err := pool.GetContext(ctx)
+			if err != nil {
+				return nil, err
+			}
+			defer conn.Close()
+			return redisDo(ctx, conn, c, op, i)
 		})
 		if err != nil {
 			return nil, err
@@ -143,7 +156,7 @@ type redisParams interface {
 	Param(name string, i int) (any, error)
 }
 
-func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i int) ([]domain.Item, error) {
+func redisDo(ctx context.Context, conn redis.Conn, c redisParams, op string, i int) ([]domain.Item, error) {
 	key, _ := c.String("key", i)
 	key = strings.TrimSpace(key)
 	need := func() error {
@@ -152,6 +165,7 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 		}
 		return nil
 	}
+	do := func(cmd string, args ...any) (any, error) { return redis.DoContext(conn, ctx, cmd, args...) }
 	one := func(it domain.Item) ([]domain.Item, error) { return []domain.Item{it}, nil }
 	limit := func() int64 {
 		n, _ := c.Number("limit", i)
@@ -167,8 +181,8 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 		if err := need(); err != nil {
 			return nil, err
 		}
-		v, err := rdb.Get(ctx, key).Result()
-		if errors.Is(err, redis.Nil) {
+		v, err := redis.String(do("GET", key))
+		if errors.Is(err, redis.ErrNil) {
 			return one(domain.Item{"key": key, "value": nil, "found": false})
 		}
 		if err != nil {
@@ -183,25 +197,25 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 		if err != nil {
 			return nil, err
 		}
-		secs, _ := c.Number("seconds", i)
-		ttl := time.Duration(secs * float64(time.Second))
-		if only, _ := c.Bool("onlyNew", i); only {
-			ok, err := rdb.SetNX(ctx, key, redisText(val), ttl).Result()
-			if err != nil {
-				return nil, err
-			}
-			return one(domain.Item{"key": key, "saved": ok})
+		args := []any{key, redisText(val)}
+		if secs, _ := c.Number("seconds", i); secs > 0 {
+			args = append(args, "PX", redisMillis(secs))
 		}
-		if err := rdb.Set(ctx, key, redisText(val), ttl).Err(); err != nil {
+		if only, _ := c.Bool("onlyNew", i); only {
+			args = append(args, "NX")
+		}
+		// Without an answer, the key was already there (onlyNew).
+		res, err := do("SET", args...)
+		if err != nil {
 			return nil, err
 		}
-		return one(domain.Item{"key": key, "saved": true})
+		return one(domain.Item{"key": key, "saved": res != nil})
 	case "delete":
 		keys := strings.Fields(key)
 		if len(keys) == 0 {
 			return nil, errors.New("give the key")
 		}
-		n, err := rdb.Del(ctx, keys...).Result()
+		n, err := redis.Int64(do("DEL", redis.Args{}.AddFlat(keys)...))
 		if err != nil {
 			return nil, err
 		}
@@ -210,7 +224,7 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 		if err := need(); err != nil {
 			return nil, err
 		}
-		n, err := rdb.Exists(ctx, key).Result()
+		n, err := redis.Int64(do("EXISTS", key))
 		if err != nil {
 			return nil, err
 		}
@@ -224,13 +238,13 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 			return nil, err
 		}
 		if by == float64(int64(by)) {
-			v, err := rdb.IncrBy(ctx, key, int64(by)).Result()
+			v, err := redis.Int64(do("INCRBY", key, int64(by)))
 			if err != nil {
 				return nil, err
 			}
 			return one(domain.Item{"key": key, "value": float64(v)})
 		}
-		v, err := rdb.IncrByFloat(ctx, key, by).Result()
+		v, err := redis.Float64(do("INCRBYFLOAT", key, redisArg(by)))
 		if err != nil {
 			return nil, err
 		}
@@ -243,9 +257,9 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 		var ok bool
 		var err error
 		if secs <= 0 {
-			ok, err = rdb.Persist(ctx, key).Result()
+			ok, err = redis.Bool(do("PERSIST", key))
 		} else {
-			ok, err = rdb.Expire(ctx, key, time.Duration(secs*float64(time.Second))).Result()
+			ok, err = redis.Bool(do("PEXPIRE", key, redisMillis(secs)))
 		}
 		if err != nil {
 			return nil, err
@@ -259,16 +273,30 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 		max := limit()
 		out := []domain.Item{}
 		// SCAN, not KEYS: it does not stop a large server while it looks.
-		it := rdb.Scan(ctx, 0, pattern, 500).Iterator()
-		for int64(len(out)) < max && it.Next(ctx) {
-			out = append(out, domain.Item{"key": it.Val()})
+		for cursor := "0"; ; {
+			res, err := redis.Values(do("SCAN", cursor, "MATCH", pattern, "COUNT", 500))
+			if err != nil {
+				return nil, err
+			}
+			var keys []string
+			if _, err := redis.Scan(res, &cursor, &keys); err != nil {
+				return nil, err
+			}
+			for _, k := range keys {
+				if int64(len(out)) == max {
+					return out, nil
+				}
+				out = append(out, domain.Item{"key": k})
+			}
+			if cursor == "0" {
+				return out, nil
+			}
 		}
-		return out, it.Err()
 	case "hashGet":
 		if err := need(); err != nil {
 			return nil, err
 		}
-		m, err := rdb.HGetAll(ctx, key).Result()
+		m, err := redis.StringMap(do("HGETALL", key))
 		if err != nil {
 			return nil, err
 		}
@@ -292,11 +320,11 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 		if !ok || len(m) == 0 {
 			return nil, errors.New("fields must be an object of field and value")
 		}
-		args := make([]any, 0, len(m)*2)
+		args := []any{key}
 		for k, x := range m {
 			args = append(args, k, redisText(x))
 		}
-		n, err := rdb.HSet(ctx, key, args...).Result()
+		n, err := redis.Int64(do("HSET", args...))
 		if err != nil {
 			return nil, err
 		}
@@ -311,9 +339,9 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 		}
 		var n int64
 		if atStart {
-			n, err = rdb.LPush(ctx, key, redisText(val)).Result()
+			n, err = redis.Int64(do("LPUSH", key, redisText(val)))
 		} else {
-			n, err = rdb.RPush(ctx, key, redisText(val)).Result()
+			n, err = redis.Int64(do("RPUSH", key, redisText(val)))
 		}
 		if err != nil {
 			return nil, err
@@ -326,11 +354,11 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 		var v string
 		var err error
 		if atStart {
-			v, err = rdb.LPop(ctx, key).Result()
+			v, err = redis.String(do("LPOP", key))
 		} else {
-			v, err = rdb.RPop(ctx, key).Result()
+			v, err = redis.String(do("RPOP", key))
 		}
-		if errors.Is(err, redis.Nil) {
+		if errors.Is(err, redis.ErrNil) {
 			return one(domain.Item{"key": key, "value": nil, "found": false})
 		}
 		if err != nil {
@@ -341,7 +369,7 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 		if err := need(); err != nil {
 			return nil, err
 		}
-		vals, err := rdb.LRange(ctx, key, 0, limit()-1).Result()
+		vals, err := redis.Strings(do("LRANGE", key, 0, limit()-1))
 		if err != nil {
 			return nil, err
 		}
@@ -359,7 +387,7 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 		if err != nil {
 			return nil, err
 		}
-		n, err := rdb.Publish(ctx, ch, redisText(val)).Result()
+		n, err := redis.Int64(do("PUBLISH", ch, redisText(val)))
 		if err != nil {
 			return nil, err
 		}
@@ -376,33 +404,51 @@ func redisDo(ctx context.Context, rdb *redis.Client, c redisParams, op string, i
 		if !ok || len(args) == 0 {
 			return nil, errors.New(`the command must be a list such as ["ZADD", "scores", 10, "ana"]`)
 		}
-		res, err := rdb.Do(ctx, args...).Result()
-		if errors.Is(err, redis.Nil) {
-			return one(domain.Item{"result": nil})
+		words := make([]string, len(args))
+		send := make([]any, len(args))
+		for k, a := range args {
+			words[k] = redisArg(a)
+			send[k] = words[k]
 		}
+		res, err := do(words[0], send[1:]...)
 		if err != nil {
 			return nil, err
 		}
-		return one(domain.Item{"result": redisPlain(res)})
+		return one(domain.Item{"result": redisShape(words, redisPlain(res))})
 	}
 	return nil, fmt.Errorf("unknown operation %q", op)
+}
+
+// redisMillis is a time in whole milliseconds, one at least.
+func redisMillis(secs float64) int64 { return max(int64(secs*1000), 1) }
+
+// redisArg is an argument as the server reads it.
+func redisArg(v any) string {
+	switch x := v.(type) {
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case bool:
+		if x {
+			return "1"
+		}
+		return "0"
+	}
+	return redisText(v)
 }
 
 // redisPlain turns an answer into plain values (text, numbers, lists).
 func redisPlain(v any) any {
 	switch x := v.(type) {
+	case []byte:
+		return string(x)
 	case int64:
 		return float64(x)
+	case redis.Error:
+		return x.Error()
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {
 			out[i] = redisPlain(e)
-		}
-		return out
-	case map[any]any:
-		out := map[string]any{}
-		for k, e := range x {
-			out[fmt.Sprint(k)] = redisPlain(e)
 		}
 		return out
 	}

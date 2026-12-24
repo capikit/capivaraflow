@@ -21,7 +21,14 @@ if [ "${1:-}" = --update ]; then
 fi
 version=$(cat VERSION)
 mkdir -p bin
-if (cd bin && sha256sum -c --quiet ../SHA256SUMS >/dev/null 2>&1); then
+# Kept compressed (scripts/pack). What is inside must be the pinned version.
+packed() {
+	while read -r sum file; do
+		[ -f "bin/$file.gz" ] && [ ! -e "bin/$file" ] &&
+			[ "$(gzip -dc "bin/$file.gz" | sha256sum | cut -d ' ' -f 1)" = "$sum" ] || return 1
+	done <SHA256SUMS
+}
+if packed; then
 	exit 0
 fi
 for arch in amd64 arm64; do
@@ -31,3 +38,4 @@ done
 	echo "the runc binaries are not the ones in internal/runc/SHA256SUMS" >&2
 	exit 1
 }
+(cd ../.. && go run ./scripts/pack internal/runc/bin/runc.amd64 internal/runc/bin/runc.arm64)

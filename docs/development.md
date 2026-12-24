@@ -555,9 +555,16 @@ Nobody commits to `main`. The path of a change:
 are Linux only, where capivaraflow runs as a service. No C toolchain is needed; other targets
 still build with `make release PLATFORMS="darwin/arm64 windows/amd64"`.
 
+**What the binary carries.** The interface's text files and runc are embedded compressed
+(`scripts/pack`, called by `make web` and `make runc`): browsers get the interface's files as
+they are kept, and runc is opened when it is put in the data folder. When a library is
+added, compare the binary's size before and after: the linker keeps every exported method
+of the types in use, so a client with hundreds of calls costs megabytes for the one that is
+needed.
+
 **runc.** The binary carries the official runc builds for amd64 and arm64
 (`internal/runc`): `make runc`, which the other targets call, fetches them into
-`internal/runc/bin` (git-ignored) and refuses files whose sums are not in
+`internal/runc/bin` (git-ignored, compressed) and refuses files whose sums are not in
 `internal/runc/SHA256SUMS`. To take a new version, usually from Dependabot's pull request on
 `internal/runc/upstream/go.mod`: run `scripts/fetch-runc.sh --update`, which checks the
 list of sums against the keys of runc's maintainers, run the engine's tests and commit

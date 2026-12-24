@@ -5,6 +5,7 @@
 package runc
 
 import (
+	"compress/gzip"
 	"crypto/sha256"
 	_ "embed" // VERSION and SHA256SUMS
 	"encoding/hex"
@@ -58,10 +59,7 @@ func install(dir string, from fs.FS) (string, error) {
 	if got, err := fileSum(path); err == nil && got == sum {
 		return path, nil
 	}
-	raw, err := fs.ReadFile(from, "bin/"+name())
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", ErrMissing
-	}
+	raw, err := unpack(from)
 	if err != nil {
 		return "", err
 	}
@@ -90,6 +88,23 @@ func install(dir string, from fs.FS) (string, error) {
 		return "", err
 	}
 	return path, os.Rename(tmp.Name(), path)
+}
+
+// unpack reads the binary, which the build keeps compressed.
+func unpack(from fs.FS) ([]byte, error) {
+	f, err := from.Open("bin/" + name() + ".gz")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrMissing
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return nil, fmt.Errorf("the runc of this build: %w", err)
+	}
+	return io.ReadAll(zr)
 }
 
 // Prune removes the versions under dir that are not in use.
