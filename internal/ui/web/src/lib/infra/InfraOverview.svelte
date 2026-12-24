@@ -37,7 +37,7 @@
 			<CircleAlert class="size-4 text-destructive" />
 			{t('infra.attention', { n: failed.length })}
 		</h2>
-		<ul class="mt-3 flex flex-col gap-1">
+		<ul class="mt-2 flex flex-col gap-1 ps-4">
 			{#each failed.slice(0, 8) as r (r.kind + '/' + r.name)}
 				<li>
 					<a
@@ -66,21 +66,23 @@
 						href={kindPath(k)}
 						data-kind={k}
 						aria-label={t('infra.open', { what: label(k) })}
-						class="group flex flex-col gap-2 rounded-lg border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-ring"
+						class="group grid grid-cols-[2rem_minmax(0,1fr)] content-start gap-x-3 gap-y-1.5 rounded-lg border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-ring"
 					>
-						<div class="flex items-center gap-2.5">
-							<span class="grid size-8 place-items-center rounded-md bg-muted text-foreground">
-								<Icon class="size-4" />
-							</span>
-							<span class="font-medium">{label(k)}</span>
+						<!-- The icon has a column of its own; the name, the count and the
+						     words share the other one's edge. -->
+						<span class="grid size-8 place-items-center rounded-md bg-muted text-foreground">
+							<Icon class="size-4" />
+						</span>
+						<div class="flex min-w-0 items-center gap-2">
+							<span class="truncate font-medium">{label(k)}</span>
 							<ChevronRight
-								class="ms-auto size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+								class="ms-auto size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
 							/>
 						</div>
 						{#if n === null}
-							<Skeleton class="h-7 w-16" />
+							<Skeleton class="col-start-2 h-8 w-16" />
 						{:else}
-							<div class="flex items-baseline gap-3">
+							<div class="col-start-2 flex items-center gap-3">
 								<span class="text-2xl font-semibold tabular-nums" data-testid="infra-count">{n.total}</span>
 								{#if n.total === 0}
 									<span class="text-xs text-muted-foreground">{t('infra.none')}</span>
@@ -96,7 +98,7 @@
 								{/if}
 							</div>
 						{/if}
-						<p class="line-clamp-2 text-xs text-muted-foreground">{help(k)}</p>
+						<p class="col-start-2 line-clamp-2 text-xs text-muted-foreground">{help(k)}</p>
 					</a>
 				{/each}
 			</div>
