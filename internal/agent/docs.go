@@ -15,6 +15,10 @@ import (
 // so a long one never fills the model's context at once.
 const docPart = 16000
 
+// userDocs are the pages for people who use capivaraflow; the others are
+// for those who change its code.
+var userDocs = map[string]bool{"vision": true, "agent": true, "cli": true, "infrastructure": true, "nodes": true, "modules": true, "mcp": true, "security": true}
+
 // docPages are the documentation pages by name (without ".md").
 func docPages() map[string]string {
 	out := map[string]string{}
@@ -108,14 +112,18 @@ func (r *run) productDocs(in map[string]any) (any, error) {
 		sort.Strings(names)
 		list := make([]map[string]any, 0, len(names))
 		for _, n := range names {
-			list = append(list, map[string]any{"page": n, "title": docTitle(pages[n]), "parts": len(docParts(pages[n]))})
+			readers := "people who use capivaraflow"
+			if !userDocs[n] {
+				readers = "people who change its code"
+			}
+			list = append(list, map[string]any{"page": n, "title": docTitle(pages[n]), "parts": len(docParts(pages[n])), "for": readers})
 		}
 		note := ""
 		if name != "" && name != "index" && name != "list" && name != "pages" {
 			note = fmt.Sprintf("There is no page %q. ", name)
 		}
 		return map[string]any{"pages": list,
-			"note": note + "Read a page with {page}: a short one comes whole, a long one lists its sections to read one at a time ({page, section}). vision, cli, infrastructure, nodes, modules, mcp and security say what people do with capivaraflow; architecture, development, conventions and frontend are for those who change its code."}, nil
+			"note": note + "Read a page with {page}: a short one comes whole, a long one lists its sections to read one at a time ({page, section}). Documentation for users covers every page marked for people who use capivaraflow."}, nil
 	}
 	text := pages[name]
 	if title := strings.TrimSpace(s(in, "section")); title != "" {

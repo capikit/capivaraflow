@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"capivaraflow/internal/domain"
@@ -128,6 +129,7 @@ type Agent struct {
 	runs   map[string]context.CancelFunc // conversation id -> cancel
 	asks   map[string]*interaction
 	maxIts int
+	appMu  sync.Mutex             // one change of an app at a time: a page is read, changed and written back
 	mcp    map[string]*mcpBinding // MCP token -> run, for external agents
 	mcpURL string
 	// publicURL is where people reach this server; links are built on it.
@@ -157,7 +159,7 @@ func (a *Agent) SetUserData(d *userdata.Store) { a.data = d }
 // New creates an agent.
 func New(store Store, eng *engine.Engine, mgr Providers, bus *eventbus.Bus, log *slog.Logger) *Agent {
 	return &Agent{store: store, eng: eng, llm: mgr, bus: bus, log: log, runs: map[string]context.CancelFunc{},
-		asks: map[string]*interaction{}, maxIts: 40, mcp: map[string]*mcpBinding{}}
+		asks: map[string]*interaction{}, maxIts: 60, mcp: map[string]*mcpBinding{}}
 }
 
 // run carries the state of one agent turn.
@@ -172,8 +174,9 @@ type run struct {
 	opts      Options
 	topic     string
 	inspected map[string]bool
-	asked     []string  // what the person asked so far, while the workflow is unnamed
-	sub       *subState // set when this run is a subagent
+	guideRead atomic.Bool // the app guide was given in this turn
+	asked     []string    // what the person asked so far, while the workflow is unnamed
+	sub       *subState   // set when this run is a subagent
 	subMu     sync.Mutex
 	subMeta   map[string]json.RawMessage // delegate_task call id -> subagent record
 }

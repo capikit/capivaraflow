@@ -103,6 +103,12 @@ func TestSilentProviderIsAskedAgain(t *testing.T) {
 	}
 }
 
+func page(title, path, text string) map[string]any {
+	return map[string]any{"title": title, "path": path, "blocks": []any{
+		map[string]any{"type": "heading", "w": 12, "h": 2, "props": map[string]any{"text": title}},
+		map[string]any{"type": "text", "y": 2, "w": 12, "h": 6, "props": map[string]any{"text": text}}}}
+}
+
 // The workspace assistant reads the documentation that comes with the
 // server, makes a project and puts an app in it.
 func TestDocsAndProjectsTools(t *testing.T) {
@@ -130,8 +136,18 @@ func TestDocsAndProjectsTools(t *testing.T) {
 			call("p3", "create_project", map[string]any{"name": ""}),
 			call("a1", "save_app", map[string]any{"app": app, "project": "Nowhere"}),
 		}},
+		{Role: "assistant", Parts: []llm.Part{call("a0", "save_app", map[string]any{"app": app, "project": "Docs"})}}, // answered with the guide
 		{Role: "assistant", Parts: []llm.Part{call("a2", "save_app", map[string]any{"app": app, "project": "Docs"})}},
 		{Role: "assistant", Parts: []llm.Part{call("a3", "save_app", map[string]any{"app": app}), call("l1", "list_projects", map[string]any{})}},
+		{Role: "assistant", Parts: []llm.Part{
+			call("g1", "save_app_page", map[string]any{"app": "guide", "page": page("Setup", "/setup", `Read [home](/).\n\n## First steps\n\nGo.`)}),
+			call("g2", "save_app_page", map[string]any{"app": "guide", "page": page("Usage", "usage", "See [steps](/setup#first-steps) and [none](/nowhere).")}),
+			call("g3", "save_app_page", map[string]any{"app": "guide", "page": page("Setup again", "setup", "## First steps\n\nAgain.")}),
+			call("g4", "save_app_page", map[string]any{"app": "no-such-app", "page": page("X", "x", "x")}),
+			call("g5", "save_app_page", map[string]any{"app": "guide", "page": map[string]any{"title": "Empty", "path": "empty"}}),
+			call("g6", "save_app_page", map[string]any{"app": "guide", "page": map[string]any{"path": "untitled"}}),
+			call("g7", "save_app_page", map[string]any{"app": "guide", "page": map[string]any{"title": 7}}),
+		}},
 	}}
 	events, cancel := f.bus.Subscribe(eventbus.ConversationTopic(conv.ID))
 	defer cancel()
@@ -150,7 +166,7 @@ func TestDocsAndProjectsTools(t *testing.T) {
 	}
 	got := all.String()
 	for _, want := range []string{`infrastructure`, `\"parts\":`, `There is no page \\\"nope\\\"`, `has `, `\"sections\":[`, `has no section`, `check-private`, `\"created\":true`, `\"existed\":true`,
-		`no project \"Nowhere\"`, `\"saved\":\"guide\"`, `\"apps\":1`} {
+		`no project \"Nowhere\"`, `nothing was saved yet`, `leads nowhere: no page has the path /nowhere`, `save_app creates it with its first page`, `has no blocks`, `give it a title`, `\"saved\":\"guide\"`, `\"apps\":1`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the conversation lacks %s", want)
 		}
@@ -166,6 +182,13 @@ func TestDocsAndProjectsTools(t *testing.T) {
 		}
 	}
 	saved, err := f.st.App(ctx, f.ws.ID, "guide")
+	paths := map[string]string{}
+	for _, p := range saved.Pages {
+		paths[p.Path] = p.Title
+	}
+	if len(saved.Pages) != 3 || paths["usage"] != "Usage" || !strings.HasPrefix(paths["setup"], "Setup") {
+		t.Fatalf("pages %v: calls of one answer must not lose each other's page", paths)
+	}
 	if err != nil || docs == "" || saved.ProjectID != docs {
 		t.Fatalf("app in project %q, want Docs %q (%v)", saved.ProjectID, docs, err)
 	}

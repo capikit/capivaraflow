@@ -131,7 +131,7 @@ class Dock {
 export const dock = new Dock();
 
 // The workspace assistant's tools that save something a screen shows.
-const SAVES = new Set(['save_app', 'create_table', 'apply_infra', 'run_job']);
+const SAVES = new Set(['save_app', 'save_app_page', 'create_table', 'apply_infra', 'run_job']);
 
 /** Calls fn each time the workspace assistant saves a change, so a screen
  *  shows it at once. Call it while a component starts. */

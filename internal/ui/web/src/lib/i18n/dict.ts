@@ -1244,6 +1244,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'block.text.help': ['**bold**, *italic*, [links](https://…) and lists with -', '**negrito**, *itálico*, [links](https://…) e listas com -', '**negrita**, *cursiva*, [enlaces](https://…) y listas con -'],
 	'tool.list_apps': ['Looked at the apps', 'Consultou os apps', 'Consultó las apps'],
 	'tool.get_app': ['Read an app', 'Leu um app', 'Leyó una app'],
+	'tool.save_app_page': ['Saved a page of an app', 'Salvou uma página de um app', 'Guardó una página de una app'],
 	'tool.save_app': ['Saved an app', 'Salvou um app', 'Guardó una app'],
 	'tool.product_docs': ['Read the documentation', 'Leu a documentação', 'Leyó la documentación'],
 	'tool.list_projects': ['Looked at the projects', 'Consultou os projetos', 'Consultó los proyectos'],

@@ -135,6 +135,9 @@ func (r *run) baseTools() []llm.Tool {
 		{Name: "save_app", Description: "Create an app, or replace one (same id or slug), from its full definition. Read app_guide once before the first save: it has the blocks and their settings.",
 			Schema: obj(map[string]any{"app": map[string]any{"type": "object", "description": "the whole app: name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"},
 				"project": str("the project it goes into, by name (optional; an app that exists stays where it is when left out)")}, "app")},
+		{Name: "save_app_page", Description: "Add one page to an app that exists, or replace its page with the same path. For a site with several pages: save_app with the home page, then one call per page, so each page is written in full.",
+			Schema: obj(map[string]any{"app": str("the app's slug or id"),
+				"page": map[string]any{"type": "object", "description": "the whole page: title, path, blocks or sections, as in app_guide"}}, "app", "page")},
 		{Name: "product_docs", Description: "capivaraflow's own documentation, the pages that come with this server. Without a page: the list of pages. With one: its text when short, else its sections, read one at a time. Read it before explaining how capivaraflow works or writing anything about it (a guide, a documentation site): never describe capivaraflow from memory.",
 			Schema: obj(map[string]any{"page": str("a page of the list (cli, infrastructure, nodes…); empty for the list"), "section": str("one section of the page, by its heading"), "part": map[string]any{"type": "integer", "description": "which part of the page or section, from 1"}})},
 		{Name: "list_projects", Description: "List the workspace's projects (name, description, how many workflows, tables, apps and infrastructure resources each holds). A project groups what belongs to one piece of work.",
@@ -216,6 +219,7 @@ func (r *run) allHandlers() map[string]handler {
 		"list_apps":          r.listApps,
 		"get_app":            r.getApp,
 		"save_app":           r.saveApp,
+		"save_app_page":      r.saveAppPage,
 		"product_docs":       r.productDocs,
 		"list_projects":      r.listProjects,
 		"create_project":     r.createProject,
@@ -771,7 +775,10 @@ func (r *run) listExecutions(in map[string]any) (any, error) {
 	return map[string]any{"executions": out}, nil
 }
 
-func (r *run) appGuide(map[string]any) (any, error) { return map[string]any{"guide": AppGuide}, nil }
+func (r *run) appGuide(map[string]any) (any, error) {
+	r.guideRead.Store(true)
+	return map[string]any{"guide": AppGuide}, nil
+}
 
 func (r *run) getExecution(in map[string]any) (any, error) {
 	ex, err := r.a.store.Execution(r.ctx, r.wsID, s(in, "executionId"))

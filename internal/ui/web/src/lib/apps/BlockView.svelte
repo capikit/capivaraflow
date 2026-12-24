@@ -28,11 +28,16 @@
 	import TableBlock from './TableBlock.svelte';
 	import { Download } from '@lucide/svelte';
 	import { cn } from '#lib/utils.js';
+	import { anchorOf, useLinks } from './links.js';
 
 	// Draws one block of an app page. Blocks bound to a table ask the server
 	// for their data; it reads only what the block was set up to show.
 	let { slug, block, version = 0, query = '' }: { slug: string; block: AppBlock; version?: number; query?: string } = $props();
 	const p = $derived(block.props ?? {});
+	// For visitors, links to the app's own pages and headings are resolved.
+	const inner = useLinks();
+	const within = inner && { anchor: anchorOf, link: inner };
+	const linkTo = (href: unknown) => (typeof href === 'string' && inner?.(href)) || safeHref(href as string);
 
 	const needsData = $derived(
 		(['stat', 'gauge', 'chart', 'table', 'list'].includes(block.type) && !!p.table) ||
@@ -199,13 +204,13 @@
 
 {#if block.type === 'heading'}
 	<div class="flex h-full flex-col justify-end gap-1">
-		<h2 class="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+		<h2 id={within && anchorOf(p.text ?? '')} class="scroll-mt-4 font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
 			{p.text}
 		</h2>
 		{#if p.subtitle}<p class="text-muted-foreground">{p.subtitle}</p>{/if}
 	</div>
 {:else if block.type === 'text'}
-	<div class="prose-app prose-agent text-pretty" use:mdActions>{@html markdown(p.text ?? '')}</div>
+	<div class="prose-app prose-agent text-pretty" use:mdActions>{@html markdown(p.text ?? '', within)}</div>
 {:else if block.type === 'divider'}
 	<div class="app-row flex h-full items-center"><Separator /></div>
 {:else if block.type === 'spacer'}
@@ -221,10 +226,10 @@
 		</Card.Header>
 		{#if p.text || p.link}
 			<Card.Content class="flex flex-col gap-3">
-				{#if p.text}<div class="prose-app prose-agent text-pretty text-muted-foreground" use:mdActions>{@html markdown(p.text)}</div>{/if}
+				{#if p.text}<div class="prose-app prose-agent text-pretty text-muted-foreground" use:mdActions>{@html markdown(p.text, within)}</div>{/if}
 				{#if p.link}
 					<div class="app-row flex">
-						<a href={safeHref(p.link)} class="text-sm font-medium text-primary underline-offset-4 hover:underline">{p.linkLabel || t('Open')}</a>
+						<a href={linkTo(p.link)} class="text-sm font-medium text-primary underline-offset-4 hover:underline">{p.linkLabel || t('Open')}</a>
 					</div>
 				{/if}
 			</Card.Content>
@@ -296,7 +301,7 @@
 {:else if block.type === 'button'}
 	<div class="app-row flex h-full items-center">
 		{#if p.link}
-			<Button href={safeHref(p.link)} variant={p.variant || 'default'} size={p.big ? 'lg' : 'default'} class="w-full sm:w-auto">
+			<Button href={linkTo(p.link)} variant={p.variant || 'default'} size={p.big ? 'lg' : 'default'} class="w-full sm:w-auto">
 				{p.label || t('Open')}
 			</Button>
 		{:else}

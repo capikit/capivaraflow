@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"capivaraflow/internal/domain"
@@ -59,6 +60,8 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 		return nil, err
 	}
 	a.ProjectID = project
+	r.a.appMu.Lock()
+	defer r.a.appMu.Unlock()
 	action := "app.create"
 	if cur, err := r.a.store.App(r.ctx, r.wsID, key); err == nil {
 		a.ID, action = cur.ID, "app.update"
@@ -66,18 +69,13 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 			a.ProjectID = cur.ProjectID
 		}
 	} else {
+		// A new app is written by the guide, not from a guess: whoever did
+		// not read it gets it now, once.
+		if !r.guideRead.Swap(true) {
+			return nil, errors.New("nothing was saved yet: this is how apps are written. Read it, then call save_app again with the app written this way.\n\n" + AppGuide)
+		}
 		a.ID, a.CreatedBy = "", r.user.ID
 	}
-	out, err := r.a.store.SaveApp(r.ctx, a)
-	if err != nil {
-		return nil, fmt.Errorf("%w (app_guide says how an app is written)", err)
-	}
-	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
-		Action: action, Target: out.ID, TargetName: out.Name, Via: "assistant", Details: map[string]any{"slug": out.Slug, "access": out.Access}})
-	blocks := 0
-	for _, p := range out.Pages {
-		blocks += len(p.AllBlocks())
-	}
-	return map[string]any{"saved": out.Slug, "id": out.ID, "address": r.a.link("/apps/" + out.ID), "editor": r.a.link("/apps/" + out.ID + "/edit"),
-		"access": out.Access, "pages": len(out.Pages), "blocks": blocks}, nil
+	tidyApp(&a)
+	return r.storeApp(a, action)
 }
