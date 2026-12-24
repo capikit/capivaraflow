@@ -78,7 +78,7 @@ func (o *OpenAICompat) pickedModel(ctx context.Context) string {
 
 // listed reports whether the kind is a hosted catalogue of many unrelated
 // models, where the first of the list is no sensible default.
-func (o *OpenAICompat) listed() bool { return o.kind == "nvidia" || o.kind == "openai" }
+func (o *OpenAICompat) listed() bool { return Hosted(o.kind) }
 
 func (o *OpenAICompat) Kind() string { return o.kind }
 
@@ -402,7 +402,7 @@ func (o *OpenAICompat) reasoning(body map[string]any, level string) {
 		return
 	case "off":
 		body["reasoning_effort"] = "none"
-		if o.kind != "openai" && o.kind != "nvidia" {
+		if !Hosted(o.kind) {
 			body["chat_template_kwargs"] = map[string]any{"enable_thinking": false}
 		}
 	case "max":

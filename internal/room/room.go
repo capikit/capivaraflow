@@ -493,11 +493,7 @@ func (s *Service) run(ctx context.Context, in roundInput, agents []domain.RoomPa
 // several calls at once. Local servers (Ollama, OpenAI-compatible servers
 // such as llama.cpp) and CLI tools (Codex, OpenCode) answer one at a time.
 func Remote(kind string) bool {
-	switch kind {
-	case "anthropic", "openai", "nvidia":
-		return true
-	}
-	return false
+	return kind == "anthropic" || llm.Hosted(kind)
 }
 
 // answer makes one agent's call and records its answer.

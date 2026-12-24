@@ -31,12 +31,34 @@ var Kinds = []KindInfo{
 	{Kind: "anthropic", Name: "Claude (Anthropic)", Access: AccessAPI, Key: "required", BaseURL: "none", ModelHint: "claude-opus-5-5"},
 	{Kind: "openai", Name: "OpenAI", Access: AccessAPI, Key: "required", BaseURL: "none"},
 	{Kind: "nvidia", Name: "NVIDIA", Access: AccessAPI, Key: "required", BaseURL: "none", ModelHint: "meta/llama-3.3-70b-instruct"},
+	{Kind: "groq", Name: "Groq", Access: AccessAPI, Key: "required", BaseURL: "none"},
+	{Kind: "gemini", Name: "Gemini (Google AI Studio)", Access: AccessAPI, Key: "required", BaseURL: "none"},
+	{Kind: "cerebras", Name: "Cerebras", Access: AccessAPI, Key: "required", BaseURL: "none"},
+	{Kind: "openrouter", Name: "OpenRouter", Access: AccessAPI, Key: "required", BaseURL: "none"},
 	{Kind: "ollama", Name: "Ollama", Access: AccessAPI, Key: "none", BaseURL: "optional", ModelHint: "llama3.3"},
 	{Kind: "openai_compat", Name: "OpenAI-compatible", Access: AccessAPI, Key: "optional", BaseURL: "required"},
 	{Kind: "codex", Name: "ChatGPT (Codex CLI)", Access: AccessCLI, Key: "none", BaseURL: "none", Binary: "codex"},
 	{Kind: "claudecode", Name: "Claude Code (CLI)", Access: AccessCLI, Key: "none", BaseURL: "none", Binary: "claude", ModelHint: "sonnet"},
 	{Kind: "antigravity", Name: "Antigravity (CLI)", Access: AccessCLI, Key: "none", BaseURL: "none", Binary: "agy", ModelHint: "gemini-4-hydrogen-medium"},
 	{Kind: "opencode", Name: "OpenCode", Access: AccessCLI, Key: "none", BaseURL: "none", Binary: "opencode", ModelHint: "anthropic/claude-sonnet-5-5"},
+}
+
+// hostedURLs are the hosted services that speak OpenAI's chat API at a
+// fixed address: a key is all they need. Each lists many unrelated models,
+// answers several calls at once and knows nothing of local-server extras.
+var hostedURLs = map[string]string{
+	"openai":     "https://api.openai.com/v1",
+	"nvidia":     NvidiaBaseURL,
+	"groq":       "https://api.groq.com/openai/v1",
+	"gemini":     "https://generativelanguage.googleapis.com/v1beta/openai",
+	"cerebras":   "https://api.cerebras.ai/v1",
+	"openrouter": "https://openrouter.ai/api/v1",
+}
+
+// Hosted tells whether a kind is one of the hosted OpenAI-style services.
+func Hosted(kind string) bool {
+	_, ok := hostedURLs[kind]
+	return ok
 }
 
 // Kind returns the description of a provider kind.
