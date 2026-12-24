@@ -8,30 +8,28 @@ import (
 	"time"
 
 	"capivaraflow/internal/modules"
+	"capivaraflow/internal/modules/modulestest"
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/nodes/core"
 	"capivaraflow/internal/nodes/native"
 	"capivaraflow/internal/script"
-	official "capivaraflow/modules"
 )
 
-// Every module that comes with capivaraflow loads next to its own steps:
+// Every official module loads next to its own steps:
 // none is refused, and none takes a name the built-in steps use.
-func TestIncludedModulesLoad(t *testing.T) {
+func TestOfficialModulesLoad(t *testing.T) {
 	reg := nodes.NewRegistry()
 	reg.Register(core.All()...)
 	reg.Register(native.All()...)
 	reg.RegisterCredential(native.Credentials()...)
 	reg.RegisterCredential(core.Credentials()...)
 	own := ownNames(reg)
-	m := &modules.Manager{Dir: t.TempDir(), Registry: reg, JS: script.New(time.Second), Included: official.FS,
+	m := &modules.Manager{Dir: t.TempDir(), Registry: reg, JS: script.New(time.Second),
 		Reserved: func(id string) bool { return own[id] }}
-	if err := m.LoadAll(); err != nil {
-		t.Fatal(err)
-	}
+	modulestest.InstallAll(t, m, os.DirFS("../../modules"))
 	list := m.List()
 	if len(list) == 0 {
-		t.Fatal("no module is included")
+		t.Fatal("there is no official module")
 	}
 	for _, in := range list {
 		if in.Error != "" {
@@ -40,17 +38,15 @@ func TestIncludedModulesLoad(t *testing.T) {
 	}
 }
 
-// Every text a person reads from an included module (step names, help,
+// Every text a person reads from an official module (step names, help,
 // settings, options, connection fields) has a pt-BR and an es version.
 // The module brings them itself (locales/), so it needs nothing of the
 // interface. Product names read the same everywhere: a text equal to its module's
 // product or name needs none.
-func TestIncludedModulesTranslated(t *testing.T) {
+func TestOfficialModulesTranslated(t *testing.T) {
 	reg := nodes.NewRegistry()
-	m := &modules.Manager{Dir: t.TempDir(), Registry: reg, JS: script.New(time.Second), Included: official.FS}
-	if err := m.LoadAll(); err != nil {
-		t.Fatal(err)
-	}
+	m := &modules.Manager{Dir: t.TempDir(), Registry: reg, JS: script.New(time.Second)}
+	modulestest.InstallAll(t, m, os.DirFS("../../modules"))
 	tr := map[string][]string{}
 	pt, es := m.Texts("pt-BR"), m.Texts("es")
 	for en := range pt {
@@ -107,6 +103,6 @@ func TestIncludedModulesTranslated(t *testing.T) {
 		if out := os.Getenv("MISSING_TEXTS"); out != "" {
 			_ = os.WriteFile(out, []byte(strings.Join(missing, "\n")), 0o644)
 		}
-		t.Errorf("%d texts of included modules lack [pt-BR, es] versions in their locales/ folder:\n%s", len(missing), strings.Join(missing, "\n"))
+		t.Errorf("%d texts of official modules lack [pt-BR, es] versions in their locales/ folder:\n%s", len(missing), strings.Join(missing, "\n"))
 	}
 }

@@ -38,11 +38,24 @@ func (c *Client) key() (*minisign.PublicKey, error) {
 	if strings.TrimSpace(text) == "" {
 		return nil, nil
 	}
-	var k minisign.PublicKey
-	if err := k.UnmarshalText([]byte(strings.TrimSpace(text))); err != nil {
-		return nil, fmt.Errorf("the public key of the releases cannot be read: %w", err)
+	k, err := PublicKey(text)
+	if err != nil {
+		return nil, err
 	}
 	return &k, nil
+}
+
+// PublicKey reads a minisign public key; "" is the one that comes in this
+// binary, which signs the releases and the list of official modules.
+func PublicKey(text string) (minisign.PublicKey, error) {
+	if text = strings.TrimSpace(text); text == "" {
+		text = strings.TrimSpace(releaseKey)
+	}
+	var k minisign.PublicKey
+	if err := k.UnmarshalText([]byte(text)); err != nil {
+		return k, fmt.Errorf("the public key cannot be read: %w", err)
+	}
+	return k, nil
 }
 
 // checkSignature downloads the signature of a release's sums and checks it.

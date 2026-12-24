@@ -11,6 +11,15 @@ trap 'git worktree remove --force "$work/src" 2>/dev/null || true; rm -rf "$work
 git fetch -q origin tag "$v"
 git worktree add -q --detach "$work/src" "$v"
 gh release download "$v" --pattern SHA256SUMS --dir "$work"
+# A server that updates downloads its modules: their list has to be out first.
+if [ -f "$work/src/modules/versions.json" ]; then
+	serial() { grep -a -o '"serial": *[0-9]*' "$1" | head -n 1 | grep -o '[0-9]*$'; }
+	gh release download modules --pattern catalog.signed --dir "$work" || true
+	if [ ! -f "$work/catalog.signed" ] || [ "$(serial "$work/catalog.signed")" -lt "$(serial "$work/src/modules/versions.json")" ]; then
+		echo "The modules of $v are not published yet: run make sign-modules first." >&2
+		exit 1
+	fi
+fi
 echo "Building $v to compare it with what GitHub published..."
 (
 	cd "$work/src"

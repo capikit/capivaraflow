@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { Trash2, Globe, KeyRound, Search, ShieldAlert } from '@lucide/svelte';
+	import { Trash2, Globe, KeyRound, RefreshCw, Search, ShieldAlert, Undo2 } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
@@ -21,6 +21,8 @@
 
 	const mods = $derived(session.modules);
 	let allowed = $state(false);
+	let problem = $state('');
+	const known = $derived(mods.some((m) => m.included));
 	let query = $state('');
 	let source = $state('');
 	let busy = $state(false);
@@ -38,8 +40,51 @@
 	const community = $derived(mods.filter((m) => !m.included));
 
 	onMount(async () => {
-		allowed = (await api.get<{ community: boolean }>('/modules/options')).community;
+		await options();
 	});
+
+	async function options() {
+		const o = await api.get<{ community: boolean; problem?: string }>('/modules/options');
+		allowed = o.community;
+		problem = o.problem ?? '';
+	}
+
+	// Looking up the list, now and not when the server next would.
+	let looking = $state(false);
+	async function refresh() {
+		looking = true;
+		try {
+			await api.post('/modules/refresh', {});
+			toast.success(t('module.refreshed'));
+		} catch (err) {
+			failed(err);
+		} finally {
+			await Promise.all([options(), loadCatalog()]).catch(failed);
+			looking = false;
+		}
+	}
+
+	async function back(m: ModuleInfo) {
+		const to = { name: m.name, version: m.previous ?? '' };
+		if (
+			!(await confirmAction({
+				title: t('module.back.confirm', to),
+				body: t('module.back.body'),
+				action: t('module.back', to)
+			}))
+		)
+			return;
+		adding = m.module;
+		try {
+			const now = await api.post<ModuleInfo>(`/modules/${m.module}/rollback`, {});
+			await loadCatalog();
+			toast.success(t('module.installed', { name: now.name, version: now.version }));
+		} catch (err) {
+			failed(err);
+		} finally {
+			adding = '';
+		}
+	}
 
 	const failed = (err: unknown) =>
 		toast.error(err instanceof ApiError ? err.message : t('error.generic'));
@@ -143,6 +188,13 @@
 {/snippet}
 
 {#snippet removeButton(m: ModuleInfo)}
+	{#if m.previous}
+		<Tip text={t('module.back', { version: m.previous })}>
+			{#snippet trigger(props)}
+				<Button {...props} variant="ghost" size="icon-sm" disabled={!!adding} aria-label={t('module.back.name', { name: m.name, version: m.previous ?? '' })} onclick={() => back(m)}><Undo2 /></Button>
+			{/snippet}
+		</Tip>
+	{/if}
 	<Tip text={t('Remove')}>
 		{#snippet trigger(props)}
 			<Button {...props} variant="ghost" size="icon-sm" aria-label={t('module.remove.name', { name: m.name })} onclick={() => remove(m)}><Trash2 /></Button>
@@ -152,27 +204,55 @@
 
 <div class="flex flex-col gap-8">
 	<div class="flex flex-col gap-3">
-		<div>
-			<h4 class="text-sm font-medium">{t('module.official')}</h4>
-			<p class="text-[13px] text-muted-foreground">{t('module.official.body')}</p>
+		<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+			<div class="min-w-0 flex-1 basis-60">
+				<h4 class="text-sm font-medium">{t('module.official')}</h4>
+				<p class="text-[13px] text-muted-foreground">{t('module.official.body')}</p>
+			</div>
+			{#if session.user?.isAdmin}
+				<Button variant="outline" size="sm" disabled={looking} onclick={refresh}>
+					{#if looking}<Spinner />{:else}<RefreshCw data-icon="inline-start" />{/if}{t('module.refresh')}
+				</Button>
+			{/if}
 		</div>
+		{#if problem}
+			<Alert.Root>
+				<ShieldAlert />
+				<Alert.Title>{t('module.problem')}</Alert.Title>
+				<Alert.Description>
+					<p>{t('module.problem.body')}</p>
+					<p class="font-mono text-xs break-all">{problem}</p>
+				</Alert.Description>
+			</Alert.Root>
+		{/if}
 		<div class="relative">
 			<Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
 			<Input class="pl-9" placeholder={t('module.search')} aria-label={t('module.search')} bind:value={query} />
 		</div>
 		<ul class="max-h-96 overflow-y-auto rounded-xl border bg-card p-2">
 			{#each official as m (m.module)}
-				<li class="flex items-center gap-3 rounded-lg px-2 py-2">
+				<li class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-2 py-2">
 					<StepIcon type={asType(m)} class="size-5 shrink-0 text-muted-foreground" />
-					<div class="min-w-0 flex-1">
-						<div class="text-sm font-medium">{m.name}</div>
+					<div class="min-w-0 flex-1 basis-40">
+						<div class="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">
+							{m.name}
+							{#if m.installed}<span class="font-mono text-xs font-normal text-muted-foreground">{m.version}</span>{/if}
+						</div>
 						<p class="text-[13px] {m.error ? 'text-destructive' : 'text-muted-foreground'}">
 							{m.error ?? tn(m.description ?? '')}
 						</p>
 					</div>
 					{#if m.installed}
-						<Badge variant="secondary">{t('module.on')}</Badge>
+						{#if m.update && session.user?.isAdmin}
+							<Button variant="outline" size="sm" disabled={!!adding} aria-label={t('module.update.name', { name: m.name, version: m.update })} onclick={() => add(m)}>
+								{#if adding === m.module}<Spinner />{/if}{t('module.update', { version: m.update })}
+							</Button>
+						{:else}
+							<Badge variant="secondary">{t('module.on')}</Badge>
+						{/if}
 						{#if session.user?.isAdmin}{@render removeButton(m)}{/if}
+					{:else if m.needs}
+						<span class="text-[13px] text-muted-foreground">{t('module.needs', { version: m.needs })}</span>
 					{:else if session.user?.isAdmin && !m.error}
 						<Button variant="outline" size="sm" disabled={!!adding} aria-label={t('steps.module.install', { name: m.name })} onclick={() => add(m)}>
 							{#if adding === m.module}<Spinner />{/if}{t('module.install')}
@@ -180,7 +260,7 @@
 					{/if}
 				</li>
 			{:else}
-				<li class="px-2 py-3 text-sm text-muted-foreground">{t('steps.none')}</li>
+				<li class="px-2 py-3 text-sm text-muted-foreground">{t(known ? 'steps.none' : 'module.none')}</li>
 			{/each}
 		</ul>
 	</div>

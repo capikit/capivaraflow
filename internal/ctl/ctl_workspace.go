@@ -1291,7 +1291,9 @@ func modulesCmd() *cobra.Command {
 		Long: `Node modules add step types and connection types for the whole server.
 Installing and removing one needs an instance administrator signed in to the
 panel (Settings > Server > Modules); an API key cannot, so a leaked key cannot add
-code to the server.`,
+code to the server. Official modules are downloaded when they are installed and
+checked against a signed list; a server without internet reads them from a
+folder (modules.source in the configuration).`,
 		Example: `  capi settings module`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -1311,6 +1313,8 @@ code to the server.`,
 				Installed bool     `json:"installed"`
 				OwnServer bool     `json:"ownServer"`
 				Community bool     `json:"community"`
+				Update    string   `json:"update"`
+				Needs     string   `json:"needs"`
 			}
 			if err := c.Do(cmd.Context(), "GET", "/modules", nil, &ms); err != nil {
 				return err
@@ -1323,6 +1327,12 @@ code to the server.`,
 						st = "official, not installed"
 						if m.Installed {
 							st = "official"
+						}
+						if m.Update != "" {
+							st += ", " + m.Update + " available"
+						}
+						if m.Needs != "" {
+							st = "official, needs capivaraflow " + m.Needs
 						}
 					}
 					if m.Community {

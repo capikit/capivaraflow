@@ -19,7 +19,7 @@ automations on a visual canvas. It aims to centralise three kinds of work in one
 3. **Infrastructure**: containers, servers, networks, deployments.
 
 Pillar 1 is implemented. Integrations beyond the built-in core come as node modules
-(a `module.yaml` per product: the official ones in `modules/` come embedded and are used once an administrator installs them (choice.go), community ones are
+(a `module.yaml` per product: the official ones in `modules/` are downloaded when an administrator installs them and checked against a signed list (catalog.go, choice.go); changing one means a new `version` and `make modules`, community ones are
 installed at run time once an administrator allows them; a product's own API is a module, an open protocol or a stable
 system is built in; see [docs/modules.md](docs/modules.md)), so the
 binary does not grow with every product. Pillar 2 has started with low-code Apps: pages of blocks
@@ -234,7 +234,7 @@ internal/store          bun persistence: one file per resource (row type + queri
 internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows; drain.go: finishing running work before a stop; remote.go: the worker role, steps that only compute in a process of their own)
 internal/rolelink       the wire between the server and the roles that run in their own process (JSON lines over a local socket)
 internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files; flow.go, form.go, feed.go: loops, stop, answers, forms, feeds, approvals), native/ (integrations; infra_steps.go: the infra.<kind> steps that declare a workflow's infrastructure and infra.action; intent_steps.go: the run.* steps (an API, a site, a database, a scheduled task) that declare the resources each needs)
-internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps, and triggers: webhook calls at /hooks/m/<workflow id> with a declared handshake and signature, a JS events script, filters and deduplication; trigger.go), the ones that come with capivaraflow (modules/) and the community ones installed at run time from GitHub, GitLab or a .zip after a preview (manager.go), each with its own logo and translations (face.go)
+internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps, and triggers: webhook calls at /hooks/m/<workflow id> with a declared handshake and signature, a JS events script, filters and deduplication; trigger.go), the official ones (modules/) downloaded from a signed list (catalog.go, source.go, choice.go) and the community ones installed at run time from GitHub, GitLab or a .zip after a preview (manager.go), each with its own logo and translations (face.go)
 internal/netguard       the one way out for addresses users choose: a dialer and HTTP client that check the resolved address (loopback, link-local, private ranges refused unless outbound.allow / outbound.allow_private open them); every outbound client of steps, the assistant, providers and connections uses it
 internal/oauthconn      connections that sign in to an account (OAuth 2 with PKCE on golang.org/x/oauth2): authorization address, callback, sealed tokens, renewal before use
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
@@ -269,7 +269,7 @@ internal/backup         backups of the whole server (tar.gz: SQLite database, us
 internal/update         release checks and verified updates (GitHub releases, SHA256SUMS); releases.go: the list of releases; machine.go: whether this machine runs a server
 scenarios/              requests people make to the assistant and what the result must have; `capi workflow assistant check` runs them (docs/agent.md)
 brand/                  the mascot: masters of every pose (mascot/), the reference sheet, the rules (README.md) and tools/ that cut new art and make every icon and picture the product shows
-modules/                official node modules, embedded in the binary (one folder per module with module.yaml, scripts, icon.svg, locales/ and testdata/samples.json; see docs/modules.md)
+modules/                official node modules, not in the binary: packed by scripts/modules, published by make sign-modules, recorded in versions.json (one folder per module with module.yaml, scripts, icon.svg, locales/ and testdata/samples.json; see docs/modules.md)
 deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi local install` (also `capi local install`)
 internal/service        `capi local`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
 .github/workflows       CI (tests on pull requests and on main), Security (gitleaks and scripts/check-private.sh on every pull request and push) and releases (Linux amd64/arm64 binaries when main gets a new VERSION)

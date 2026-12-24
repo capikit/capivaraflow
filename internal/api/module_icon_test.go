@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"capivaraflow/internal/modules"
+	"capivaraflow/internal/modules/modulestest"
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/script"
 )
@@ -18,14 +19,12 @@ import (
 // its translations by language.
 func TestModuleIconAndTexts(t *testing.T) {
 	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
-	m := &modules.Manager{Dir: t.TempDir(), Registry: nodes.NewRegistry(), JS: script.New(time.Second), Included: fstest.MapFS{
+	m := &modules.Manager{Dir: t.TempDir(), Registry: nodes.NewRegistry(), JS: script.New(time.Second)}
+	modulestest.Offer(t, m, fstest.MapFS{
 		"shop/module.yaml":     file("module: shop\nversion: 1.0.0\nname: Shop\nicon: icon.svg\nhosts: [shop.example.com]\nnodes:\n  - {type: ping, displayName: Ping, description: Pings the shop., request: {method: GET, url: 'https://shop.example.com'}}\n"),
 		"shop/icon.svg":        file(`<svg xmlns="http://www.w3.org/2000/svg"/>`),
 		"shop/locales/es.json": file(`{"Pings the shop.": "Llama a la tienda."}`),
-	}}
-	if err := m.LoadAll(); err != nil {
-		t.Fatal(err)
-	}
+	})
 	s := &Server{Modules: m}
 	r := chi.NewRouter()
 	r.Use(securityHeaders)

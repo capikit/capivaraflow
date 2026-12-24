@@ -11,7 +11,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"capivaraflow/internal/domain"
@@ -253,54 +252,5 @@ func TestOfficialModules(t *testing.T) {
 				t.Errorf("%s: %s has no script", e.Name(), n.Type)
 			}
 		}
-	}
-}
-
-// Modules that come with capivaraflow load without installing, cannot be
-// removed, and never give way to another module that uses their name.
-func TestIncludedModules(t *testing.T) {
-	man := func(v string) string {
-		return "module: echo\nversion: " + v + "\nname: Echo\nhosts: [example.com]\nnodes:\n  - type: say\n    displayName: Say\n    description: Says.\n    request: {method: GET, url: \"https://example.com/\"}\n"
-	}
-	dir := t.TempDir()
-	m := &Manager{Dir: dir, Registry: nodes.NewRegistry(), JS: script.New(time.Second),
-		Included: fstest.MapFS{"echo/module.yaml": {Data: []byte(man("1.2.0"))}}}
-	version := func() string {
-		for _, in := range m.List() {
-			if in.Module == "echo" {
-				if in.Included {
-					return in.Version + " included"
-				}
-				return in.Version
-			}
-		}
-		return ""
-	}
-	write := func(v string) {
-		_ = os.MkdirAll(dir+"/echo", 0o755)
-		if err := os.WriteFile(dir+"/echo/module.yaml", []byte(man(v)), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if err := m.LoadAll(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := m.LoadAll(); err != nil || version() != "1.2.0 included" {
-		t.Fatalf("at start: %q %v", version(), err)
-	}
-	if _, ok := m.Registry.Get("echo.say"); !ok {
-		t.Fatal("the included step is not registered")
-	}
-	if err := m.Remove("echo"); err == nil {
-		t.Fatal("an included module was removed")
-	}
-	// Something on the disk with the official name, however new, is ignored:
-	// it would receive the connections made for the official module.
-	write("9.0.0")
-	if version() != "1.2.0 included" {
-		t.Fatalf("a module on the disk took an official name: %q", version())
-	}
-	if _, err := m.InstallArchive(zipOf(t, map[string]string{"module.yaml": man("9.0.0")}), "", "owner/repo"); err == nil || !strings.Contains(err.Error(), "official") {
-		t.Fatalf("a module was installed with an official name: %v", err)
 	}
 }

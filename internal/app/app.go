@@ -53,7 +53,6 @@ import (
 	"capivaraflow/internal/ui"
 	"capivaraflow/internal/update"
 	"capivaraflow/internal/userdata"
-	official "capivaraflow/modules"
 )
 
 // Version is set at build time with -ldflags "-X capivaraflow/internal/app.Version=...".
@@ -184,7 +183,15 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	reg.RegisterCredential(core.Credentials()...)
 	builtin := ownNames(reg)
 	mods := &modules.Manager{Dir: filepath.Join(cfg.DataDir, "modules"), Registry: reg, JS: script.New(2 * time.Second), Log: log,
-		Reserved: func(id string) bool { return builtin[id] }, Included: official.FS, Choices: moduleChoices{st}}
+		Reserved: func(id string) bool { return builtin[id] }, Choices: moduleChoices{st}, Version: Version}
+	if mods.Source, err = modules.NewSource(cfg.ModulesSource); err != nil {
+		st.Close()
+		return nil, err
+	}
+	if mods.Key, err = update.PublicKey(cfg.ModulesPublicKey); err != nil {
+		st.Close()
+		return nil, fmt.Errorf("modules.public_key: %w", err)
+	}
 	if err := mods.LoadAll(); err != nil {
 		log.Warn("modules not loaded", "err", err)
 	}
@@ -376,6 +383,7 @@ func (a *App) Run(sig context.Context) error {
 	} else if ports.Min > 0 {
 		a.Routes.ServeTCP(ctx, a.Cfg.TCPHost, ports)
 	}
+	a.readyModules(ctx)
 	if err := a.Scheduler.Start(ctx); err != nil {
 		stopEngine()
 		return fmt.Errorf("start scheduler: %w", err)

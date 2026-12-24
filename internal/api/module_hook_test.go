@@ -30,6 +30,7 @@ import (
 	"capivaraflow/internal/llm"
 	"capivaraflow/internal/media"
 	"capivaraflow/internal/modules"
+	"capivaraflow/internal/modules/modulestest"
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/nodes/core"
 	"capivaraflow/internal/nodes/native"
@@ -37,7 +38,6 @@ import (
 	"capivaraflow/internal/script"
 	"capivaraflow/internal/store"
 	"capivaraflow/internal/userdata"
-	official "capivaraflow/modules"
 )
 
 // fakeLLM answers every prompt and remembers what it was asked.
@@ -139,10 +139,8 @@ func hookServer(t *testing.T) *hookFixture {
 	gs := httptest.NewServer(graph)
 	t.Cleanup(gs.Close)
 	base, _ := url.Parse(gs.URL)
-	mods := &modules.Manager{Dir: t.TempDir(), Registry: reg, JS: script.New(2 * time.Second), Included: official.FS, Transport: toServer{base}}
-	if err := mods.LoadAll(); err != nil {
-		t.Fatal(err)
-	}
+	mods := &modules.Manager{Dir: t.TempDir(), Registry: reg, JS: script.New(2 * time.Second), Transport: toServer{base}}
+	modulestest.InstallAll(t, mods, os.DirFS("../../modules"))
 	bus := eventbus.New()
 	mgr := llm.NewManager(st, vault, llm.EnvConfig{})
 	fake := &fakeLLM{}

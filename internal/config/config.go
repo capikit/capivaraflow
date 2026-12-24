@@ -79,6 +79,11 @@ type Config struct {
 	// RoomParallel is how many agents on hosted APIs answer at once in a room.
 	RoomParallel int
 
+	// ModulesSource is where official modules are downloaded from (an https
+	// address or a folder), and ModulesPublicKey the key their list is signed
+	// with when it is not capivaraflow's own.
+	ModulesSource    string
+	ModulesPublicKey string
 	// UpdateCheck looks up new releases on GitHub (twice a day).
 	UpdateCheck bool
 	// UpdateRepository is the GitHub repository releases come from.
@@ -241,6 +246,8 @@ func BindDBFlags(v *viper.Viper, fs *pflag.FlagSet) {
 func Load(v *viper.Viper) *Config {
 	cfg := &Config{
 		Address:              v.GetString("address"),
+		ModulesSource:        v.GetString("modules.source"),
+		ModulesPublicKey:     v.GetString("modules.public_key"),
 		UpdateCheck:          v.GetBool("update.check"),
 		UpdateRepository:     v.GetString("update.repository"),
 		UpdatePublicKey:      v.GetString("update.public_key"),

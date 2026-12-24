@@ -237,8 +237,8 @@ func (m *Manager) Logo(id string, dark bool) []byte {
 }
 
 // Texts are the translations every module brings for one language, by
-// English text. Where two modules word the same text, the ones that come
-// with capivaraflow win.
+// English text. Where two modules word the same text, the official
+// ones win.
 func (m *Manager) Texts(locale string) map[string]string {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -10,6 +10,9 @@ export CAPIVARAFLOW_DATA_DIR="$DIR/data"
 export CAPIVARAFLOW_PORT="${E2E_PORT:-7891}"
 # chat-scroll.spec.ts plays an AI provider at this address; 127.0.0.1 stays refused.
 export CAPIVARAFLOW_OUTBOUND_ALLOW="127.0.0.2/32"
+# The official modules of this very source, signed with a key made now.
+(cd ../../.. && go run ./scripts/modules dev "$DIR/modules" > "$DIR/modules.env")
+. "$DIR/modules.env"
 "$BIN" local keygen > "$DIR/master.key"
 chmod 600 "$DIR/master.key"
 export CAPIVARAFLOW_MASTER_KEY_FILE="$DIR/master.key"

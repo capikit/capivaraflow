@@ -77,7 +77,7 @@ export function toolsOf(
 		if (n.kind === 'trigger') own.get('trigger')!.starts.push(n);
 	}
 	for (const m of modules) {
-		if (!m.included || m.installed || m.error || (triggersOnly && !m.triggers.length)) continue;
+		if (!m.included || m.installed || m.error || m.needs || (triggersOnly && !m.triggers.length)) continue;
 		toolFor(m.product || m.name).offers.push(m);
 	}
 	const ready = (t: Tool) => t.starts.length + t.steps.length > 0;

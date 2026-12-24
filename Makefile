@@ -2,7 +2,7 @@ WEB     := internal/ui/web
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X capivaraflow/internal/app.Version=$(VERSION)
 
-.PHONY: build web runc backend release sign-release dev dev-web test cover cover-init limits e2e check clean
+.PHONY: build web runc backend release sign-release modules sign-modules dev dev-web test cover cover-init limits e2e check clean
 
 build: web backend ## frontend + single binary in dist/capi
 
@@ -37,6 +37,14 @@ release: runc
 # Signs a published release after building the same files here (its owner only).
 sign-release:
 	scripts/sign-release.sh $(VERSION)
+
+# After changing an official module and its version: records the new version.
+modules:
+	go run ./scripts/modules note
+
+# Signs and publishes the official modules of main (the releases' owner only).
+sign-modules:
+	scripts/sign-modules.sh
 
 dev: ## backend on :7731 (run `make dev-web` in another terminal for hot reload on :5173)
 	@test -n "$$CAPIVARAFLOW_MASTER_KEY$$CAPIVARAFLOW_MASTER_KEY_FILE" || { echo "Set CAPIVARAFLOW_MASTER_KEY first (generate one with: go run . local keygen)"; exit 1; }

@@ -145,9 +145,23 @@ written through a link that leads outside those folders.
 
 ## Official modules
 
-They are part of the binary, so the release's signature covers them, and installing one
-downloads nothing. Only an administrator signed in to the panel installs or removes one,
-never an API key; both are audited.
+They are downloaded, so what is official is decided by a signature and not by where a file
+came from ([modules.md](modules.md)):
+
+- The list of them is signed with the releases' key, whose public half comes in the binary
+  and whose private half never goes to GitHub. The signature names the list's number: one
+  made for a release, or for another list, is refused, and so is a list older than the one
+  the server has.
+- A download is installed only when the SHA-256 of its files is in the list. At every start
+  the folders on the disk are compared with the list again; one that says it is official
+  and is not in it does not load, and gets none of the connections made for the official.
+- Taking a version off the list stops servers from loading it at their next start; they
+  bring the newest one instead.
+- Downloads go through `internal/netguard`, to `modules.source` only. The request says
+  nothing about the server.
+- Only an administrator signed in to the panel installs, updates, takes back or removes
+  one, never an API key; all are audited. By itself a server installs only the ones its
+  saved workflows and connections use when it first sees them in the list.
 
 ## Community modules
 
@@ -162,7 +176,8 @@ these rules:
   `internal/netguard` and only to the hosts it declares, which the person saw. One made for
   a server of the person's own also reaches the address written in its connection, exactly
   that one, and the preview says so.
-- It cannot take the name of an official module, in an install or on the disk, so
+- It cannot take the name of an official module, in an install or on the disk (nothing is
+  installed while the server does not have the list of those names yet), so
   connections made for the official one never reach it. Its connection types carry its
   own name, and it cannot name another module's. The step and connection names from before
   modules (`telegramApi`, `trigger.telegram`) belong to the official ones.

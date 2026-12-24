@@ -1,0 +1,323 @@
+{
+  "serial": 1,
+  "modules": {
+    "airtable": [
+      {
+        "version": "1.0.0",
+        "digest": "cb903b0ebcfc6ec424dc617e8ebfffbe4f735a2591066325a308d203cdcd7210"
+      }
+    ],
+    "asana": [
+      {
+        "version": "1.0.0",
+        "digest": "25c1d12f616da0db5ece8256511850ab05be28566c5c7ef159694e147041a003"
+      }
+    ],
+    "awx": [
+      {
+        "version": "1.0.0",
+        "digest": "026ea64169654ac8f2baabd5269346882bc2bbb5cc07f96eb4cb45181e5267f2"
+      }
+    ],
+    "brevo": [
+      {
+        "version": "1.0.0",
+        "digest": "5ba5a41d4862e51132d2d24feba90b4a5047f9bd8d145f37beed8d7f87ced252"
+      }
+    ],
+    "calendly": [
+      {
+        "version": "1.0.0",
+        "digest": "8807a8a9c48ab4beb0048d271cb5f0b298034b24e67a8c2970cbff247d945a57"
+      }
+    ],
+    "clickup": [
+      {
+        "version": "1.0.0",
+        "digest": "f3c3cd2c7a82e2e8f4acd45fd306cb03affb6e9f8180784c05ab4304a12d1885"
+      }
+    ],
+    "deepl": [
+      {
+        "version": "1.0.0",
+        "digest": "81fc570278ee1b1637fec1d553d78a9a325e382d08363552ceb39c2bc469adc7"
+      }
+    ],
+    "discord-bot": [
+      {
+        "version": "1.1.0",
+        "digest": "ce10cb0fb0271841c34e78be0955753cbb2b3b35604b211a70d6fa5f323952b2"
+      }
+    ],
+    "dropbox": [
+      {
+        "version": "1.0.0",
+        "digest": "6d302adb618ddf445dc7efa771bd66aa65763a5baa877965d5da8fcfaa8140a0"
+      }
+    ],
+    "elevenlabs": [
+      {
+        "version": "1.0.0",
+        "digest": "1f35a2855fb2c7087bc0d6b84d67dc09547b3b80e84e949a79fb0be69881027e"
+      }
+    ],
+    "excel-online": [
+      {
+        "version": "1.0.0",
+        "digest": "1a0bcfad3c35114115388c1957279d3eb3b9fe9ee1aa6136ebaace8161bd6f6d"
+      }
+    ],
+    "exchange-rates": [
+      {
+        "version": "1.0.0",
+        "digest": "3ddeca2c3d9f8578f4fca528d2328c82695c69533ed872d21539f2edbfe69605"
+      }
+    ],
+    "facebook-pages": [
+      {
+        "version": "1.0.0",
+        "digest": "58795c4c9006d360268f65f0733081f6a74adf7737d7ab95a208af4021e2c1b6"
+      }
+    ],
+    "github": [
+      {
+        "version": "1.1.0",
+        "digest": "688acb3f330f9e86adb998391f3a1aaebcc9d8d79d3679586eb98624c4998c52"
+      }
+    ],
+    "gitlab": [
+      {
+        "version": "1.0.0",
+        "digest": "3969e152a886d84f414eb20015b3ba09ece5b0037b4b5e10e8362eb3806a9c6b"
+      }
+    ],
+    "gmail": [
+      {
+        "version": "1.0.0",
+        "digest": "80a682bc72720d729d36b09dae3b582ad6d5a20f25a2f36d5d6f37d6c07c0901"
+      }
+    ],
+    "google-calendar": [
+      {
+        "version": "1.0.0",
+        "digest": "f2e1c38d4de6ff1dca63a6d478ec8635955910ee17324dd87dc8e07ed7d25c2c"
+      }
+    ],
+    "google-contacts": [
+      {
+        "version": "1.0.0",
+        "digest": "1dfc1fb084a40b2d543a6dcfbfba48408a9378141326feb6232dfb3c19047e18"
+      }
+    ],
+    "google-docs": [
+      {
+        "version": "1.0.0",
+        "digest": "bf144f12725c1e5aa65f49523056055a6a8d89e7f3ea50c0b6a1213d041b0ac1"
+      }
+    ],
+    "google-drive": [
+      {
+        "version": "1.0.0",
+        "digest": "8fd964eca45cd6ce98912f805f3a3fdd9ed1578680732df09281161ac5f785cd"
+      }
+    ],
+    "google-sheets": [
+      {
+        "version": "1.0.0",
+        "digest": "9c37a1b4e732e52e828afa712ccb61df7295b71cb9bb83afa8da2029904e2b1b"
+      }
+    ],
+    "google-tasks": [
+      {
+        "version": "1.0.0",
+        "digest": "ff6f7684cd4c48f59a503eedef64645f5bcccfc295a222ecc08e0a61632132e8"
+      }
+    ],
+    "hubspot": [
+      {
+        "version": "1.0.0",
+        "digest": "e3a1b3e05cb861549215abaec624f1ce5b01b9be0e9ef3bf04f8f5434eeb14ba"
+      }
+    ],
+    "instagram": [
+      {
+        "version": "1.0.0",
+        "digest": "40f19e4e11fbc9d142c00fbb82a35f58e23535089b9671221375a0706877ef26"
+      }
+    ],
+    "jenkins": [
+      {
+        "version": "1.0.0",
+        "digest": "722f9d92ce17090e89006789b0acf30121f3b24800d781c3a8ece286cd3ac7b9"
+      }
+    ],
+    "jira": [
+      {
+        "version": "1.0.0",
+        "digest": "68615abbe0a868c81665c3b997600eb6d9edee8642d3c6a9891de1d86a2cf540"
+      }
+    ],
+    "linear": [
+      {
+        "version": "1.0.0",
+        "digest": "e38d0758fc8263789d065ac5af6be6fed1a412191fcb2c76109329178dc41893"
+      }
+    ],
+    "linkedin": [
+      {
+        "version": "1.0.0",
+        "digest": "1b947914c819c3a22db8405cbcaead47cfece9441b074826173d652332e08028"
+      }
+    ],
+    "mailchimp": [
+      {
+        "version": "1.0.0",
+        "digest": "fbc5b2bcc4b8f7baaf8bdb9c1ca8425a2844eed49843c6034745f8f88f111f75"
+      }
+    ],
+    "mercado-pago": [
+      {
+        "version": "1.0.0",
+        "digest": "514c81501f7d3cf4317673fb81407f689b740f563e97076574106bf18dbb02f4"
+      }
+    ],
+    "microsoft-teams": [
+      {
+        "version": "1.0.0",
+        "digest": "3a84dcd2c9cdcf5b31ac57b5a35dd753c4d3f460e5666fda9a16bcc694538336"
+      }
+    ],
+    "microsoft-todo": [
+      {
+        "version": "1.0.0",
+        "digest": "ed31de7745be38778e99a71c004991b6a17a86a6aaac5e5154a21f06ec398b6f"
+      }
+    ],
+    "monday": [
+      {
+        "version": "1.0.0",
+        "digest": "f9f4bfb7a1dd2152e318992b025db005e63b6842d5db47fafb1074e7a4a2758e"
+      }
+    ],
+    "notion": [
+      {
+        "version": "1.0.0",
+        "digest": "6550468a9601036059615e7b5f81933c04e804c6476d1ef619977c8ad3d426e3"
+      }
+    ],
+    "onedrive": [
+      {
+        "version": "1.0.0",
+        "digest": "2eb7232c40567aaf78aa9eb70eb78fcfbeb1009afe88cee1f8ba5f0694ed0a0a"
+      }
+    ],
+    "openai-media": [
+      {
+        "version": "1.0.0",
+        "digest": "15722afc688a30f8ad2087190b8ca26cefd5da3d5168c31fe0dfd058d529999b"
+      }
+    ],
+    "openweather": [
+      {
+        "version": "1.0.0",
+        "digest": "4dbebb75e3c896a946a5b63a7a11735fb7ac24ef8e64a5c2e491337328aa1c97"
+      }
+    ],
+    "outlook": [
+      {
+        "version": "1.0.0",
+        "digest": "c8290a8b103588f9ed42e748ea57231efee52d3e3b4525440e716d4775253c55"
+      }
+    ],
+    "pagerduty": [
+      {
+        "version": "1.0.0",
+        "digest": "c21be9112dea61e8acbc4b33d184100eb1affc1b73398482587d62467149b91f"
+      }
+    ],
+    "pipedrive": [
+      {
+        "version": "1.0.0",
+        "digest": "6cd61db95146cf1aa330af65478092b413b17020e8feb57439aaaafe3368715d"
+      }
+    ],
+    "s3-storage": [
+      {
+        "version": "1.0.0",
+        "digest": "d652ac7122f81d492247536a4faeae5b00cea0dd7a83ddafabd6e357f5516788"
+      }
+    ],
+    "sentry": [
+      {
+        "version": "1.0.0",
+        "digest": "b305510e964ffa89aacd8f30aa2b92e728867ddd3493bbff74b0c58124ee7767"
+      }
+    ],
+    "shopify": [
+      {
+        "version": "1.0.0",
+        "digest": "b1327fee979df4f75ce7a9c157c5b0fc63cdf612607152543d1b7ce23b328ad8"
+      }
+    ],
+    "slack-app": [
+      {
+        "version": "1.1.0",
+        "digest": "d5aa085b6eb4809372005020e981cdf34751fe72e7118810fd6320d3c896f1f3"
+      }
+    ],
+    "stripe": [
+      {
+        "version": "1.0.0",
+        "digest": "7f394f1cf93588466e7e67a3ae967dfbbfdae91f76f146bf10f18bcc295097a8"
+      }
+    ],
+    "telegram": [
+      {
+        "version": "1.0.0",
+        "digest": "ba5b22c78012c26e1513e5369b7f85da664b094d6fdb5b38f9a5ac49bf923a76"
+      }
+    ],
+    "todoist": [
+      {
+        "version": "1.0.0",
+        "digest": "9da6ee0880e746bf24ce9456b9082b0d2f39975a52903dbdd96de84414abe08b"
+      }
+    ],
+    "trello": [
+      {
+        "version": "1.0.0",
+        "digest": "adaff5f5a0ea28f2541210f02930e4f4f2dd7965d3ad6da751571060d3903a16"
+      }
+    ],
+    "typeform": [
+      {
+        "version": "1.0.0",
+        "digest": "13556c595fe4a9e090d652a345296a866332f6bea07e6fbccd683f7dd604fc06"
+      }
+    ],
+    "whatsapp": [
+      {
+        "version": "1.1.0",
+        "digest": "99574b7142625fc15830ee774c25c4199955ddf3b69a1f1d4eb11eebb78465fc"
+      }
+    ],
+    "x-twitter": [
+      {
+        "version": "1.0.0",
+        "digest": "acb177bdaf2bdc68f6652a4f2d0f60446ebe091adc230ad2654bdac9884abe78"
+      }
+    ],
+    "youtube": [
+      {
+        "version": "1.0.0",
+        "digest": "fc554f70641160873495f576fc3cfb04357c10b675b26b39bbdfc24b90d1d93d"
+      }
+    ],
+    "zendesk": [
+      {
+        "version": "1.0.0",
+        "digest": "b9967efabcc87e11d3e0c63e9ca9e4d0dd71eb25260549fe51793560e519d6e6"
+      }
+    ]
+  }
+}

@@ -41,6 +41,7 @@ var sections = []struct{ prefix, title string }{
 	{"legal", "Who runs this server, shown in its terms of use and privacy notice (the pages at /legal/terms and /legal/privacy)"},
 	{"roles", "Roles of the server (the assistant's model loop, the workers' computing steps): each runs together with the server or apart, in a process the server starts and looks after"},
 	{"outbound", "Outbound connections that workflows, containers, the assistant, providers and connections make (HTTP steps, feeds, models, mail, SSH, databases, Docker hosts). Loopback, link-local (cloud metadata) and multicast addresses are refused unless listed in allow, private ranges unless allow_private is on; see docs/security.md"},
+	{"modules", "Official modules (steps for one tool each), downloaded when they are used; the list of them is signed, and nothing that is not in it is installed as official"},
 	{"update", "New releases, looked up on GitHub twice a day; an administrator approves each update in Settings, or lets them install at a time of day (update.auto)"},
 }
 
@@ -115,6 +116,9 @@ var Keys = []Key{
 
 	{Name: "outbound.allow_private", Default: false, Help: "let outbound connections reach private ranges (10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10): servers on the LAN"},
 	{Name: "outbound.allow", Default: []string{}, Help: "CIDR ranges, addresses or host names always allowed, even loopback, e.g. [127.0.0.1/32] for a model server on this machine or [192.168.1.20] for a LAN Jenkins", Kind: "netlist"},
+
+	{Name: "modules.source", Default: "https://github.com/iagobragadasilva/capivaraflow/releases/download/modules", Help: "where official modules are downloaded from: an https address, or the full path of a folder of this server with the same files (a server without internet). Empty: this server has no official modules"},
+	{Name: "modules.public_key", Default: "", Help: "the minisign public key the list of modules must be signed with, for a source of your own. Empty: capivaraflow's, which comes in the binary"},
 
 	{Name: "update.check", Default: true, Help: "look up new releases"},
 	{Name: "update.repository", Default: "iagobragadasilva/capivaraflow", Help: "GitHub repository releases come from"},
