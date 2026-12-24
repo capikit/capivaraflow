@@ -31,7 +31,7 @@ func newRoot() *cobra.Command {
 		Short: "Automations, apps and infrastructure in a single binary",
 		Long: "capivaraflow runs workflows, low-code apps and containers. This one binary is the server\n" +
 			"and the client that controls servers from any machine.\n\n" +
-			"The commands follow the sections of the panel: capi workflow, data, app, infra, room;\n" +
+			"The commands follow the sections of the panel: capi workflow, table, app, infra, room;\n" +
 			"then settings, workspace and admin. Where they apply the verbs are the same: list, show,\n" +
 			"create, edit, delete.\n\n" +
 			"They act on the server of the current context: sign in with \"capi login URL\", see\n" +

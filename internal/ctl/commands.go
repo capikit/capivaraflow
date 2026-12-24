@@ -416,12 +416,8 @@ func listCmd() *cobra.Command {
 				return render(output, list, func(t *table) {
 					t.head("NAME", "PROJECT", "FOLDER", "ROWS", "COLUMNS", "UPDATED")
 					for _, x := range list {
-						cols := make([]string, len(x.Columns))
-						for i, c := range x.Columns {
-							cols[i] = c.Name + ":" + c.Type
-						}
 						p, f := places(x)
-						t.row(x.Name, p, f, fmt.Sprint(x.Rows), strings.Join(cols, " "), ago(x.UpdatedAt))
+						t.row(x.Name, p, f, fmt.Sprint(x.Rows), fmt.Sprint(len(x.Columns)), ago(x.UpdatedAt))
 					}
 				})
 			case "project":
