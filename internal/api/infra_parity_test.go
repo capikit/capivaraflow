@@ -26,6 +26,11 @@ func TestInfraParity(t *testing.T) {
 	for _, c := range ctl.KindCommands() {
 		for _, sub := range c.Commands() {
 			cmds[c.Name()] = append(cmds[c.Name()], sub.Name())
+			if c.Name() == "volume" && sub.Name() == "file" { // the actions on its files are a group
+				for _, f := range sub.Commands() {
+					cmds["volume file"] = append(cmds["volume file"], f.Name())
+				}
+			}
 		}
 	}
 	for _, k := range resource.Kinds() {
@@ -40,6 +45,12 @@ func TestInfraParity(t *testing.T) {
 			want = append(want, "delete")
 		}
 		for _, a := range k.Actions {
+			if verb := map[string]string{"files": "list", "read": "show", "write": "write", "remove": "delete"}[a.Name]; k.Name == "volume" && verb != "" {
+				if !slices.Contains(cmds["volume file"], verb) {
+					t.Errorf("capi volume file %s is missing (has %v)", verb, cmds["volume file"])
+				}
+				continue
+			}
 			want = append(want, a.Name)
 		}
 		for _, w := range want {

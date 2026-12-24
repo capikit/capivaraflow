@@ -1,6 +1,7 @@
 package ctl
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -215,6 +216,22 @@ func normalize(c *cobra.Command) {
 		c.AddCommand(list)
 	}
 	dedupe(c)
+	if c.HasSubCommands() {
+		// "capi table row insert --set ..." would only hear that --set is
+		// unknown: say that the word before it is not a command.
+		c.SetFlagErrorFunc(func(at *cobra.Command, err error) error {
+			if words := at.Flags().Args(); at.HasSubCommands() && len(words) > 0 {
+				var has []string
+				for _, s := range at.Commands() {
+					if s.IsAvailableCommand() {
+						has = append(has, s.Name())
+					}
+				}
+				return fmt.Errorf("unknown command %q for %q (it has: %s)", words[0], at.CommandPath(), strings.Join(has, ", "))
+			}
+			return err
+		})
+	}
 }
 
 func hasChild(c *cobra.Command, name string) bool {

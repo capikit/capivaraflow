@@ -179,7 +179,15 @@ func TestApprovalAndWebhookWait(t *testing.T) {
 	if a.Info["message"] != "Refund 30?" || a.Info["comment"] != "required" {
 		t.Fatalf("unexpected approval info %#v", a.Info)
 	}
-	if got, _ := st.Execution(context.Background(), "ws", ex.ID); got.Status != domain.StatusWaiting {
+	// The wait is listed a moment before the run is saved as waiting.
+	var got domain.Execution
+	for i := 0; i < 200; i++ {
+		if got, _ = st.Execution(context.Background(), "ws", ex.ID); got.Status == domain.StatusWaiting {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got.Status != domain.StatusWaiting {
 		t.Fatalf("status while waiting: %s", got.Status)
 	}
 	if _, err := eng.Resume(a.ID, map[string]any{"decision": "approved", "comment": "ok"}); err != nil {

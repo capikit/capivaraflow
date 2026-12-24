@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // After the binary is replaced, the process that runs is known to be of
@@ -43,6 +44,10 @@ func TestRunsAnother(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	// Right after the start, /proc may still show the program that started it.
+	for i := 0; i < 200 && runsAnother(cmd.Process.Pid, bin); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
 	if runsAnother(cmd.Process.Pid, bin) {
 		t.Error("the same binary taken for another")
 	}

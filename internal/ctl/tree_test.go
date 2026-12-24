@@ -81,4 +81,9 @@ func TestCommandTree(t *testing.T) {
 		}
 	}
 	walk(root)
+	root.SilenceErrors, root.SilenceUsage = true, true
+	root.SetArgs([]string{"table", "row", "insert", "quotes", "--set", "a=1"})
+	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), `unknown command "insert"`) || !strings.Contains(err.Error(), "create") {
+		t.Errorf("an unknown command with flags: %v", err)
+	}
 }
