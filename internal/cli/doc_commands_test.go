@@ -53,6 +53,11 @@ func TestMentionedCommandsExist(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// A design says so in its first lines, and names what is to come. The
+		// day it is built that line goes, and its commands are checked.
+		if strings.HasSuffix(f, ".md") && strings.Contains(string(b[:min(len(b), 200)]), "\nNot built yet.") {
+			continue
+		}
 		for i, line := range strings.Split(string(b), "\n") {
 			for _, m := range capiRe.FindAllStringSubmatch(line, -1) {
 				words := strings.Fields(m[1])

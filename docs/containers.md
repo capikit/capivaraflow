@@ -53,6 +53,10 @@ A domain has:
   domains, are a `firewall`.
 - `tls`: `auto` by default.
 
+A domain with no `to` is one kept for later: it belongs to the workspace and shows as
+"leads nowhere yet". Every name with a place of its own to lead to is a domain of its own,
+`*.example.com` included, which answers for the names that have none; the exact name wins.
+
 Deleting a container a domain leads to is allowed after a warning that names the domain;
 the domain stays and says that what it leads to is gone.
 
@@ -181,7 +185,8 @@ under `capi infra KIND`.
 
 What runs today is converted when the server is updated: a pod or a deployment becomes a
 container of the same name, with its volumes, secrets, versions and routes. The
-routes of a host become one domain with their paths, their firewalls kept.
+routes of a host become one domain with their paths, their firewalls kept. A domain that
+was only kept, with no route, becomes one with no `to`.
 Files that say `kind: deployment`, `pod` or `route` are refused with the new way to write
 them.
 
@@ -194,7 +199,11 @@ them.
   the container, as docker's `-p`: `publish: 5432` (or `"15432:5432"`). Empty, the usual
   case: nothing outside reaches it. The firewall covers it too.
 - The log of requests, the usage and the check: actions of the domain.
-- Who owns a domain: as today, the first workspace to use it, and no other can.
+- Who owns a domain: as today, the first workspace to use it owns it and every name under
+  it, and no other can use them.
+- A step of a workflow may declare a domain, as it may a route today.
+- A domain never says what receives the request underneath, so that can change without
+  changing what people wrote.
 
 ## Building it
 
