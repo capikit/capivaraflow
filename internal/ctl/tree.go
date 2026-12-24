@@ -22,7 +22,7 @@ func HelpGroups() []*cobra.Group {
 	return []*cobra.Group{
 		{ID: GroupContext, Title: "Servers (which server a command acts on: capi status):"},
 		{ID: GroupWork, Title: "Work (the sections of the panel):"},
-		{ID: GroupAccount, Title: "Workspace and server:"},
+		{ID: GroupAccount, Title: "Your keys, the workspace and the server:"},
 		{ID: GroupFiles, Title: "Files and reference (any section):"},
 		{ID: GroupServer, Title: "This machine (runs here, not through a context):"},
 	}
@@ -52,7 +52,7 @@ and its own actions): capi infra pod, deployment, service, route, domain, job, v
 secret, config, network, addresses, firewall, image, build. Files: capi apply -f, capi diff -f,
 capi export --kind KIND.
 
-capi infra alone shows the overview; status, events, top, orphans and containers
+capi infra alone shows the overview; status, events, top, orphans and container
 concern all of them.`
 	infra.Example = `  capi infra
   capi infra deployment list
@@ -68,7 +68,7 @@ concern all of them.`
 	ws.AddCommand(
 		rename(cur["connections"], "connection", "connections"),
 		rename(cur["providers"], "provider", "providers"))
-	singular(ws, "members", "keys", "projects", "folders")
+	singular(ws, "members", "projects", "folders")
 	admin := cur["admin"]
 	singular(admin, "users", "invites", "backups", "manifests")
 	admin.Short = "Administer the server through its API: update it, accounts, invites, backups, HTTPS, modules, manifests"
@@ -83,7 +83,7 @@ concern all of them.`
 	}
 	add(GroupContext, cur["login"], cur["logout"], cur["use"], cur["status"])
 	add(GroupWork, workflow, table, app, infra, room)
-	add(GroupAccount, ws, admin)
+	add(GroupAccount, rename(cur["keys"], "key", "keys"), ws, admin)
 	add(GroupFiles, cur["apply"], cur["diff"], cur["export"], cur["explain"], cur["api"])
 
 	for _, c := range out {
@@ -115,15 +115,15 @@ func topLevel() map[string]*cobra.Command {
 	ws := workspacesCmd()
 	ws.Use = "workspace"
 	ws.Aliases = []string{"workspaces", "ws"}
-	ws.Short = "Your workspaces, and the connections, AI providers, members, projects, folders, API keys and activity log of the one in use"
-	ws.AddCommand(membersCmd(), keysCmd(), projectsCmd(), foldersCmd(), auditCmd())
+	ws.Short = "Your workspaces, and the connections, AI providers, members, projects, folders and activity log of the one in use"
+	ws.AddCommand(membersCmd(), projectsCmd(), foldersCmd(), auditCmd())
 
 	admin := &cobra.Command{Use: "admin", Short: "Administer the server through its API: accounts, invites, backups, HTTPS, manifests"}
 	admin.AddCommand(usersCmd(), invitesCmd(), backupsCmd(), httpsCmd(), manifestsCmd())
 
 	all := []*cobra.Command{loginCmd(), logoutCmd(), useCmd(), statusCmd(), updateCmd(),
 		workflows, executions, assistant, roomsCmd(), tablesCmd(), lowCodeAppsCmd(), mediaCmd(),
-		connectionsCmd(), providersCmd(), modulesCmd(), InfraCommand(nil), ws, admin,
+		connectionsCmd(), providersCmd(), modulesCmd(), InfraCommand(nil), ws, admin, keysCmd(),
 		applyCmd(), diffCmd(), named(exportCmd(), "export"), explainCmd(), apiCmd()}
 	all = append(all, KindCommands()...)
 	out := map[string]*cobra.Command{}

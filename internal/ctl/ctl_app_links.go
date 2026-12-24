@@ -14,16 +14,16 @@ import (
 func appLinksCmd() *cobra.Command {
 	var output string
 	cmd := &cobra.Command{
-		Use:     "links APP",
-		Aliases: []string{"link"},
+		Use:     "link APP",
+		Aliases: []string{"links"},
 		Short:   "Personal links to a restricted app: list, create, take back",
 		Long: `An app whose access is "restricted" opens for the workspace's members and for
 whoever holds one of its personal links. Each person gets their own link, with
 no account or password, and one can be taken back without touching the others.
 The link is printed once, when it is made: only a hash of its key is stored.`,
-		Example: `  capi app links orders
-  capi app links create orders --for "Maria"
-  capi app links delete orders 01a2...`,
+		Example: `  capi app link orders
+  capi app link create orders --for "Maria"
+  capi app link delete orders 01a2...`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -52,7 +52,7 @@ The link is printed once, when it is made: only a hash of its key is stored.`,
 		Use:     "create APP --for NAME",
 		Aliases: []string{"new", "add"},
 		Short:   "Make a personal link for one person (printed once)",
-		Example: `  capi app links create orders --for "Maria"`,
+		Example: `  capi app link create orders --for "Maria"`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()

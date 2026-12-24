@@ -37,7 +37,7 @@ capi infra has what concerns all of them.`,
   capi infra status -o json
   capi infra events --kind deployment --warnings
   capi infra top
-  capi infra containers
+  capi infra container
   capi infra orphans`,
 		Annotations:  annotations,
 		SilenceUsage: true,
@@ -102,11 +102,11 @@ func containersCmd() *cobra.Command {
 	var output string
 	var all bool
 	cmd := &cobra.Command{
-		Use:     "containers",
-		Aliases: []string{"container", "ps"},
+		Use:     "container",
+		Aliases: []string{"containers", "ps"},
 		Short:   "List containers (applications, jobs, code steps)",
-		Example: `  capi infra containers
-  capi infra containers --all -o json`,
+		Example: `  capi infra container
+  capi infra container --all -o json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -171,7 +171,7 @@ func containerLogsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "logs CONTAINER",
 		Short:   "Show what a container wrote",
-		Example: `  capi infra containers logs web-1a2b --tail 50`,
+		Example: `  capi infra container logs web-1a2b --tail 50`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -211,10 +211,10 @@ print what it writes. The command exits with the command's exit code. Input
 piped to capivaraflow is passed to the command. With -it the command gets a
 terminal joined to this one, as a shell or an editor needs (keys go as they
 are typed; closed after 30 minutes with nothing typed).`,
-		Example: `  capi infra containers exec web-1a2b -- ls -la /app
-  capi infra containers exec db-9f3c -u postgres -- psql -c 'select 1'
-  echo 'print(1+1)' | capi infra containers exec tools-1 -- python3 -
-  capi infra containers exec -it web-1a2b -- sh`,
+		Example: `  capi infra container exec web-1a2b -- ls -la /app
+  capi infra container exec db-9f3c -u postgres -- psql -c 'select 1'
+  echo 'print(1+1)' | capi infra container exec tools-1 -- python3 -
+  capi infra container exec -it web-1a2b -- sh`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()

@@ -93,7 +93,7 @@ func projectsCmd() *cobra.Command {
 		Example: `  capi workspace project
   capi workspace project show Billing
   capi workspace project create Billing --description "Invoices and payments"
-  capi workspace project rename Billing Finance
+  capi workspace project edit Billing --name Finance
   capi workspace project delete Finance --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -101,7 +101,7 @@ func projectsCmd() *cobra.Command {
 		},
 	}
 	outputFlag(cmd, &output)
-	cmd.AddCommand(projectGetCmd(), projectCreateCmd(), projectEditCmd(), projectRenameCmd(), projectRemoveCmd())
+	cmd.AddCommand(projectGetCmd(), projectCreateCmd(), projectEditCmd(), projectRemoveCmd())
 	return cmd
 }
 
@@ -227,18 +227,6 @@ func projectEditCmd() *cobra.Command {
 	return cmd
 }
 
-func projectRenameCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:     "rename NAME NEW-NAME",
-		Short:   "Rename a project",
-		Example: `  capi workspace project rename Billing Finance`,
-		Args:    cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return patchProject(cmd, args[0], map[string]any{"name": args[1]}, "Renamed")
-		},
-	}
-}
-
 func projectRemoveCmd() *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
@@ -277,14 +265,14 @@ func foldersCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "folders",
 		Aliases: []string{"folder"},
-		Short:   "List a project's folders; create, rename, move and delete them",
+		Short:   "List a project's folders; create, edit, move and delete them",
 		Long: `Folders organise a project's workflows. --project picks the project (default:
 the first). Folders are found by id, name or path ("Reports/Daily"). Move a
 workflow into a folder with: capi workflow move NAME --folder FOLDER.`,
 		Example: `  capi workspace folder --project Billing
   capi workspace folder create Reports --project Billing
   capi workspace folder create Daily --parent Reports
-  capi workspace folder rename Reports/Daily Everyday
+  capi workspace folder edit Reports/Daily --name Everyday
   capi workspace folder move Reports/Everyday --root
   capi workspace folder delete Everyday`,
 		Args: cobra.NoArgs,
@@ -320,7 +308,7 @@ workflow into a folder with: capi workflow move NAME --folder FOLDER.`,
 	}
 	outputFlag(cmd, &output)
 	cmd.PersistentFlags().StringVar(&projectName, "project", "", "project (default: the first)")
-	cmd.AddCommand(folderCreateCmd(&projectName), folderRenameCmd(&projectName), folderMoveCmd(&projectName), folderRemoveCmd(&projectName))
+	cmd.AddCommand(folderCreateCmd(&projectName), folderEditCmd(&projectName), folderMoveCmd(&projectName), folderRemoveCmd(&projectName))
 	return cmd
 }
 
@@ -385,18 +373,24 @@ func patchFolder(cmd *cobra.Command, projectName, ref string, body func(c *Clien
 	return nil
 }
 
-func folderRenameCmd(projectName *string) *cobra.Command {
-	return &cobra.Command{
-		Use:     "rename FOLDER NEW-NAME",
-		Short:   "Rename a folder",
-		Example: `  capi workspace folder rename Reports Monthly --project Billing`,
-		Args:    cobra.ExactArgs(2),
+func folderEditCmd(projectName *string) *cobra.Command {
+	var name string
+	cmd := &cobra.Command{
+		Use:     "edit FOLDER",
+		Short:   "Change a folder's name",
+		Example: `  capi workspace folder edit Reports --name Monthly --project Billing`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if name == "" {
+				return errors.New("nothing to change: use --name")
+			}
 			return patchFolder(cmd, *projectName, args[0], func(*Client, string) (map[string]any, error) {
-				return map[string]any{"name": args[1]}, nil
-			}, "Renamed")
+				return map[string]any{"name": name}, nil
+			}, "Updated")
 		},
 	}
+	cmd.Flags().StringVar(&name, "name", "", "new name")
+	return cmd
 }
 
 func folderMoveCmd(projectName *string) *cobra.Command {
@@ -1139,7 +1133,7 @@ infrastructure), viewer (read only). The account must exist first (an
 administrator creates it in the panel or with capi local user on the server).`,
 		Example: `  capi workspace member
   capi workspace member add ana@example.com --role editor
-  capi workspace member set-role ana@example.com viewer
+  capi workspace member edit ana@example.com --role viewer
   capi workspace member delete ana@example.com`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -1183,12 +1177,16 @@ administrator creates it in the panel or with capi local user on the server).`,
 		},
 	}
 	add.Flags().StringVar(&role, "role", "editor", "admin, editor or viewer")
+	var newRole string
 	setRole := &cobra.Command{
-		Use:     "set-role MEMBER ROLE",
+		Use:     "edit MEMBER",
 		Short:   "Change a member's role (admin, editor or viewer)",
-		Example: `  capi workspace member set-role ana@example.com viewer`,
-		Args:    cobra.ExactArgs(2),
+		Example: `  capi workspace member edit ana@example.com --role viewer`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if newRole == "" {
+				return errors.New("nothing to change: use --role admin, editor or viewer")
+			}
 			c, err := connect()
 			if err != nil {
 				return err
@@ -1197,13 +1195,14 @@ administrator creates it in the panel or with capi local user on the server).`,
 			if err != nil {
 				return err
 			}
-			if err := c.Do(cmd.Context(), "PATCH", c.ws("/members/"+url.PathEscape(m.UserID)), map[string]any{"role": args[1]}, nil); err != nil {
+			if err := c.Do(cmd.Context(), "PATCH", c.ws("/members/"+url.PathEscape(m.UserID)), map[string]any{"role": newRole}, nil); err != nil {
 				return err
 			}
-			fmt.Printf("%s is now %s.\n", args[0], args[1])
+			fmt.Printf("%s is now %s.\n", args[0], newRole)
 			return nil
 		},
 	}
+	setRole.Flags().StringVar(&newRole, "role", "", "admin, editor or viewer")
 	var yes bool
 	rm := &cobra.Command{
 		Use:     "rm MEMBER",
@@ -1247,7 +1246,7 @@ func keysCmd() *cobra.Command {
 key is kept by the server. An API key cannot create or revoke keys: that
 needs a person signed in to the panel (Settings > My account > API keys), so a leaked key
 cannot mint more.`,
-		Example: `  capi workspace key`,
+		Example: `  capi key`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()

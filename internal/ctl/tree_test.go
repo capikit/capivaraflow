@@ -14,13 +14,13 @@ func TestCommandTree(t *testing.T) {
 
 	for _, path := range []string{
 		"workflow list", "workflow show", "workflow run", "workflow export", "workflow delete", "workflow publish",
-		"workflow execution list", "workflow execution show", "workflow execution logs", "workflow execution waits approve", "workflow execution stop",
+		"workflow execution list", "workflow execution show", "workflow execution logs", "workflow execution wait approve", "workflow execution stop",
 		"workflow assistant ask", "workflow assistant interactions answer",
-		"table show", "table rows insert", "table delete", "app show", "app links create", "app media upload",
+		"table show", "table row create", "table delete", "app show", "app link create", "app media upload",
 		"workspace connection show", "workspace connection create", "workspace connection connect", "workspace provider models", "admin module",
-		"infra deployment edit", "infra deployment port-forward", "infra route list", "infra job run", "infra containers", "infra build create", "infra volume cp", "diff",
+		"infra deployment edit", "infra deployment port-forward", "infra route list", "infra job run", "infra container", "infra build create", "infra volume cp", "diff",
 		"login", "logout", "use", "status", "admin update", "admin update list",
-		"workspace list", "workspace create", "workspace member add", "workspace key", "workspace project show", "workspace folder move", "workspace audit",
+		"workspace list", "workspace create", "workspace member add", "key", "workspace member edit", "workspace folder edit", "table edit", "infra volume file delete", "workspace project show", "workspace folder move", "workspace audit",
 		"admin user disable", "admin invite delete", "admin backup create", "admin https set", "admin manifest",
 		"apply", "export", "explain", "api",
 	} {
@@ -30,7 +30,7 @@ func TestCommandTree(t *testing.T) {
 		}
 	}
 	// Aliases keep the other verbs.
-	for path, want := range map[string]string{"table get": "show", "app rm": "delete", "workflow rm": "delete", "workflow ls": "list", "table rows ls": "list", "infra deployment ls": "list", "infra route rm": "delete", "infra containers ls": "list", "workspace provider ls": "list", "workspace provider rm": "delete", "tables": "table"} {
+	for path, want := range map[string]string{"table get": "show", "app rm": "delete", "workflow rm": "delete", "workflow ls": "list", "table row ls": "list", "infra deployment ls": "list", "infra route rm": "delete", "infra container ls": "list", "workspace provider ls": "list", "workspace provider rm": "delete", "tables": "table", "app links": "link", "infra containers": "container", "workflow execution waits": "wait", "table rows": "row"} {
 		if c, _, err := root.Find(strings.Fields(path)); err != nil || c.Name() != want {
 			t.Errorf("capi %s = %v, want %s", path, c.Name(), want)
 		}
@@ -38,6 +38,13 @@ func TestCommandTree(t *testing.T) {
 	// The older top-level forms are gone.
 	for _, path := range []string{"workflows", "data", "pod", "update", "auth", "ctl", "settings"} {
 		if c, _, _ := root.Find(strings.Fields(path)); c != nil && c != root {
+			t.Errorf("capi %s still answers", path)
+		}
+	}
+	// One verb for one thing: these said the same as edit, create or delete.
+	for _, path := range []string{"table alter", "table row insert", "table row update", "workflow rename", "workspace project rename",
+		"workspace folder rename", "workspace member set-role", "workspace key", "infra volume remove", "infra volume read"} {
+		if _, rest, err := root.Find(strings.Fields(path)); err == nil && len(rest) == 0 {
 			t.Errorf("capi %s still answers", path)
 		}
 	}

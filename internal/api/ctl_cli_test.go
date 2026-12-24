@@ -192,7 +192,7 @@ func TestCtlParity(t *testing.T) {
 
 	// Projects and folders.
 	ctlOK(t, "workspace", "project", "create", "Billing", "--description", "money")
-	ctlOK(t, "workspace", "project", "rename", "Billing", "Finance")
+	ctlOK(t, "workspace", "project", "edit", "Billing", "--name", "Finance")
 	has(t, ctlOK(t, "workspace", "project"), "Finance", "General")
 	ctlOK(t, "workspace", "folder", "create", "Reports", "--project", "Finance")
 	ctlOK(t, "workspace", "folder", "create", "Daily", "--parent", "Reports", "--project", "Finance")
@@ -210,10 +210,10 @@ func TestCtlParity(t *testing.T) {
 	has(t, ctlOK(t, "workflow", "restore", "Report", "1"), "version 1")
 	ctlFails(t, "no version", "workflow", "restore", "Report", "9")
 	ctlOK(t, "workflow", "edit", "Report", "--description", "the daily one")
-	ctlOK(t, "workflow", "rename", "Report", "Daily report")
+	ctlOK(t, "workflow", "edit", "Report", "--name", "Daily report")
 	ctlOK(t, "workflow", "move", "Daily report", "--root")
 	ctlFails(t, "not empty", "workspace", "folder", "rm", "Reports", "--project", "Finance")
-	ctlOK(t, "workspace", "folder", "rename", "Reports/Daily", "Everyday", "--project", "Finance")
+	ctlOK(t, "workspace", "folder", "edit", "Reports/Daily", "--name", "Everyday", "--project", "Finance")
 	ctlOK(t, "workspace", "folder", "move", "Everyday", "--root", "--project", "Finance")
 	has(t, ctlOK(t, "workspace", "folder", "--project", "Finance"), "Everyday", "Reports")
 	ctlOK(t, "workspace", "folder", "rm", "Everyday", "--project", "Finance")
@@ -240,17 +240,17 @@ func TestCtlParity(t *testing.T) {
 	// Data tables.
 	csv := write("quotes.csv", "coin,price\nUSD,5.4\nEUR,6.1\n")
 	has(t, ctlOK(t, "table", "import", "quotes", csv, "--create"), "Imported 2")
-	has(t, ctlOK(t, "table", "rows", "insert", "quotes", "--set", "coin=GBP", "--set", "price=7"), "Inserted 1")
-	has(t, ctlIn(t, `[{"coin":"JPY"},{"coin":"CHF"}]`, "table", "rows", "insert", "quotes", "-f", "-"), "Inserted 2")
-	has(t, ctlOK(t, "table", "rows", "update", "quotes", "1", "--set", "price=5.5"), "Updated row 1")
-	ctlOK(t, "table", "rows", "rm", "quotes", "4", "5")
-	rows := ctlOK(t, "table", "rows", "ls", "quotes", "--sort", "id")
+	has(t, ctlOK(t, "table", "row", "create", "quotes", "--set", "coin=GBP", "--set", "price=7"), "Created 1")
+	has(t, ctlIn(t, `[{"coin":"JPY"},{"coin":"CHF"}]`, "table", "row", "create", "quotes", "-f", "-"), "Created 2")
+	has(t, ctlOK(t, "table", "row", "edit", "quotes", "1", "--set", "price=5.5"), "Updated row 1")
+	ctlOK(t, "table", "row", "rm", "quotes", "4", "5")
+	rows := ctlOK(t, "table", "row", "ls", "quotes", "--sort", "id")
 	has(t, rows, "USD", "5.5", "GBP")
 	if strings.Contains(rows, "JPY") {
 		t.Fatalf("deleted rows listed:\n%s", rows)
 	}
-	has(t, ctlOK(t, "table", "rows", "ls", "quotes", "--where", `[{"column":"coin","op":"eq","value":"EUR"}]`, "-o", "json"), `"coin": "EUR"`)
-	ctlOK(t, "table", "alter", "quotes", "--rename", "price=bid", "--add", "note:text")
+	has(t, ctlOK(t, "table", "row", "ls", "quotes", "--where", `[{"column":"coin","op":"eq","value":"EUR"}]`, "-o", "json"), `"coin": "EUR"`)
+	ctlOK(t, "table", "edit", "quotes", "--rename", "price=bid", "--add", "note:text")
 	has(t, ctlOK(t, "table", "get", "quotes"), "bid", "note")
 	has(t, ctlOK(t, "table", "export", "quotes"), "id,coin", "USD")
 	out := filepath.Join(dir, "out.csv")
@@ -320,13 +320,13 @@ func TestCtlParity(t *testing.T) {
 	ctlFails(t, "not allowed", "workspace", "project", "create", "Nope")
 	has(t, ctlOK(t, "workspace", "project"), "Finance")
 	t.Setenv("CAPIVARAFLOW_TOKEN", admin)
-	ctlOK(t, "workspace", "member", "set-role", "ana@example.com", "editor")
+	ctlOK(t, "workspace", "member", "edit", "ana@example.com", "--role", "editor")
 	has(t, ctlOK(t, "workspace", "member"), "editor")
 	ctlOK(t, "workspace", "member", "rm", "Ana", "--yes")
 
 	// Keys, modules, users, audit; minting keys and installing modules stay
 	// with a person signed in to the panel.
-	has(t, ctlOK(t, "workspace", "key"), "laptop", "lf_")
+	has(t, ctlOK(t, "key"), "laptop", "lf_")
 	ctlOK(t, "admin", "module")
 	has(t, ctlOK(t, "admin", "user"), "admin@example.com", "ana@example.com")
 	audit := ctlOK(t, "workspace", "audit", "--limit", "200")

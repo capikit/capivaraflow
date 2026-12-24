@@ -180,11 +180,11 @@ Create a table with capi table create, or with a "table:" file and capi apply
   capi table --project none                  # tables in no project
   capi table create quotes --column coin:text --column price:number --project Finance
   capi table move quotes --project Finance --folder Reports
-  capi table rows list quotes --where '[{"column":"coin","op":"eq","value":"USD"}]' --sort -id
-  capi table rows insert quotes --set coin=USD --set price=5.42
+  capi table row list quotes --where '[{"column":"coin","op":"eq","value":"USD"}]' --sort -id
+  capi table row create quotes --set coin=USD --set price=5.42
   capi table import quotes quotes.csv --create
   capi table export quotes -o quotes.csv
-  capi table alter quotes --rename price=bid --drop note`,
+  capi table edit quotes --rename price=bid --drop note`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return delegate(cmd, listCmd(), []string{"tables"}, map[string]string{"output": output, "project": projectName})
@@ -341,12 +341,12 @@ apps that use it keep working.`,
 func tableAlterCmd() *cobra.Command {
 	var add, drop, rename []string
 	cmd := &cobra.Command{
-		Use:   "alter NAME",
+		Use:   "edit NAME",
 		Short: "Add, rename or drop columns",
 		Long: `Changes a table's columns. Types: text, number, boolean, date, json (see:
 capi explain table). Dropping a column deletes its values.`,
-		Example: `  capi table alter quotes --add source:text --add when:date
-  capi table alter quotes --rename price=bid --drop note`,
+		Example: `  capi table edit quotes --add source:text --add when:date
+  capi table edit quotes --rename price=bid --drop note`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ch := map[string]any{}
@@ -420,16 +420,17 @@ func tableDropCmd() *cobra.Command {
 
 func tableRowsCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "rows",
-		Short: "List, insert, update and delete a table's rows",
+		Use:     "row",
+		Aliases: []string{"rows"},
+		Short:   "List, create, edit and delete a table's rows",
 		Long: `Values given with --set KEY=VALUE are read as JSON when they are valid JSON
 (numbers, true/false, null, objects, lists, "quoted text"); anything else is
 text. Quote to keep digits as text: --set code='"007"'.`,
-		Example: `  capi table rows list quotes --limit 10 --sort -id
-  capi table rows insert quotes --set coin=USD --set price=5.42
-  capi table rows insert quotes -f rows.json
-  capi table rows update quotes 12 --set price=5.5
-  capi table rows delete quotes 12 13`,
+		Example: `  capi table row list quotes --limit 10 --sort -id
+  capi table row create quotes --set coin=USD --set price=5.42
+  capi table row create quotes -f rows.json
+  capi table row edit quotes 12 --set price=5.5
+  capi table row delete quotes 12 13`,
 	}
 	cmd.AddCommand(tableRowsListCmd(), tableRowsInsertCmd(), tableRowsUpdateCmd(), tableRowsDeleteCmd())
 	return cmd
@@ -442,8 +443,8 @@ func tableRowsListCmd() *cobra.Command {
 		Use:     "ls TABLE",
 		Aliases: []string{"list"},
 		Short:   "List rows (filter with --where, order with --sort)",
-		Example: `  capi table rows list quotes --sort -id --limit 5
-  capi table rows list quotes --where '[{"column":"price","op":"gt","value":5}]' -o json`,
+		Example: `  capi table row list quotes --sort -id --limit 5
+  capi table row list quotes --where '[{"column":"price","op":"gt","value":5}]' -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -515,10 +516,10 @@ func tableRowsInsertCmd() *cobra.Command {
 	var sets []string
 	var data, file string
 	cmd := &cobra.Command{
-		Use:   "insert TABLE",
-		Short: "Insert a row (--set) or rows (a JSON/YAML object or list, --data or -f)",
-		Example: `  capi table rows insert quotes --set coin=USD --set price=5.42
-  echo '[{"coin":"EUR","price":6.1},{"coin":"GBP","price":7}]' | capi table rows insert quotes -f -`,
+		Use:   "create TABLE",
+		Short: "Add a row (--set) or rows (a JSON/YAML object or list, --data or -f)",
+		Example: `  capi table row create quotes --set coin=USD --set price=5.42
+  echo '[{"coin":"EUR","price":6.1},{"coin":"GBP","price":7}]' | capi table row create quotes -f -`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			body, err := readDoc(data, file)
@@ -548,7 +549,7 @@ func tableRowsInsertCmd() *cobra.Command {
 			for i, r := range rows {
 				ids[i] = fmt.Sprint(r["id"])
 			}
-			fmt.Printf("Inserted %d row(s) into %q: id %s\n", len(rows), args[0], strings.Join(ids, ", "))
+			fmt.Printf("Created %d row(s) in %q: id %s\n", len(rows), args[0], strings.Join(ids, ", "))
 			return nil
 		},
 	}
@@ -562,9 +563,9 @@ func tableRowsUpdateCmd() *cobra.Command {
 	var sets []string
 	var data, file string
 	cmd := &cobra.Command{
-		Use:     "update TABLE ID",
+		Use:     "edit TABLE ID",
 		Short:   "Change columns of a row",
-		Example: `  capi table rows update quotes 12 --set price=5.5 --set note=null`,
+		Example: `  capi table row edit quotes 12 --set price=5.5 --set note=null`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			body, err := readDoc(data, file)
@@ -604,7 +605,7 @@ func tableRowsDeleteCmd() *cobra.Command {
 		Use:     "rm TABLE ID...",
 		Aliases: []string{"delete", "remove"},
 		Short:   "Delete rows by id",
-		Example: `  capi table rows delete quotes 12 13`,
+		Example: `  capi table row delete quotes 12 13`,
 		Args:    cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -763,7 +764,7 @@ are under capi infra.`,
 		Use:   "access SLUG internal|restricted|public",
 		Short: "Change who can open an app",
 		Long: `internal: members of the workspace, signed in. restricted: whoever holds a
-personal link (capi app links). public: anyone with the address.`,
+personal link (capi app link). public: anyone with the address.`,
 		Example: `  capi app access prices public`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {

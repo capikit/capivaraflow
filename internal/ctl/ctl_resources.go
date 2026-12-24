@@ -169,7 +169,7 @@ are edited as YAML files: capi export NAME, then capi apply -f FILE.`,
 	}
 	outputFlag(cmd, &output)
 	cmd.Flags().StringVar(&projectName, "project", "", "only workflows of this project")
-	cmd.AddCommand(workflowCreateCmd(), workflowEditCmd(), workflowRenameCmd(), workflowMoveCmd(), workflowPublishCmd(),
+	cmd.AddCommand(workflowCreateCmd(), workflowEditCmd(), workflowMoveCmd(), workflowPublishCmd(),
 		workflowActivateCmd(true), workflowActivateCmd(false), workflowVersionsCmd(), workflowResourcesCmd(), workflowPlanCmd(), workflowRestoreCmd(), workflowRemoveCmd())
 	return cmd
 }
@@ -267,18 +267,6 @@ func workflowEditCmd() *cobra.Command {
 	cmd.Flags().StringVar(&description, "description", "", "new description")
 	cmd.Flags().StringVar(&errorWorkflow, "error-workflow", "", `workflow called when a run fails (it starts at "When a workflow fails"); "" clears it`)
 	return cmd
-}
-
-func workflowRenameCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:     "rename NAME NEW-NAME",
-		Short:   "Rename a workflow",
-		Example: `  capi workflow rename "Daily report" "Morning report"`,
-		Args:    cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return patchWorkflow(cmd, args[0], map[string]any{"name": args[1]}, "Renamed")
-		},
-	}
 }
 
 func patchWorkflow(cmd *cobra.Command, ref string, body map[string]any, done string) error {
