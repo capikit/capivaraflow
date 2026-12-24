@@ -94,6 +94,10 @@
 		{ kind: 'anthropic', name: 'Claude', note: 'agent.setup.anthropic' },
 		{ kind: 'openai', name: 'OpenAI', note: 'agent.setup.openai' },
 		{ kind: 'nvidia', name: 'NVIDIA', note: 'agent.setup.nvidia' },
+		{ kind: 'groq', name: 'Groq', note: 'agent.setup.groq' },
+		{ kind: 'gemini', name: 'Gemini', note: 'agent.setup.gemini' },
+		{ kind: 'cerebras', name: 'Cerebras', note: 'agent.setup.cerebras' },
+		{ kind: 'openrouter', name: 'OpenRouter', note: 'agent.setup.openrouter' },
 		{ kind: 'ollama', name: 'Ollama', note: 'agent.setup.ollama' }
 	];
 	// A provider this browser remembers but the workspace does not have (one

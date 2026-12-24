@@ -249,7 +249,7 @@ Not planned now (2026-12-14): capivaraflow runs on one server for one team.
   projects and nested folders.
 - **Assistant**: tools and modes (plan/ask/auto) with risk-based approvals; subagents
   (researcher, tester, reviewer); summaries of long conversations; providers:
-  Anthropic, OpenAI-compatible, Ollama, NVIDIA, ChatGPT via Codex CLI, Claude plans via
+  Anthropic, OpenAI-compatible, Ollama, NVIDIA, Groq, Gemini, Cerebras, OpenRouter, ChatGPT via Codex CLI, Claude plans via
   Claude Code CLI, Google AI plans via Antigravity CLI, OpenCode; a workspace assistant
   on every screen and agent rooms; stored turns (why a turn ended); the model loop
   optionally in a process of its own (`roles.assistant`); scenarios that measure it

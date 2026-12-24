@@ -223,14 +223,15 @@ const NvidiaBaseURL = "https://integrate.api.nvidia.com/v1"
 
 // Build constructs a provider from its configuration.
 func Build(kind, baseURL, apiKey, model string) (Provider, error) {
+	if url, ok := hostedURLs[kind]; ok {
+		if baseURL == "" {
+			baseURL = url
+		}
+		return NewOpenAICompat(kind, baseURL, apiKey, model), nil
+	}
 	switch kind {
 	case "anthropic":
 		return NewAnthropic(apiKey, baseURL, model), nil
-	case "openai":
-		if baseURL == "" {
-			baseURL = "https://api.openai.com/v1"
-		}
-		return NewOpenAICompat("openai", baseURL, apiKey, model), nil
 	case "ollama":
 		if baseURL == "" {
 			baseURL = "http://localhost:11434"
@@ -244,11 +245,6 @@ func Build(kind, baseURL, apiKey, model string) (Provider, error) {
 		return NewClaudeCode(baseURL, model), nil
 	case "antigravity":
 		return NewAntigravity(baseURL, model), nil
-	case "nvidia":
-		if baseURL == "" {
-			baseURL = NvidiaBaseURL
-		}
-		return NewOpenAICompat("nvidia", baseURL, apiKey, model), nil
 	case "openai_compat":
 		if baseURL == "" {
 			return nil, errors.New("base URL is required for OpenAI-compatible providers")

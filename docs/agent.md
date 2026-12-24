@@ -154,7 +154,7 @@ never sent to models. The UI shows it as a collapsible block.
 
 `llm.Kinds` (`internal/llm/kinds.go`) describes every provider kind: name, whether it
 needs a key or a base URL, a model hint, and its **access**:
-- `api`: official HTTP APIs (Anthropic, OpenAI, NVIDIA, Ollama, OpenAI-compatible) that
+- `api`: official HTTP APIs (Anthropic, OpenAI, NVIDIA, Groq, Gemini through Google AI Studio, Cerebras, OpenRouter, Ollama, OpenAI-compatible; the hosted ones that speak OpenAI's chat API are one table, `hostedURLs` in `internal/llm/kinds.go`: a new one is a line there and a line in `Kinds`) that
   need only a key or a server address;
 - `cli`: coding tools installed on the server that capivaraflow adapts (Codex CLI, Claude Code
   CLI, Antigravity CLI, OpenCode),
@@ -274,7 +274,7 @@ The browser remembers the last choice. A remembered provider the workspace no lo
 has (deleted, or saved for another server) is forgotten and the workspace's default
 answers; the server refuses a message naming a provider that does not exist (400 on
 `providerId`) before keeping it or starting the turn. With no provider at all the panel
-says what a provider is and where to get one (Claude, OpenAI, NVIDIA, Ollama), keeps the
+says what a provider is and where to get one (Claude, OpenAI, NVIDIA, Groq, Gemini, Cerebras, OpenRouter, Ollama), keeps the
 message box shut, and links to `/settings/workspace#providers`, which opens the form to
 add one (`lib/settings-links.ts`; the tour, the model menu and the canvas use the same
 link).
@@ -292,7 +292,7 @@ silent) and has sent nothing yet. Context windows are read for the first.
 | Provider | Field set |
 |---|---|
 | Anthropic | `output_config.effort` on models with adaptive thinking (`off` becomes `low`) |
-| OpenAI and NVIDIA | `reasoning_effort` (`off` is `none`, `max` is `high`) |
+| OpenAI, NVIDIA and the other hosted services (`llm.Hosted`) | `reasoning_effort` (`off` is `none`, `max` is `high`) |
 | llama.cpp and Ollama | the same, plus `chat_template_kwargs.enable_thinking=false` when off (Qwen3 and similar), which makes small local models much faster |
 
 OpenAI-compatible providers get no reasoning field unless the user picks a level. So

@@ -33,7 +33,7 @@ var ctxCache sync.Map // baseURL|model -> ctxEntry
 // /api/show with the model's num_ctx (its default is small when unset). Cloud
 // APIs return 0. Answers are cached for ten minutes.
 func (o *OpenAICompat) ContextWindow(ctx context.Context, model string) int {
-	if o.kind == "openai" || o.kind == "nvidia" {
+	if Hosted(o.kind) {
 		return 0
 	}
 	if model == "" {

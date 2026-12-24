@@ -50,3 +50,29 @@ func TestStreamModels(t *testing.T) {
 		t.Fatal("Models")
 	}
 }
+
+// Every hosted service is built at its own address from a key alone, and
+// a base URL given by hand wins.
+func TestHostedKinds(t *testing.T) {
+	for _, kind := range []string{"openai", "nvidia", "groq", "gemini", "cerebras", "openrouter"} {
+		info, ok := Kind(kind)
+		if !ok || info.Key != "required" || info.BaseURL != "none" || !Hosted(kind) {
+			t.Fatalf("%s: %+v", kind, info)
+		}
+		p, err := Build(kind, "", "k", "m")
+		if err != nil {
+			t.Fatal(kind, err)
+		}
+		o, ok := p.(*OpenAICompat)
+		if !ok || o.Kind() != kind || o.baseURL != hostedURLs[kind] || !o.listed() || o.ContextWindow(context.Background(), "m") != 0 {
+			t.Fatalf("%s: %+v", kind, p)
+		}
+	}
+	p, _ := Build("groq", "https://proxy.example.com/v1", "k", "")
+	if p.(*OpenAICompat).baseURL != "https://proxy.example.com/v1" {
+		t.Fatal("a base URL given by hand must win")
+	}
+	if Hosted("ollama") || Hosted("openai_compat") || Hosted("anthropic") {
+		t.Fatal("local servers are not hosted services")
+	}
+}
