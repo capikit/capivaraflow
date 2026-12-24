@@ -84,3 +84,43 @@ func lastText(req llm.Request) string {
 	}
 	return b.String()
 }
+
+// A turn that ends with pages of the site missing is sent on by itself, and
+// ends when nothing more is asked of it.
+func TestSiteOfTheDocumentationGoesOn(t *testing.T) {
+	f := setup(t)
+	var parts []llm.Part
+	for i, p := range []string{"agent", "cli", "nodes", "security"} {
+		parts = append(parts, call(string(rune('a'+i)), "product_docs", map[string]any{"page": p, "part": 1}))
+	}
+	say := func(s string) llm.Message {
+		return llm.Message{Role: "assistant", Parts: []llm.Part{{Type: "text", Text: s}}}
+	}
+	save := func(id string) llm.Message { // the first one is answered with the guide
+		return llm.Message{Role: "assistant", Parts: []llm.Part{call(id, "save_app", map[string]any{"app": map[string]any{"name": "Docs", "pages": []any{
+			map[string]any{"title": "Home", "blocks": []any{map[string]any{"type": "text", "props": map[string]any{"text": "Hello"}}}}}}})}}
+	}
+	turns := []llm.Message{{Role: "assistant", Parts: parts}, save("s1"), save("s2")}
+	for range 9 {
+		turns = append(turns, say("Done."))
+	}
+	model := &scripted{turns: turns}
+	a := agent.New(f.st, f.eng, model, f.bus, f.log)
+	done := make(chan error, 1)
+	if _, err := a.Send(*f.u, *f.wf, f.conv, "a site with the documentation", agent.Options{Mode: domain.AgentAuto, OnDone: func(err error) { done <- err }}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the turn did not end")
+	}
+	model.mu.Lock()
+	defer model.mu.Unlock()
+	if len(model.seen) != 12 || !strings.Contains(lastText(model.seen[4]), "The site is not finished") {
+		t.Fatalf("asked %d times; the fifth: %s", len(model.seen), lastText(model.seen[min(4, len(model.seen)-1)]))
+	}
+}

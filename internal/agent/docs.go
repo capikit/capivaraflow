@@ -287,22 +287,22 @@ func (r *run) docsThin(a domain.App) string {
 	pages := docPages()
 	var thin []string
 	for _, p := range a.Pages {
-		sections, ok := r.docsRead[p.Path]
-		if !ok || !userDocs[p.Path] {
+		doc := p.Path
+		for n := range r.docsRead {
+			if aboutDoc(p.Path, n) {
+				doc = n
+			}
+		}
+		sections, ok := r.docsRead[doc]
+		if !ok || !userDocs[doc] {
 			continue
 		}
 		read := 0
 		for title := range sections {
-			text, _ := docSection(pages[p.Path], title)
+			text, _ := docSection(pages[doc], title)
 			read += len(text)
 		}
-		written := 0
-		for _, b := range p.AllBlocks() {
-			if words(b) {
-				t, _ := b.Props["text"].(string)
-				written += len(t)
-			}
-		}
+		written := wordsOn(p)
 		if want := min(read/thinShare, fullPage); written < want {
 			thin = append(thin, fmt.Sprintf("/%s (%d characters, from %d read: at least %d)", p.Path, written, read, want))
 		}
@@ -311,4 +311,69 @@ func (r *run) docsThin(a domain.App) string {
 		return ""
 	}
 	return "Written as a summary, not in full: " + strings.Join(thin, ", ") + ". Save each again with save_app_page: every section the reader needs, with its steps, tables, commands and examples."
+}
+
+// wordsOn counts the characters of a page's text blocks.
+func wordsOn(p domain.AppPage) int {
+	n := 0
+	for _, b := range p.AllBlocks() {
+		if words(b) {
+			t, _ := b.Props["text"].(string)
+			n += len(t)
+		}
+	}
+	return n
+}
+
+// siteDocs is how many documentation pages a turn reads before the app it
+// saves is taken for a site of the documentation, not a page about one subject.
+const siteDocs = 4
+
+// docsNext sends a turn that wrote a site of the documentation back to the
+// next page it left out or only summarised, one page at a time and once for
+// each, instead of letting it end on a site called complete. "" when nothing
+// is left, or the turn was about something else.
+func (r *run) docsNext() string {
+	r.docsMu.Lock()
+	defer r.docsMu.Unlock()
+	if r.sub != nil || r.docsSite == nil || len(r.docsRead) < siteDocs {
+		return ""
+	}
+	pages := docPages()
+	names := make([]string, 0, len(userDocs))
+	for n := range userDocs {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		want := min(len(pages[n])/thinShare, fullPage)
+		at, written := "", 0
+		for _, p := range r.docsSite.Pages {
+			if aboutDoc(p.Path, n) {
+				at, written = p.Path, wordsOn(p)
+				break
+			}
+		}
+		if written >= want || r.docsAsked[n] {
+			continue
+		}
+		if r.docsAsked == nil {
+			r.docsAsked = map[string]bool{}
+		}
+		r.docsAsked[n] = true
+		state := fmt.Sprintf("no page of the site has the path of the documentation page %q", n)
+		where := fmt.Sprintf("the page of the site about it (a new one at /%s if there is none)", n)
+		if at != "" {
+			state = fmt.Sprintf("/%s holds %d characters of the documentation page %q, which has %d", at, written, n, len(pages[n]))
+			where = "/" + at + " (same path)"
+		}
+		return fmt.Sprintf("(From capivaraflow, not from the person.) The site is not finished: %s. Do only this one now: read %q with product_docs, all its parts or sections, then write %s in full with save_app_page, at least %d characters in the site's language: every section a reader needs, with its steps, tables, commands and examples. Then tell the person in one line what you added, and the site's address. If the person asked for a short text, change nothing and say so in one line.", state, n, where, want)
+	}
+	return ""
+}
+
+// aboutDoc says whether a page's path names a documentation page: the same
+// word, or its beginning (/infra for infrastructure).
+func aboutDoc(path, doc string) bool {
+	return path == doc || len(path) >= 3 && strings.HasPrefix(doc, path) || strings.HasPrefix(path, doc+"-")
 }

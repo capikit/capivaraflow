@@ -176,6 +176,8 @@ type run struct {
 	inspected map[string]bool
 	docsMu    sync.Mutex
 	docsRead  map[string]map[string]bool // product_docs pages read in this turn -> their sections
+	docsSite  *domain.App                // the app saved last in this turn
+	docsAsked map[string]bool            // documentation pages the turn was sent back for
 	guideRead atomic.Bool                // the app guide was given in this turn
 	asked     []string                   // what the person asked so far, while the workflow is unnamed
 	sub       *subState                  // set when this run is a subagent

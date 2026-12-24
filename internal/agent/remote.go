@@ -208,6 +208,10 @@ func (s *Assistants) answer(h host, f frame) frame {
 			return fail(err)
 		}
 		return fail(h.Save(in.Role, in.Parts, in.Kind, in.Model, in.Usage))
+	case "left":
+		next, err := h.Left()
+		out.Body = body(next)
+		return fail(err)
 	case "emit":
 		var in wireEmit
 		if err := json.Unmarshal(f.Body, &in); err != nil {
@@ -455,6 +459,15 @@ func (h *remoteHost) Compact(fixed int, force bool) error {
 func (h *remoteHost) Save(role string, parts []llm.Part, kind, model string, u llm.Usage) error {
 	_, err := h.ask(h.ctx, h.turn, "save", wireSave{Role: role, Parts: parts, Kind: kind, Model: model, Usage: u})
 	return err
+}
+
+func (h *remoteHost) Left() (string, error) {
+	f, err := h.ask(h.ctx, h.turn, "left", nil)
+	if err != nil {
+		return "", err
+	}
+	var next string
+	return next, json.Unmarshal(f.Body, &next)
 }
 
 func (h *remoteHost) Emit(event string, payload map[string]any) {

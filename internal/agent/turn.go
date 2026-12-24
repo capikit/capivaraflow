@@ -34,6 +34,9 @@ type host interface {
 	// Call runs a tool and returns its result; cutOff marks a call the
 	// model's answer was cut before completing.
 	Call(c llm.Part, cutOff bool) llm.Part
+	// Left is what the turn still owes when the model says it is done: the
+	// next thing to do, or "" to let it end.
+	Left() (string, error)
 	// Warn logs something that went wrong without ending the turn.
 	Warn(msg string, args ...any)
 }
@@ -117,6 +120,8 @@ func (l *local) Call(c llm.Part, cutOff bool) llm.Part {
 	r.emit("agent.tool", map[string]any{"id": c.ID, "name": c.Name, "status": status})
 	return llm.Part{Type: "tool_result", ID: c.ID, Name: c.Name, Content: out, IsError: isErr, Meta: r.takeSubMeta(c.ID)}
 }
+
+func (l *local) Left() (string, error) { return l.r.docsNext(), nil }
 
 func (l *local) Warn(msg string, args ...any) {
 	l.r.a.log.Warn(msg, append([]any{"conversation", l.r.conv.ID}, args...)...)
@@ -262,8 +267,18 @@ func runTurn(h host) error {
 				calls = append(calls, part)
 			}
 		}
-		if len(calls) == 0 || resp.StopReason == "refusal" {
+		if resp.StopReason == "refusal" {
 			return nil
+		}
+		if len(calls) == 0 {
+			next, err := h.Left()
+			if err != nil || next == "" {
+				return err
+			}
+			if err := h.Save("user", []llm.Part{{Type: "text", Text: next, Hidden: true}}, "", "", llm.Usage{}); err != nil {
+				return err
+			}
+			continue
 		}
 		cutOff := resp.StopReason == "max_tokens"
 		results := make([]llm.Part, len(calls))
