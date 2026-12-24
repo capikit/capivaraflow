@@ -41,7 +41,7 @@ Agents that cannot sign in through a browser (a server, a CI job) use a key made
    ```
 
 The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
-2025-06-18), answering each POST with JSON.
+2026-07-28), through the official Go SDK, answering each POST with JSON.
 
 ## Tools
 

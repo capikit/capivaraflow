@@ -4,15 +4,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"runtime/debug"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"capivaraflow/internal/agent"
 	"capivaraflow/internal/auth"
@@ -23,8 +27,9 @@ import (
 )
 
 // The MCP endpoint lets external agents (Claude Code, Codex, OpenCode, ...)
-// control capivaraflow: read, write and run workflows. It speaks MCP over
-// streamable HTTP (JSON answers, no server-sent stream).
+// control capivaraflow: read, write and run workflows. The official MCP SDK
+// speaks the protocol (streamable HTTP, JSON answers, no session kept); who
+// may enter and what each tool does is here.
 //
 // Security:
 //   - Only API keys with the "mcp" scope are accepted (Authorization: Bearer);
@@ -36,10 +41,6 @@ import (
 //     authentication, role checks, validation and audit log (via "mcp").
 //   - Secrets never leave: connections are listed by name, workflow files
 //     carry no secret settings, and keys cannot create keys or users.
-
-const mcpProtocol = "2025-06-18"
-
-var mcpProtocols = map[string]bool{"2024-11-05": true, "2025-03-26": true, "2025-06-18": true}
 
 const mcpInstructions = `capivaraflow builds and runs automations (workflows).
 
@@ -59,6 +60,19 @@ type mcpTool struct {
 	InputSchema map[string]any `json:"inputSchema"`
 	Annotations map[string]any `json:"annotations"`
 	write       bool
+}
+
+// sdk is the tool as the MCP SDK describes it.
+func (t mcpTool) sdk() *mcp.Tool {
+	// A hint left out stays out: the protocol then assumes the worst.
+	hint := func(name string) *bool {
+		if v, ok := t.Annotations[name].(bool); ok {
+			return &v
+		}
+		return nil
+	}
+	return &mcp.Tool{Name: t.Name, Title: t.Title, Description: t.Description, InputSchema: t.InputSchema,
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: !t.write, DestructiveHint: hint("destructiveHint"), OpenWorldHint: hint("openWorldHint")}}
 }
 
 func obj(props map[string]any, required ...string) map[string]any {
@@ -264,7 +278,7 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "sign in (MCP authorization), or send an API key with the mcp scope: Authorization: Bearer <key>")
 		return
 	}
-	user, key, err := s.Store.APIKeyUser(r.Context(), auth.HashToken(strings.TrimPrefix(h, "Bearer ")))
+	_, key, err := s.Store.APIKeyUser(r.Context(), auth.HashToken(strings.TrimPrefix(h, "Bearer ")))
 	if err != nil {
 		w.Header().Set("WWW-Authenticate", s.mcpChallenge(r, true))
 		writeError(w, http.StatusUnauthorized, "unauthorized", "unknown or expired API key")
@@ -274,114 +288,63 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "scope", "this API key has no MCP access; create one with it in Settings > API keys")
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "could not read the request")
-		return
-	}
-	var msgs []json.RawMessage
-	single := !bytes.HasPrefix(bytes.TrimSpace(body), []byte("["))
-	if single {
-		msgs = []json.RawMessage{body}
-	} else if err := json.Unmarshal(body, &msgs); err != nil {
-		writeJSON(w, http.StatusOK, rpcErr(nil, -32700, "parse error"))
-		return
-	}
-	var out []any
-	for _, raw := range msgs {
-		var m struct {
-			ID     json.RawMessage `json:"id"`
-			Method string          `json:"method"`
-			Params json.RawMessage `json:"params"`
-		}
-		if err := json.Unmarshal(raw, &m); err != nil {
-			out = append(out, rpcErr(nil, -32700, "parse error"))
+	// Every client may read JSON, which is all this endpoint answers; simple
+	// ones do not say so.
+	r.Header.Set("Accept", "application/json, text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	srv := s.mcpServer(r, key.ReadOnly)
+	mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{
+		Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 2 << 20,
+		// Its check refuses a public name arriving over loopback, which is how
+		// a reverse proxy on this machine calls; the origins above and the key
+		// do that work.
+		DisableLocalhostProtection: true,
+	}).ServeHTTP(w, r)
+}
+
+// mcpServer offers the tools a key may use, for one request.
+func (s *Server) mcpServer(r *http.Request, readOnly bool) *mcp.Server {
+	srv := mcp.NewServer(&mcp.Implementation{Name: "capivaraflow", Title: "capivaraflow", Version: s.Version},
+		&mcp.ServerOptions{Instructions: mcpInstructions, Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}, PageSize: 1000})
+	for _, t := range mcpTools() {
+		if readOnly && t.write {
 			continue
 		}
-		if len(m.ID) == 0 {
-			continue // a notification
-		}
-		out = append(out, s.mcpMessage(r, user.ID, key.ReadOnly, m.ID, m.Method, m.Params))
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	switch {
-	case len(out) == 0:
-		w.WriteHeader(http.StatusAccepted)
-	case single:
-		writeJSON(w, http.StatusOK, out[0])
-	default:
-		writeJSON(w, http.StatusOK, out)
-	}
-}
-
-func rpcErr(id json.RawMessage, code int, msg string) map[string]any {
-	return map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": code, "message": msg}}
-}
-
-func rpcOK(id json.RawMessage, v any) map[string]any {
-	return map[string]any{"jsonrpc": "2.0", "id": id, "result": v}
-}
-
-func (s *Server) mcpMessage(r *http.Request, userID string, readOnly bool, id json.RawMessage, method string, params json.RawMessage) any {
-	switch method {
-	case "initialize":
-		var p struct {
-			ProtocolVersion string `json:"protocolVersion"`
-		}
-		_ = json.Unmarshal(params, &p)
-		v := mcpProtocol
-		if mcpProtocols[p.ProtocolVersion] {
-			v = p.ProtocolVersion
-		}
-		return rpcOK(id, map[string]any{
-			"protocolVersion": v,
-			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "capivaraflow", "title": "capivaraflow", "version": s.Version},
-			"instructions":    mcpInstructions,
+		srv.AddTool(t.sdk(), func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			args := map[string]any{}
+			if len(req.Params.Arguments) > 0 {
+				if err := json.Unmarshal(req.Params.Arguments, &args); err != nil || args == nil {
+					return mcpText("the arguments must be an object", true), nil
+				}
+			}
+			text, err := guardPanic(func() (string, error) { return s.mcpTool(r, t.Name, args) })
+			if err != nil {
+				return mcpText(err.Error(), true), nil
+			}
+			const limit = 200 << 10
+			if len(text) > limit {
+				text = strings.ToValidUTF8(text[:limit], "") + "\n... (cut at 200 KB)"
+			}
+			return mcpText(text, false), nil
 		})
-	case "ping":
-		return rpcOK(id, map[string]any{})
-	case "tools/list":
-		var list []mcpTool
-		for _, t := range mcpTools() {
-			if readOnly && t.write {
-				continue
-			}
-			list = append(list, t)
-		}
-		return rpcOK(id, map[string]any{"tools": list})
-	case "tools/call":
-		var p struct {
-			Name      string         `json:"name"`
-			Arguments map[string]any `json:"arguments"`
-		}
-		if err := json.Unmarshal(params, &p); err != nil {
-			return rpcErr(id, -32602, "invalid params")
-		}
-		var tool *mcpTool
-		for _, t := range mcpTools() {
-			if t.Name == p.Name {
-				tool = &t
-				break
-			}
-		}
-		if tool == nil || (readOnly && tool.write) {
-			return rpcErr(id, -32602, "unknown tool "+p.Name)
-		}
-		if p.Arguments == nil {
-			p.Arguments = map[string]any{}
-		}
-		text, err := s.mcpTool(r, p.Name, p.Arguments)
-		if err != nil {
-			return rpcOK(id, map[string]any{"content": []any{map[string]any{"type": "text", "text": err.Error()}}, "isError": true})
-		}
-		const limit = 200 << 10
-		if len(text) > limit {
-			text = text[:limit] + "\n... (cut at 200 KB)"
-		}
-		return rpcOK(id, map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}})
 	}
-	return rpcErr(id, -32601, "method not found: "+method)
+	return srv
+}
+
+// guardPanic keeps a tool's bug to its own call: the SDK runs tools apart
+// from the request, where the server's own recovery does not reach.
+func guardPanic(tool func() (string, error)) (text string, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			slog.Error("mcp: a tool failed", "error", p, "stack", string(debug.Stack()))
+			err = errors.New("internal error")
+		}
+	}()
+	return tool()
+}
+
+func mcpText(text string, failed bool) *mcp.CallToolResult {
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}, IsError: failed}
 }
 
 // call runs a REST request with the agent's key, as the MCP endpoint.
