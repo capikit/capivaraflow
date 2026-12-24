@@ -47,8 +47,8 @@ nodes:
       - {name: product, label: Product name, type: string}
       - {name: amount, label: Amount, type: number, description: 'In the main unit of the currency (10.50, not 1050).'}
       - {name: currency, label: Currency, type: string, default: usd, placeholder: brl}
-      - {name: quantity, label: Quantity, type: number, default: 1}
-      - {name: redirect, label: Afterwards go to, type: string, placeholder: "https://…", description: An address the buyer is sent to after paying.}
+      - {name: quantity, advanced: true, label: Quantity, type: number, default: 1}
+      - {name: redirect, advanced: true, label: Afterwards go to, type: string, placeholder: "https://…", description: An address the buyer is sent to after paying.}
     script: stripe.js
     agentHints: 'Give price (a price id), or product + amount + currency. amount is in the main unit of the currency (10.5 for 10.50), not in cents. Output is {id, url, active}.'
   - type: listPayments

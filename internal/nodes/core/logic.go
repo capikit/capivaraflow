@@ -39,7 +39,7 @@ func logic() []nodes.Node {
 				{Name: "operator", Label: "Operator", Type: nodes.TOptions, Default: "equals", NoExpr: true, ShowIf: map[string][]string{"mode": {"compare"}},
 					Options: compareOperators},
 				{Name: "compareTo", Label: "Compare to", Type: nodes.TString, ShowIf: map[string][]string{"mode": {"compare"}}},
-				{Name: "caseSensitive", Label: "Case sensitive", Type: nodes.TBoolean, Default: true, NoExpr: true, ShowIf: map[string][]string{"mode": {"compare"}}},
+				{Name: "caseSensitive", Advanced: true, Label: "Case sensitive", Type: nodes.TBoolean, Default: true, NoExpr: true, ShowIf: map[string][]string{"mode": {"compare"}}},
 			},
 			AgentHints: `Connect from sourcePort "true" or "false". Expression mode (default): {"condition":"{{ $json.status === 'paid' && $json.total > 500 }}"}. ` +
 				`Compare mode needs no code: {"mode":"compare","value":"{{ $json.text }}","operator":"startsWith","compareTo":"!ai "}; ` +
@@ -83,7 +83,7 @@ func logic() []nodes.Node {
 					{Name: "name", Label: "Output name", Type: nodes.TString, NoExpr: true},
 					{Name: "condition", Label: "Condition", Type: nodes.TString, Placeholder: "{{ $json.priority === 'high' }}"},
 				}},
-				{Name: "allMatches", Label: "Send to every matching rule", Type: nodes.TBoolean, Default: false, NoExpr: true},
+				{Name: "allMatches", Advanced: true, Label: "Send to every matching rule", Type: nodes.TBoolean, Default: false, NoExpr: true},
 			},
 			AgentHints: `Output ports are the rule index as a string ("0", "1", ...) plus "fallback". Example: {"rules":[{"name":"high","condition":"{{ $json.priority === 'high' }}"},{"name":"low","condition":"{{ true }}"}]}.`,
 		}, func(c nodes.Context) (nodes.Result, error) {

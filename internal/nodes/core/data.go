@@ -17,7 +17,7 @@ func data() []nodes.Node {
 			Description: "Adds or changes fields on each item.",
 			Params: []nodes.ParamSpec{
 				{Name: "fields", Label: "Fields", Type: nodes.TKeyValue, Description: "Field names accept dot paths (customer.name)."},
-				{Name: "keepOnlySet", Label: "Keep only these fields", Type: nodes.TBoolean, Default: false, NoExpr: true},
+				{Name: "keepOnlySet", Advanced: true, Label: "Keep only these fields", Type: nodes.TBoolean, Default: false, NoExpr: true},
 			},
 			AgentHints: `Example: {"fields":[{"name":"fullName","value":"{{ $json.first + ' ' + $json.last }}"},{"name":"total","value":"{{ $json.price * $json.qty }}"}]}. A value that is a single {{ }} keeps its type (number, object...).`,
 		}, func(c nodes.Context) (nodes.Result, error) {
@@ -58,7 +58,7 @@ func data() []nodes.Node {
 			Risk:        nodes.RiskWrite,
 			Params: []nodes.ParamSpec{
 				{Name: "language", Label: "Language", Type: nodes.TOptions, Default: "javascript", NoExpr: true, Options: codeLanguageOptions()},
-				{Name: "mode", Label: "Mode", Type: nodes.TOptions, Default: "all", NoExpr: true, Options: []nodes.Option{
+				{Name: "mode", Advanced: true, Label: "Mode", Type: nodes.TOptions, Default: "all", NoExpr: true, Options: []nodes.Option{
 					{Value: "all", Label: "Run once for all items"}, {Value: "each", Label: "Run once for each item"}}},
 				{Name: "code", Label: "Code", Type: nodes.TCode, Language: "javascript", LanguageFrom: "language", NoExpr: true,
 					Default: jsStarter, LanguageDefaults: codeStarters(), LanguageEditors: codeEditors()},
@@ -147,7 +147,7 @@ Container languages have no network access and only the language's standard libr
 			Description: "Combines all items into a single item with a list.",
 			Params: []nodes.ParamSpec{
 				{Name: "field", Label: "Only this field", Type: nodes.TString, NoExpr: true, Description: "Leave empty to collect whole items."},
-				{Name: "output", Label: "Output field", Type: nodes.TString, Default: "items", NoExpr: true},
+				{Name: "output", Advanced: true, Label: "Output field", Type: nodes.TString, Default: "items", NoExpr: true},
 			},
 		}, func(c nodes.Context) (nodes.Result, error) {
 			field, _ := c.String("field", 0)

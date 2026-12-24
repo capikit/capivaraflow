@@ -52,6 +52,7 @@ nodes:
       - {name: description, label: Description, type: string, multiline: true}
       - {name: due, label: Due, type: string, placeholder: "2027-01-05T12:00:00Z"}
       - name: position
+        advanced: true
         label: Position
         type: options
         default: bottom

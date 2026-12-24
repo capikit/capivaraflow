@@ -86,12 +86,12 @@ func fileMake() nodes.Node {
 				Description: "Dot path of the content. Empty: the whole item (JSON and CSV) or nothing."},
 			{Name: "fileName", Label: "File name", Type: nodes.TString, Placeholder: "report-{{ $json.id }}.csv",
 				Description: "Empty: file plus the type's extension."},
-			{Name: "mimeType", Label: "Content type", Type: nodes.TString, NoExpr: true, Placeholder: "automatic"},
-			{Name: "pretty", Label: "Indent", Type: nodes.TBoolean, Default: true, NoExpr: true, ShowIf: map[string][]string{"format": {"json"}}},
-			{Name: "delimiter", Label: "Separator", Type: nodes.TString, Default: ",", NoExpr: true, ShowIf: map[string][]string{"format": {"csv"}}, Description: csvDelimiterHelp},
-			{Name: "columns", Label: "Columns", Type: nodes.TString, NoExpr: true, ShowIf: map[string][]string{"format": {"csv"}}, Placeholder: "name, email",
+			{Name: "mimeType", Advanced: true, Label: "Content type", Type: nodes.TString, NoExpr: true, Placeholder: "automatic"},
+			{Name: "pretty", Advanced: true, Label: "Indent", Type: nodes.TBoolean, Default: true, NoExpr: true, ShowIf: map[string][]string{"format": {"json"}}},
+			{Name: "delimiter", Advanced: true, Label: "Separator", Type: nodes.TString, Default: ",", NoExpr: true, ShowIf: map[string][]string{"format": {"csv"}}, Description: csvDelimiterHelp},
+			{Name: "columns", Advanced: true, Label: "Columns", Type: nodes.TString, NoExpr: true, ShowIf: map[string][]string{"format": {"csv"}}, Placeholder: "name, email",
 				Description: "Empty: every field, sorted by name."},
-			{Name: "output", Label: "File field", Type: nodes.TString, Default: "file", NoExpr: true},
+			{Name: "output", Advanced: true, Label: "File field", Type: nodes.TString, Default: "file", NoExpr: true},
 		},
 		AgentHints: `A file is a field holding {"fileName","mimeType","size","data"} with data in Base64. ` +
 			`CSV of all items: {"format":"csv","scope":"all","fileName":"orders.csv"} outputs one item {"file":{...}}. ` +
@@ -215,10 +215,10 @@ func fileRead() nodes.Node {
 			{Name: "field", Label: "File field", Type: nodes.TString, Default: "file", NoExpr: true},
 			{Name: "as", Label: "Read as", Type: nodes.TOptions, Default: "text", NoExpr: true, Options: []nodes.Option{
 				{Value: "text", Label: "Text"}, {Value: "json", Label: "JSON"}, {Value: "csv", Label: "CSV rows (one item per row)"}}},
-			{Name: "delimiter", Label: "Separator", Type: nodes.TString, Default: ",", NoExpr: true, ShowIf: map[string][]string{"as": {"csv"}}, Description: csvDelimiterHelp},
-			{Name: "header", Label: "First row has column names", Type: nodes.TBoolean, Default: true, NoExpr: true, ShowIf: map[string][]string{"as": {"csv"}}},
-			{Name: "parseNumbers", Label: "Turn numbers into numbers", Type: nodes.TBoolean, Default: false, NoExpr: true, ShowIf: map[string][]string{"as": {"csv"}}},
-			{Name: "output", Label: "Result field", Type: nodes.TString, NoExpr: true, Placeholder: "text or data", ShowIf: map[string][]string{"as": {"text", "json"}}},
+			{Name: "delimiter", Advanced: true, Label: "Separator", Type: nodes.TString, Default: ",", NoExpr: true, ShowIf: map[string][]string{"as": {"csv"}}, Description: csvDelimiterHelp},
+			{Name: "header", Advanced: true, Label: "First row has column names", Type: nodes.TBoolean, Default: true, NoExpr: true, ShowIf: map[string][]string{"as": {"csv"}}},
+			{Name: "parseNumbers", Advanced: true, Label: "Turn numbers into numbers", Type: nodes.TBoolean, Default: false, NoExpr: true, ShowIf: map[string][]string{"as": {"csv"}}},
+			{Name: "output", Advanced: true, Label: "Result field", Type: nodes.TString, NoExpr: true, Placeholder: "text or data", ShowIf: map[string][]string{"as": {"text", "json"}}},
 		},
 		AgentHints: `Reads the file object {"fileName","mimeType","data"(Base64)} found at "field". as "text" adds "text" (plus fileName); as "json" adds "data"; ` +
 			`as "csv" outputs one item per row. Example: {"field":"attachment","as":"csv","delimiter":";"}.`,

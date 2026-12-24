@@ -126,7 +126,9 @@ nodes:                        # steps (and/or triggers:, see Triggers)
 ```
 
 Settings use the same names and types as built-in steps (`ParamSpec` in
-[nodes.md](nodes.md)): `showIf`, `options`, `multiline`, `secret`... Unknown keys are
+[nodes.md](nodes.md)): `showIf`, `options`, `multiline`, `secret`... Mark with
+`advanced: true` what most people never touch: the step's panel keeps it under
+**Advanced**, closed. Unknown keys are
 refused, so typos fail at install time instead of at run time.
 
 ### A server of the person's own: `hostFrom`

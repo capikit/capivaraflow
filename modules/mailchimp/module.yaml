@@ -60,15 +60,16 @@ nodes:
       - {name: list, label: Audience, type: string, required: true, description: 'The audience ID (Audience, Settings), or the id that List audiences gives.'}
       - {name: email, label: E-mail, type: string, required: true}
       - name: status
+        advanced: true
         label: State of a new person
         type: options
         default: subscribed
         options: [{value: subscribed, label: Subscribed}, {value: pending, label: Ask for confirmation by e-mail}, {value: unsubscribed, label: Unsubscribed}, {value: transactional, label: Only transactional messages}]
-      - {name: force, label: Also change the state of someone already there, type: boolean, default: false}
+      - {name: force, advanced: true, label: Also change the state of someone already there, type: boolean, default: false}
       - {name: firstName, label: First name, type: string}
       - {name: lastName, label: Last name, type: string}
-      - {name: fields, label: Other fields, type: json, description: 'An object of merge tag and value, for example {"PHONE": "+5581999990000"}.'}
-      - {name: tags, label: Tags, type: string, description: Separated by commas.}
+      - {name: fields, advanced: true, label: Other fields, type: json, description: 'An object of merge tag and value, for example {"PHONE": "+5581999990000"}.'}
+      - {name: tags, advanced: true, label: Tags, type: string, description: Separated by commas.}
     script: mailchimp.js
     agentHints: 'Output is {id, email, status, firstName, lastName, fields, tags, subscribedAt, changedAt}. Someone who unsubscribed stays so unless force is true. tags are added, never removed here.'
   - type: tagMember

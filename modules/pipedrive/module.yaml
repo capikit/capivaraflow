@@ -63,11 +63,11 @@ nodes:
     params:
       - {name: title, label: Title, type: string, required: true}
       - {name: value, label: Amount, type: number}
-      - {name: currency, label: Currency, type: string, placeholder: BRL, description: Empty uses the currency of the account.}
+      - {name: currency, advanced: true, label: Currency, type: string, placeholder: BRL, description: Empty uses the currency of the account.}
       - {name: person, label: Person, type: string, description: The id of a person.}
       - {name: organization, label: Organization, type: string, description: The id of an organization.}
-      - {name: stage, label: Stage, type: string, description: The id of a stage. Empty puts the deal in the first stage.}
-      - {name: closeDate, label: Expected to close on, type: string, placeholder: "2027-01-31"}
+      - {name: stage, advanced: true, label: Stage, type: string, description: The id of a stage. Empty puts the deal in the first stage.}
+      - {name: closeDate, advanced: true, label: Expected to close on, type: string, placeholder: "2027-01-31"}
     script: pipedrive.js
     agentHints: 'person, organization and stage are numeric ids. Output has the same fields as List deals.'
   - type: updateDeal
@@ -111,10 +111,10 @@ nodes:
       - {name: subject, label: Subject, type: string, required: true}
       - {name: kind, label: Kind, type: string, default: call, description: 'The key of an activity type: call, meeting, task, deadline, email, lunch, or one of your own.'}
       - {name: date, label: Day, type: string, placeholder: "2027-01-31", description: Empty means today.}
-      - {name: time, label: Time, type: string, placeholder: "14:30", description: 'In UTC, hours and minutes. Empty makes it an activity of the whole day.'}
+      - {name: time, advanced: true, label: Time, type: string, placeholder: "14:30", description: 'In UTC, hours and minutes. Empty makes it an activity of the whole day.'}
       - {name: deal, label: Deal, type: string, description: The id of the deal.}
       - {name: person, label: Person, type: string, description: The id of a person.}
       - {name: note, label: Note, type: string, multiline: true}
-      - {name: done, label: Already done, type: boolean, default: false}
+      - {name: done, advanced: true, label: Already done, type: boolean, default: false}
     script: pipedrive.js
     agentHints: 'kind is the key_string of an activity type (call, meeting, task...). time is HH:MM in UTC. Output is {id, subject, kind, date, time, done, dealId, personId}.'

@@ -48,7 +48,7 @@ nodes:
       - {name: bucket, label: Bucket, type: string, required: true}
       - {name: key, label: Key, type: string, required: true, placeholder: reports/january.csv}
       - {name: text, label: Text, type: string, multiline: true, required: true}
-      - {name: mime, label: Kind, type: string, default: text/plain, placeholder: text/csv}
+      - {name: mime, advanced: true, label: Kind, type: string, default: text/plain, placeholder: text/csv}
     script: s3.js
     agentHints: 'Output is {bucket, key, etag}. An object with the same key is replaced without warning.'
   - type: remove

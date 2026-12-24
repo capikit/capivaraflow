@@ -25,7 +25,7 @@ nodes:
     params:
       - {name: folder, label: Folder, type: string, description: A folder's id; empty looks in the whole drive.}
       - {name: name, label: Name has, type: string}
-      - {name: query, label: Advanced search, type: string, placeholder: "mimeType = 'application/pdf'", description: In the drive's own search language; added to the fields above.}
+      - {name: query, advanced: true, label: Advanced search, type: string, placeholder: "mimeType = 'application/pdf'", description: In the drive's own search language; added to the fields above.}
       - {name: limit, label: At most, type: number, default: 50}
     request:
       method: GET
@@ -65,7 +65,7 @@ nodes:
       - {name: name, label: Name, type: string, required: true, placeholder: report.csv}
       - {name: text, label: Text, type: string, multiline: true, required: true}
       - {name: folder, label: Folder, type: string, description: A folder's id; empty saves at the top of the drive.}
-      - {name: mime, label: Kind, type: string, default: text/plain, placeholder: text/csv}
+      - {name: mime, advanced: true, label: Kind, type: string, default: text/plain, placeholder: text/csv}
     script: create-text.js
     agentHints: Output is {id, name, url}.
   - type: createFolder

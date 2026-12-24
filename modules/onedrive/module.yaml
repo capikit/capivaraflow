@@ -50,8 +50,9 @@ nodes:
       - {name: name, label: Name, type: string, required: true, placeholder: report.csv}
       - {name: text, label: Text, type: string, multiline: true, required: true}
       - {name: folder, label: Folder, type: string, placeholder: /Reports/2027, description: 'Its path in the drive, its id or a sharing link; empty is the top of the drive.'}
-      - {name: mime, label: Kind, type: string, default: text/plain, placeholder: text/csv}
+      - {name: mime, advanced: true, label: Kind, type: string, default: text/plain, placeholder: text/csv}
       - name: exists
+        advanced: true
         label: When the name is taken
         type: options
         default: rename

@@ -40,12 +40,12 @@ func loopNode() nodes.Node {
 		Params: []nodes.ParamSpec{
 			{Name: "batchSize", Label: "Items per batch", Type: nodes.TNumber, Default: 10,
 				Description: "How many items go through the batch steps at a time (1 = one by one)."},
-			{Name: "doneWith", Label: "\"done\" receives", Type: nodes.TOptions, Default: "results", NoExpr: true, Options: []nodes.Option{
+			{Name: "doneWith", Advanced: true, Label: "\"done\" receives", Type: nodes.TOptions, Default: "results", NoExpr: true, Options: []nodes.Option{
 				{Value: "results", Label: "What the batch steps returned"},
 				{Value: "input", Label: "The items that came in"}}},
-			{Name: "pauseSeconds", Label: "Pause between batches (seconds)", Type: nodes.TNumber, Default: 0,
+			{Name: "pauseSeconds", Advanced: true, Label: "Pause between batches (seconds)", Type: nodes.TNumber, Default: 0,
 				Description: "Useful to respect the rate limits of an outside service."},
-			{Name: "stopOnError", Label: "Stop at the first failing batch", Type: nodes.TBoolean, Default: true, NoExpr: true,
+			{Name: "stopOnError", Advanced: true, Label: "Stop at the first failing batch", Type: nodes.TBoolean, Default: true, NoExpr: true,
 				Description: "Off: a failing batch is recorded in \"done\" as {\"error\": ...} and the loop goes on."},
 		},
 		AgentHints: `Processes items N at a time. Connect the body from sourcePort "batch" (the steps after it run once per batch; ` +
@@ -109,7 +109,7 @@ func stopNode() nodes.Node {
 		Params: []nodes.ParamSpec{
 			{Name: "message", Label: "Error message", Type: nodes.TString, Required: true, Multiline: true,
 				Placeholder: "Order {{ $json.id }} has no customer"},
-			{Name: "code", Label: "Error code", Type: nodes.TString, Placeholder: "MISSING_CUSTOMER",
+			{Name: "code", Advanced: true, Label: "Error code", Type: nodes.TString, Placeholder: "MISSING_CUSTOMER",
 				Description: "Optional. A short code an error workflow can route on."},
 		},
 		AgentHints: `Fails the execution on purpose, usually after a Condition. Expressions use the first item. ` +
@@ -145,9 +145,9 @@ func respondNode() nodes.Node {
 				Description: "May use expressions, for example {\"id\": \"{{ $json.id }}\"}."},
 			{Name: "text", Label: "Body", Type: nodes.TString, Multiline: true, ShowIf: show("text", "html")},
 			{Name: "redirectUrl", Label: "Redirect to", Type: nodes.TString, Placeholder: "https://example.com/thanks", ShowIf: show("redirect")},
-			{Name: "status", Label: "Status code", Type: nodes.TNumber, Default: 200,
+			{Name: "status", Advanced: true, Label: "Status code", Type: nodes.TNumber, Default: 200,
 				Description: "200 by default; a redirect uses 302 unless you choose another 3xx code."},
-			{Name: "headers", Label: "Headers", Type: nodes.TKeyValue},
+			{Name: "headers", Advanced: true, Label: "Headers", Type: nodes.TKeyValue},
 		},
 		AgentHints: `Use in workflows started by trigger.webhook whose "respond" is "respondNode". Expressions use the first item. ` +
 			`The step passes its items on unchanged, so the workflow may continue after answering. ` +
@@ -332,10 +332,10 @@ func waitNode() nodes.Node {
 			{Name: "until", Label: "Date and time", Type: nodes.TString, Placeholder: "2026-12-31 18:00 or {{ $json.sendAt }}", ShowIf: show("until")},
 			{Name: "timezone", Label: "Timezone", Type: nodes.TString, Placeholder: "America/Sao_Paulo", NoExpr: true, ShowIf: show("until"),
 				Description: "For dates without an offset; empty uses the server's."},
-			{Name: "timeout", Label: "Give up after", Type: nodes.TNumber, Default: 0, ShowIf: show("webhook"),
+			{Name: "timeout", Advanced: true, Label: "Give up after", Type: nodes.TNumber, Default: 0, ShowIf: show("webhook"),
 				Description: "0 waits as long as the run may (up to 30 days)."},
-			{Name: "timeoutUnit", Label: "Unit", Type: nodes.TOptions, Default: "hours", NoExpr: true, Options: units, ShowIf: show("webhook")},
-			{Name: "onTimeout", Label: "When it gives up", Type: nodes.TOptions, Default: "continue", NoExpr: true, ShowIf: show("webhook"), Options: []nodes.Option{
+			{Name: "timeoutUnit", Advanced: true, Label: "Unit", Type: nodes.TOptions, Default: "hours", NoExpr: true, Options: units, ShowIf: show("webhook")},
+			{Name: "onTimeout", Advanced: true, Label: "When it gives up", Type: nodes.TOptions, Default: "continue", NoExpr: true, ShowIf: show("webhook"), Options: []nodes.Option{
 				{Value: "continue", Label: "Continue without the call"}, {Value: "fail", Label: "Fail the run"}}},
 		},
 		AgentHints: `Modes: "duration" ({"mode":"duration","amount":2,"unit":"hours"}), "until" ({"mode":"until","until":"{{ $json.sendAt }}","timezone":"America/Sao_Paulo"}; ` +
@@ -445,15 +445,15 @@ func approvalNode() nodes.Node {
 			{Name: "title", Label: "Title", Type: nodes.TString, Placeholder: "Approval needed", Description: "Empty: a title in the visitor's language."},
 			{Name: "message", Label: "Message", Type: nodes.TString, Required: true, Multiline: true,
 				Placeholder: "Refund {{ $json.amount }} to {{ $json.customer }}?"},
-			{Name: "approveLabel", Label: "Approve button", Type: nodes.TString, Placeholder: "Approve"},
-			{Name: "rejectLabel", Label: "Reject button", Type: nodes.TString, Placeholder: "Reject"},
-			{Name: "comment", Label: "Written answer", Type: nodes.TOptions, Default: "optional", NoExpr: true, Options: []nodes.Option{
+			{Name: "approveLabel", Advanced: true, Label: "Approve button", Type: nodes.TString, Placeholder: "Approve"},
+			{Name: "rejectLabel", Advanced: true, Label: "Reject button", Type: nodes.TString, Placeholder: "Reject"},
+			{Name: "comment", Advanced: true, Label: "Written answer", Type: nodes.TOptions, Default: "optional", NoExpr: true, Options: []nodes.Option{
 				{Value: "none", Label: "None"}, {Value: "optional", Label: "Optional"}, {Value: "required", Label: "Required"}}},
-			{Name: "showData", Label: "Show the item's data", Type: nodes.TBoolean, Default: false, NoExpr: true,
+			{Name: "showData", Advanced: true, Label: "Show the item's data", Type: nodes.TBoolean, Default: false, NoExpr: true,
 				Description: "Shows the first item's fields on the approval page."},
-			{Name: "timeout", Label: "Give up after", Type: nodes.TNumber, Default: 0,
+			{Name: "timeout", Advanced: true, Label: "Give up after", Type: nodes.TNumber, Default: 0,
 				Description: "0 waits as long as the run may (up to 30 days)."},
-			{Name: "timeoutUnit", Label: "Unit", Type: nodes.TOptions, Default: "hours", NoExpr: true, Options: units},
+			{Name: "timeoutUnit", Advanced: true, Label: "Unit", Type: nodes.TOptions, Default: "hours", NoExpr: true, Options: units},
 		},
 		AgentHints: `Human in the loop. The run pauses until someone answers on the approval page {{ $execution.approvalUrl }} ` +
 			`(send that address in an earlier step: e-mail, Telegram...) or with "capi workflow execution waits". Members also answer via ` +

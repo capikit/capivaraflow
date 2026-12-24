@@ -34,7 +34,7 @@ nodes:
         default: any
         options: [{value: any, label: Any}, {value: paid, label: Paid}, {value: pending, label: Waiting for payment}, {value: refunded, label: Refunded}]
       - {name: since, label: Since, type: string, placeholder: "2027-01-05", description: A date or a date and time.}
-      - {name: search, label: Search, type: string, description: 'In the search language of the orders page, for example email:ana@example.test or tag:wholesale.'}
+      - {name: search, advanced: true, label: Search, type: string, description: 'In the search language of the orders page, for example email:ana@example.test or tag:wholesale.'}
       - {name: limit, label: At most, type: number, default: 25}
     script: shopify.js
     agentHints: 'Each item is {id, number, createdAt, total, currency, payment, fulfillment, email, customerId, customerName, cancelled, url}. number is the name people see (#1001). Without the all-orders permission only the last 60 days come.'
@@ -69,10 +69,10 @@ nodes:
       - {name: title, label: Title, type: string, required: true}
       - {name: description, label: Description, type: string, multiline: true, description: Text or HTML.}
       - {name: price, label: Price, type: number, description: In the currency of the store.}
-      - {name: sku, label: SKU, type: string}
-      - {name: vendor, label: Vendor, type: string}
-      - {name: kind, label: Product type, type: string}
-      - {name: tags, label: Tags, type: string, description: Separated by commas.}
+      - {name: sku, advanced: true, label: SKU, type: string}
+      - {name: vendor, advanced: true, label: Vendor, type: string}
+      - {name: kind, advanced: true, label: Product type, type: string}
+      - {name: tags, advanced: true, label: Tags, type: string, description: Separated by commas.}
       - name: status
         label: State
         type: options
@@ -88,9 +88,9 @@ nodes:
     credential: store
     params:
       - {name: sku, label: SKU, type: string, description: The SKU of the variant. Give this or the variant.}
-      - {name: variant, label: Variant, type: string, description: The id of the variant (variantId of List products).}
+      - {name: variant, advanced: true, label: Variant, type: string, description: The id of the variant (variantId of List products).}
       - {name: quantity, label: Quantity, type: number, required: true, default: 0, description: 'The number of units available, not a difference.'}
-      - {name: location, label: Location, type: string, description: 'The id of the location. Empty uses the first location of the store.'}
+      - {name: location, advanced: true, label: Location, type: string, description: 'The id of the location. Empty uses the first location of the store.'}
     script: shopify.js
     agentHints: 'quantity replaces the available stock (absolute, not +/-). Give sku or variant. Output is {variantId, sku, inventoryItemId, locationId, quantity, change}.'
   - type: findCustomer

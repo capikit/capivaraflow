@@ -47,9 +47,9 @@ nodes:
       - {name: type, label: Kind of issue, type: string, required: true, default: Task, description: 'Its name as the project shows it (Task, Bug, Story).'}
       - {name: summary, label: Title, type: string, required: true}
       - {name: description, label: Description, type: string, multiline: true, description: Plain text; each line becomes a paragraph.}
-      - {name: labels, label: Labels, type: string, description: Separated by commas.}
-      - {name: priority, label: Priority, type: string, placeholder: High, description: Its name as the site shows it; empty keeps the project's default.}
-      - {name: assignee, label: Assignee, type: string, description: The account id of a person.}
+      - {name: labels, advanced: true, label: Labels, type: string, description: Separated by commas.}
+      - {name: priority, advanced: true, label: Priority, type: string, placeholder: High, description: Its name as the site shows it; empty keeps the project's default.}
+      - {name: assignee, advanced: true, label: Assignee, type: string, description: The account id of a person.}
     script: jira.js
     agentHints: 'Output is {key, id, url}. type is the name of an issue type of that project.'
   - type: comment

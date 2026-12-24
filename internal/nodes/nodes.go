@@ -92,6 +92,30 @@ type ParamSpec struct {
 	ShowIf          map[string][]string `json:"showIf,omitempty"` // show when param in values
 	NoExpr          bool                `json:"noExpr,omitempty"` // never evaluated as template
 	Secret          bool                `json:"secret,omitempty"` // rendered as a password field
+	// Advanced marks a setting most people never touch: the panel keeps it
+	// under "Advanced", closed. It must work as it is (not required, or with a default).
+	Advanced bool `json:"advanced,omitempty"`
+}
+
+// CheckAdvanced refuses settings that "Advanced" would hide although the
+// person has to see them: a required one without a default, and one shown only
+// because of an advanced choice while it is not advanced itself.
+func CheckAdvanced(ps []ParamSpec) error {
+	hidden := map[string]bool{}
+	for _, p := range ps {
+		hidden[p.Name] = p.Advanced
+		if p.Advanced && p.Required && p.Default == nil {
+			return fmt.Errorf("%q is required and has no default, so it cannot be advanced", p.Name)
+		}
+	}
+	for _, p := range ps {
+		for by := range p.ShowIf {
+			if hidden[by] && !p.Advanced {
+				return fmt.Errorf("%q depends on %q, which is advanced, so it must be advanced too", p.Name, by)
+			}
+		}
+	}
+	return nil
 }
 
 // DynamicOutputs derives output ports from a collection parameter: one port

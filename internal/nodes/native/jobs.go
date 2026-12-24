@@ -23,7 +23,7 @@ func jobNode() nodes.Node {
 			{Name: "env", Label: "Extra environment variables", Type: nodes.TKeyValue,
 				Description: "Added to the job's own variables for this run, e.g. the id of the item to process."},
 			{Name: "wait", Label: "Wait until it finishes", Type: nodes.TBoolean, Default: true},
-			{Name: "failOnError", Label: "Stop the workflow when the job fails", Type: nodes.TBoolean, Default: true, ShowIf: map[string][]string{"wait": {"true"}}},
+			{Name: "failOnError", Advanced: true, Label: "Stop the workflow when the job fails", Type: nodes.TBoolean, Default: true, ShowIf: map[string][]string{"wait": {"true"}}},
 		},
 		AgentHints: `Runs a job defined on the Infrastructure page (create it with the infra tools or ctl apply, kind: job). ` +
 			`Use jobs for heavy or long work in a container (render a video, transcode audio, run a script with its own image) and share files through volumes. ` +

@@ -195,7 +195,7 @@ func gitFetch() nodes.Node {
 				{Value: "auto", Label: "Tell from the address"}, {Value: "github", Label: "GitHub"}, {Value: "gitlab", Label: "GitLab"}, {Value: "gitea", Label: "Gitea or Forgejo"}}},
 			{Name: "volume", Label: "Volume", Type: nodes.TString, Required: true, Placeholder: "shop-src", NoExpr: true,
 				Description: "Created when it does not exist."},
-			{Name: "folder", Label: "Folder in the volume", Type: nodes.TString, Default: "src",
+			{Name: "folder", Advanced: true, Label: "Folder in the volume", Type: nodes.TString, Default: "src",
 				Description: "Emptied before the files are written, so it holds exactly that commit."},
 		},
 		AgentHints: `After trigger.git the defaults already point at the pushed commit. A private repository needs a Bearer token connection (an access token of the git host that can read it). ` +
@@ -284,8 +284,8 @@ func imageBuild() nodes.Node {
 		Params: []nodes.ParamSpec{
 			{Name: "image", Label: "Image", Type: nodes.TString, Required: true, Placeholder: "shop",
 				Description: "The image's name, as on the Infrastructure page."},
-			{Name: "noCache", Label: "Build every step again", Type: nodes.TBoolean, Default: false},
-			{Name: "failOnError", Label: "Stop the workflow when the build fails", Type: nodes.TBoolean, Default: true},
+			{Name: "noCache", Advanced: true, Label: "Build every step again", Type: nodes.TBoolean, Default: false},
+			{Name: "failOnError", Advanced: true, Label: "Stop the workflow when the build fails", Type: nodes.TBoolean, Default: true},
 		},
 		AgentHints: `Builds an image definition (create it with the infra tools or ctl apply, kind: image; its context is a volume folder, e.g. where git.fetch put the code; context: {volume, path, dockerfile: Dockerfile} builds from the repository's own Dockerfile). ` +
 			`Output: {"image","tag" (use it as an application's or job's image),"status":"ready|failed","imageId","cached","steps","output" (end of the build log),"error"}. ` +

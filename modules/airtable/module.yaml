@@ -22,8 +22,8 @@ nodes:
     params:
       - {name: base, label: Base, type: string, required: true, placeholder: appXXXXXXXXXXXXXX, description: The base's id (starts with app).}
       - {name: table, label: Table, type: string, required: true, description: Its name or id.}
-      - {name: formula, label: Only where, type: string, placeholder: "{Status} = 'Open'", description: A formula in the base's own language.}
-      - {name: view, label: View, type: string}
+      - {name: formula, advanced: true, label: Only where, type: string, placeholder: "{Status} = 'Open'", description: A formula in the base's own language.}
+      - {name: view, advanced: true, label: View, type: string}
       - {name: limit, label: At most, type: number, default: 100}
     request:
       method: GET

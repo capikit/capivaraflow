@@ -34,8 +34,9 @@ nodes:
       - {name: list, label: List, type: string, required: true, description: Its id or address.}
       - {name: name, label: Title, type: string, required: true}
       - {name: description, label: Description, type: string, multiline: true}
-      - {name: status, label: Status, type: string, placeholder: to do, description: The name of a status of the list; empty uses the list's first status.}
+      - {name: status, advanced: true, label: Status, type: string, placeholder: to do, description: The name of a status of the list; empty uses the list's first status.}
       - name: priority
+        advanced: true
         label: Priority
         type: options
         default: "0"

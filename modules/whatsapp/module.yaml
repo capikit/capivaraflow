@@ -25,8 +25,8 @@ nodes:
     params:
       - {name: to, label: To, type: string, required: true, placeholder: "5511999990000", description: 'The number with country code, digits only.'}
       - {name: text, label: Text, type: string, multiline: true, required: true}
-      - {name: preview, label: Show a preview of links, type: boolean, default: false}
-      - {name: replyTo, label: In answer to, type: string, description: The id of a message received.}
+      - {name: preview, advanced: true, label: Show a preview of links, type: boolean, default: false}
+      - {name: replyTo, advanced: true, label: In answer to, type: string, description: The id of a message received.}
     request:
       method: POST
       url: "https://graph.facebook.com/v21.0/{{ credential.phoneId }}/messages"
@@ -101,7 +101,7 @@ nodes:
         options: [{value: image, label: Picture}, {value: document, label: Document}, {value: audio, label: Audio}, {value: video, label: Video}]
       - {name: link, label: Address of the file, type: string, required: true, placeholder: "https://…"}
       - {name: caption, label: Caption, type: string, showIf: {kind: [image, document, video]}}
-      - {name: filename, label: File name, type: string, showIf: {kind: [document]}}
+      - {name: filename, advanced: true, label: File name, type: string, showIf: {kind: [document]}}
     request:
       method: POST
       url: "https://graph.facebook.com/v21.0/{{ credential.phoneId }}/messages"

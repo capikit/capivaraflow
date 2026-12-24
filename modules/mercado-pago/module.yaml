@@ -20,7 +20,7 @@ nodes:
     risk: read
     credential: account
     params:
-      - {name: reference, label: Reference, type: string, description: 'The reference given when the charge was made, for example an order number.'}
+      - {name: reference, advanced: true, label: Reference, type: string, description: 'The reference given when the charge was made, for example an order number.'}
       - name: status
         label: State
         type: options
@@ -50,12 +50,12 @@ nodes:
     params:
       - {name: title, label: Product name, type: string, required: true}
       - {name: amount, label: Amount, type: number, required: true, description: The price of one unit.}
-      - {name: quantity, label: Quantity, type: number, default: 1}
-      - {name: currency, label: Currency, type: string, default: BRL, description: 'The currency of the account''s country (BRL, ARS, MXN...).'}
-      - {name: reference, label: Reference, type: string, description: 'Your own code for this sale, for example an order number; it comes back with the payment.'}
+      - {name: quantity, advanced: true, label: Quantity, type: number, default: 1}
+      - {name: currency, advanced: true, label: Currency, type: string, default: BRL, description: 'The currency of the account''s country (BRL, ARS, MXN...).'}
+      - {name: reference, advanced: true, label: Reference, type: string, description: 'Your own code for this sale, for example an order number; it comes back with the payment.'}
       - {name: email, label: E-mail of the buyer, type: string}
-      - {name: redirect, label: Afterwards go to, type: string, placeholder: "https://…", description: An address the buyer is sent to after paying.}
-      - {name: notify, label: Notify the address, type: string, placeholder: "https://…", description: 'An address that receives the changes of the payment, for example a webhook of a workflow.'}
+      - {name: redirect, advanced: true, label: Afterwards go to, type: string, placeholder: "https://…", description: An address the buyer is sent to after paying.}
+      - {name: notify, advanced: true, label: Notify the address, type: string, placeholder: "https://…", description: 'An address that receives the changes of the payment, for example a webhook of a workflow.'}
     script: mercado-pago.js
     agentHints: 'Output is {id, url, testUrl, reference}. url is the page to send to the buyer. The payment shows up in Find payments with the same reference.'
   - type: createPix
@@ -68,9 +68,9 @@ nodes:
       - {name: amount, label: Amount, type: number, required: true}
       - {name: email, label: E-mail of the buyer, type: string, required: true}
       - {name: description, label: Description, type: string}
-      - {name: reference, label: Reference, type: string, description: 'Your own code for this sale, for example an order number; it comes back with the payment.'}
-      - {name: minutes, label: Valid for (minutes), type: number, default: 0, description: Zero keeps the 24 hours of Mercado Pago.}
-      - {name: notify, label: Notify the address, type: string, placeholder: "https://…", description: 'An address that receives the changes of the payment, for example a webhook of a workflow.'}
+      - {name: reference, advanced: true, label: Reference, type: string, description: 'Your own code for this sale, for example an order number; it comes back with the payment.'}
+      - {name: minutes, advanced: true, label: Valid for (minutes), type: number, default: 0, description: Zero keeps the 24 hours of Mercado Pago.}
+      - {name: notify, advanced: true, label: Notify the address, type: string, placeholder: "https://…", description: 'An address that receives the changes of the payment, for example a webhook of a workflow.'}
     script: mercado-pago.js
     agentHints: 'Only for accounts in Brazil with a Pix key. Output is {id, status, amount, currency, code, url, expiresAt, reference}: code is the text the buyer pastes in the bank app, url a page with the QR code. Read the payment later to know if it was paid.'
   - type: refund

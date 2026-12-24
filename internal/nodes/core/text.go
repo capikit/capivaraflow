@@ -111,10 +111,10 @@ func textNode() nodes.Node {
 			{Name: "find", Label: "Text to remove or replace", Type: nodes.TString, Placeholder: "!ai",
 				ShowIf: map[string][]string{"operation": {"removePrefix", "removeSuffix", "replace"}}},
 			{Name: "replaceWith", Label: "Replace with", Type: nodes.TString, ShowIf: map[string][]string{"operation": {"replace"}}},
-			{Name: "caseSensitive", Label: "Case sensitive", Type: nodes.TBoolean, Default: true, NoExpr: true,
+			{Name: "caseSensitive", Advanced: true, Label: "Case sensitive", Type: nodes.TBoolean, Default: true, NoExpr: true,
 				ShowIf: map[string][]string{"operation": {"removePrefix", "removeSuffix", "replace"}}},
-			{Name: "trim", Label: "Trim spaces from the result", Type: nodes.TBoolean, Default: true, NoExpr: true},
-			{Name: "field", Label: "Output field", Type: nodes.TString, Default: "text", NoExpr: true,
+			{Name: "trim", Advanced: true, Label: "Trim spaces from the result", Type: nodes.TBoolean, Default: true, NoExpr: true},
+			{Name: "field", Advanced: true, Label: "Output field", Type: nodes.TString, Default: "text", NoExpr: true,
 				Description: "Where the result goes on the item (dot paths allowed). The other fields stay."},
 		},
 		AgentHints: `No code needed for text. Example, strip a command prefix: {"value":"{{ $json.text }}","operation":"removePrefix","find":"!ai ","field":"question"}. ` +

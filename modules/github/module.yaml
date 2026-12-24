@@ -64,9 +64,9 @@ nodes:
         type: options
         default: success
         options: [{value: pending, label: Running}, {value: success, label: Passed}, {value: failure, label: Failed}, {value: error, label: Could not run}]
-      - {name: context, label: Name of the check, type: string, default: capivaraflow}
-      - {name: description, label: Text, type: string}
-      - {name: link, label: Link to the details, type: string, placeholder: "https://…"}
+      - {name: context, advanced: true, label: Name of the check, type: string, default: capivaraflow}
+      - {name: description, advanced: true, label: Text, type: string}
+      - {name: link, advanced: true, label: Link to the details, type: string, placeholder: "https://…"}
     request:
       method: POST
       url: "https://api.github.com/repos/{{ params.repo }}/statuses/{{ params.commit }}"

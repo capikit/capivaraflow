@@ -134,7 +134,7 @@ func (m sshModule) node() nodes.Node {
 		nodes.ParamSpec{Name: "sudo", Label: "Run as administrator (sudo)", Type: nodes.TBoolean, Default: false, NoExpr: true,
 			Description: "Needs sudo without a password for the connection's user."},
 		nodes.ParamSpec{Name: "host", Label: "Host override", Type: nodes.TString, Description: "Optional: overrides the credential host (e.g. {{ $json.host }})."},
-		nodes.ParamSpec{Name: "timeout", Label: "Timeout (seconds)", Type: nodes.TNumber, Default: 300, NoExpr: true},
+		nodes.ParamSpec{Name: "timeout", Advanced: true, Label: "Timeout (seconds)", Type: nodes.TNumber, Default: 300, NoExpr: true},
 		concurrencyParam(),
 	)
 	return define(nodes.Descriptor{
@@ -264,9 +264,9 @@ func sshFileModule() sshModule {
 			stateParam("file", nodes.Option{Value: "file", Label: "File with this content"}, nodes.Option{Value: "directory", Label: "Folder"}, optAbsent),
 			{Name: "content", Label: "Content", Type: nodes.TString, Multiline: true, ShowIf: map[string][]string{"state": {"file"}},
 				Description: "The whole file. Expressions are filled in, so this works as a template."},
-			{Name: "mode", Label: "Permissions", Type: nodes.TString, Placeholder: "644", ShowIf: map[string][]string{"state": {"file", "directory"}}},
-			{Name: "owner", Label: "Owner", Type: nodes.TString, ShowIf: map[string][]string{"state": {"file", "directory"}}},
-			{Name: "group", Label: "Group", Type: nodes.TString, ShowIf: map[string][]string{"state": {"file", "directory"}}},
+			{Name: "mode", Advanced: true, Label: "Permissions", Type: nodes.TString, Placeholder: "644", ShowIf: map[string][]string{"state": {"file", "directory"}}},
+			{Name: "owner", Advanced: true, Label: "Owner", Type: nodes.TString, ShowIf: map[string][]string{"state": {"file", "directory"}}},
+			{Name: "group", Advanced: true, Label: "Group", Type: nodes.TString, ShowIf: map[string][]string{"state": {"file", "directory"}}},
 		},
 		vars: func(c nodes.Context, i int) (string, map[string]string, error) {
 			p, err := sshPath(c, "path", i)
@@ -335,7 +335,7 @@ func sshLineModule() sshModule {
 		params: []nodes.ParamSpec{
 			{Name: "path", Label: "Path", Type: nodes.TString, Required: true, Placeholder: "/etc/ssh/sshd_config"},
 			{Name: "line", Label: "Line", Type: nodes.TString, Required: true, Placeholder: "PasswordAuthentication no"},
-			{Name: "match", Label: "Replaces lines matching", Type: nodes.TString, Placeholder: "^#?PasswordAuthentication ",
+			{Name: "match", Advanced: true, Label: "Replaces lines matching", Type: nodes.TString, Placeholder: "^#?PasswordAuthentication ",
 				Description: "A regular expression. Empty: the line is added at the end when it is not there."},
 			stateParam("present", optPresent, optAbsent),
 		},
@@ -393,7 +393,7 @@ func sshPackageModule() sshModule {
 		params: []nodes.ParamSpec{
 			{Name: "packages", Label: "Packages", Type: nodes.TString, Required: true, Placeholder: "nginx, curl"},
 			stateParam("present", nodes.Option{Value: "present", Label: "Installed"}, nodes.Option{Value: "absent", Label: "Removed"}),
-			{Name: "refresh", Label: "Refresh the package list first", Type: nodes.TBoolean, Default: false, NoExpr: true, ShowIf: map[string][]string{"state": {"present"}}},
+			{Name: "refresh", Advanced: true, Label: "Refresh the package list first", Type: nodes.TBoolean, Default: false, NoExpr: true, ShowIf: map[string][]string{"state": {"present"}}},
 		},
 		vars: func(c nodes.Context, i int) (string, map[string]string, error) {
 			pk, err := sshWords(c, "packages", i)
@@ -500,13 +500,13 @@ func sshUserModule() sshModule {
 		params: []nodes.ParamSpec{
 			{Name: "name", Label: "User", Type: nodes.TString, Required: true, Placeholder: "deploy"},
 			stateParam("present", optPresent, optAbsent),
-			{Name: "shell", Label: "Shell", Type: nodes.TString, Placeholder: "/bin/bash", ShowIf: map[string][]string{"state": {"present"}}},
-			{Name: "groups", Label: "Groups", Type: nodes.TString, Placeholder: "sudo, docker", ShowIf: map[string][]string{"state": {"present"}},
+			{Name: "shell", Advanced: true, Label: "Shell", Type: nodes.TString, Placeholder: "/bin/bash", ShowIf: map[string][]string{"state": {"present"}}},
+			{Name: "groups", Advanced: true, Label: "Groups", Type: nodes.TString, Placeholder: "sudo, docker", ShowIf: map[string][]string{"state": {"present"}},
 				Description: "The user is added to these; other groups are kept."},
-			{Name: "system", Label: "System account (no sign-in, no home)", Type: nodes.TBoolean, Default: false, NoExpr: true, ShowIf: map[string][]string{"state": {"present"}}},
+			{Name: "system", Advanced: true, Label: "System account (no sign-in, no home)", Type: nodes.TBoolean, Default: false, NoExpr: true, ShowIf: map[string][]string{"state": {"present"}}},
 			{Name: "keys", Label: "SSH keys allowed to sign in", Type: nodes.TString, Multiline: true, Placeholder: "ssh-ed25519 AAAA... name", ShowIf: map[string][]string{"state": {"present"}},
 				Description: "Public keys, one per line."},
-			{Name: "removeHome", Label: "Also delete the home folder", Type: nodes.TBoolean, Default: false, NoExpr: true, ShowIf: map[string][]string{"state": {"absent"}}},
+			{Name: "removeHome", Advanced: true, Label: "Also delete the home folder", Type: nodes.TBoolean, Default: false, NoExpr: true, ShowIf: map[string][]string{"state": {"absent"}}},
 		},
 		vars: func(c nodes.Context, i int) (string, map[string]string, error) {
 			n, err := sshWord(c, "name", i, true)
@@ -589,7 +589,7 @@ func sshCronModule() sshModule {
 			stateParam("present", optPresent, optAbsent),
 			{Name: "schedule", Label: "Schedule", Type: nodes.TString, Placeholder: "0 3 * * *", ShowIf: map[string][]string{"state": {"present"}}},
 			{Name: "command", Label: "Command", Type: nodes.TString, Placeholder: "/usr/local/bin/backup.sh", ShowIf: map[string][]string{"state": {"present"}}},
-			{Name: "user", Label: "Crontab of", Type: nodes.TString, Description: "Empty: the connection's user. Another user needs sudo."},
+			{Name: "user", Advanced: true, Label: "Crontab of", Type: nodes.TString, Description: "Empty: the connection's user. Another user needs sudo."},
 		},
 		vars: func(c nodes.Context, i int) (string, map[string]string, error) {
 			n, err := sshWord(c, "name", i, true)

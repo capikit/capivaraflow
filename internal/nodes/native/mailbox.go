@@ -73,7 +73,7 @@ func emailTrigger() nodes.Node {
 		Params: []nodes.ParamSpec{
 			{Name: "folder", Label: "Folder", Type: nodes.TString, Default: "INBOX", NoExpr: true},
 			{Name: "minutes", Label: "Check every (minutes)", Type: nodes.TNumber, Default: 2, NoExpr: true},
-			{Name: "maxPerCheck", Label: "Most messages per run", Type: nodes.TNumber, Default: 20, NoExpr: true},
+			{Name: "maxPerCheck", Advanced: true, Label: "Most messages per run", Type: nodes.TNumber, Default: 20, NoExpr: true},
 		},
 		AgentHints: `Needs a credential of type imap. The published + active workflow checks the folder and remembers the last message it saw, so each message starts at most one run; ` +
 			`mail that was there before the workflow became active starts nothing. One run per check with new mail; the step outputs one item per message, oldest first: ` + mailShape + `. ` +

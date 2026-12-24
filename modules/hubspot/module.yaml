@@ -36,7 +36,7 @@ nodes:
       - {name: lastName, label: Last name, type: string}
       - {name: phone, label: Phone, type: string}
       - {name: company, label: Company, type: string}
-      - {name: more, label: Other properties, type: json, description: 'An object of internal property name and value, for example {"jobtitle": "Buyer"}.'}
+      - {name: more, advanced: true, label: Other properties, type: json, description: 'An object of internal property name and value, for example {"jobtitle": "Buyer"}.'}
     script: hubspot.js
     agentHints: 'Output is {id, email, firstName, lastName, phone, company, stage, createdAt, changedAt}. HubSpot refuses a second contact with the same e-mail (409): find it first, or use Change a contact with the e-mail.'
   - type: updateContact
@@ -52,7 +52,7 @@ nodes:
       - {name: lastName, label: Last name, type: string}
       - {name: phone, label: Phone, type: string}
       - {name: company, label: Company, type: string}
-      - {name: more, label: Other properties, type: json, description: 'An object of internal property name and value, for example {"jobtitle": "Buyer"}.'}
+      - {name: more, advanced: true, label: Other properties, type: json, description: 'An object of internal property name and value, for example {"jobtitle": "Buyer"}.'}
     script: hubspot.js
     agentHints: 'contact is an id or an e-mail address. Fields left empty stay as they are. Output has the same fields as Find a contact.'
   - type: listDeals
@@ -76,8 +76,8 @@ nodes:
       - {name: name, label: Name, type: string, required: true}
       - {name: amount, label: Amount, type: number}
       - {name: stage, label: Stage, type: string, default: appointmentscheduled, description: 'The internal name or id of a stage of the pipeline (Settings, Objects, Deals, Pipelines).'}
-      - {name: pipeline, label: Pipeline, type: string, default: default, description: The internal name or id of the pipeline.}
-      - {name: closeDate, label: Expected to close on, type: string, placeholder: "2027-01-31"}
+      - {name: pipeline, advanced: true, label: Pipeline, type: string, default: default, description: The internal name or id of the pipeline.}
+      - {name: closeDate, advanced: true, label: Expected to close on, type: string, placeholder: "2027-01-31"}
       - {name: contact, label: Contact, type: string, description: The id of a contact to link the deal to.}
     script: hubspot.js
     agentHints: 'Output is {id, name, amount, currency, stage, pipeline, closeDate, owner, createdAt, changedAt}. contact takes a contact id (from Find a contact), not an e-mail.'

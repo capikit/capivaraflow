@@ -28,8 +28,8 @@ nodes:
     params:
       - {name: templateId, label: Job template ID, type: string, required: true}
       - {name: extraVars, label: Extra vars (JSON), type: json, placeholder: '{"target": "{{ $json.host }}"}'}
-      - {name: limit, label: Limit (hosts), type: string}
+      - {name: limit, advanced: true, label: Limit (hosts), type: string}
       - {name: wait, label: Wait for the job to finish, type: boolean, default: true, noExpr: true}
-      - {name: includeOutput, label: Include job output, type: boolean, default: true, noExpr: true}
-      - {name: timeout, label: Max wait (minutes), type: number, default: 60, noExpr: true}
+      - {name: includeOutput, advanced: true, label: Include job output, type: boolean, default: true, noExpr: true}
+      - {name: timeout, advanced: true, label: Max wait (minutes), type: number, default: 60, noExpr: true}
     agentHints: 'Output: {"jobId","status","failed","elapsed","url","stdout"}. status is successful/failed/error/canceled when wait=true.'

@@ -22,7 +22,7 @@ func aiModelParams(defaultTemp any) []nodes.ParamSpec {
 	return []nodes.ParamSpec{
 		{Name: "provider", Label: "Provider", Type: nodes.TString, NoExpr: true, Description: "Empty uses the workspace default."},
 		{Name: "model", Label: "Model", Type: nodes.TString, NoExpr: true, Description: "Empty uses the provider default. Several, separated by commas, are tried in order while one is busy."},
-		{Name: "temperature", Label: "Temperature", Type: nodes.TNumber, NoExpr: true, Default: defaultTemp,
+		{Name: "temperature", Advanced: true, Label: "Temperature", Type: nodes.TNumber, NoExpr: true, Default: defaultTemp,
 			Description: "0 gives the most repeatable answers; higher values vary more. Empty keeps the provider's default."},
 	}
 }

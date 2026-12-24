@@ -26,7 +26,7 @@ nodes:
         options: [{value: active, label: Confirmed}, {value: canceled, label: Canceled}, {value: all, label: All}]
       - {name: from, label: Starting after, type: string, placeholder: "2027-01-05T00:00:00Z", description: Only meetings that start after this moment.}
       - {name: to, label: Starting before, type: string, placeholder: "2027-01-12T00:00:00Z", description: Only meetings that start before this moment.}
-      - {name: email, label: E-mail of the guest, type: string, description: Only meetings booked by this person.}
+      - {name: email, advanced: true, label: E-mail of the guest, type: string, description: Only meetings booked by this person.}
       - {name: limit, label: At most, type: number, default: 50}
     script: calendly.js
     agentHints: 'Each item is {id, name, status, start, end, location, guests, eventType, createdAt}. Times are UTC; id is what People in a meeting takes. For the coming meetings give the current moment in the from setting.'

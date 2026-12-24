@@ -20,14 +20,15 @@ nodes:
     credential: key
     params:
       - {name: place, label: Place, type: string, placeholder: 'Recife,BR', description: 'A city name, optionally with the state and country codes separated by commas. Empty uses the coordinates below.'}
-      - {name: lat, label: Latitude, type: string, placeholder: "-8.05"}
-      - {name: lon, label: Longitude, type: string, placeholder: "-34.88"}
+      - {name: lat, advanced: true, label: Latitude, type: string, placeholder: "-8.05"}
+      - {name: lon, advanced: true, label: Longitude, type: string, placeholder: "-34.88"}
       - name: units
+        advanced: true
         label: Units
         type: options
         default: metric
         options: [{value: metric, label: 'Metric (°C, m/s)'}, {value: imperial, label: 'Imperial (°F, mph)'}, {value: standard, label: 'Kelvin (K, m/s)'}]
-      - {name: lang, label: Language, type: string, default: en, placeholder: pt_br, description: 'The language of the descriptions, such as en, pt_br or es.'}
+      - {name: lang, advanced: true, label: Language, type: string, default: en, placeholder: pt_br, description: 'The language of the descriptions, such as en, pt_br or es.'}
     script: openweather.js
     agentHints: 'Output is {place, country, lat, lon, time, condition, description, icon, temperature, feelsLike, min, max, humidity, pressure, windSpeed, windDirection, clouds, rain, snow, sunrise, sunset}. Times are ISO dates in UTC; rain and snow are mm in the last hour. A name is turned into coordinates first.'
   - type: forecast
@@ -38,14 +39,15 @@ nodes:
     credential: key
     params:
       - {name: place, label: Place, type: string, placeholder: 'Recife,BR', description: 'A city name, optionally with the state and country codes separated by commas. Empty uses the coordinates below.'}
-      - {name: lat, label: Latitude, type: string, placeholder: "-8.05"}
-      - {name: lon, label: Longitude, type: string, placeholder: "-34.88"}
+      - {name: lat, advanced: true, label: Latitude, type: string, placeholder: "-8.05"}
+      - {name: lon, advanced: true, label: Longitude, type: string, placeholder: "-34.88"}
       - name: units
+        advanced: true
         label: Units
         type: options
         default: metric
         options: [{value: metric, label: 'Metric (°C, m/s)'}, {value: imperial, label: 'Imperial (°F, mph)'}, {value: standard, label: 'Kelvin (K, m/s)'}]
-      - {name: lang, label: Language, type: string, default: en, placeholder: pt_br, description: 'The language of the descriptions, such as en, pt_br or es.'}
+      - {name: lang, advanced: true, label: Language, type: string, default: en, placeholder: pt_br, description: 'The language of the descriptions, such as en, pt_br or es.'}
       - {name: limit, label: At most, type: number, default: 40, description: 'Up to 40 (five days of eight steps).'}
     script: openweather.js
     agentHints: 'Each item is {place, country, time, condition, description, icon, temperature, feelsLike, min, max, humidity, windSpeed, clouds, chanceOfRain (0 to 1), rain, snow}. time is the start of the three hours, an ISO date in UTC; rain and snow are mm in those three hours.'

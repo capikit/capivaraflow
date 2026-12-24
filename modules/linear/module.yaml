@@ -36,11 +36,12 @@ nodes:
       - {name: title, label: Title, type: string, required: true}
       - {name: description, label: Description, type: string, multiline: true, description: Markdown is accepted.}
       - name: priority
+        advanced: true
         label: Priority
         type: options
         default: "0"
         options: [{value: "0", label: None}, {value: "1", label: Urgent}, {value: "2", label: High}, {value: "3", label: Medium}, {value: "4", label: Low}]
-      - {name: state, label: State, type: string, placeholder: Todo, description: The name of a state of the team; empty uses the team's first state.}
+      - {name: state, advanced: true, label: State, type: string, placeholder: Todo, description: The name of a state of the team; empty uses the team's first state.}
     script: linear.js
     agentHints: 'Output is {id, key, title, state, url}.'
   - type: setState

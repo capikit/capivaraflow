@@ -26,6 +26,8 @@ type IntentParam struct {
 	Options  []string
 	Default  any
 	Required bool
+	// Advanced settings stay under "Advanced" in the step's form.
+	Advanced bool
 }
 
 // Intent is one thing a person asks to run.
@@ -248,10 +250,10 @@ var intents = []Intent{
 			{Name: "image", Label: "Image", Type: "string", Required: true, Help: "the image to run, e.g. ghcr.io/me/api:1.2 or one built here (local/api)"},
 			{Name: "port", Label: "Port", Type: "int", Default: 8080, Help: "the port the program listens on"},
 			{Name: "domain", Label: "Domain", Type: "string", Help: "address people reach it at (api.example.com); empty: only inside the workspace"},
-			{Name: "copies", Label: "Copies", Type: "int", Default: 1},
+			{Name: "copies", Advanced: true, Label: "Copies", Type: "int", Default: 1},
 			{Name: "env", Label: "Variables", Type: "keyvalue", Help: "environment variables; a value from a secret is written in YAML as {secret: NAME, key: KEY}"},
-			{Name: "health", Label: "Health path", Type: "string", Help: "a path that answers 2xx when the program is ready (/health); empty: ready as soon as it starts"},
-			{Name: "memoryMb", Label: "Memory (MB)", Type: "int", Default: 256},
+			{Name: "health", Advanced: true, Label: "Health path", Type: "string", Help: "a path that answers 2xx when the program is ready (/health); empty: ready as soon as it starts"},
+			{Name: "memoryMb", Advanced: true, Label: "Memory (MB)", Type: "int", Default: 256},
 		},
 		expand: func(p intentValues) ([]Object, error) { return web(p, "") },
 	},
@@ -264,10 +266,10 @@ var intents = []Intent{
 			{Name: "image", Label: "Image", Type: "string", Required: true, Help: "the image that serves the site, e.g. one built here from its files (local/site)"},
 			{Name: "domain", Label: "Domain", Type: "string", Required: true, Help: "the site's address (www.example.com, or shop.localhost on your own machine)"},
 			{Name: "port", Label: "Port", Type: "int", Default: 80, Help: "the port the image serves on"},
-			{Name: "copies", Label: "Copies", Type: "int", Default: 1},
+			{Name: "copies", Advanced: true, Label: "Copies", Type: "int", Default: 1},
 			{Name: "env", Label: "Variables", Type: "keyvalue"},
-			{Name: "health", Label: "Health path", Type: "string", Default: "/", Help: "a path that answers 2xx when the site is ready"},
-			{Name: "memoryMb", Label: "Memory (MB)", Type: "int", Default: 128},
+			{Name: "health", Advanced: true, Label: "Health path", Type: "string", Default: "/", Help: "a path that answers 2xx when the site is ready"},
+			{Name: "memoryMb", Advanced: true, Label: "Memory (MB)", Type: "int", Default: 128},
 		},
 		expand: func(p intentValues) ([]Object, error) { return web(p, "/") },
 	},
@@ -278,9 +280,9 @@ var intents = []Intent{
 		Params: []IntentParam{
 			{Name: "name", Label: "Name", Type: "string", Required: true, Help: "lower-case letters, digits and '-'; it is the host name other containers use, and the database's name"},
 			{Name: "engine", Label: "Engine", Type: "options", Options: databaseEngines(), Default: "postgres"},
-			{Name: "version", Label: "Version", Type: "string", Help: "the image's tag; empty: a current one (stay on a version once there is data)"},
-			{Name: "sizeMb", Label: "Disk (MB)", Type: "int", Default: 2048, Help: "how much its volume may hold"},
-			{Name: "memoryMb", Label: "Memory (MB)", Type: "int", Default: 512},
+			{Name: "version", Advanced: true, Label: "Version", Type: "string", Help: "the image's tag; empty: a current one (stay on a version once there is data)"},
+			{Name: "sizeMb", Advanced: true, Label: "Disk (MB)", Type: "int", Default: 2048, Help: "how much its volume may hold"},
+			{Name: "memoryMb", Advanced: true, Label: "Memory (MB)", Type: "int", Default: 512},
 		},
 		expand: func(p intentValues) ([]Object, error) {
 			name, engine := p.str("name"), p.str("engine")
@@ -326,7 +328,7 @@ var intents = []Intent{
 			{Name: "command", Label: "Command", Type: "string", Help: "a shell line (run with sh -c); empty: what the image runs by itself"},
 			{Name: "schedule", Label: "Schedule", Type: "string", Help: "cron: minute hour day month weekday (0 3 * * * is every day at 3); empty: only when asked"},
 			{Name: "env", Label: "Variables", Type: "keyvalue"},
-			{Name: "timeoutMin", Label: "Time limit (minutes)", Type: "int", Default: 30},
+			{Name: "timeoutMin", Advanced: true, Label: "Time limit (minutes)", Type: "int", Default: 30},
 		},
 		expand: func(p intentValues) ([]Object, error) {
 			limit, err := p.positive("timeoutMin")

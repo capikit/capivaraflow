@@ -23,15 +23,15 @@ func splitList() nodes.Node {
 				{Value: "element", Label: "The element's own fields"},
 				{Value: "keep", Label: "The original fields plus the element"},
 				{Value: "only", Label: "Only the element, under a name"}}},
-			{Name: "elementField", Label: "Element field name", Type: nodes.TString, NoExpr: true, Placeholder: "same as the list field",
+			{Name: "elementField", Advanced: true, Label: "Element field name", Type: nodes.TString, NoExpr: true, Placeholder: "same as the list field",
 				ShowIf:      map[string][]string{"shape": {"keep", "only"}},
 				Description: "Where the element goes. Empty: the list field's own name, so the list is replaced by one element."},
-			{Name: "include", Label: "Keep parent fields under", Type: nodes.TString, NoExpr: true, Placeholder: "parent",
+			{Name: "include", Advanced: true, Label: "Keep parent fields under", Type: nodes.TString, NoExpr: true, Placeholder: "parent",
 				ShowIf:      map[string][]string{"shape": {"element"}},
 				Description: "Optional: copy the original item into this field of each new item."},
-			{Name: "indexField", Label: "Position field", Type: nodes.TString, NoExpr: true, Placeholder: "index",
+			{Name: "indexField", Advanced: true, Label: "Position field", Type: nodes.TString, NoExpr: true, Placeholder: "index",
 				Description: "Optional: store the element's position in the list (from 0) in this field."},
-			{Name: "keepEmpty", Label: "Keep items without elements", Type: nodes.TBoolean, Default: false, NoExpr: true,
+			{Name: "keepEmpty", Advanced: true, Label: "Keep items without elements", Type: nodes.TBoolean, Default: false, NoExpr: true,
 				Description: "An item whose list is empty or missing passes through once (without the list) instead of disappearing."},
 		},
 		AgentHints: `Typical after HTTP Request returns {"data":[...]}: {"field":"data"}. shape "element" (default): each element becomes the item (non-object elements become {"value": x}). ` +
@@ -122,7 +122,7 @@ func summarize() nodes.Node {
 				{Name: "separator", Label: "Separator", Type: nodes.TString, Default: ", ", NoExpr: true, ShowIf: map[string][]string{"operation": {"concat"}}},
 				{Name: "output", Label: "Result field", Type: nodes.TString, NoExpr: true, Placeholder: "automatic (sum_total)"},
 			}},
-			{Name: "skipEmpty", Label: "Ignore empty values", Type: nodes.TBoolean, Default: true, NoExpr: true,
+			{Name: "skipEmpty", Advanced: true, Label: "Ignore empty values", Type: nodes.TBoolean, Default: true, NoExpr: true,
 				Description: "Null and empty text are left out of every calculation except a count without a field."},
 		},
 		AgentHints: `One output item per group with the group fields and one field per calculation. Example (sales per customer): ` +
@@ -306,9 +306,9 @@ func dedupe() nodes.Node {
 			{Name: "compare", Label: "Compare", Type: nodes.TOptions, Default: "all", NoExpr: true, Options: compareModeOptions},
 			{Name: "fields", Label: "Fields", Type: nodes.TString, NoExpr: true, Placeholder: "email, address.city",
 				ShowIf: map[string][]string{"compare": {"fields", "except"}}, Description: "Separated by commas; dot paths allowed."},
-			{Name: "keep", Label: "Keep", Type: nodes.TOptions, Default: "first", NoExpr: true, Options: []nodes.Option{
+			{Name: "keep", Advanced: true, Label: "Keep", Type: nodes.TOptions, Default: "first", NoExpr: true, Options: []nodes.Option{
 				{Value: "first", Label: "The first one seen"}, {Value: "last", Label: "The last one seen"}}},
-			{Name: "ignoreCase", Label: "Ignore upper and lower case", Type: nodes.TBoolean, Default: false, NoExpr: true},
+			{Name: "ignoreCase", Advanced: true, Label: "Ignore upper and lower case", Type: nodes.TBoolean, Default: false, NoExpr: true},
 		},
 		AgentHints: `Example (one contact per e-mail): {"compare":"fields","fields":"email","ignoreCase":true}. ` +
 			`compare "except" with fields "id, createdAt" treats items as equal when everything but those fields matches. ` +
@@ -355,12 +355,12 @@ func renameFields() nodes.Node {
 				{Name: "from", Label: "Current name", Type: nodes.TString, NoExpr: true, Placeholder: "customer_name"},
 				{Name: "to", Label: "New name", Type: nodes.TString, NoExpr: true, Placeholder: "customer.name"},
 			}, Description: "Dot paths move a field into or out of an object."},
-			{Name: "useRegex", Label: "Also rename by pattern", Type: nodes.TBoolean, Default: false, NoExpr: true},
-			{Name: "pattern", Label: "Pattern (regular expression)", Type: nodes.TString, NoExpr: true, Placeholder: "^col_(.*)$",
+			{Name: "useRegex", Advanced: true, Label: "Also rename by pattern", Type: nodes.TBoolean, Default: false, NoExpr: true},
+			{Name: "pattern", Advanced: true, Label: "Pattern (regular expression)", Type: nodes.TString, NoExpr: true, Placeholder: "^col_(.*)$",
 				ShowIf: map[string][]string{"useRegex": {"true"}}},
-			{Name: "replacement", Label: "Replace with", Type: nodes.TString, NoExpr: true, Placeholder: "$1",
+			{Name: "replacement", Advanced: true, Label: "Replace with", Type: nodes.TString, NoExpr: true, Placeholder: "$1",
 				ShowIf: map[string][]string{"useRegex": {"true"}}, Description: "$1, $2… insert the pattern's groups."},
-			{Name: "deep", Label: "Rename inside nested objects too", Type: nodes.TBoolean, Default: false, NoExpr: true,
+			{Name: "deep", Advanced: true, Label: "Rename inside nested objects too", Type: nodes.TBoolean, Default: false, NoExpr: true,
 				ShowIf: map[string][]string{"useRegex": {"true"}}},
 		},
 		AgentHints: `Example: {"renames":[{"from":"first_name","to":"firstName"},{"from":"addr.zip","to":"zipCode"}]}. ` +
@@ -453,8 +453,8 @@ func compareInputs() nodes.Node {
 			{Name: "compare", Label: "Compare", Type: nodes.TOptions, Default: "all", NoExpr: true, Options: compareModeOptions},
 			{Name: "fields", Label: "Fields", Type: nodes.TString, NoExpr: true, Placeholder: "price, stock",
 				ShowIf: map[string][]string{"compare": {"fields", "except"}}},
-			{Name: "looseTypes", Label: "Treat 1 and \"1\" as equal", Type: nodes.TBoolean, Default: false, NoExpr: true},
-			{Name: "different", Label: "For different items output", Type: nodes.TOptions, Default: "both", NoExpr: true, Options: []nodes.Option{
+			{Name: "looseTypes", Advanced: true, Label: "Treat 1 and \"1\" as equal", Type: nodes.TBoolean, Default: false, NoExpr: true},
+			{Name: "different", Advanced: true, Label: "For different items output", Type: nodes.TOptions, Default: "both", NoExpr: true, Options: []nodes.Option{
 				{Value: "both", Label: "A and B side by side"},
 				{Value: "a", Label: "The item from A"},
 				{Value: "b", Label: "The item from B"}}},

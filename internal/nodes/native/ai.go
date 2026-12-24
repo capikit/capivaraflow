@@ -20,7 +20,7 @@ func llmNode() nodes.Node {
 			{Name: "system", Label: "System instructions", Type: nodes.TString, Multiline: true},
 			{Name: "output", Label: "Output", Type: nodes.TOptions, Default: "text", NoExpr: true, Options: []nodes.Option{
 				{Value: "text", Label: "Text"}, {Value: "json", Label: "JSON object"}}},
-			{Name: "field", Label: "Output field", Type: nodes.TString, Default: "ai", NoExpr: true},
+			{Name: "field", Advanced: true, Label: "Output field", Type: nodes.TString, Default: "ai", NoExpr: true},
 			{Name: "provider", Label: "Provider", Type: nodes.TString, NoExpr: true, Description: "Empty uses the workspace default."},
 			{Name: "model", Label: "Model", Type: nodes.TString, NoExpr: true, Description: "Empty uses the provider default."},
 			concurrencyParam(),

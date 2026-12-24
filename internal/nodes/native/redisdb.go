@@ -77,7 +77,7 @@ func redisRun() nodes.Node {
 			{Name: "value", Label: "Value", Type: nodes.TString, Multiline: true, ShowIf: show("set", "push", "publish"),
 				Description: "Text; an object or list is saved as JSON."},
 			{Name: "seconds", Label: "Ends after (seconds)", Type: nodes.TNumber, ShowIf: show("set", "expire"), Description: "Empty or 0 keeps the value until it is deleted."},
-			{Name: "onlyNew", Label: "Only if the key does not exist", Type: nodes.TBoolean, Default: false, ShowIf: show("set"),
+			{Name: "onlyNew", Advanced: true, Label: "Only if the key does not exist", Type: nodes.TBoolean, Default: false, ShowIf: show("set"),
 				Description: "A simple lock: the step tells whether it saved."},
 			{Name: "amount", Label: "Add", Type: nodes.TNumber, Default: 1, ShowIf: show("increment")},
 			{Name: "pattern", Label: "Keys like", Type: nodes.TString, Default: "*", Placeholder: "orders:*", ShowIf: show("keys")},

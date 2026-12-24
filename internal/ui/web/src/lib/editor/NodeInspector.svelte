@@ -13,6 +13,7 @@
 		ArrowDownToLine,
 		ArrowUpFromLine,
 		ScrollText,
+		ChevronDown,
 		Copy
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -22,6 +23,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
@@ -31,10 +33,11 @@
 	import StepIcon from '#lib/components/StepIcon.svelte';
 	import { catColor } from '#lib/node-meta.js';
 	import { t, duration, i18n } from '#lib/i18n/index.svelte.js';
-	import type { Credential, Item } from '#lib/types.js';
+	import type { Credential, Item, ParamSpec } from '#lib/types.js';
 	import { editorUI } from './context';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import ParamField from './ParamField.svelte';
+	import { splitAdvanced } from './advanced.js';
 	import DataView from './DataView.svelte';
 	import CredentialForm from './CredentialForm.svelte';
 
@@ -62,6 +65,8 @@
 	let name = $state('');
 	let creds = $state<Credential[]>([]);
 	let newCred = $state(false);
+	// Closed at each step, so the panel starts with what matters.
+	let advancedOpen = $state(false);
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let loadedFor = '';
 
@@ -73,6 +78,7 @@
 			name = n.name;
 			tab = 'params';
 			newCred = false;
+			advancedOpen = false;
 			dataTab = ed.runs[n.id]?.output ? 'output' : 'input';
 		}
 		if (!n) loadedFor = '';
@@ -91,6 +97,7 @@
 				)
 		)
 	);
+	const fields = $derived(splitAdvanced(visible, params));
 	// A module trigger's public address: the workflow's own, or one per step
 	// when the workflow has several such triggers.
 	const hookUrl = $derived.by(() => {
@@ -170,6 +177,26 @@
 </script>
 
 {#if n}
+	{#snippet field(p: ParamSpec)}
+		{@const langId = p.languageFrom
+			? String(params[p.languageFrom] ?? specOf(p.languageFrom)?.default ?? '')
+			: ''}
+		<ParamField
+			spec={p}
+			value={params[p.name] ?? p.default}
+			language={p.languageFrom
+				? p.languageEditors
+					? p.languageEditors[langId] || 'plain'
+					: langId
+				: undefined}
+			languageLabel={p.languageFrom
+				? specOf(p.languageFrom)?.options?.find((o) => o.value === langId)?.label
+				: undefined}
+			readonly={!editable}
+			studio={p.type === 'code' ? { input, run, running: ed.running, onrun: test } : undefined}
+			onchange={(v) => setParam(p.name, v)}
+		/>
+	{/snippet}
 	{#snippet paramsBody()}
 		<Field.Group class="gap-5">
 			{#if nt?.credentials?.length}
@@ -225,26 +252,31 @@
 					</Field.Description>
 				</Field.Field>
 			{/if}
-			{#each visible as p (p.name)}
-				{@const langId = p.languageFrom
-					? String(params[p.languageFrom] ?? specOf(p.languageFrom)?.default ?? '')
-					: ''}
-				<ParamField
-					spec={p}
-					value={params[p.name] ?? p.default}
-					language={p.languageFrom
-						? p.languageEditors
-							? p.languageEditors[langId] || 'plain'
-							: langId
-						: undefined}
-					languageLabel={p.languageFrom
-						? specOf(p.languageFrom)?.options?.find((o) => o.value === langId)?.label
-						: undefined}
-					readonly={!editable}
-					studio={p.type === 'code' ? { input, run, running: ed.running, onrun: test } : undefined}
-					onchange={(v) => setParam(p.name, v)}
-				/>
-			{/each}
+			{#each fields.main as p (p.name)}{@render field(p)}{/each}
+			{#if fields.advanced.length}
+				<Collapsible.Root bind:open={advancedOpen} class="rounded-lg border">
+					<Collapsible.Trigger
+						class="group flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+					>
+						{t('params.advanced')}
+						{#if fields.changed}
+							<Badge variant="secondary">
+								{fields.changed === 1
+									? t('params.advanced.one')
+									: t('params.advanced.many', { n: fields.changed })}
+							</Badge>
+						{/if}
+						<ChevronDown
+							class="ml-auto size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+						/>
+					</Collapsible.Trigger>
+					<Collapsible.Content class="border-t p-3">
+						<Field.Group class="gap-5">
+							{#each fields.advanced as p (p.name)}{@render field(p)}{/each}
+						</Field.Group>
+					</Collapsible.Content>
+				</Collapsible.Root>
+			{/if}
 			{#if !visible.length && !nt?.credentials?.length}
 				<Field.Description>{nt?.description}</Field.Description>
 			{/if}

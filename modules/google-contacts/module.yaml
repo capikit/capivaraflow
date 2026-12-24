@@ -56,9 +56,9 @@ nodes:
       - {name: lastName, label: Last name, type: string}
       - {name: email, label: E-mail, type: string}
       - {name: phone, label: Phone, type: string}
-      - {name: company, label: Company, type: string}
-      - {name: jobTitle, label: Job title, type: string}
-      - {name: notes, label: Notes, type: string, multiline: true}
+      - {name: company, advanced: true, label: Company, type: string}
+      - {name: jobTitle, advanced: true, label: Job title, type: string}
+      - {name: notes, advanced: true, label: Notes, type: string, multiline: true}
     script: contacts.js
     agentHints: 'Output is the contact: {id, name, firstName, lastName, email, emails, phone, phones, company, jobTitle, notes}.'
   - type: update
@@ -73,9 +73,9 @@ nodes:
       - {name: lastName, label: Last name, type: string}
       - {name: email, label: E-mail, type: string}
       - {name: phone, label: Phone, type: string}
-      - {name: company, label: Company, type: string}
-      - {name: jobTitle, label: Job title, type: string}
-      - {name: notes, label: Notes, type: string, multiline: true}
+      - {name: company, advanced: true, label: Company, type: string}
+      - {name: jobTitle, advanced: true, label: Job title, type: string}
+      - {name: notes, advanced: true, label: Notes, type: string, multiline: true}
     script: contacts.js
     agentHints: 'email and phone replace the first e-mail and the first phone of the contact, keeping the others. Output is the contact after the change.'
   - type: delete

@@ -59,18 +59,18 @@ func dockerContainer() nodes.Node {
 				{Name: "readOnly", Label: "Read only", Type: nodes.TBoolean}}},
 			{Name: "network", Label: "Network", Type: nodes.TString, Placeholder: "app-net", ShowIf: showOps("run"),
 				Description: "Containers on the same network reach each other by container name."},
-			{Name: "restart", Label: "Restart policy", Type: nodes.TOptions, Default: "unless-stopped", NoExpr: true, ShowIf: showOps("run"), Options: []nodes.Option{
+			{Name: "restart", Advanced: true, Label: "Restart policy", Type: nodes.TOptions, Default: "unless-stopped", NoExpr: true, ShowIf: showOps("run"), Options: []nodes.Option{
 				{Value: "unless-stopped", Label: "Always, unless stopped by hand"}, {Value: "always", Label: "Always"},
 				{Value: "on-failure", Label: "Only when it fails"}, {Value: "no", Label: "Never"}}},
-			{Name: "pull", Label: "Download the image", Type: nodes.TOptions, Default: "missing", NoExpr: true, ShowIf: showOps("run"), Options: []nodes.Option{
+			{Name: "pull", Advanced: true, Label: "Download the image", Type: nodes.TOptions, Default: "missing", NoExpr: true, ShowIf: showOps("run"), Options: []nodes.Option{
 				{Value: "missing", Label: "When missing"}, {Value: "always", Label: "Always (get updates)"}, {Value: "never", Label: "Never"}}},
-			{Name: "memoryMb", Label: "Memory limit (MB)", Type: nodes.TNumber, ShowIf: showOps("run")},
-			{Name: "cpus", Label: "CPU limit", Type: nodes.TNumber, Placeholder: "1.5", ShowIf: showOps("run")},
-			{Name: "labels", Label: "Labels", Type: nodes.TKeyValue, ShowIf: showOps("run")},
-			{Name: "tail", Label: "Last lines", Type: nodes.TNumber, Default: 100, ShowIf: showOps("logs")},
-			{Name: "scope", Label: "Show", Type: nodes.TOptions, Default: "capivaraflow", NoExpr: true, ShowIf: showOps("list"), Options: []nodes.Option{
+			{Name: "memoryMb", Advanced: true, Label: "Memory limit (MB)", Type: nodes.TNumber, ShowIf: showOps("run")},
+			{Name: "cpus", Advanced: true, Label: "CPU limit", Type: nodes.TNumber, Placeholder: "1.5", ShowIf: showOps("run")},
+			{Name: "labels", Advanced: true, Label: "Labels", Type: nodes.TKeyValue, ShowIf: showOps("run")},
+			{Name: "tail", Advanced: true, Label: "Last lines", Type: nodes.TNumber, Default: 100, ShowIf: showOps("logs")},
+			{Name: "scope", Advanced: true, Label: "Show", Type: nodes.TOptions, Default: "capivaraflow", NoExpr: true, ShowIf: showOps("list"), Options: []nodes.Option{
 				{Value: "capivaraflow", Label: "Containers created by capivaraflow"}, {Value: "all", Label: "All containers on the server"}}},
-			{Name: "includeStopped", Label: "Include stopped", Type: nodes.TBoolean, Default: true, ShowIf: showOps("list")},
+			{Name: "includeStopped", Advanced: true, Label: "Include stopped", Type: nodes.TBoolean, Default: true, ShowIf: showOps("list")},
 		},
 		AgentHints: `Uses the step's Docker host connection (credential type dockerHost), or the local socket without one. "run" is idempotent: it creates the container, or recreates it only when image/command/ports/env/volumes/network/limits changed, otherwise just ensures it is running. ` +
 			`Output for run/start/stop/restart/remove: {"name","id","image","state","changed","action"} with action created|recreated|started|unchanged|stopped|restarted|removed|absent. ` +
@@ -375,9 +375,9 @@ func dockerExec() nodes.Node {
 		Params: []nodes.ParamSpec{
 			{Name: "container", Label: "Container name", Type: nodes.TString, Required: true, Placeholder: "db"},
 			{Name: "command", Label: "Command", Type: nodes.TCode, Language: "shell", Required: true, Placeholder: "pg_dump -U app app > /backup/app.sql"},
-			{Name: "workdir", Label: "Working directory", Type: nodes.TString},
-			{Name: "user", Label: "Run as user", Type: nodes.TString},
-			{Name: "failOnError", Label: "Fail on non-zero exit code", Type: nodes.TBoolean, Default: true, NoExpr: true},
+			{Name: "workdir", Advanced: true, Label: "Working directory", Type: nodes.TString},
+			{Name: "user", Advanced: true, Label: "Run as user", Type: nodes.TString},
+			{Name: "failOnError", Advanced: true, Label: "Fail on non-zero exit code", Type: nodes.TBoolean, Default: true, NoExpr: true},
 		},
 		AgentHints: `Runs through "sh -c" inside the container (the image must have sh). Output: {"container","stdout","stderr","exitCode"}.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
@@ -487,9 +487,9 @@ func dockerNetwork() nodes.Node {
 			dockerOps("operation", nodes.Option{Value: "ensure", Label: "Create if missing"}, nodes.Option{Value: "connect", Label: "Connect a container"},
 				nodes.Option{Value: "disconnect", Label: "Disconnect a container"}, nodes.Option{Value: "list", Label: "List"}, nodes.Option{Value: "remove", Label: "Remove"}),
 			{Name: "name", Label: "Network name", Type: nodes.TString, Placeholder: "app-net", ShowIf: showOps("ensure", "connect", "disconnect", "remove")},
-			{Name: "internal", Label: "Internal only (no internet access)", Type: nodes.TBoolean, ShowIf: showOps("ensure")},
+			{Name: "internal", Advanced: true, Label: "Internal only (no internet access)", Type: nodes.TBoolean, ShowIf: showOps("ensure")},
 			{Name: "container", Label: "Container name", Type: nodes.TString, ShowIf: showOps("connect", "disconnect")},
-			{Name: "alias", Label: "Name on the network", Type: nodes.TString, ShowIf: showOps("connect"), Description: "Optional extra name other containers can use."},
+			{Name: "alias", Advanced: true, Label: "Name on the network", Type: nodes.TString, ShowIf: showOps("connect"), Description: "Optional extra name other containers can use."},
 		},
 		AgentHints: `ensure output: {"name","changed"}. Containers on the same network reach each other by name.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
