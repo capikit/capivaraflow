@@ -572,13 +572,15 @@ list of sums against the keys of runc's maintainers, run the engine's tests and 
 
 Signing a release (its owner, on their own machine): after GitHub publishes it,
 `make sign-release VERSION=v1.2.3` builds the same version again, goes on only when the
-files are byte for byte the published ones (the build is reproducible: `-trimpath`, the
-compiler named in `go.mod`, and a web build named after its files), signs `SHA256SUMS`
+files are byte for byte the published ones (the build is reproducible: `-trimpath`,
+`-buildvcs=false`, the compiler named in `go.mod`, and a web build named after its files), signs `SHA256SUMS`
 and uploads `SHA256SUMS.minisig`. Servers are offered the release from then on. The key is
 made once with `go run ./scripts/release-sign new`: the public half goes in
 `internal/update/release.pub`, the private one stays encrypted in the user's configuration
-folder (`CAPIVARAFLOW_RELEASE_KEY` for another place). While `release.pub` is empty nothing
-asks for signatures.
+folder (`CAPIVARAFLOW_RELEASE_KEY` for another place). A server
+that carries the key is neither offered nor able to install a release that is not signed,
+so every release is signed before the servers are updated. Losing the key or its password
+means installing the next version by hand on each server: keep a copy of both.
 
 GitHub Actions:
 - every action is named by its full commit, with its version in a comment, so what runs is
