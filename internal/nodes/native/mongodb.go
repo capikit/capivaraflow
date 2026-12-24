@@ -139,9 +139,9 @@ func mongoRun() nodes.Node {
 			{Name: "documents", Label: "Documents", Type: nodes.TJSON, ShowIf: show("insert"), Description: "One object or a list of objects."},
 			{Name: "update", Label: "Change", Type: nodes.TJSON, ShowIf: show("update"), Placeholder: `{"$set": {"status": "sent"}}`,
 				Description: "An object of fields to set, or MongoDB update operators."},
-			{Name: "many", Label: "Every document that matches", Type: nodes.TBoolean, Default: false, ShowIf: show("update", "delete"),
+			{Name: "many", Advanced: true, Label: "Every document that matches", Type: nodes.TBoolean, Default: false, ShowIf: show("update", "delete"),
 				Description: "Off changes or deletes only the first one."},
-			{Name: "upsert", Label: "Add it when nothing matches", Type: nodes.TBoolean, Default: false, ShowIf: show("update")},
+			{Name: "upsert", Advanced: true, Label: "Add it when nothing matches", Type: nodes.TBoolean, Default: false, ShowIf: show("update")},
 			{Name: "pipeline", Label: "Pipeline", Type: nodes.TJSON, ShowIf: show("aggregate"), Placeholder: `[{"$group": {"_id": "$status", "n": {"$sum": 1}}}]`},
 		},
 		AgentHints: `Needs a credential of type mongodb. Runs once per item. JSON settings accept extended JSON ({"_id":{"$oid":"..."}}, {"$date":"..."}). ` +

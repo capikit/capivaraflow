@@ -57,6 +57,8 @@ export interface ParamSpec {
 	name: string; label: string; type: 'string' | 'number' | 'boolean' | 'options' | 'json' | 'code' | 'collection' | 'keyvalue' | 'workflow' | 'table' | 'image';
 	description?: string; default?: unknown; required?: boolean; options?: ParamOption[]; placeholder?: string;
 	multiline?: boolean; language?: string; languageFrom?: string; filenameFrom?: string; languageDefaults?: Record<string, string>; languageEditors?: Record<string, string>; secret?: boolean; fields?: ParamSpec[]; showIf?: Record<string, string[]>; noExpr?: boolean;
+	/** Shown under "Advanced", closed until someone opens it. */
+	advanced?: boolean;
 	/** Fields with the same group are drawn together in a section that opens on demand. */
 	group?: string;
 }

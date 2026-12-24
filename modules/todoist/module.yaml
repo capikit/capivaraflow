@@ -23,6 +23,7 @@ nodes:
       - {name: description, label: Description, type: string, multiline: true}
       - {name: due, label: Due, type: string, placeholder: tomorrow at 9am, description: 'In words (tomorrow, every Monday) or a date.'}
       - name: priority
+        advanced: true
         label: Priority
         type: options
         default: "1"

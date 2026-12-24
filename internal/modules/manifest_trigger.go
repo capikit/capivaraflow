@@ -123,6 +123,9 @@ func (m *Manifest) checkTriggers(creds, seen map[string]bool) error {
 				}
 			}
 		}
+		if err := nodes.CheckAdvanced(t.Params); err != nil {
+			return fmt.Errorf("%s: %w", where, err)
+		}
 		if t.Poll != "" {
 			if strings.Contains(t.Poll, "..") || strings.HasPrefix(t.Poll, "/") || !strings.HasSuffix(t.Poll, ".js") {
 				return fmt.Errorf("%s: poll must be a .js file inside the module", where)

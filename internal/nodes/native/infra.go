@@ -24,8 +24,8 @@ func sshCommand() nodes.Node {
 		Params: []nodes.ParamSpec{
 			{Name: "command", Label: "Command", Type: nodes.TCode, Language: "shell", Required: true, Placeholder: "df -h /"},
 			{Name: "host", Label: "Host override", Type: nodes.TString, Description: "Optional: overrides the credential host (e.g. {{ $json.host }})."},
-			{Name: "timeout", Label: "Timeout (seconds)", Type: nodes.TNumber, Default: 120, NoExpr: true},
-			{Name: "failOnError", Label: "Fail on non-zero exit code", Type: nodes.TBoolean, Default: true, NoExpr: true},
+			{Name: "timeout", Advanced: true, Label: "Timeout (seconds)", Type: nodes.TNumber, Default: 120, NoExpr: true},
+			{Name: "failOnError", Advanced: true, Label: "Fail on non-zero exit code", Type: nodes.TBoolean, Default: true, NoExpr: true},
 			concurrencyParam(),
 		},
 		AgentHints: `Output per item: {"host","stdout","stderr","exitCode"}. Destructive: the user must approve before you run it. Use the "host" param with an expression to fan out over many hosts (one item per host) and raise "concurrency" to run them in parallel.`,

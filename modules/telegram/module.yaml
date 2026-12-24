@@ -23,6 +23,7 @@ nodes:
       - {name: chatId, label: Chat ID, type: string, required: true}
       - {name: text, label: Text, type: string, required: true, multiline: true}
       - name: parseMode
+        advanced: true
         label: Format
         type: options
         default: HTML

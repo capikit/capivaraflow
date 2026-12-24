@@ -24,11 +24,12 @@ nodes:
       - {name: project, label: Project, type: string, placeholder: backend, description: The project's slug or id; empty looks in every project.}
       - {name: query, label: Search, type: string, default: 'is:unresolved', description: 'In Sentry''s search syntax (is:unresolved, level:error, words of the title); empty lists every issue.'}
       - name: sort
+        advanced: true
         label: Order by
         type: options
         default: date
         options: [{value: date, label: Last seen}, {value: new, label: First seen}, {value: freq, label: Number of events}, {value: user, label: Number of people affected}]
-      - {name: period, label: Period, type: string, default: 14d, placeholder: 14d, description: 'How far back to look: a number and h (hours) or d (days).'}
+      - {name: period, advanced: true, label: Period, type: string, default: 14d, placeholder: 14d, description: 'How far back to look: a number and h (hours) or d (days).'}
       - {name: limit, label: At most, type: number, default: 25}
     script: sentry.js
     agentHints: 'Each item is {id, shortId, title, culprit, level, status, events, users, project, firstSeen, lastSeen, url}. id (a number) is what Read an issue and Resolve an issue take. At most 100 issues come back.'

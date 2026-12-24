@@ -51,14 +51,14 @@ nodes:
     risk: write
     credential: account
     params:
-      - {name: calendar, label: Agenda, type: string, default: primary}
+      - {name: calendar, advanced: true, label: Agenda, type: string, default: primary}
       - {name: title, label: Title, type: string, required: true}
       - {name: start, label: Starts, type: string, required: true, placeholder: "2027-01-05T14:00:00-03:00", description: "A date and time, or only a date (2027-01-05) for a whole day."}
       - {name: end, label: Ends, type: string, description: Empty means one hour later (or the same day).}
       - {name: description, label: Description, type: string, multiline: true}
       - {name: place, label: Place, type: string}
       - {name: guests, label: Guests, type: string, description: E-mail addresses separated by commas.}
-      - {name: timezone, label: Time zone, type: string, placeholder: America/Sao_Paulo, description: For times written without an offset.}
+      - {name: timezone, advanced: true, label: Time zone, type: string, placeholder: America/Sao_Paulo, description: For times written without an offset.}
     script: event.js
     agentHints: Output is {id, url, start, end}.
   - type: updateEvent
@@ -68,7 +68,7 @@ nodes:
     risk: write
     credential: account
     params:
-      - {name: calendar, label: Agenda, type: string, default: primary}
+      - {name: calendar, advanced: true, label: Agenda, type: string, default: primary}
       - {name: id, label: Event, type: string, required: true}
       - {name: title, label: Title, type: string}
       - {name: start, label: Starts, type: string}
@@ -76,7 +76,7 @@ nodes:
       - {name: description, label: Description, type: string, multiline: true}
       - {name: place, label: Place, type: string}
       - {name: guests, label: Guests, type: string, description: E-mail addresses separated by commas; replaces the list.}
-      - {name: timezone, label: Time zone, type: string, placeholder: America/Sao_Paulo}
+      - {name: timezone, advanced: true, label: Time zone, type: string, placeholder: America/Sao_Paulo}
     script: event.js
   - type: deleteEvent
     displayName: Delete an event

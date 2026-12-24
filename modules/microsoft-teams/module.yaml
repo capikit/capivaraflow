@@ -45,9 +45,9 @@ nodes:
       - {name: team, label: Team, type: string, description: 'Its id; may stay empty when the channel is given as a link.'}
       - {name: channel, label: Channel, type: string, required: true, description: 'Its id, or the link the channel menu gives (Get link to channel).'}
       - {name: text, label: Text, type: string, multiline: true, required: true}
-      - {name: html, label: The text is HTML, type: boolean, default: false}
-      - {name: subject, label: Subject, type: string, description: The title of a new post; not used in an answer.}
-      - {name: replyTo, label: In answer to, type: string, description: The id of a message of the channel.}
+      - {name: html, advanced: true, label: The text is HTML, type: boolean, default: false}
+      - {name: subject, advanced: true, label: Subject, type: string, description: The title of a new post; not used in an answer.}
+      - {name: replyTo, advanced: true, label: In answer to, type: string, description: The id of a message of the channel.}
     script: teams.js
     agentHints: 'Output is {id, url, createdAt}. The message is posted as the connected person.'
   - type: readMessages
@@ -59,7 +59,7 @@ nodes:
     params:
       - {name: team, label: Team, type: string, description: 'Its id; may stay empty when the channel is given as a link.'}
       - {name: channel, label: Channel, type: string, required: true, description: 'Its id, or the link the channel menu gives (Get link to channel).'}
-      - {name: replyTo, label: Answers to, type: string, description: 'The id of a message; empty reads the posts of the channel.'}
+      - {name: replyTo, advanced: true, label: Answers to, type: string, description: 'The id of a message; empty reads the posts of the channel.'}
       - {name: limit, label: At most, type: number, default: 20}
     script: teams.js
     agentHints: 'Each item is {id, from, fromId, subject, text, html, createdAt, changedAt, replyTo, url}; text has the tags of html taken out. Posts come ordered by their latest activity, answers included. Notices of the system and deleted messages are left out.'

@@ -40,7 +40,7 @@ func triggers() []nodes.Node {
 				{Name: "path", Label: "Path", Type: nodes.TString, Required: true, Placeholder: "new-order", NoExpr: true},
 				{Name: "method", Label: "HTTP method", Type: nodes.TOptions, Default: "POST", NoExpr: true, Options: []nodes.Option{
 					{Value: "POST", Label: "POST"}, {Value: "GET", Label: "GET"}, {Value: "PUT", Label: "PUT"}, {Value: "ANY", Label: "Any"}}},
-				{Name: "respond", Label: "Respond", Type: nodes.TOptions, Default: "immediately", NoExpr: true, Options: []nodes.Option{
+				{Name: "respond", Advanced: true, Label: "Respond", Type: nodes.TOptions, Default: "immediately", NoExpr: true, Options: []nodes.Option{
 					{Value: "immediately", Label: "Immediately (202)"}, {Value: "lastNode", Label: "When the last step finishes, with its output"},
 					{Value: "respondNode", Label: "With an \"Answer the request\" step"}}},
 				{Name: "secret", Label: "Secret header value", Type: nodes.TString, NoExpr: true, Secret: true,

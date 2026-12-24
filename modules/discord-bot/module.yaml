@@ -59,4 +59,4 @@ nodes:
     script: webhook.js
     params:
       - {name: text, label: Message, type: string, required: true, multiline: true}
-      - {name: extra, label: Extra JSON fields, type: json, description: 'Merged into the payload (blocks, embeds, username...).'}
+      - {name: extra, advanced: true, label: Extra JSON fields, type: json, description: 'Merged into the payload (blocks, embeds, username...).'}

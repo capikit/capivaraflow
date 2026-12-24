@@ -49,13 +49,13 @@ func ctrContainer() nodes.Node {
 				{Name: "source", Label: "Volume name or server path", Type: nodes.TString, Placeholder: "app-data or /srv/app"},
 				{Name: "target", Label: "Path in the container", Type: nodes.TString, Placeholder: "/data"},
 				{Name: "readOnly", Label: "Read only", Type: nodes.TBoolean}}},
-			{Name: "pull", Label: "Download the image", Type: nodes.TOptions, Default: "missing", NoExpr: true, ShowIf: showOps("run"), Options: []nodes.Option{
+			{Name: "pull", Advanced: true, Label: "Download the image", Type: nodes.TOptions, Default: "missing", NoExpr: true, ShowIf: showOps("run"), Options: []nodes.Option{
 				{Value: "missing", Label: "When missing"}, {Value: "always", Label: "Always (get updates)"}}},
-			{Name: "memoryMb", Label: "Memory limit (MB)", Type: nodes.TNumber, ShowIf: showOps("run")},
-			{Name: "cpus", Label: "CPU limit", Type: nodes.TNumber, Placeholder: "1.5", ShowIf: showOps("run")},
-			{Name: "labels", Label: "Labels", Type: nodes.TKeyValue, ShowIf: showOps("run")},
-			{Name: "tail", Label: "Last lines", Type: nodes.TNumber, Default: 100, ShowIf: showOps("logs")},
-			{Name: "includeStopped", Label: "Include stopped", Type: nodes.TBoolean, Default: true, ShowIf: showOps("list")},
+			{Name: "memoryMb", Advanced: true, Label: "Memory limit (MB)", Type: nodes.TNumber, ShowIf: showOps("run")},
+			{Name: "cpus", Advanced: true, Label: "CPU limit", Type: nodes.TNumber, Placeholder: "1.5", ShowIf: showOps("run")},
+			{Name: "labels", Advanced: true, Label: "Labels", Type: nodes.TKeyValue, ShowIf: showOps("run")},
+			{Name: "tail", Advanced: true, Label: "Last lines", Type: nodes.TNumber, Default: 100, ShowIf: showOps("logs")},
+			{Name: "includeStopped", Advanced: true, Label: "Include stopped", Type: nodes.TBoolean, Default: true, ShowIf: showOps("list")},
 		},
 		Credentials: []string{"dockerRegistry"},
 		AgentHints: `capivaraflow's own containers (built-in engine, no Docker needed). "run" is idempotent: it creates the container, or recreates it only when image/command/ports/env/volumes/network/limits changed, otherwise just ensures it runs. ` +

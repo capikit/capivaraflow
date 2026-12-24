@@ -22,8 +22,8 @@ nodes:
     params:
       - {name: database, label: Database, type: string, required: true, description: Its address or id.}
       - {name: filter, label: Filter, type: json, description: "In Notion's filter format, for example {\"property\": \"Status\", \"status\": {\"equals\": \"Done\"}}."}
-      - {name: sortBy, label: Order by, type: string, description: A property name.}
-      - {name: descending, label: Largest first, type: boolean, default: false}
+      - {name: sortBy, advanced: true, label: Order by, type: string, description: A property name.}
+      - {name: descending, advanced: true, label: Largest first, type: boolean, default: false}
       - {name: limit, label: At most, type: number, default: 100}
     script: notion.js
     agentHints: 'Each item is {id, url, createdAt, changedAt, <property name>: plain value...}.'

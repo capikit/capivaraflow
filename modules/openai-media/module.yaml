@@ -21,18 +21,20 @@ nodes:
     credential: key
     params:
       - {name: prompt, label: Description, type: string, required: true, multiline: true}
-      - {name: model, label: Model, type: string, default: gpt-image-2.6-flare, description: 'An image model of OpenAI, such as gpt-image-2.6-flare (quick), gpt-image-2.6-sunburst (more precise) or gpt-image-2.'}
+      - {name: model, advanced: true, label: Model, type: string, default: gpt-image-2.6-flare, description: 'An image model of OpenAI, such as gpt-image-2.6-flare (quick), gpt-image-2.6-sunburst (more precise) or gpt-image-2.'}
       - name: size
         label: Size
         type: options
         default: auto
         options: [{value: auto, label: Chosen by the model}, {value: 1024x1024, label: Square (1024 x 1024)}, {value: 1536x1024, label: Landscape (1536 x 1024)}, {value: 1024x1536, label: Portrait (1024 x 1536)}]
       - name: quality
+        advanced: true
         label: Quality
         type: options
         default: auto
         options: [{value: auto, label: Chosen by the model}, {value: low, label: Low}, {value: medium, label: Medium}, {value: high, label: High}]
       - name: format
+        advanced: true
         label: Format
         type: options
         default: png

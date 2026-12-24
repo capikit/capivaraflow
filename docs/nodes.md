@@ -22,7 +22,7 @@ type Node interface {
 | `Kind` | `trigger`, `action` or `logic` |
 | `Risk` | `read`, `write` or `destructive`. Drives approvals (see [agent.md](agent.md)). Be honest: anything that changes external state is at least `write` |
 | `RiskBy` | refines `Risk` by a parameter value (`operation`: list is read, remove destructive). `Risk` stays the highest level; `nodes.RiskFor` gives one node's level |
-| `Params` | `ParamSpec` list. Code parameters set `Language`, or `LanguageFrom` (a sibling parameter that chooses the language) plus `LanguageDefaults` (starter code per language). Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`, `workflow` (a picker of the workspace's workflows). `ShowIf` hides fields conditionally, and `Secret` marks a parameter that holds a secret (see below) |
+| `Params` | `ParamSpec` list. Code parameters set `Language`, or `LanguageFrom` (a sibling parameter that chooses the language) plus `LanguageDefaults` (starter code per language). Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`, `workflow` (a picker of the workspace's workflows). `ShowIf` hides fields conditionally, `Advanced` keeps a field under the closed **Advanced** section of the panel (mark what most people never touch: limits, output names, parallelism; `nodes.CheckAdvanced` refuses one a person must see), and `Secret` marks a parameter that holds a secret (see below) |
 | `Inputs`, `Outputs`, `DynamicOutputs` | port names; `main` is the default |
 | `BranchOutputs` | outputs whose steps run *inside* the step, through `nodes.Flow.RunBranch` (a loop's body), instead of after it |
 | `Credentials` | accepted connection types |

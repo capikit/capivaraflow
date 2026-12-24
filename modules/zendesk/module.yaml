@@ -48,11 +48,12 @@ nodes:
       - {name: requesterEmail, label: E-mail of the requester, type: string, description: Empty opens the ticket in the name of the connection's person.}
       - {name: requesterName, label: Name of the requester, type: string, description: Used when the e-mail is of someone Zendesk does not know yet.}
       - name: priority
+        advanced: true
         label: Priority
         type: options
         default: none
         options: [{value: none, label: None}, {value: low, label: Low}, {value: normal, label: Normal}, {value: high, label: High}, {value: urgent, label: Urgent}]
-      - {name: tags, label: Tags, type: string, description: Separated by commas.}
+      - {name: tags, advanced: true, label: Tags, type: string, description: Separated by commas.}
     script: zendesk.js
     agentHints: 'Output is {id, subject, status, url}.'
   - type: comment

@@ -26,9 +26,9 @@ nodes:
         type: options
         default: critical
         options: [{value: critical, label: Critical}, {value: error, label: Error}, {value: warning, label: Warning}, {value: info, label: Information}]
-      - {name: key, label: Alert key, type: string, description: 'Events with the same key belong to one alert; empty lets PagerDuty make one.'}
-      - {name: details, label: Details, type: json, description: An object with anything that helps the person on duty.}
-      - {name: link, label: Link, type: string, description: An address shown with the alert.}
+      - {name: key, advanced: true, label: Alert key, type: string, description: 'Events with the same key belong to one alert; empty lets PagerDuty make one.'}
+      - {name: details, advanced: true, label: Details, type: json, description: An object with anything that helps the person on duty.}
+      - {name: link, advanced: true, label: Link, type: string, description: An address shown with the alert.}
     request:
       method: POST
       url: "https://events.pagerduty.com/v2/enqueue"

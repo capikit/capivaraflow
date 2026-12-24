@@ -45,12 +45,12 @@ func formTrigger() nodes.Node {
 				{Name: "placeholder", Label: "Placeholder", Type: nodes.TString, NoExpr: true},
 				{Name: "required", Label: "Required", Type: nodes.TBoolean, Default: false, NoExpr: true},
 			}},
-			{Name: "submitLabel", Label: "Button text", Type: nodes.TString, Default: "Send", NoExpr: true},
-			{Name: "afterSubmit", Label: "After sending", Type: nodes.TOptions, Default: "message", NoExpr: true, Options: []nodes.Option{
+			{Name: "submitLabel", Advanced: true, Label: "Button text", Type: nodes.TString, Default: "Send", NoExpr: true},
+			{Name: "afterSubmit", Advanced: true, Label: "After sending", Type: nodes.TOptions, Default: "message", NoExpr: true, Options: []nodes.Option{
 				{Value: "message", Label: "Show a message"}, {Value: "redirect", Label: "Go to an address"}}},
-			{Name: "message", Label: "Message", Type: nodes.TString, Default: "Thank you! Your answer was sent.", Multiline: true, NoExpr: true,
+			{Name: "message", Advanced: true, Label: "Message", Type: nodes.TString, Default: "Thank you! Your answer was sent.", Multiline: true, NoExpr: true,
 				ShowIf: map[string][]string{"afterSubmit": {"message"}}},
-			{Name: "redirectUrl", Label: "Address", Type: nodes.TString, Placeholder: "https://example.com/thanks", NoExpr: true,
+			{Name: "redirectUrl", Advanced: true, Label: "Address", Type: nodes.TString, Placeholder: "https://example.com/thanks", NoExpr: true,
 				ShowIf: map[string][]string{"afterSubmit": {"redirect"}}},
 		},
 		AgentHints: `Hosted form page, public, at /form/<path> (published + active workflow) or /form-test/<path> (draft, for testing). ` +

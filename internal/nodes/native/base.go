@@ -193,7 +193,7 @@ func perItemOf(c nodes.Context, in []domain.Item, concurrency int, f func(i int,
 }
 
 func concurrencyParam() nodes.ParamSpec {
-	return nodes.ParamSpec{Name: "concurrency", Label: "Items in parallel", Type: nodes.TNumber, Default: 1, NoExpr: true,
+	return nodes.ParamSpec{Name: "concurrency", Advanced: true, Label: "Items in parallel", Type: nodes.TNumber, Default: 1, NoExpr: true,
 		Description: "How many items are processed at the same time."}
 }
 

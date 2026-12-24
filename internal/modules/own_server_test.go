@@ -302,6 +302,7 @@ func TestParseOwnServerAndPoll(t *testing.T) {
 		"minutes of a request":  strings.Replace(base, "script: x.js", "request: {method: GET, url: 'https://a.b'}", 1),
 		"poll outside":          base + strings.Replace(poll, "p.js", "../p.js", 1),
 		"poll and events":       base + strings.Replace(poll, "poll: p.js", "poll: p.js, events: e.js", 1),
+		"hidden required":       strings.Replace(base, "maxMinutes: 60", "params: [{name: a, label: A, type: string, required: true, advanced: true}]", 1),
 		"poll without output":   base + strings.Replace(poll, "output: [{name: a}]", "output: []", 1),
 	} {
 		if _, err := Parse([]byte(bad)); err == nil {

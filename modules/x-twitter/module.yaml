@@ -52,8 +52,8 @@ nodes:
     credential: account
     params:
       - {name: user, label: User, type: string, placeholder: "@name", description: A user name or the address of a profile; empty is the connected account.}
-      - {name: replies, label: Include replies, type: boolean, default: false}
-      - {name: reposts, label: Include reposts, type: boolean, default: false}
+      - {name: replies, advanced: true, label: Include replies, type: boolean, default: false}
+      - {name: reposts, advanced: true, label: Include reposts, type: boolean, default: false}
       - {name: limit, label: At most, type: number, default: 10, description: Up to 100.}
     script: x.js
     agentHints: 'Each item is {id, text, author (user name), authorName, writtenAt, language, likes, reposts, replies, quotes, url}.'

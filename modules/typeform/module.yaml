@@ -33,8 +33,8 @@ nodes:
     params:
       - {name: form, label: Form, type: string, required: true, description: Its id or address.}
       - {name: since, label: Sent after, type: string, placeholder: "2027-01-05T00:00:00Z"}
-      - {name: until, label: Sent before, type: string, placeholder: "2027-01-12T00:00:00Z"}
-      - {name: partial, label: Include unfinished responses, type: boolean, default: false}
+      - {name: until, advanced: true, label: Sent before, type: string, placeholder: "2027-01-12T00:00:00Z"}
+      - {name: partial, advanced: true, label: Include unfinished responses, type: boolean, default: false}
       - {name: limit, label: At most, type: number, default: 100}
     script: typeform.js
     agentHints: 'Each item is {id, submittedAt, startedAt, answers, hidden}. answers is an object of question title and plain value (text, number, true or false, or a list for several choices). Responses of the last minutes may not be there yet.'

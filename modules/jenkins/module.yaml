@@ -28,5 +28,5 @@ nodes:
       - {name: job, label: Job path, type: string, required: true, placeholder: folder/my-job}
       - {name: parameters, label: Build parameters, type: keyvalue}
       - {name: wait, label: Wait for the build to finish, type: boolean, default: true, noExpr: true}
-      - {name: timeout, label: Max wait (minutes), type: number, default: 30, noExpr: true}
+      - {name: timeout, advanced: true, label: Max wait (minutes), type: number, default: 30, noExpr: true}
     agentHints: 'Output: {"job","queueUrl","buildNumber","buildUrl","result"} where result is SUCCESS/FAILURE/ABORTED/UNSTABLE when wait=true.'

@@ -47,8 +47,8 @@ nodes:
       - {name: file, label: Workbook, type: string, required: true, placeholder: /Reports/sales.xlsx, description: 'Its path in the drive, its id or a sharing link.'}
       - {name: sheet, label: Sheet, type: string, default: Sheet1}
       - {name: table, label: Table, type: string, placeholder: Table1, description: Reads this table instead of the sheet.}
-      - {name: range, label: Range, type: string, placeholder: "A1:F200", description: Empty reads every cell in use of the sheet.}
-      - {name: header, label: First row has the column names, type: boolean, default: true}
+      - {name: range, advanced: true, label: Range, type: string, placeholder: "A1:F200", description: Empty reads every cell in use of the sheet.}
+      - {name: header, advanced: true, label: First row has the column names, type: boolean, default: true}
     script: excel.js
     agentHints: 'With header on, each item has row (the row number in the sheet, useful to change it later) and one field per column name; with it off, {row, values}. The sheet name depends on the language of the workbook (Sheet1, Planilha1, Hoja1): List sheets tells.'
   - type: addRow

@@ -43,6 +43,7 @@ nodes:
       - {name: description, label: Description of the card, type: string}
       - {name: text, label: Text, type: string, multiline: true}
       - name: audience
+        advanced: true
         label: Who sees it
         type: options
         default: public

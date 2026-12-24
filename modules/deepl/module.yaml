@@ -24,6 +24,7 @@ nodes:
       - {name: target, label: Into, type: string, required: true, placeholder: PT-BR, description: 'The code of the language to translate into, such as PT-BR, EN-US, ES or DE.'}
       - {name: source, label: From, type: string, placeholder: EN, description: 'The code of the language of the text. Empty lets DeepL find it.'}
       - name: formality
+        advanced: true
         label: Tone
         type: options
         default: ""

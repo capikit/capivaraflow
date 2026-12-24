@@ -28,7 +28,7 @@ func intentStep(in resource.Intent) nodes.Node {
 	var params []nodes.ParamSpec
 	var names []string
 	for _, p := range in.Params {
-		spec := nodes.ParamSpec{Name: p.Name, Label: p.Label, Description: p.Help, Required: p.Required, Default: p.Default, NoExpr: true}
+		spec := nodes.ParamSpec{Name: p.Name, Label: p.Label, Description: p.Help, Required: p.Required, Default: p.Default, NoExpr: true, Advanced: p.Advanced}
 		switch p.Type {
 		case "int":
 			spec.Type = nodes.TNumber

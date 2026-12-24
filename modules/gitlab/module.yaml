@@ -26,7 +26,7 @@ nodes:
         type: options
         default: opened
         options: [{value: opened, label: Open}, {value: closed, label: Closed}, {value: all, label: All}]
-      - {name: labels, label: Labels, type: string, description: Only issues with all of these labels (separated by commas).}
+      - {name: labels, advanced: true, label: Labels, type: string, description: Only issues with all of these labels (separated by commas).}
       - {name: search, label: Words, type: string, description: Only issues whose title or description has these words.}
       - {name: limit, label: At most, type: number, default: 20}
     script: gitlab.js
@@ -41,8 +41,8 @@ nodes:
       - {name: project, label: Project, type: string, required: true, placeholder: group/project, description: 'Its path (group/project), address or id.'}
       - {name: title, label: Title, type: string, required: true}
       - {name: description, label: Description, type: string, multiline: true, description: Markdown is accepted.}
-      - {name: labels, label: Labels, type: string, description: Separated by commas.}
-      - {name: due, label: Due, type: string, placeholder: "2027-01-05"}
+      - {name: labels, advanced: true, label: Labels, type: string, description: Separated by commas.}
+      - {name: due, advanced: true, label: Due, type: string, placeholder: "2027-01-05"}
     script: gitlab.js
     agentHints: 'Output is {number, id, title, state, url}.'
   - type: commentIssue
@@ -123,8 +123,8 @@ nodes:
         type: options
         default: success
         options: [{value: pending, label: Pending}, {value: running, label: Running}, {value: success, label: Passed}, {value: failed, label: Failed}, {value: canceled, label: Canceled}]
-      - {name: name, label: Name of the check, type: string, default: capivaraflow}
-      - {name: description, label: Description, type: string}
-      - {name: link, label: Link, type: string, description: The address people open from the status.}
+      - {name: name, advanced: true, label: Name of the check, type: string, default: capivaraflow}
+      - {name: description, advanced: true, label: Description, type: string}
+      - {name: link, advanced: true, label: Link, type: string, description: The address people open from the status.}
     script: gitlab.js
     agentHints: 'Output is {id, sha, state, name, link}.'

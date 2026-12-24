@@ -24,13 +24,14 @@ nodes:
     credential: account
     params:
       - {name: query, label: Words, type: string, required: true}
-      - {name: channel, label: Only from the channel, type: string, placeholder: "@handle", description: 'A channel id, handle or address.'}
+      - {name: channel, advanced: true, label: Only from the channel, type: string, placeholder: "@handle", description: 'A channel id, handle or address.'}
       - name: order
+        advanced: true
         label: Order by
         type: options
         default: relevance
         options: [{value: relevance, label: Relevance}, {value: date, label: Newest first}, {value: viewCount, label: Most viewed}, {value: rating, label: Best rated}]
-      - {name: since, label: Published after, type: string, placeholder: "2027-01-01", description: A date.}
+      - {name: since, advanced: true, label: Published after, type: string, placeholder: "2027-01-01", description: A date.}
       - {name: limit, label: At most, type: number, default: 10, description: Up to 50.}
     script: youtube.js
     agentHints: 'Each item is {id, title, description, channel, channelId, publishedAt, thumbnail, url}. A search costs 100 units of the daily quota of 10000, so prefer the other steps when the channel or video is known.'

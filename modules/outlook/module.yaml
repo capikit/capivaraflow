@@ -27,10 +27,10 @@ nodes:
       - {name: to, label: To, type: string, required: true, description: 'One address, or several separated by commas.'}
       - {name: subject, label: Subject, type: string, required: true}
       - {name: text, label: Text, type: string, multiline: true, required: true}
-      - {name: html, label: The text is HTML, type: boolean, default: false}
-      - {name: cc, label: Copy to, type: string}
-      - {name: bcc, label: Hidden copy to, type: string}
-      - {name: replyTo, label: Answers go to, type: string}
+      - {name: html, advanced: true, label: The text is HTML, type: boolean, default: false}
+      - {name: cc, advanced: true, label: Copy to, type: string}
+      - {name: bcc, advanced: true, label: Hidden copy to, type: string}
+      - {name: replyTo, advanced: true, label: Answers go to, type: string}
     script: outlook.js
     agentHints: 'Output is {sent, to, subject}; the service gives no id for a message sent this way.'
   - type: search
@@ -41,6 +41,7 @@ nodes:
     credential: account
     params:
       - name: folder
+        advanced: true
         label: Folder
         type: options
         default: inbox
@@ -55,7 +56,7 @@ nodes:
       - {name: unread, label: Only unread, type: boolean, default: false}
       - {name: query, label: Search, type: string, placeholder: "from:shop@example.com invoice", description: The same words as the search box of the mailbox.}
       - {name: limit, label: At most, type: number, default: 10}
-      - {name: body, label: Bring the text too, type: boolean, default: false}
+      - {name: body, advanced: true, label: Bring the text too, type: boolean, default: false}
     script: outlook.js
     agentHints: 'Each item is {id, conversation, from, fromName, to, cc, subject, date, snippet, read, attachments, url, text?}. For new mail turn on unread, then use Mark as read on each one.'
   - type: get

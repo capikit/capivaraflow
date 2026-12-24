@@ -35,7 +35,7 @@ func sqlQueryNode(typ, product, brand, credType, placeholder string) nodes.Node 
 			{Name: "params", Label: "Parameters", Type: nodes.TCollection, Fields: []nodes.ParamSpec{
 				{Name: "value", Label: "Value", Type: nodes.TString}},
 				Description: "In order: the first is " + strings.SplitN(placeholder, ",", 2)[0] + "."},
-			{Name: "timeout", Label: "Timeout (seconds)", Type: nodes.TNumber, Default: 30, NoExpr: true},
+			{Name: "timeout", Advanced: true, Label: "Timeout (seconds)", Type: nodes.TNumber, Default: 30, NoExpr: true},
 		},
 		AgentHints: `Runs once per input item. A query that returns rows outputs one item per row (at most 5000); other statements output {"affected": n}. Use parameters (` + placeholder + `) with expressions for values. Set kind "write" for INSERT/UPDATE/DELETE/DDL. For data that only capivaraflow uses, prefer the built-in tables (table.*). The connection's host may be the name of an application of this workspace (a database in a container): it is reached by that name on the container's own port, with no published port.`,
 	}, func(c nodes.Context) (nodes.Result, error) {

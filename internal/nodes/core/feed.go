@@ -238,7 +238,7 @@ func feedNode() nodes.Node {
 		Params: []nodes.ParamSpec{
 			{Name: "url", Label: "Feed address", Type: nodes.TString, Required: true, Placeholder: "https://example.com/feed.xml"},
 			{Name: "limit", Label: "Most entries", Type: nodes.TNumber, Default: 0, Description: "0 reads every entry."},
-			{Name: "since", Label: "Only entries published after", Type: nodes.TString, Placeholder: "{{ new Date(Date.now() - 86400000).toISOString() }}",
+			{Name: "since", Advanced: true, Label: "Only entries published after", Type: nodes.TString, Placeholder: "{{ new Date(Date.now() - 86400000).toISOString() }}",
 				Description: "Optional date and time; entries without a date are kept."},
 		},
 		AgentHints: `Reads RSS 2.0, RSS 1.0 and Atom. Runs once per incoming item (the url may use {{ }}). Output item per entry: ` +
@@ -293,9 +293,9 @@ func feedTrigger() nodes.Node {
 		Params: []nodes.ParamSpec{
 			{Name: "url", Label: "Feed address", Type: nodes.TString, Required: true, Placeholder: "https://example.com/feed.xml", NoExpr: true},
 			{Name: "minutes", Label: "Check every (minutes)", Type: nodes.TNumber, Default: 15, NoExpr: true},
-			{Name: "firstCheck", Label: "On the first check", Type: nodes.TOptions, Default: "skip", NoExpr: true, Options: []nodes.Option{
+			{Name: "firstCheck", Advanced: true, Label: "On the first check", Type: nodes.TOptions, Default: "skip", NoExpr: true, Options: []nodes.Option{
 				{Value: "skip", Label: "Only remember what is there"}, {Value: "emit", Label: "Start with every entry there"}}},
-			{Name: "maxPerCheck", Label: "Most entries per run", Type: nodes.TNumber, Default: 20, NoExpr: true},
+			{Name: "maxPerCheck", Advanced: true, Label: "Most entries per run", Type: nodes.TNumber, Default: 20, NoExpr: true},
 		},
 		AgentHints: `Polls the published + active workflow's feed and remembers the ids it saw (per step), so each entry starts at most one run. ` +
 			`One run per check with new entries; the step outputs one item per new entry (same fields as core.feed, oldest first). ` +

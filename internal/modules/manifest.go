@@ -206,6 +206,9 @@ func (m *Manifest) check() error {
 		if n.Credential != "" && !creds[n.Credential] {
 			return fmt.Errorf("%s: credential %q is not declared", where, n.Credential)
 		}
+		if err := nodes.CheckAdvanced(n.Params); err != nil {
+			return fmt.Errorf("%s: %w", where, err)
+		}
 		if n.MaxMinutes < 0 || n.MaxMinutes > maxScriptMinutes || (n.MaxMinutes > 0 && n.Script == "") {
 			return fmt.Errorf("%s: maxMinutes is 1 to %d, for a script", where, maxScriptMinutes)
 		}
