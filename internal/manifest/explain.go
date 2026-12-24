@@ -36,9 +36,11 @@ one passes its result to the step below it.
         url: https://api.example.com/usd
 
     - name: Tell the team
-      type: telegram.sendMessage
-      connection: Team Telegram        # a saved connection, by name
+      type: email.send
+      connection: Team mailbox         # a saved connection, by name
       with:
+        to: team@example.com
+        subject: Dollar today
         text: "Dollar today: {{ $json.bid }}"
 
 STEP FIELDS

@@ -184,7 +184,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	reg.RegisterCredential(core.Credentials()...)
 	builtin := ownNames(reg)
 	mods := &modules.Manager{Dir: filepath.Join(cfg.DataDir, "modules"), Registry: reg, JS: script.New(2 * time.Second), Log: log,
-		Reserved: func(id string) bool { return builtin[id] }, Included: official.FS}
+		Reserved: func(id string) bool { return builtin[id] }, Included: official.FS, Choices: moduleChoices{st}}
 	if err := mods.LoadAll(); err != nil {
 		log.Warn("modules not loaded", "err", err)
 	}
@@ -245,6 +245,11 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		n, ok := reg.Get(typ)
 		_, hook := n.(nodes.HookTrigger)
 		return ok && hook
+	}
+	sch.Poller = func(typ string) nodes.PollTrigger {
+		n, _ := reg.Get(typ)
+		p, _ := n.(nodes.PollTrigger)
+		return p
 	}
 	mods.InUse = sch.HooksInUse
 	routes := routing.New(st, dialer, log)

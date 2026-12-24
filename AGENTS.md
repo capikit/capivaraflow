@@ -19,7 +19,7 @@ automations on a visual canvas. It aims to centralise three kinds of work in one
 3. **Infrastructure**: containers, servers, networks, deployments.
 
 Pillar 1 is implemented. Integrations beyond the built-in core come as node modules
-(a `module.yaml` per product: the official ones in `modules/` come embedded, community ones are
+(a `module.yaml` per product: the official ones in `modules/` come embedded and are used once an administrator installs them (choice.go), community ones are
 installed at run time once an administrator allows them; a product's own API is a module, an open protocol or a stable
 system is built in; see [docs/modules.md](docs/modules.md)), so the
 binary does not grow with every product. Pillar 2 has started with low-code Apps: pages of blocks
@@ -34,7 +34,7 @@ secrets, configs, networks, firewalls (who may reach the routes, with addresses 
 [docs/infrastructure.md](docs/infrastructure.md)), on a built-in container engine (no Docker or root needed: private networks with
 names and internet run on an embedded network stack, and images are built from a
 Dockerfile or a YAML recipe), plus idempotent Container and Docker nodes, a Code block that
-runs many languages in containers, plus SSH, AWX and Jenkins nodes. Above the kinds, intent steps (`run.api`, `run.site`, `run.database`, `run.task`) say what is wanted in a few settings and declare the resources that do it. Nothing is switched on by
+runs many languages in containers, plus SSH nodes (Jenkins and AWX are modules). Above the kinds, intent steps (`run.api`, `run.site`, `run.database`, `run.task`) say what is wanted in a few settings and declare the resources that do it. Nothing is switched on by
 server flags: code always runs in containers, commands on a host go through SSH, and Docker
 is an integration reached through a Docker host connection. The vision and how each pillar will be built are in
 [docs/vision.md](docs/vision.md), and the plan is in [docs/roadmap.md](docs/roadmap.md).
@@ -260,7 +260,7 @@ internal/room           agent rooms: several agents (provider, model, instructio
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI, Claude Code CLI, Antigravity CLI and OpenCode adapters)
 internal/crypto         envelope-encryption vault
 internal/auth           password hashing, session and API-key tokens
-internal/scheduler      trigger activation: cron, webhooks, hosted forms, polling of feeds, Telegram bots and mailboxes (poll.go)
+internal/scheduler      trigger activation: cron, webhooks, hosted forms, polling of feeds, mailboxes and module triggers that ask for news (poll.go)
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
 internal/api            REST /api/v1, SSE, webhooks (hook_handlers.go: module triggers' /hooks/m/), /mcp for external agents (mcp_handlers.go) and its browser sign-in (mcp_oauth.go: OAuth 2.1 metadata, registration, consent, tokens that are API keys), /api/mcp/agent for the assistant
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)

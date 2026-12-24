@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"net/smtp"
 	"strconv"
 	"strings"
@@ -18,97 +17,6 @@ import (
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/nodes"
 )
-
-func telegramSend() nodes.Node {
-	return define(nodes.Descriptor{
-		Type: "telegram.sendMessage", DisplayName: "Telegram: send message", Product: "Telegram", Brand: "telegram", Category: "communication", Icon: "send", Risk: nodes.RiskWrite,
-		Description: "Sends a message from a Telegram bot to a chat.",
-		Credentials: []string{"telegramApi"},
-		Params: []nodes.ParamSpec{
-			{Name: "chatId", Label: "Chat ID", Type: nodes.TString, Required: true},
-			{Name: "text", Label: "Text", Type: nodes.TString, Required: true, Multiline: true},
-			{Name: "parseMode", Label: "Format", Type: nodes.TOptions, Default: "HTML", Options: []nodes.Option{
-				{Value: "HTML", Label: "HTML"}, {Value: "MarkdownV2", Label: "MarkdownV2"}, {Value: "", Label: "Plain text"}}},
-		},
-		AgentHints: `Needs a credential of type telegramApi. Output: the Telegram message object.`,
-	}, func(c nodes.Context) (nodes.Result, error) {
-		_, cred, err := c.Credential()
-		if err != nil || cred == nil {
-			return nil, errors.New("select a Telegram credential for this node")
-		}
-		out, err := perItem(c, 1, func(i int, _ domain.Item) ([]domain.Item, error) {
-			chat, _ := c.String("chatId", i)
-			text, _ := c.String("text", i)
-			mode, _ := c.String("parseMode", i)
-			body := map[string]any{"chat_id": chat, "text": text}
-			if mode != "" {
-				body["parse_mode"] = mode
-			}
-			code, res, _, err := doJSON(c.Ctx(), nil, http.MethodPost, "https://api.telegram.org/bot"+credString(cred, "token")+"/sendMessage", nil, body)
-			if err != nil {
-				return nil, errors.New("could not reach Telegram")
-			}
-			if code >= 300 {
-				return nil, statusErr(code, res)
-			}
-			m, _ := res.(map[string]any)
-			r, _ := m["result"].(map[string]any)
-			return []domain.Item{r}, nil
-		})
-		if err != nil {
-			return nil, err
-		}
-		return nodes.Main(out), nil
-	})
-}
-
-func webhookPost(typ, product, brand, credType, textField string) nodes.Node {
-	return define(nodes.Descriptor{
-		Type: typ, DisplayName: product + ": post message", Product: product, Brand: brand, Category: "communication", Icon: "message-square", Risk: nodes.RiskWrite,
-		Description: "Posts a message through an incoming webhook.",
-		Credentials: []string{credType},
-		Params: []nodes.ParamSpec{
-			{Name: "text", Label: "Message", Type: nodes.TString, Required: true, Multiline: true},
-			{Name: "extra", Label: "Extra JSON fields", Type: nodes.TJSON, Description: "Merged into the payload (blocks, embeds, username...)."},
-		},
-	}, func(c nodes.Context) (nodes.Result, error) {
-		_, cred, err := c.Credential()
-		if err != nil || cred == nil {
-			return nil, fmt.Errorf("select a %s credential for this node", credType)
-		}
-		out, err := perItem(c, 1, func(i int, it domain.Item) ([]domain.Item, error) {
-			text, _ := c.String("text", i)
-			body := map[string]any{textField: text}
-			if ex, err := c.Param("extra", i); err == nil {
-				if m, ok := ex.(map[string]any); ok {
-					for k, v := range m {
-						body[k] = v
-					}
-				}
-			}
-			code, res, _, err := doJSON(c.Ctx(), nil, http.MethodPost, credString(cred, "url"), nil, body)
-			if err != nil {
-				return nil, errors.New("could not reach the webhook")
-			}
-			if code >= 300 {
-				return nil, statusErr(code, res)
-			}
-			return []domain.Item{{"sent": true, "status": code}}, nil
-		})
-		if err != nil {
-			return nil, err
-		}
-		return nodes.Main(out), nil
-	})
-}
-
-func slackWebhook() nodes.Node {
-	return webhookPost("slack.webhook", "Slack", "slack", "slackWebhook", "text")
-}
-
-func discordWebhook() nodes.Node {
-	return webhookPost("discord.webhook", "Discord", "discord", "discordWebhook", "content")
-}
 
 func emailSend() nodes.Node {
 	return define(nodes.Descriptor{
@@ -219,34 +127,4 @@ func sendMail(ctx context.Context, cred map[string]any, to []string, subject, te
 		return err
 	}
 	return cl.Quit()
-}
-
-func basicAuth(user, pass string) string {
-	return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+pass))
-}
-
-func sleep(ctx context.Context, d time.Duration) error {
-	select {
-	case <-time.After(d):
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-type limitReader struct {
-	r io.Reader
-	n int64
-}
-
-func (l *limitReader) Read(p []byte) (int, error) {
-	if l.n <= 0 {
-		return 0, io.EOF
-	}
-	if int64(len(p)) > l.n {
-		p = p[:l.n]
-	}
-	n, err := l.r.Read(p)
-	l.n -= int64(n)
-	return n, err
 }

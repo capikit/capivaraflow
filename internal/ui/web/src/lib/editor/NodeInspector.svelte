@@ -452,8 +452,9 @@
 					<Tabs.Content value="logs">{@render logsBody()}</Tabs.Content>
 				</div>
 				{#if editable}
+					<!-- On the left: the assistant's round button floats over the right. -->
 					<div
-						class="flex shrink-0 justify-end border-t px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+						class="flex shrink-0 border-t px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
 					>
 						<Button
 							size="sm"

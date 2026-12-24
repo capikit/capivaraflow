@@ -108,3 +108,16 @@ test('drags the dialog cannot use are cancelled, the list still scrolls', async 
 		.poll(() => page.locator('[data-slot="command-list"]').evaluate((el) => el.scrollTop))
 		.toBeGreaterThan(50);
 });
+
+test('the test button of a step is not under the assistant', async ({ page, isMobile }) => {
+	test.skip(!isMobile, 'the computer has the button on top');
+	const id = await createWorkflow(page, 'Test a step', [
+		{ id: 'a', type: 'trigger.manual', name: 'Start', params: {}, position: { x: 0, y: 0 } },
+		{ id: 'b', type: 'core.set', name: 'Shape', params: {}, position: { x: 300, y: 0 } }
+	]);
+	await page.goto(`/workflow/${id}`);
+	await page.getByRole('button', { name: 'Shape' }).last().click();
+	const button = (await page.getByRole('button', { name: 'Test', exact: true }).boundingBox())!;
+	const bubble = (await page.getByRole('button', { name: 'Open the assistant' }).boundingBox())!;
+	expect(button.x + button.width).toBeLessThan(bubble.x);
+});

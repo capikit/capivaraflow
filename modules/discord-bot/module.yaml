@@ -1,5 +1,5 @@
 module: discord-bot
-version: 1.0.0
+version: 1.1.0
 name: Discord
 description: Messages in Discord channels, sent and read by a bot.
 product: Discord
@@ -11,6 +11,12 @@ credentials:
     displayName: Discord bot
     fields:
       - {name: token, label: Bot token, type: string, secret: true, required: true}
+  - name: webhook
+    as: discordWebhook
+    displayName: Discord webhook
+    hostFrom: url
+    fields:
+      - {name: url, label: Webhook URL, type: string, secret: true, required: true}
 nodes:
   - type: sendMessage
     displayName: Send a message
@@ -43,3 +49,14 @@ nodes:
       headers: {Authorization: "Bot {{ credential.token }}"}
       query: {limit: "{{ Math.min(params.limit || 20, 100) }}"}
       output: "{{ (Array.isArray(response.body) ? response.body : []).map(m => ({ id: m.id, author: (m.author || {}).username || '', text: m.content || '', at: m.timestamp })) }}"
+  - type: webhook
+    as: discord.webhook
+    displayName: "Discord: post through a webhook"
+    description: Posts a message in the channel of a webhook address, without a bot.
+    category: communication
+    risk: write
+    credential: webhook
+    script: webhook.js
+    params:
+      - {name: text, label: Message, type: string, required: true, multiline: true}
+      - {name: extra, label: Extra JSON fields, type: json, description: 'Merged into the payload (blocks, embeds, username...).'}

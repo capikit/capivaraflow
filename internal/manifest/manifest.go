@@ -277,6 +277,8 @@ func cleanYAMLError(err error) string {
 // Catalog gives what Build and Export need from the server.
 type Catalog struct {
 	Types map[string]nodes.Descriptor
+	// Unknown explains a type that is not in Types.
+	Unknown func(typ string) error
 	// ConnectionID resolves a connection name (or id) to its id.
 	ConnectionID func(name string) (string, bool)
 	// ConnectionName gives the name of a connection id.
@@ -291,10 +293,23 @@ func NewCatalog(ds []nodes.Descriptor) Catalog {
 	for _, d := range ds {
 		c.Types[d.Type] = d
 	}
+	c.Unknown = nodes.UnknownType
 	c.ConnectionID = func(string) (string, bool) { return "", false }
 	c.ConnectionName = func(id string) string { return id }
 	c.WorkflowName = func(id string) string { return id }
 	return c
+}
+
+// unknown is the explanation of a type that exists but cannot be used here
+// (retired, or of a module that is not installed); nil for any other name.
+func (c Catalog) unknown(typ string) error {
+	if c.Unknown == nil {
+		return nil
+	}
+	if err := c.Unknown(typ); err.Error() != fmt.Sprintf("unknown node type %q", typ) {
+		return err
+	}
+	return nil
 }
 
 // Build turns a manifest into a graph. old is the workflow's current graph
@@ -327,8 +342,8 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 			msg := fmt.Sprintf("unknown type %q", s.Type)
 			if s.Type == "" {
 				msg = "missing type (see: capi explain types)"
-			} else if nodes.Retired(s.Type) {
-				msg = nodes.UnknownType(s.Type).Error()
+			} else if err := cat.unknown(s.Type); err != nil {
+				msg = err.Error()
 			} else if near := nearest(s.Type, cat.typeNames()); near != "" {
 				msg += fmt.Sprintf("; did you mean %q?", near)
 			}

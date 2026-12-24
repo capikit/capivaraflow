@@ -20,5 +20,26 @@
     "at": "2027-01-01T00:00:00Z"
    }
   ]
+ },
+ "webhook": {
+  "params": {
+   "text": "Hi",
+   "extra": {
+    "username": "capi"
+   }
+  },
+  "credential": {
+   "url": "https://discord.example.test/SECRET-url"
+  },
+  "expect": [
+   {
+    "sent": true,
+    "status": 200
+   }
+  ],
+  "sent": [
+   "\"content\":\"Hi\"",
+   "\"username\":\"capi\""
+  ]
  }
 }

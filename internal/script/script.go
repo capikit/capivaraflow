@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dop251/goja"
@@ -459,6 +460,12 @@ func truncate(s string, n int) string {
 // any interrupt, so a pooled runtime never carries a stale interrupt into
 // its next use.
 func watch(ctx context.Context, rt *goja.Runtime, timeout time.Duration) func() {
+	return watchIdle(ctx, rt, timeout, nil)
+}
+
+// watchIdle is watch for a script that may wait: memory that grows while it is
+// idle is the rest of the server's, not the script's.
+func watchIdle(ctx context.Context, rt *goja.Runtime, timeout time.Duration, idle *atomic.Bool) func() {
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	before := heapInUse()
@@ -475,6 +482,10 @@ func watch(ctx context.Context, rt *goja.Runtime, timeout time.Duration) func() 
 			case <-t.C:
 				rt.Interrupt("timeout")
 			case <-tick.C:
+				if idle != nil && idle.Load() {
+					before = heapInUse()
+					continue
+				}
 				if now := heapInUse(); now <= before+maxGrowth {
 					continue
 				}

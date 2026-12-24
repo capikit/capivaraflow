@@ -25,10 +25,17 @@ type TriggerSpec struct {
 	Verify *VerifySpec `json:"verify,omitempty"`
 	// Signature proves a delivery came from the service. Required; a
 	// trigger that takes unsigned calls says {scheme: none}.
-	Signature *SignatureSpec `json:"signature"`
+	Signature *SignatureSpec `json:"signature,omitempty"`
+	// Poll is a .js file of the module, instead of Signature and Events, for a
+	// service that is asked for news: execute({params, credential, state, wait,
+	// test}) returns a list of {event, state}. Each event starts a run; state
+	// is kept and given to the next check (null at the first one, which only
+	// notes where the news are).
+	Poll string `json:"poll,omitempty"`
+	As   string `json:"as,omitempty"` // the step type's full name (see CredentialSpec.As)
 	// Events is a .js file of the module defining execute(input), which
 	// gets {body, query, params} and returns a list of flat events.
-	Events string `json:"events"`
+	Events string `json:"events,omitempty"`
 	// Output lists the fields of an event, with a sample value each.
 	Output []OutputField `json:"output"`
 	// Filters keep only some events, from settings the person chooses.
@@ -115,6 +122,18 @@ func (m *Manifest) checkTriggers(creds, seen map[string]bool) error {
 					fields[f.Name] = true
 				}
 			}
+		}
+		if t.Poll != "" {
+			if strings.Contains(t.Poll, "..") || strings.HasPrefix(t.Poll, "/") || !strings.HasSuffix(t.Poll, ".js") {
+				return fmt.Errorf("%s: poll must be a .js file inside the module", where)
+			}
+			if t.Signature != nil || t.Verify != nil || t.Events != "" || len(t.IDField) > 0 || len(t.Filters) > 0 {
+				return fmt.Errorf("%s: poll takes no signature, verify, events, filters or idField", where)
+			}
+			if len(t.Output) == 0 {
+				return fmt.Errorf("%s: list the fields of its events in output", where)
+			}
+			continue
 		}
 		if t.Events == "" || strings.Contains(t.Events, "..") || strings.HasPrefix(t.Events, "/") || !strings.HasSuffix(t.Events, ".js") {
 			return fmt.Errorf("%s: events must be a .js file inside the module", where)

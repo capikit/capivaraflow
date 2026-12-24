@@ -1,17 +1,20 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { ArrowLeft } from '@lucide/svelte';
+	import { ArrowLeft, Download } from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
+	import { ApiError } from '#lib/api.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import * as Command from '#lib/components/ui/command/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
-	import { session } from '#lib/session.svelte.js';
+	import { installOfficial, session } from '#lib/session.svelte.js';
 	import StepIcon from '#lib/components/StepIcon.svelte';
 	import { brandFor } from '#lib/brands.js';
 	import { iconFor, stepColor } from '#lib/node-meta.js';
-	import { t } from '#lib/i18n/index.svelte.js';
-	import type { NodeType } from '#lib/types.js';
+	import { t, tn } from '#lib/i18n/index.svelte.js';
+	import type { ModuleInfo, NodeType } from '#lib/types.js';
 	import { titleIn, toolsOf, type Tool } from './tools.js';
 
 	let {
@@ -53,8 +56,8 @@
 	let toolId = $state('');
 	let selected = $state('');
 
-	const lists = $derived(toolsOf(session.nodeTypes, triggersOnly));
-	const all = $derived([...lists.own, ...lists.outside]);
+	const lists = $derived(toolsOf(session.nodeTypes, triggersOnly, session.modules));
+	const all = $derived([...lists.own, ...lists.outside, ...lists.more]);
 	const tool = $derived(all.find((x) => x.id === toolId));
 	const typing = $derived(!!query.trim());
 
@@ -96,6 +99,7 @@
 			: typing
 				? [
 						{ heading: t('steps.tools'), tools: lists.outside },
+						{ heading: t('steps.more'), tools: lists.more },
 						{
 							heading: t('steps.own'),
 							entries: entriesOf(
@@ -105,15 +109,20 @@
 					]
 				: [
 						{ heading: t('steps.own'), tools: lists.own },
-						{ heading: t('steps.tools'), tools: lists.outside }
+						{ heading: t('steps.tools'), tools: lists.outside },
+						{ heading: t('steps.more'), tools: lists.more }
 					];
 		return list.filter((g) => (g.tools ?? g.entries ?? []).length);
 	});
 	const grid = $derived(!tool && !typing);
+	// What an official module that is not installed would add to this tool.
+	const offers = $derived((!typing && tool?.offers) || []);
 
 	// Each view opens with its first entry chosen, so Enter always works.
 	function first(gs: Group[]) {
 		const g = gs[0];
+		if (!g && tool?.offers.length && session.user?.isAdmin)
+			return 'install:' + tool.offers[0].module;
 		return g?.tools?.[0]?.id ?? g?.entries?.[0]?.key ?? '';
 	}
 	function focusSearch() {
@@ -128,6 +137,21 @@
 		query = '';
 		selected = first(groups);
 		focusSearch();
+	}
+	let installing = $state('');
+	async function install(m: ModuleInfo) {
+		if (installing) return;
+		installing = m.module;
+		try {
+			await installOfficial(m);
+			toast.success(t('module.ready', { name: m.name }));
+			selected = first(groups);
+			focusSearch();
+		} catch (err) {
+			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
+		} finally {
+			installing = '';
+		}
 	}
 	function back() {
 		const from = toolId;
@@ -163,11 +187,14 @@
 		return 0;
 	}
 
+	const asType = (m: ModuleInfo) =>
+		({ ...m, type: m.module, icon: m.icon || 'puzzle', params: [] }) as unknown as NodeType;
 	const markOf = (x: Tool) => {
 		// A tool shows its official logo when it has one, not a community module's.
 		const list = [...x.steps, ...x.starts].sort(
 			(a, b) => Number(!!a.community) - Number(!!b.community)
 		);
+		if (!list.length) return asType(x.offers[0]);
 		return list.find((n) => n.logo) ?? list.find((n) => brandFor(n)) ?? list[0];
 	};
 </script>
@@ -216,7 +243,7 @@
 		}}
 	/>
 	<Command.List class="h-[min(480px,62dvh)] max-h-none">
-		<Command.Empty>{t('steps.none')}</Command.Empty>
+		{#if !tool?.offers.length}<Command.Empty>{t('steps.none')}</Command.Empty>{/if}
 		{#each groups as g (g.heading)}
 			<Command.Group
 				heading={g.heading}
@@ -265,6 +292,31 @@
 						{/if}
 					</Command.Item>
 				{/each}
+			</Command.Group>
+		{/each}
+		{#each offers as m (m.module)}
+			<Command.Group heading={t('steps.module')}>
+				<p class="px-2 pt-1 pb-2 text-sm text-muted-foreground">
+					{tn(m.description ?? '')}
+					{session.user?.isAdmin ? t('steps.module.body') : t('steps.module.ask')}
+				</p>
+				{#if session.user?.isAdmin}
+					<Command.Item
+						value={'install:' + m.module}
+						keywords={[m.name]}
+						onSelect={() => install(m)}
+						class="gap-3 py-2 font-medium [&>svg:last-child]:hidden"
+					>
+						<span class="grid size-8 shrink-0 place-items-center rounded-[var(--radius)] border bg-card">
+							{#if installing === m.module}<Spinner />{:else}<Download class="size-4" />{/if}
+						</span>
+						{t('steps.module.install', { name: m.name })}
+					</Command.Item>
+				{/if}
+				<p class="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">{t('steps.module.adds')}</p>
+				<ul class="grid gap-x-4 gap-y-1 px-2 pb-2 text-sm sm:grid-cols-2">
+					{#each m.adds as a, i (i)}<li>{tool ? titleIn(tool, tn(a)) : tn(a)}</li>{/each}
+				</ul>
 			</Command.Group>
 		{/each}
 	</Command.List>

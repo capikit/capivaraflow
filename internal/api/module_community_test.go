@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -15,21 +16,10 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// Community modules are off until an administrator allows them, only a
-// signed-in administrator installs one, and only what was shown is installed.
-func TestCommunityModules(t *testing.T) {
-	f := hookServer(t)
+// modulePeople signs people in and calls the API as them ("": with the API key).
+func modulePeople(t *testing.T, f *hookFixture) (session func(email string, admin bool) string, call func(cookie, method, path string, body any, want int) map[string]any) {
 	ctx := t.Context()
-	version := "1.0.0"
-	f.api.Modules.Fetch = func(context.Context, string) ([]byte, error) {
-		var b bytes.Buffer
-		zw := zip.NewWriter(&b)
-		w, _ := zw.Create("module.yaml")
-		_, _ = w.Write([]byte("module: shop\nversion: " + version + "\nname: Shop\nhosts: [shop.example.com]\nnodes:\n  - {type: ping, displayName: Ping, description: Pings., request: {method: GET, url: 'https://shop.example.com'}}\n"))
-		_ = zw.Close()
-		return b.Bytes(), nil
-	}
-	session := func(email string, admin bool) string {
+	session = func(email string, admin bool) string {
 		u, err := f.st.UserByEmail(ctx, email)
 		if err != nil {
 			u = domain.User{Email: email, Name: "Person", IsAdmin: admin}
@@ -43,7 +33,7 @@ func TestCommunityModules(t *testing.T) {
 		}
 		return cookie
 	}
-	call := func(cookie, method, path string, body any, want int) map[string]any {
+	call = func(cookie, method, path string, body any, want int) map[string]any {
 		t.Helper()
 		raw, _ := json.Marshal(body)
 		req, _ := http.NewRequest(method, f.server+"/api/v1"+path, bytes.NewReader(raw))
@@ -67,6 +57,24 @@ func TestCommunityModules(t *testing.T) {
 		_ = json.Unmarshal(b, &out)
 		return out
 	}
+	return session, call
+}
+
+// Community modules are off until an administrator allows them, only a
+// signed-in administrator installs one, and only what was shown is installed.
+func TestCommunityModules(t *testing.T) {
+	f := hookServer(t)
+	ctx := t.Context()
+	version := "1.0.0"
+	f.api.Modules.Fetch = func(context.Context, string) ([]byte, error) {
+		var b bytes.Buffer
+		zw := zip.NewWriter(&b)
+		w, _ := zw.Create("module.yaml")
+		_, _ = w.Write([]byte("module: shop\nversion: " + version + "\nname: Shop\nhosts: [shop.example.com]\nnodes:\n  - {type: ping, displayName: Ping, description: Pings., request: {method: GET, url: 'https://shop.example.com'}}\n"))
+		_ = zw.Close()
+		return b.Bytes(), nil
+	}
+	session, call := modulePeople(t, f)
 	admin, member := session("admin@example.com", true), session("member@example.com", false)
 	src := map[string]any{"source": "owner/repo"}
 
@@ -109,5 +117,48 @@ func TestCommunityModules(t *testing.T) {
 	}
 	if all := strings.Join(actions, " "); !strings.Contains(all, "module.community") || !strings.Contains(all, "module.install") {
 		t.Errorf("the activity does not say it: %s", all)
+	}
+}
+
+type memChoices struct {
+	on   map[string]bool
+	used map[string]int
+}
+
+func (c *memChoices) Load() (map[string]bool, error) { return maps.Clone(c.on), nil }
+func (c *memChoices) Save(m map[string]bool) error   { c.on = m; return nil }
+func (c *memChoices) Used() (map[string]int, error)  { return c.used, nil }
+
+// Official modules wait in the list until a signed-in administrator installs
+// one, and a step of one that is not installed says which module it needs.
+func TestOfficialModulesAreInstalled(t *testing.T) {
+	f := hookServer(t)
+	choices := &memChoices{on: map[string]bool{}, used: map[string]int{}}
+	f.api.Modules.Choices = choices
+	if err := f.api.Modules.LoadAll(); err != nil {
+		t.Fatal(err)
+	}
+	session, call := modulePeople(t, f)
+	admin, member := session("admin@example.com", true), session("member@example.com", false)
+	reg := f.api.Engine.Registry()
+	if _, ok := reg.Get("notion.queryDatabase"); ok || reg.ShelvedModule("notion.queryDatabase") != "Notion" {
+		t.Fatalf("before: %q", reg.ShelvedModule("notion.queryDatabase"))
+	}
+	call(member, "PUT", "/modules/notion", nil, 403)
+	call("", "PUT", "/modules/notion", nil, 403) // an API key
+	call(admin, "PUT", "/modules/nothing", nil, 400)
+	if got := call(admin, "PUT", "/modules/notion", nil, 200); got["installed"] != true {
+		t.Errorf("installed: %v", got)
+	}
+	if _, ok := reg.Get("notion.queryDatabase"); !ok || !choices.on["notion"] {
+		t.Error("its steps are not there")
+	}
+	choices.used["notion.integration"] = 2
+	call(admin, "DELETE", "/modules/notion", nil, 400) // in use
+	delete(choices.used, "notion.integration")
+	call(member, "DELETE", "/modules/notion", nil, 403)
+	call(admin, "DELETE", "/modules/notion", nil, 204)
+	if _, ok := reg.Get("notion.queryDatabase"); ok || choices.on["notion"] {
+		t.Error("its steps are still there")
 	}
 }

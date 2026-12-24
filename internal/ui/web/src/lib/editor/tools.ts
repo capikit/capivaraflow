@@ -1,4 +1,4 @@
-import type { NodeType } from '../types';
+import type { ModuleInfo, NodeType } from '../types';
 
 /**
  * The step picker's first list: capivaraflow's own steps in a few groups, then
@@ -13,6 +13,8 @@ export interface Tool {
 	/** what starts a workflow */
 	starts: NodeType[];
 	steps: NodeType[];
+	/** official modules of this tool that are not installed on this server */
+	offers: ModuleInfo[];
 }
 
 /** capivaraflow's own groups, in the order they are listed. */
@@ -40,11 +42,26 @@ export function groupOf(n: NodeType): string {
 	return ownGroups.includes(n.category) ? n.category : 'data';
 }
 
-export function toolsOf(types: NodeType[], triggersOnly = false): { own: Tool[]; outside: Tool[] } {
-	const own = new Map<string, Tool>(
-		ownGroups.map((g) => [g, { id: g, name: 'steps.' + g, outside: false, starts: [], steps: [] }])
-	);
+export function toolsOf(
+	types: NodeType[],
+	triggersOnly = false,
+	modules: ModuleInfo[] = []
+): { own: Tool[]; outside: Tool[]; more: Tool[] } {
+	const make = (id: string, name: string, outside: boolean): Tool => ({
+		id,
+		name,
+		outside,
+		starts: [],
+		steps: [],
+		offers: []
+	});
+	const own = new Map<string, Tool>(ownGroups.map((g) => [g, make(g, 'steps.' + g, false)]));
 	const outside = new Map<string, Tool>();
+	const toolFor = (name: string) => {
+		const id = name.toLowerCase();
+		if (!outside.has(id)) outside.set(id, make('tool:' + id, name, true));
+		return outside.get(id)!;
+	};
 	const put = (tool: Tool, n: NodeType) =>
 		(n.kind === 'trigger' ? tool.starts : tool.steps).push(n);
 	for (const n of types) {
@@ -55,17 +72,21 @@ export function toolsOf(types: NodeType[], triggersOnly = false): { own: Tool[];
 			if (n.type === 'trigger.email') own.get('trigger')!.starts.push(n);
 			continue;
 		}
-		const id = n.product.toLowerCase();
-		if (!outside.has(id))
-			outside.set(id, { id: 'tool:' + id, name: n.product, outside: true, starts: [], steps: [] });
-		put(outside.get(id)!, n);
+		put(toolFor(n.product), n);
 		// Everything that starts a workflow is also under "Start the workflow".
 		if (n.kind === 'trigger') own.get('trigger')!.starts.push(n);
 	}
-	const some = (t: Tool) => t.starts.length + t.steps.length > 0;
+	for (const m of modules) {
+		if (!m.included || m.installed || m.error || (triggersOnly && !m.triggers.length)) continue;
+		toolFor(m.product || m.name).offers.push(m);
+	}
+	const ready = (t: Tool) => t.starts.length + t.steps.length > 0;
+	const tools = [...outside.values()].sort((a, b) => a.name.localeCompare(b.name));
 	return {
-		own: [...own.values()].filter(some),
-		outside: [...outside.values()].filter(some).sort((a, b) => a.name.localeCompare(b.name))
+		own: [...own.values()].filter(ready),
+		outside: tools.filter(ready),
+		// Tools that need a module this server has not installed yet.
+		more: tools.filter((t) => !ready(t))
 	};
 }
 

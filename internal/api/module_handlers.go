@@ -145,16 +145,29 @@ func (s *Server) installModule(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
-// removeModule uninstalls a module.
+// installOfficial makes the steps of an official module available to the
+// whole instance. It came with this version, so nothing is downloaded.
+func (s *Server) installOfficial(w http.ResponseWriter, r *http.Request) {
+	if !moduleAdmin(w, r) || s.Modules == nil {
+		return
+	}
+	info, err := s.Modules.InstallOfficial(chi.URLParam(r, "module"))
+	if err != nil {
+		s.fail(w, r, domain.Invalid("module", err.Error()))
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "module.install", Target: info.Module, TargetName: info.Name,
+		Details: map[string]any{"version": info.Version, "official": true}})
+	s.reloadTriggers()
+	writeJSON(w, http.StatusOK, info)
+}
+
+// removeModule uninstalls a module; an official one goes back to the list.
 func (s *Server) removeModule(w http.ResponseWriter, r *http.Request) {
-	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators remove modules")
+	if !moduleAdmin(w, r) || s.Modules == nil {
 		return
 	}
 	id := chi.URLParam(r, "module")
-	if s.Modules == nil {
-		return
-	}
 	if err := s.Modules.Remove(id); err != nil {
 		// Refused too while active workflows start with its triggers.
 		s.fail(w, r, domain.Invalid("module", err.Error()))

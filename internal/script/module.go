@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/dop251/goja"
@@ -15,10 +16,13 @@ import (
 type HTTPFunc func(req map[string]any) (map[string]any, error)
 
 // RunModule runs a module's script: it defines execute(input) and may call
-// http.request({method, url, headers, query, body}). The script sees only
-// its input, http and console: no files, processes or other workflows.
+// http.request({method, url, headers, query, body}) and sleep(seconds). The
+// script sees only its input and these: no files, processes or other workflows.
 func RunModule(ctx context.Context, code string, input map[string]any, httpFn HTTPFunc, logf func(string), timeout time.Duration) (any, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	rt := newRuntime()
+	var idle atomic.Bool // waiting for an answer or asleep
 	console := rt.NewObject()
 	logFn := func(call goja.FunctionCall) goja.Value {
 		parts := make([]string, len(call.Arguments))
@@ -40,18 +44,29 @@ func RunModule(ctx context.Context, code string, input map[string]any, httpFn HT
 		if req == nil {
 			panic(rt.NewTypeError("http.request needs {method, url, ...}"))
 		}
+		idle.Store(true)
 		res, err := httpFn(req)
+		idle.Store(false)
 		if err != nil {
 			panic(rt.NewGoError(err))
 		}
 		return rt.ToValue(res)
 	})
 	_ = rt.Set("http", h)
+	_ = rt.Set("sleep", func(seconds float64) {
+		idle.Store(true)
+		defer idle.Store(false)
+		select {
+		case <-time.After(time.Duration(max(seconds, 0) * float64(time.Second))):
+		case <-ctx.Done():
+			panic(rt.NewGoError(ctx.Err()))
+		}
+	})
 	prog, err := goja.Compile("module", code, false)
 	if err != nil {
 		return nil, fmt.Errorf("module script: %w", cleanErr(err))
 	}
-	release := watch(ctx, rt, timeout)
+	release := watchIdle(ctx, rt, timeout, &idle)
 	defer release()
 	if _, err := rt.RunProgram(prog); err != nil {
 		return nil, fmt.Errorf("module script: %w", cleanErr(err))

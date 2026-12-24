@@ -1,0 +1,26 @@
+{
+ "build": {
+  "params": {
+   "job": "team/nightly build",
+   "wait": false,
+   "parameters": [
+    {
+     "name": "ENV",
+     "value": "a b"
+    }
+   ]
+  },
+  "credential": {
+   "url": "https://jenkins.example.test/ci/"
+  },
+  "expect": [
+   {
+    "job": "team/nightly build",
+    "queueUrl": ""
+   }
+  ],
+  "sent": [
+   "POST https://jenkins.example.test/ci/job/team/job/nightly%20build/buildWithParameters\nENV=a%20b"
+  ]
+ }
+}

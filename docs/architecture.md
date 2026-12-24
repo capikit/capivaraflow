@@ -1003,9 +1003,11 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
   checks them (`core.Form.Check`: required, e-mail, number, date, choices) and starts
   the run with one item of answers (mode `form`). Submissions are rate limited per
   address;
-- **Telegram messages** (`trigger.telegram`): each check asks the bot's updates and waits
-  up to 20 seconds for one (long polling), so a message starts its run within a second or
-  two; the connection's token is read through `Scheduler.Secrets`.
+- **module triggers that ask for news** (`poll` in [modules.md](modules.md#triggers-that-ask-for-news-poll),
+  such as Telegram's messages): `scheduler.pollModule` runs one check at a time, each may
+  wait up to 20 seconds at the service (long polling), so an event starts its run within a
+  second or two; the connection is read through `Scheduler.Secrets` and what the trigger
+  remembers is kept in `trigger_states`.
 - **feeds** (`trigger.feed`): checked every N minutes (`scheduler/poll.go`); the ids
   seen are kept per workflow and step in `trigger_states`, so each new entry starts at
   most one run, also across restarts.

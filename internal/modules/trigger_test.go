@@ -50,14 +50,14 @@ const hookJS = `function execute(input) {
   return input.body.events;
 }`
 
-func hookTrigger(t *testing.T, scheme, prefix, enc string) *trigger {
+func hookTrigger(t *testing.T, scheme, prefix, enc string) *hook {
 	t.Helper()
 	y := strings.NewReplacer("SCHEME", scheme, "PREFIX", "'"+prefix+"'", "ENC", enc).Replace(hookYAML)
 	man, err := Parse([]byte(y))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &trigger{m: man, spec: man.Triggers[0], code: hookJS}
+	return &hook{trigger{m: man, spec: man.Triggers[0], code: hookJS}}
 }
 
 var hookCred = map[string]any{"secret": "s3cret", "verify": "v-token"}

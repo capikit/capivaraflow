@@ -47,6 +47,23 @@ type HookTrigger interface {
 	Hook(ctx context.Context, d Delivery, params, credential map[string]any) (HookResult, error)
 }
 
+// News is one thing a PollTrigger found: an event that starts a run (nil for
+// something it skips) and what to remember once it is dealt with.
+type News struct {
+	Event domain.Item
+	State map[string]any
+}
+
+// PollTrigger is a trigger that asks its service for news every few seconds
+// while the workflow is active.
+type PollTrigger interface {
+	Node
+	// Poll makes one check with the trigger's settings, the values of its
+	// connection and the state the last check left (nil at the first one,
+	// which notes where the news are and returns no event).
+	Poll(ctx context.Context, params, credential, state map[string]any) ([]News, error)
+}
+
 var (
 	// ErrHookForbidden: the caller did not prove it is the service.
 	ErrHookForbidden = errors.New("refused")

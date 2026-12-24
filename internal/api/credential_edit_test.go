@@ -31,20 +31,20 @@ func TestEditingAConnectionKeepsItsSecrets(t *testing.T) {
 		}
 		return out
 	}
-	made := call("POST", "/credentials", map[string]any{"type": "awx", "name": "awx",
-		"data": map[string]any{"url": "https://a.example.test", "token": "first-secret"}})
+	made := call("POST", "/credentials", map[string]any{"type": "smtp", "name": "mail",
+		"data": map[string]any{"host": "a.example.test", "port": 587, "username": "ana", "password": "first-secret", "from": "ana@example.com", "security": "starttls"}})
 	id := made["id"].(string)
 	got := call("GET", "/credentials/"+id, nil)["fields"].(map[string]any)
-	if got["url"] != "https://a.example.test" || got["token"] == "first-secret" || got["token"] == nil {
+	if got["host"] != "a.example.test" || got["password"] == "first-secret" || got["password"] == nil {
 		t.Fatalf("fields shown: %v", got)
 	}
-	got["url"] = "https://b.example.test"
-	call("PATCH", "/credentials/"+id, map[string]any{"name": "awx", "data": got})
+	got["host"] = "b.example.test"
+	call("PATCH", "/credentials/"+id, map[string]any{"name": "mail", "data": got})
 	data, err := f.api.Engine.CredentialData(context.Background(), f.ws, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if data["url"] != "https://b.example.test" || data["token"] != "first-secret" {
-		t.Fatalf("saved: url %v, secret kept: %v", data["url"], data["token"] == "first-secret")
+	if data["host"] != "b.example.test" || data["password"] != "first-secret" {
+		t.Fatalf("saved: url %v, secret kept: %v", data["host"], data["password"] == "first-secret")
 	}
 }

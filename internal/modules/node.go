@@ -2,7 +2,7 @@ package modules
 
 import (
 	"bytes"
-	"capivaraflow/internal/netguard"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,11 +30,14 @@ type node struct {
 	code   string // the script, when the step has one
 	js     *script.Engine
 	client *http.Client
+	// insecure does not check certificates: only for the person's own server,
+	// when its connection says so.
+	insecure *http.Client
 }
 
 func (n *node) Descriptor() nodes.Descriptor {
 	d := nodes.Descriptor{
-		Type: n.m.Module + "." + n.spec.Type, Version: 1, DisplayName: n.spec.DisplayName, Description: n.spec.Description,
+		Type: n.m.typeOf(n.spec.Type, n.spec.As), Version: 1, DisplayName: n.spec.DisplayName, Description: n.spec.Description,
 		Category: n.spec.Category, Product: n.m.Product, Icon: n.spec.Icon, Brand: n.m.Brand, Kind: nodes.KindAction, Risk: n.spec.Risk,
 		Params: n.spec.Params, Inputs: []string{"main"}, Outputs: []string{"main"}, AgentHints: n.spec.AgentHints, Source: "module",
 	}
@@ -61,10 +64,6 @@ func (n *node) Descriptor() nodes.Descriptor {
 }
 
 func (n *node) Execute(c nodes.Context) (nodes.Result, error) {
-	in := c.Input()
-	if len(in) == 0 {
-		in = []domain.Item{{}}
-	}
 	var cred map[string]any
 	if n.spec.Credential != "" {
 		_, data, err := c.Credential()
@@ -76,16 +75,12 @@ func (n *node) Execute(c nodes.Context) (nodes.Result, error) {
 		}
 		cred = data
 	}
-	var out []domain.Item
-	for i, item := range in {
-		items, err := n.runItem(c, i, item, cred)
-		if err != nil {
-			if len(in) > 1 {
-				return nil, fmt.Errorf("item %d: %w", i, err)
-			}
-			return nil, err
-		}
-		out = append(out, items...)
+	// A failure stays on its own item when the step continues on errors.
+	out, err := nodes.PerItem(c, c.Input(), 1, func(i int, item domain.Item) ([]domain.Item, error) {
+		return n.runItem(c, i, item, cred)
+	})
+	if err != nil {
+		return nil, err
 	}
 	return nodes.Main(out), nil
 }
@@ -99,11 +94,11 @@ func (n *node) runItem(c nodes.Context, i int, item domain.Item, cred map[string
 		}
 		params[p.Name] = v
 	}
-	ctx := c.Ctx()
+	ctx := reaching(c.Ctx(), n.m.credential(n.spec.Credential), cred)
 	if n.code != "" {
 		v, err := script.RunModule(ctx, n.code, map[string]any{"json": item, "params": params, "credential": cred, "step": n.spec.Type},
 			func(req map[string]any) (map[string]any, error) { return n.do(ctx, req) },
-			func(s string) { c.Log("%s", s) }, 5*time.Minute)
+			func(s string) { c.Log("%s", s) }, time.Duration(cmp.Or(n.spec.MaxMinutes, 5))*time.Minute)
 		if err != nil {
 			return nil, err
 		}
@@ -199,9 +194,9 @@ func (n *node) render(ctx context.Context, v any, env *script.Env) (any, error) 
 func (n *node) do(ctx context.Context, req map[string]any) (map[string]any, error) {
 	u, err := url.Parse(fmt.Sprint(req["url"]))
 	if err != nil || u.Host == "" {
-		return nil, fmt.Errorf("bad url %q", req["url"])
+		return nil, errors.New("the address of the request is not a valid URL") // it may hold a secret: not echoed
 	}
-	if err := n.check(u); err != nil {
+	if err := n.check(ctx, u); err != nil {
 		return nil, err
 	}
 	if q, ok := req["query"].(map[string]any); ok && len(q) > 0 {
@@ -243,14 +238,31 @@ func (n *node) do(ctx context.Context, req map[string]any) (map[string]any, erro
 			hr.Header.Set(k, script.Stringify(v))
 		}
 	}
-	resp, err := n.client.Do(hr)
+	client := n.client
+	if own := ownServer(ctx); own != nil && own.skipTLS && own.is(u) && n.insecure != nil {
+		client = n.insecure
+	}
+	resp, err := client.Do(hr)
+	if err != nil {
+		// The error of a request holds its whole address, and some services
+		// take the secret in it.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return nil, fmt.Errorf("could not reach %s: %w", u.Host, err)
+	}
+	defer resp.Body.Close()
+	most, cut := maxBody, false
+	if m, ok := toInt(req["maxBytes"]); ok && m > 0 && m < maxBody {
+		most, cut = m, true // the script asked for the start of a long answer
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, int64(most)+1))
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
-	if err != nil {
-		return nil, err
+	if cut && len(data) > most {
+		data = data[:most]
 	}
 	if len(data) > maxBody {
 		return nil, fmt.Errorf("the answer from %s is larger than %d MB", u.Host, maxBody>>20)
@@ -261,14 +273,17 @@ func (n *node) do(ctx context.Context, req map[string]any) (map[string]any, erro
 	}
 	var parsed any = string(data)
 	var js any
-	if json.Unmarshal(data, &js) == nil {
+	if raw, _ := req["text"].(bool); !raw && json.Unmarshal(data, &js) == nil {
 		parsed = js
 	}
 	return map[string]any{"status": resp.StatusCode, "headers": headers, "body": parsed}, nil
 }
 
-func (n *node) check(u *url.URL) error {
+func (n *node) check(ctx context.Context, u *url.URL) error {
 	host := u.Hostname()
+	if own := ownServer(ctx); own != nil && own.is(u) {
+		return nil
+	}
 	if !n.m.Allowed(host) {
 		return fmt.Errorf("module %s may not call %s (its hosts: %s)", n.m.Module, host, strings.Join(n.m.Hosts, ", "))
 	}
@@ -280,13 +295,37 @@ func (n *node) check(u *url.URL) error {
 
 // newClient follows redirects only to hosts the module may call, and every
 // connection passes the outbound guard (internal/netguard).
-func newClient(n *node) *http.Client {
-	return &http.Client{Transport: netguard.Transport(), CheckRedirect: func(req *http.Request, via []*http.Request) error {
+func newClient(n *node, tr http.RoundTripper) *http.Client {
+	return &http.Client{Transport: tr, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return errors.New("too many redirects")
 		}
-		return n.check(req.URL)
+		return n.check(req.Context(), req.URL)
 	}}
+}
+
+// newInsecureClient does not check certificates, so it goes nowhere but the
+// server of the connection, redirects included.
+func newInsecureClient(tr http.RoundTripper) *http.Client {
+	return &http.Client{Transport: tr, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return errors.New("too many redirects")
+		}
+		if own := ownServer(req.Context()); own == nil || !own.is(req.URL) {
+			return fmt.Errorf("a server whose certificate is not checked may not redirect to %s", req.URL.Host)
+		}
+		return nil
+	}}
+}
+
+func toInt(v any) (int, bool) {
+	switch x := v.(type) {
+	case int64:
+		return int(x), true
+	case float64:
+		return int(x), true
+	}
+	return 0, false
 }
 
 func toItems(v any) []domain.Item {

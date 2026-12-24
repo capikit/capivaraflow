@@ -1,0 +1,35 @@
+module: awx
+version: 1.0.0
+name: AWX
+description: Job templates of your own AWX or Ansible Automation Platform.
+product: AWX
+icon: icon.svg
+license: Apache-2.0
+hosts: []
+credentials:
+  - name: server
+    as: awx
+    displayName: AWX / Ansible Automation Platform
+    hostFrom: url
+    skipTLSFrom: insecure
+    fields:
+      - {name: url, label: AWX URL, type: string, required: true}
+      - {name: token, label: OAuth2 token, type: string, secret: true, required: true}
+      - {name: insecure, label: Skip TLS verification, type: boolean, default: false}
+nodes:
+  - type: launch
+    displayName: "AWX: launch job template"
+    description: Launches an AWX / Ansible Automation Platform job template and can wait for it.
+    category: infra
+    risk: destructive
+    credential: server
+    script: launch.js
+    maxMinutes: 1440
+    params:
+      - {name: templateId, label: Job template ID, type: string, required: true}
+      - {name: extraVars, label: Extra vars (JSON), type: json, placeholder: '{"target": "{{ $json.host }}"}'}
+      - {name: limit, label: Limit (hosts), type: string}
+      - {name: wait, label: Wait for the job to finish, type: boolean, default: true, noExpr: true}
+      - {name: includeOutput, label: Include job output, type: boolean, default: true, noExpr: true}
+      - {name: timeout, label: Max wait (minutes), type: number, default: 60, noExpr: true}
+    agentHints: 'Output: {"jobId","status","failed","elapsed","url","stdout"}. status is successful/failed/error/canceled when wait=true.'

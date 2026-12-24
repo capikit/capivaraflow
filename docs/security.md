@@ -143,6 +143,12 @@ are recreated as they were (a volume's links point inside its container), but no
 written through a link that leads outside those folders.
 
 
+## Official modules
+
+They are part of the binary, so the release's signature covers them, and installing one
+downloads nothing. Only an administrator signed in to the panel installs or removes one,
+never an API key; both are audited.
+
 ## Community modules
 
 Modules made by other people (`internal/modules`, [modules.md](modules.md)) are held to
@@ -153,10 +159,13 @@ these rules:
 - Nothing is installed unseen: the preview answers the SHA-256 of the module's files, and
   the install refuses anything else. A module never updates by itself.
 - It brings no programs, only data and scripts for the sandbox; its requests go through
-  `internal/netguard` and only to the hosts it declares, which the person saw.
+  `internal/netguard` and only to the hosts it declares, which the person saw. One made for
+  a server of the person's own also reaches the address written in its connection, exactly
+  that one, and the preview says so.
 - It cannot take the name of an official module, in an install or on the disk, so
   connections made for the official one never reach it. Its connection types carry its
-  own name, and it cannot name another module's.
+  own name, and it cannot name another module's. The step and connection names from before
+  modules (`telegramApi`, `trigger.telegram`) belong to the official ones.
 - Its logo is checked when installed (no scripts, event attributes, other documents or
   addresses), drawn only as a picture and served with a policy that allows nothing. Its
   translations apply only to its own texts.
@@ -414,7 +423,7 @@ What goes through the guard: the HTTP Request step (any host that is not the nam
 service of the workspace, which still goes over the private network), the
 assistant's `fetch_url`, feeds (step and trigger), `git.fetch`, model providers (Anthropic,
 OpenAI-compatible, Ollama, NVIDIA, Groq, Gemini, Cerebras, OpenRouter and their base URLs), node modules' HTTP steps and module downloads, the integrations' own requests
-(Jenkins, AWX, chat services), OAuth token requests, e-mail (SMTP, IMAP), SSH, SQL,
+(those of modules, AI steps), OAuth token requests, e-mail (SMTP, IMAP), SSH, SQL,
 MongoDB and Redis connections, Docker host connections over `tcp://`, image pulls from
 registries and the published lists of addresses lists (`kind: addresses`, `urls`). There is no exemption for the system workspace.
 

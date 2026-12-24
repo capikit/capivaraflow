@@ -345,7 +345,7 @@ uses API keys, therefore has no command for them:
 | Action | Where instead |
 |---|---|
 | create or revoke an API key (`POST /api-keys`, `DELETE /api-keys/{id}`) | panel: Settings > API keys |
-| allow, install or remove a community module (`PUT /modules/options`, `POST /modules/preview`, `POST /modules`, `DELETE /modules/{m}`) | panel: Settings > Server > Modules |
+| install or remove a module, allow community ones (`PUT /modules/{m}`, `PUT /modules/options`, `POST /modules/preview`, `POST /modules`, `DELETE /modules/{m}`) | panel: Settings > Server > Modules |
 | create an account (`POST /users`) or an invite (`POST /invites`) | panel, or `capi local user create` / `capi local user invite` on the server |
 | change your own name or password, or see the tour again (`PATCH /auth/me`, `welcomed`) | panel, or `capi local user` on the server |
 | install an update (`POST /update`) | panel, `capi admin update` from anywhere (an administrator's key that is not read-only), or `capi local recover` on the server |
@@ -372,7 +372,7 @@ same verbs over `/infra/{kind}`.
 | users | `GET`/`POST /users`, `GET`/`PATCH /users/{id}`, `POST /users/{id}/password`, `/signout` | `capi admin user` (list, show, edit, disable, enable, signout); create, new password and the administrator role: panel, or `capi local user` on the server |
 | restart now (a restart waiting for running work) | `POST /restart/now`, `GET /health` | `capi admin update --now`, `sudo capi local restart --now` on the server |
 | updates | `GET`/`POST /update`, `GET /update/releases` | `capi admin update [VERSION]`, `capi admin update list`, `capi admin update --auto HH:MM [--days mon-fri]|"CRON"|off|show` (the current context's server; `GET`/`PUT /update/auto`), `capi local update` (this machine's capi), `capi local recover` (recovery on the server's machine) |
-| modules | `GET`/`POST /modules`, `POST /modules/preview`, `GET`/`PUT /modules/options`, `DELETE /modules/{m}` | `capi settings module`; install/remove: panel only |
+| modules | `GET`/`POST /modules`, `POST /modules/preview`, `GET`/`PUT /modules/options`, `PUT`/`DELETE /modules/{m}` | `capi settings module`; install/remove: panel only |
 | workspaces | `GET`/`POST /workspaces` | `capi workspace [create]` |
 | members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `capi workspace member [add\|set-role\|delete]` |
 | AI providers | `GET`/`POST /providers`, `PATCH`/`DELETE /providers/{id}`, `GET /provider-kinds`, `/providers/{id}/models` | `capi settings provider [kinds\|create\|edit\|models\|delete]` |
@@ -601,9 +601,9 @@ steps:
       true: Tell the team
       false: end
   - name: Tell the team
-    type: telegram.sendMessage
-    connection: Team Telegram
-    with: { text: "Dollar: {{ $json.bid }}" }
+    type: email.send
+    connection: Team mailbox
+    with: { to: team@example.com, subject: Dollar today, text: "Dollar: {{ $json.bid }}" }
 ```
 
 Rules:

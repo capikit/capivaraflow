@@ -1,0 +1,15 @@
+{
+ "AWX / Ansible Automation Platform": "AWX / Ansible Automation Platform",
+ "AWX URL": "URL do AWX",
+ "AWX: launch job template": "AWX: iniciar job template",
+ "Extra vars (JSON)": "Variáveis extras (JSON)",
+ "Include job output": "Incluir a saída do job",
+ "Job template ID": "ID do job template",
+ "Job templates of your own AWX or Ansible Automation Platform.": "Job templates do seu próprio AWX ou Ansible Automation Platform.",
+ "Launches an AWX / Ansible Automation Platform job template and can wait for it.": "Inicia um job template do AWX / Ansible Automation Platform e pode esperar por ele.",
+ "Limit (hosts)": "Limite (hosts)",
+ "Max wait (minutes)": "Espera máxima (minutos)",
+ "OAuth2 token": "Token OAuth2",
+ "Skip TLS verification": "Não verificar o certificado TLS",
+ "Wait for the job to finish": "Esperar o job terminar"
+}

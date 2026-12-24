@@ -304,11 +304,53 @@ type Registry struct {
 	mu    sync.RWMutex
 	nodes map[string]Node
 	creds map[string]CredentialType
+	shelf map[string]Shelved // steps of official modules not installed here
+}
+
+// Shelved is a step of an official module that is not installed.
+type Shelved struct {
+	Descriptor
+	Module string // the module's name, as people read it
 }
 
 // NewRegistry creates an empty registry.
 func NewRegistry() *Registry {
-	return &Registry{nodes: map[string]Node{}, creds: map[string]CredentialType{}}
+	return &Registry{nodes: map[string]Node{}, creds: map[string]CredentialType{}, shelf: map[string]Shelved{}}
+}
+
+// Shelve notes the steps of an official module that is not installed, so an
+// unknown type can say which module brings it.
+func (r *Registry) Shelve(ns []Node, module string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, n := range ns {
+		d := n.Descriptor()
+		r.shelf[d.Type] = Shelved{Descriptor: d, Module: module}
+	}
+}
+
+// Unshelve forgets them (the module was installed).
+func (r *Registry) Unshelve(types []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, t := range types {
+		delete(r.shelf, t)
+	}
+}
+
+// ShelvedModule is the official module that brings typ and is not installed, or "".
+func (r *Registry) ShelvedModule(typ string) string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.shelf[typ].Module
+}
+
+// UnknownType is the error for a step type the registry does not hold.
+func (r *Registry) UnknownType(typ string) error {
+	if m := r.ShelvedModule(typ); m != "" {
+		return fmt.Errorf("step type %s belongs to the official module %s, which is not installed; an administrator installs it in Settings > Server > Modules", typ, m)
+	}
+	return UnknownType(typ)
 }
 
 // Register adds node types; a later registration replaces an earlier one.
@@ -396,19 +438,36 @@ func (r *Registry) Search(query string) []Descriptor {
 	words := strings.Fields(strings.ToLower(query))
 	var out []Descriptor
 	for _, d := range r.List() {
-		hay := strings.ToLower(d.Type + " " + d.DisplayName + " " + d.Description + " " + d.Category)
-		if len(words) == 0 {
+		if len(words) == 0 || d.mentions(words) {
 			out = append(out, d)
-			continue
-		}
-		for _, w := range words {
-			if strings.Contains(hay, w) {
-				out = append(out, d)
-				break
-			}
 		}
 	}
 	return out
+}
+
+// SearchShelved finds steps of official modules that are not installed.
+func (r *Registry) SearchShelved(query string) []Shelved {
+	words := strings.Fields(strings.ToLower(query))
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var out []Shelved
+	for _, s := range r.shelf {
+		if s.mentions(words) {
+			out = append(out, s)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Type < out[j].Type })
+	return out
+}
+
+func (d Descriptor) mentions(words []string) bool {
+	hay := strings.ToLower(d.Type + " " + d.DisplayName + " " + d.Description + " " + d.Category)
+	for _, w := range words {
+		if strings.Contains(hay, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // OutputsFor returns the concrete output ports of a node instance.

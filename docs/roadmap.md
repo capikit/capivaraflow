@@ -183,11 +183,11 @@ containers (once and beside), pause, resume, signals and limits changed on runni
 
 ### 3. Workflows
 
-Done: triggers (manual, schedule, webhook, form, feed, e-mail, Telegram, git, called, error, and the
+Done: triggers (manual, schedule, webhook, form, feed, e-mail, git, called, error, and the
 triggers of modules), flow control,
-data shaping, AI steps, tables, SQL databases, HTTP, e-mail, Telegram, SSH command and idempotent SSH modules (file, line, packages, service, user, cron, firewall; they honour check runs),
-containers, deployments and jobs, Docker, AWX and Jenkins; code in any language in
-a container.
+data shaping, AI steps, tables, SQL databases, HTTP, e-mail, SSH command and idempotent SSH modules (file, line, packages, service, user, cron, firewall; they honour check runs),
+containers, deployments and jobs, Docker; code in any language in
+a container; Telegram, Jenkins, AWX and dozens of other products as official modules.
 
 - Many more specialist nodes.
 - CI: done: the git trigger (GitHub, GitLab, Gitea/Forgejo), getting the code into a volume, building an image from

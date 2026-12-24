@@ -16,14 +16,29 @@ For each new integration, in this order:
 3. **It is a company's or a product's own API, which changes when they decide**: a module,
    so a fix does not wait for a release of capivaraflow.
 
-A module only calls web addresses over HTTPS, so what needs another protocol is built in
-whatever the answer to 3.
+A module only makes web requests, so what needs another protocol is built in whatever the
+answer to 3. Telegram, Jenkins, AWX and the Slack and Discord webhooks were built in once
+and are modules by this rule; what was saved with them keeps working.
 
 ## Official and community modules
 
 **Official modules** live in [`modules/`](../modules) of this repository and come with
-capivaraflow: they are embedded in the binary, covered by the release's signature, loaded
-at start, updated with it, and cannot be removed (`included` in the list).
+capivaraflow: they are embedded in the binary, covered by the release's signature and
+updated with it (`included` in the list). Each one waits in the list until an
+administrator installs it, from the step picker ("More tools to install") or in
+**Settings → Server → Modules** (`PUT /api/v1/modules/{module}`). Nothing is downloaded, so
+it is instant and works without internet. Removing one puts it back in the list, and is
+refused while a workflow (as drawn or as published) or a connection uses it.
+
+A server decides about a module once, the first time it starts with it: installed when
+something saved there already uses its steps or connections, waiting in the list
+otherwise. An update therefore never takes a step away from a workflow, also when a step
+that was built in becomes a module. The choices are the `modules.official` setting
+(`internal/modules/choice.go`), so they are in the backup with everything else.
+
+A step of a module that is not installed says so: publishing, applying a YAML file and the
+assistant answer which module it needs. A workflow brought from another server can hold
+one; it is drawn, and publishes after the module is installed.
 
 **Community modules** are made by other people and kept in their own repositories.
 capivaraflow does not check or guarantee them. An administrator installs them for the
@@ -114,6 +129,28 @@ Settings use the same names and types as built-in steps (`ParamSpec` in
 [nodes.md](nodes.md)): `showIf`, `options`, `multiline`, `secret`... Unknown keys are
 refused, so typos fail at install time instead of at run time.
 
+### A server of the person's own: `hostFrom`
+
+Some products run on the person's own server, whose address the module cannot know. The
+connection asks for it, and `hostFrom` names that field:
+
+```yaml
+hosts: []                     # may be empty when every step uses such a connection
+credentials:
+  - name: server
+    displayName: Jenkins
+    hostFrom: url             # steps with this connection may also call the server written here
+    skipTLSFrom: insecure     # optional: a yes/no field that turns off the certificate check
+    fields:
+      - {name: url, label: Jenkins URL, type: string, required: true}
+      - {name: insecure, label: Skip TLS verification, type: boolean, default: false}
+```
+
+Only that exact server is added: the same scheme (plain `http` is accepted here), name and
+port. `skipTLSFrom` counts for that server and never for the module's `hosts`. The outbound
+guard still applies, so a server on a private network must be opened in `outbound.allow`.
+The list of modules says that the module reaches the server in its connection.
+
 ### Connections that sign in to an account: `oauth`
 
 A credential with `oauth` is authorized in the browser instead of holding a pasted token
@@ -184,8 +221,15 @@ function execute(input) {
 The script runs once per item in capivaraflow's JavaScript engine. It sees only `input`,
 `http.request({method, url, headers, query, body})` and `console.log` (written to the
 execution log). Expressions and scripts also have the `$h` helpers (`base64`, `base64url`, `sha256`,
-`hmacSha256`, `form`, `uuid`...). It has no file, process, network or workflow access beyond that. It
-stops after 5 minutes.
+`hmacSha256`, `form`, `uuid`...). It has no file, process, network or workflow access beyond that.
+
+- `sleep(seconds)` pauses, to ask again later whether a job has finished.
+- The script stops after 5 minutes. A step that waits for long work says how long it may
+  take with `maxMinutes` (up to 1440), beside `script`.
+- A request can also take `maxBytes` (keep only the start of a long answer) and
+  `text: true` (give the answer as text even when it is JSON).
+- When the step continues on errors, an item that fails goes on with its `error` and the
+  others are not affected, as in built-in steps.
 
 ## Triggers: `triggers`
 
@@ -273,6 +317,42 @@ when the module is installed (the connection fields they name, the filters, `idF
 the script's syntax). A module whose triggers start active workflows cannot be removed,
 and an update cannot drop such a trigger: deactivate those workflows first.
 
+### Triggers that ask for news: `poll`
+
+Some services are asked for news instead of calling. Such a trigger names a script in
+`poll`, and takes no `signature`, `verify`, `events`, `filters` or `idField`:
+
+```yaml
+triggers:
+  - type: message
+    displayName: When a message arrives
+    description: Starts the workflow for each message.
+    credential: bot
+    poll: messages.js
+    output:
+      - {name: text, sample: Hello}
+```
+
+```js
+function execute(input) {
+  // input: { params, credential, state, wait, test }
+  // returns a list of { event, state }
+}
+```
+
+- While the workflow is active the script runs again about two seconds after the last check
+  ended, and ten seconds after one that failed. It may hold a request open for `wait`
+  seconds, so news arrive at once.
+- Each `event` starts one run. `state` is what to remember after it; the next check
+  receives the last one. It is saved before the run starts, so an event is never handled
+  twice (a crash at that moment may lose it).
+- At the first check, or after the connection changes, `state` is `null`: return only where
+  the news are now. Events returned then start nothing.
+- In a test run of the draft `test` is true: return the newest event that is waiting,
+  without marking it as read, or throw an error that says what to do.
+
+The `telegram` module is an example.
+
 ## WhatsApp: receiving messages
 
 The `whatsapp` module's trigger **Message received** (`whatsapp.messageReceived`) takes
@@ -307,14 +387,19 @@ wrote, only templates are delivered (`whatsapp.sendTemplate`).
 
 These apply to declarative steps and scripts alike:
 
-- Requests go only to the module's `hosts`. Redirects elsewhere are refused.
+- Requests go only to the module's `hosts` and to the server in its connection
+  ([`hostFrom`](#a-server-of-the-persons-own-hostfrom)). Redirects elsewhere are refused.
 - Requests must use HTTPS. Plain HTTP is allowed only for `localhost` and `127.0.0.1`, while developing
-  (and those addresses must be opened in `outbound.allow`).
+  (and those addresses must be opened in `outbound.allow`), and for the server in the connection.
+- The error of a request that fails names the server and never the whole address, which may
+  hold a secret.
 - Requests go through the outbound guard: loopback, link-local and private addresses are
   refused unless the server's configuration opens them ([security.md](security.md#outbound-connections-ssrf-guard)).
 - Each request has 60 seconds and at most 8 MB of answer.
 - A module's id cannot be a prefix of capivaraflow's own steps (`http`, `table`, `docker`...).
-- Its step types are always `<module>.<type>`, so two modules never collide.
+- Its step types are always `<module>.<type>`, so two modules never collide. Only an official
+  module that took the place of something built in keeps the old name, with `as`
+  (`trigger.telegram`, the connection type `telegramApi`).
 
 ## Logo
 

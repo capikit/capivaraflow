@@ -1,4 +1,4 @@
-import { test, expect, createWorkflow, noSidewaysScroll } from './fixtures';
+import { test, expect, createWorkflow, installModule, noSidewaysScroll } from './fixtures';
 
 const shots = process.env.SHOTS;
 
@@ -10,6 +10,8 @@ for (const theme of ['dark', 'light'] as const) {
 			if (shots)
 				await page.screenshot({ path: `${shots}/${name}-${theme}-${isMobile ? 390 : 1280}.png` });
 		};
+		await installModule(page, 'slack-app');
+		await installModule(page, 'notion');
 		const id = await createWorkflow(page, 'Picker', [
 			{ id: 'a', type: 'trigger.manual', name: 'Start', params: {}, position: { x: 0, y: 0 } }
 		]);
@@ -26,7 +28,7 @@ for (const theme of ['dark', 'light'] as const) {
 		// One tool holds everything it can do, built in or from a module.
 		await dialog.getByRole('option', { name: 'Slack' }).click();
 		await expect(dialog.getByRole('heading', { name: 'Slack' })).toBeVisible();
-		await expect(dialog.getByText('Posts a message through an incoming webhook.')).toBeVisible();
+		await expect(dialog.getByText('Posts a message in the channel of a webhook address, without a bot.')).toBeVisible();
 		expect(await dialog.getByRole('option').count()).toBeGreaterThan(4);
 		// The logo is the module's own, drawn as a picture and really loaded.
 		const logo = dialog.locator('img[data-logo]').first();
