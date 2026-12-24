@@ -106,6 +106,8 @@ jobs:
       - name: Test the documentation
         if: env.FULL != 'true'
         run: go test ./internal/cli -run 'TestMentionedCommandsExist'
+      - name: Get the runc the build embeds
+        run: make runc
       - name: Check formatting
         if: env.FULL == 'true'
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
@@ -121,7 +123,9 @@ jobs:
         if: env.FULL == 'true'
         env:
           CAPIVARAFLOW_TEST_REQUIRE: engine # skipping the tests with containers is a failure here
-        run: go test -coverpkg=./... -coverprofile=cover.out ./...
+        run: |
+          go test -coverpkg=./... -coverprofile=cover.out ./...
+          make cover-init
       # Memory, CPU and process limits, on cgroups of their own.
       - name: Test the limits of containers
         if: env.FULL == 'true'
@@ -132,9 +136,9 @@ jobs:
         if: env.FULL == 'true'
         run: |
           if [ "${{ github.event_name }}" = pull_request ]; then
-            go run ./scripts/covercheck -profile cover.out -base "${{ github.event.pull_request.base.sha }}"
+            go run ./scripts/covercheck -profile cover.out,cover-init.out -base "${{ github.event.pull_request.base.sha }}"
           else
-            go run ./scripts/covercheck -profile cover.out
+            go run ./scripts/covercheck -profile cover.out,cover-init.out
           fi
       - name: Test concurrency (race detector)
         if: env.FULL == 'true'
@@ -164,6 +168,23 @@ jobs:
             ~/go/pkg/mod
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
+  # The container engine on the other processor releases are made for.
+  arm64:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Allow user namespaces for the engine's tests
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Test the container engine
+        env:
+          CAPIVARAFLOW_TEST_REQUIRE: engine
+        run: make runc && go test ./internal/runc ./internal/container
+
   # Browser tests (Playwright): a throwaway server from this commit, used on a
   # desktop and on a phone screen. Runs beside the Go job.
   e2e:
@@ -177,7 +198,7 @@ jobs:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - name: Build the server
-        run: make web && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/capi" .
+        run: make web runc && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/capi" .
       - name: Install the test browser
         run: cd internal/ui/web && bunx playwright install --with-deps chromium
       - name: Browser tests

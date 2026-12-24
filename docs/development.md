@@ -208,6 +208,8 @@ Testing conventions:
   as an image and run real containers: no network or Docker needed, only unprivileged
   user namespaces. Test binaries that start containers handle `__container-init` in
   `TestMain`, because the engine re-executes the running binary as the container's init.
+  They need the runc binary the build embeds: `make runc` fetches it once. `make cover`
+  also counts what init runs in its own processes (`scripts/cover-init.sh`).
 - **Docker tests** run against a real daemon only when `CAPIVARAFLOW_TEST_DOCKER_IMAGE` names
   an image already present locally (nothing is downloaded), e.g.
   `CAPIVARAFLOW_TEST_DOCKER_IMAGE=ubuntu:24.04 go test ./...`. `CAPIVARAFLOW_TEST_DOCKER_HOST`
@@ -382,7 +384,8 @@ checkout it uses the build next to it (`dist/capi`). It is POSIX `sh`, and runs 
   automatic HTTPS (`http_addr`, `https_addr`). Without it the line stays commented; once
   granted it is kept on later runs. The capability is inherited by processes capivaraflow
   starts, so a container with `network: host` could also bind low ports.
-- It installs those helpers (package `uidmap`, or `shadow-utils`/`shadow` elsewhere)
+- It installs those helpers (package `uidmap`, or `shadow-utils`/`shadow` elsewhere;
+  on a new server, after bringing the list of packages up to date)
   and gives the `capivaraflow` user 65536 ids in `/etc/subuid` and `/etc/subgid`, the first
   free range from 100000. Containers then have users 0..65535 (`USER postgres`, apt's
   `_apt` work); without them they still run, with root as their only user.
@@ -552,6 +555,14 @@ Nobody commits to `main`. The path of a change:
 are Linux only, where capivaraflow runs as a service. No C toolchain is needed; other targets
 still build with `make release PLATFORMS="darwin/arm64 windows/amd64"`.
 
+**runc.** The binary carries the official runc builds for amd64 and arm64
+(`internal/runc`): `make runc`, which the other targets call, fetches them into
+`internal/runc/bin` (git-ignored) and refuses files whose sums are not in
+`internal/runc/SHA256SUMS`. To take a new version, usually from Dependabot's pull request on
+`internal/runc/upstream/go.mod`: run `scripts/fetch-runc.sh --update`, which checks the
+list of sums against the keys of runc's maintainers, run the engine's tests and commit
+`VERSION` and `SHA256SUMS`. A security fix of runc is released at once.
+
 Signing a release (its owner, on their own machine): after GitHub publishes it,
 `make sign-release VERSION=v1.2.3` builds the same version again, goes on only when the
 files are byte for byte the published ones (the build is reproducible: `-trimpath`, the
@@ -570,7 +581,7 @@ GitHub Actions:
   tests with the coverage rule, the race detector on the concurrent packages, `sh -n`
   and shellcheck on the installer, and `make release` (Linux amd64 and arm64) in the
   `test` job; `svelte-check` and the interface's unit tests in `web`; the browser tests
-  in `e2e`.
+  in `e2e`; the container engine's tests on an arm64 machine in `arm64`.
 - `.github/workflows/security.yml` runs gitleaks and `scripts/check-private.sh` on
   every pull request and every push to `main` (the `leaks` check).
 - `main` is protected on GitHub (a ruleset): changes only through pull requests, whose

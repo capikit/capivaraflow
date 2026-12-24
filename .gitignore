@@ -23,3 +23,7 @@ secret.key
 .claude/*
 !.claude/skills/
 /cover.out
+/cover-init.out
+# The official runc binaries (make runc)
+/internal/runc/bin/*
+!/internal/runc/bin/none.*

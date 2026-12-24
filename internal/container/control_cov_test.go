@@ -2,12 +2,10 @@ package container
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -146,89 +144,12 @@ func TestControlsFakeGroup(t *testing.T) {
 	}
 }
 
-// pipeGate is a helper's gate: what release writes, giveUp closes.
-func pipeGate(t *testing.T) (r, w *os.File) {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { r.Close(); w.Close() })
-	return r, w
-}
-
-func startProc(t *testing.T, args ...string) int {
-	t.Helper()
-	p, err := os.StartProcess(args[0], args, &os.ProcAttr{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return p.Pid
-}
-
 type lines []string
 
 func (l *lines) write(stream, text string) { *l = append(*l, stream+": "+text) }
 
-// Once-helpers run one after the other; the first that fails stops the
-// rest, and a signal init gets goes to the one running.
-func TestRunOnceHelpers(t *testing.T) {
-	sh, err := os.Stat("/bin/sh")
-	if err != nil || sh.IsDir() {
-		t.Skip("no /bin/sh")
-	}
-	saved := initSignals
-	initSignals = make(chan os.Signal, 2)
-	t.Cleanup(func() { initSignals = saved })
-
-	gr1, gw1 := pipeGate(t)
-	gr2, gw2 := pipeGate(t)
-	_, gw3 := pipeGate(t)
-	helpers := []*podHelper{
-		{cfg: helperConfig{Name: "ok", Once: true}, pid: startProc(t, "/bin/sh", "-c", "exit 0"), gate: gw1},
-		{cfg: helperConfig{Name: "beside"}, gate: gw3},
-		{cfg: helperConfig{Name: "bad", Once: true}, pid: startProc(t, "/bin/sh", "-c", "exit 4"), gate: gw2},
-	}
-	code, name := runOnce(helpers)
-	if code != 4 || name != "bad" {
-		t.Fatalf("runOnce: %d %q", code, name)
-	}
-	b := make([]byte, 1)
-	if n, _ := gr1.Read(b); n != 1 || b[0] != 1 {
-		t.Fatal("the first helper was not let go")
-	}
-	if n, _ := gr2.Read(b); n != 1 {
-		t.Fatal("the second helper was not let go")
-	}
-	if helpers[0].pid != 0 || helpers[1].pid != 0 {
-		t.Fatal("ended helpers keep their pid")
-	}
-
-	// A signal goes to the running helper (SIGCHLD is not passed on).
-	_, gw4 := pipeGate(t)
-	slow := &podHelper{cfg: helperConfig{Name: "slow", Once: true}, pid: startProc(t, "/bin/sh", "-c", "sleep 30"), gate: gw4}
-	initSignals <- syscall.SIGCHLD
-	initSignals <- syscall.SIGTERM
-	code, name = runOnce([]*podHelper{slow})
-	if code == 0 || name != "slow" {
-		t.Fatalf("signalled helper: %d %q", code, name)
-	}
-	// One whose process is not this one's child ends as 125.
-	_, gw5 := pipeGate(t)
-	if code, _ := runOnce([]*podHelper{{cfg: helperConfig{Name: "x", Once: true}, pid: 1 << 22, gate: gw5}}); code != 125 {
-		t.Fatalf("not a child: %d", code)
-	}
-	if code, name := runOnce(nil); code != 0 || name != "" {
-		t.Fatalf("no helpers: %d %q", code, name)
-	}
-
-	// giveUp closes the gates of those still waiting: they read nothing.
-	gr6, gw6 := pipeGate(t)
-	giveUp([]*podHelper{{gate: gw6}})
-	if n, _ := gr6.Read(b); n != 0 {
-		t.Fatal("a helper given up on read a byte")
-	}
-
+// The pod's log names the helper, and one that ends stops the pod.
+func TestHelperLog(t *testing.T) {
 	var l lines
 	prefixed{&l, "[side] "}.write("stdout", "hello")
 	if code := helperEnded("side", 0, &l); code != 1 {
@@ -240,59 +161,6 @@ func TestRunOnceHelpers(t *testing.T) {
 	if len(l) != 3 || l[0] != "stdout: [side] hello" || !strings.Contains(l[1], "helper side ended (exit code 0)") {
 		t.Fatalf("log: %q", l)
 	}
-}
-
-// A helper's start checks its argument and the pod's configuration before
-// it builds its root.
-func TestRunPodHelperArgs(t *testing.T) {
-	dir := t.TempDir()
-	if err := runPodHelper("x|" + dir); err == nil || !strings.Contains(err.Error(), "bad helper argument") {
-		t.Fatalf("bad index: %v", err)
-	}
-	if err := runPodHelper("0"); err == nil {
-		t.Fatal("no folder accepted")
-	}
-	if err := runPodHelper("0|" + dir); err == nil {
-		t.Fatal("no configuration accepted")
-	}
-	os.WriteFile(filepath.Join(dir, "config.json"), []byte("{"), 0o600)
-	if err := runPodHelper("0|" + dir); err == nil {
-		t.Fatal("broken configuration accepted")
-	}
-	raw, _ := json.Marshal(initConfig{Helpers: []helperConfig{{Name: "h", Args: []string{"/bin/true"},
-		Lower: filepath.Join(dir, "missing"), Upper: filepath.Join(dir, "u"), Work: filepath.Join(dir, "w"), Merged: filepath.Join(dir, "m")}}})
-	os.WriteFile(filepath.Join(dir, "config.json"), raw, 0o600)
-	if err := runPodHelper("3|" + dir); err == nil || !strings.Contains(err.Error(), "no helper 3") {
-		t.Fatalf("index out of range: %v", err)
-	}
-	if os.Geteuid() != 0 {
-		// Building the helper's root needs the container's namespaces.
-		if err := runPodHelper("0|" + dir); err == nil {
-			t.Fatal("a root was built outside a container")
-		}
-	}
-}
-
-// startHelpers starts nothing for a pod without helpers; with one it
-// starts a process per helper, or says which could not start.
-func TestStartHelpers(t *testing.T) {
-	if hs, err := startHelpers(t.TempDir(), initConfig{}, nil); hs != nil || err != nil {
-		t.Fatalf("no helpers: %v %v", hs, err)
-	}
-	dir := t.TempDir()
-	lw := &logWriter{}
-	hs, err := startHelpers(dir, initConfig{Helpers: []helperConfig{{Name: "h"}}}, lw)
-	if err != nil {
-		if !strings.Contains(err.Error(), "helper h") {
-			t.Fatalf("error names the helper: %v", err)
-		}
-		return
-	}
-	// It started (the machine allows a new mount namespace): it finds no
-	// configuration and ends; giving up closes its gate.
-	giveUp(hs)
-	var ws syscall.WaitStatus
-	_, _ = syscall.Wait4(hs[0].pid, &ws, 0, nil)
 }
 
 // The container's /etc gets more hosts and its own name servers.

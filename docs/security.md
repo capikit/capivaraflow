@@ -686,24 +686,29 @@ the step's *Logs* tab.
 - The built-in container engine refuses to run as root: run capivaraflow as a regular
   (system) user. Containers run in their own user namespace where only that user is
   mapped (as root inside), so a container process has no privileges on the host beyond
-  the capivaraflow user's, sees only its image's filesystem (`pivot_root`), its own processes
+  the capivaraflow user's, sees only its image's filesystem, its own processes
   and, with the `isolated` network, no network but loopback. Image layers are unpacked
-  with paths and links confined to the image root, and digests are checked. Before the
-  workload starts, init applies the defaults established runtimes use
-  (`internal/container/harden_linux.go`, `seccomp_linux.go`):
+  with paths and links confined to the image root, and digests are checked. The isolation
+  is made by runc, the program most container tools use for it, which comes inside
+  capivaraflow (`internal/runc`: the official build of a pinned version, its sum taken from
+  the list its maintainers sign and checked at every build and every start of the server;
+  Dependabot proposes each new version). What it applies before the workload starts is in
+  `internal/container/harden_linux.go`:
   - the capability bounding set keeps only the usual container set (chown,
     dac_override, fowner, fsetid, kill, setgid, setuid, setpcap, net_bind_service,
     net_raw, sys_chroot, mknod, audit_write, setfcap);
-  - a seccomp filter (classic BPF written in Go, no libseccomp) refuses with EPERM:
+  - a seccomp filter refuses with EPERM:
     mounts and new namespaces (`clone` with namespace flags; `clone3` answers ENOSYS
     so the C library falls back to `clone`), kernel modules and kexec, BPF, perf,
-    keyrings, io_uring, userfaultfd, other processes' memory, clock, swap, reboot, and
-    calls from other ABIs (32-bit, x32). It is a list of what is refused, so unusual
-    software keeps working; kernels without seccomp run without it and say so in the
-    container's log;
+    keyrings, io_uring, userfaultfd, other processes' memory, clock, swap and reboot. Calls
+    from other ABIs (32-bit, x32) end the program. It is a list of what is refused, so
+    unusual software keeps working;
   - kernel files are hidden (`/proc/kcore`, `/proc/keys`, timers, `/sys/firmware`…)
     or read-only (`/proc/sys`, `/proc/sysrq-trigger`…), and a host `/sys` shown to
     host-network containers is read-only.
+  - the first process a container sees (init, which holds the pod together) has the
+    server's view of files, so it is closed to the container: its files, memory and
+    environment cannot be opened from inside.
   Treat container code as code run by the capivaraflow user with a reduced kernel surface,
   not yet as a hard multi-tenant boundary.
 - **What reaches the server itself is for the system workspace only**

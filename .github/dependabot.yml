@@ -11,3 +11,13 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # The runc inside capivaraflow. Its pull request fails until
+  # `scripts/fetch-runc.sh --update` brings the sums of the new version.
+  - package-ecosystem: gomod
+    directory: /internal/runc/upstream
+    schedule:
+      interval: daily
+    commit-message:
+      prefix: fix
+    allow:
+      - dependency-name: github.com/opencontainers/runc

@@ -1,0 +1,15 @@
+capivaraflow
+Licensed under the Apache License 2.0 (see LICENSE).
+
+The released binaries carry these separate programs, unchanged, which
+capivaraflow runs as processes of their own:
+
+runc (https://github.com/opencontainers/runc), the official static build of the
+version in internal/runc/VERSION. Apache License 2.0.
+  runc
+  Copyright 2012-2015 Docker, Inc.
+  This product includes software developed at Docker, Inc. (http://www.docker.com).
+Its build includes libseccomp (https://github.com/seccomp/libseccomp, LGPL-2.1) and
+libpathrs (https://github.com/cyphar/libpathrs, MPL-2.0 or LGPL-3.0-or-later). The
+source of the exact versions is published beside the binaries:
+https://github.com/opencontainers/runc/releases

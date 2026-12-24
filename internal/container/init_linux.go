@@ -4,12 +4,12 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/netip"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"sort"
@@ -19,6 +19,9 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	specs "github.com/opencontainers/runtime-spec/specs-go"
+	"golang.org/x/sys/unix"
 
 	"capivaraflow/internal/oci"
 )
@@ -60,6 +63,9 @@ type initConfig struct {
 	Hosts    map[string]string `json:"hosts,omitempty"`
 	// Helpers are the pod's other containers (pod_linux.go).
 	Helpers []helperConfig `json:"helpers,omitempty"`
+	// Runc is the runc binary that isolates this container (runc_linux.go).
+	// Containers started before there was one have none.
+	Runc string `json:"runc,omitempty"`
 }
 
 // logRecord is one line of log.jsonl.
@@ -69,22 +75,19 @@ type logRecord struct {
 	M string    `json:"m"`
 }
 
+// exit ends init. The coverage of the tests is written before it.
+var exit = os.Exit
+
 // InitMain runs inside the new namespaces. It never returns. Besides a
 // container directory, dir may name a helper mode (helperProbe...), which
 // waits for the engine to map users, does one thing and exits.
 func InitMain(dir string) {
-	if strings.HasPrefix(dir, podHelperArg) {
-		// Started by a pod's init, already in its namespaces as their root.
-		err := runPodHelper(strings.TrimPrefix(dir, podHelperArg))
-		fmt.Fprintln(os.Stderr, "capivaraflow helper:", err)
-		os.Exit(127)
-	}
 	if !filepath.IsAbs(dir) {
 		if !remapped() {
 			waitGate()
 			if err := regainCaps(); err != nil {
 				fmt.Fprintln(os.Stderr, "regain capabilities:", err)
-				os.Exit(1)
+				exit(1)
 			}
 		}
 		var err error
@@ -116,9 +119,9 @@ func InitMain(dir string) {
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+			exit(1)
 		}
-		os.Exit(0)
+		exit(0)
 	}
 	code, err := runInit(dir)
 	if err != nil {
@@ -127,7 +130,7 @@ func InitMain(dir string) {
 			code = 125
 		}
 	}
-	os.Exit(code)
+	exit(code)
 }
 
 func runInit(dir string) (int, error) {
@@ -152,8 +155,8 @@ func runInit(dir string) (int, error) {
 			return 125, fmt.Errorf("regain capabilities: %w", err)
 		}
 	}
-	// Everything that lives on the host side is opened before pivot_root.
-	// The log is rotated through dirf, which stays valid after it.
+	procs.watch()
+	// The log is rotated through dirf.
 	exitf, err := os.OpenFile(filepath.Join(dir, "exit"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return 125, err
@@ -172,7 +175,6 @@ func runInit(dir string) (int, error) {
 	if err != nil {
 		return 125, fmt.Errorf("control socket: %w", err)
 	}
-	// The network first: /dev/net/tun is the host's, gone after pivot_root.
 	if cfg.Network != NetworkHost {
 		if err := loopbackUp(); err != nil {
 			return 125, fmt.Errorf("loopback: %w", err)
@@ -183,45 +185,64 @@ func runInit(dir string) (int, error) {
 			return 125, fmt.Errorf("network: %w", err)
 		}
 	}
-	// Helpers start before the pod's own root hides their files.
-	helpers, err := startHelpers(dir, cfg, logf)
-	if err != nil {
-		giveUp(helpers)
-		return 125, err
-	}
-	if err := setupRoot(cfg); err != nil {
-		giveUp(helpers)
+	if err := ownView(); err != nil {
 		return 125, err
 	}
 	if cfg.Hostname != "" {
 		_ = syscall.Sethostname([]byte(cfg.Hostname))
 	}
+	// What runc kept of an earlier start names processes long gone.
+	_ = os.RemoveAll(filepath.Join(dir, "runc"))
+	_ = os.RemoveAll(filepath.Join(dir, "bundle"))
+	pod := &runner{bin: cfg.Runc, dir: dir, started: make(chan struct{})}
+	spec, err := prepareRoot(cfg)
+	if err != nil {
+		return 125, err
+	}
+	helpers, err := prepareHelperRoots(cfg)
+	if err != nil {
+		return 125, err
+	}
 	// The engine takes eth0 through ctl.sock before letting the workload go.
-	go serveControl(ctl, cfg)
+	go serveControl(ctl, cfg, pod)
 	// Wait for the engine (network, cgroup placement) before starting the workload.
 	if gate := os.NewFile(3, "gate"); gate != nil {
 		b := make([]byte, 1)
 		_, _ = gate.Read(b)
 		gate.Close()
 	}
-	scErr, err := harden()
-	if err != nil {
-		giveUp(helpers)
-		return 125, fmt.Errorf("harden: %w", err)
-	}
-	if scErr != nil {
-		logf.write("stderr", "capivaraflow: running without a system call filter: "+scErr.Error())
-	}
-	if code, name := runOnce(helpers); code != 0 {
-		giveUp(helpers)
+	if code, name := runOnce(pod, helpers, logf); code != 0 {
 		logf.write("stderr", fmt.Sprintf("capivaraflow: helper %s ended with exit code %d; the main container does not start", name, code))
 		fmt.Fprintf(exitf, "%d", code)
 		return code, nil
 	}
-	return supervise(cfg, logf, exitf, helpers)
+	return supervise(cfg, spec, pod, logf, exitf, helpers)
 }
 
-// probeMounts does what setupRoot needs first: make the mount tree private
+// ownView gives init a mount tree of its own, with the /proc of the
+// container's processes, which runc needs. Nothing in a container may look
+// into init, which sees the server's files as the engine's user does.
+func ownView() error {
+	if err := syscall.Mount("", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, ""); err != nil {
+		return fmt.Errorf("make / private: %w", err)
+	}
+	if err := syscall.Mount("proc", "/proc", "proc", syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, ""); err != nil {
+		return fmt.Errorf("mount /proc: %w", err)
+	}
+	// The engine keeps the pod's cgroup and its limits: runc must not move a
+	// container into one of its own, outside them.
+	if _, err := os.Stat(cgroupRoot); err == nil {
+		if err := bindAtReadonly(cgroupRoot, cgroupRoot); err != nil {
+			return fmt.Errorf("cgroups: %w", err)
+		}
+	}
+	if err := unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0); err != nil {
+		return fmt.Errorf("close init to the container: %w", err)
+	}
+	return nil
+}
+
+// probeMounts does what ownView needs first: make the mount tree private
 // and mount a file system. Some kernels let unprivileged users create user
 // namespaces but refuse mounts in them (Ubuntu 23.10+ without an AppArmor
 // profile for the binary).
@@ -235,149 +256,57 @@ func probeMounts() error {
 	return nil
 }
 
-// setupRoot builds the container's filesystem and switches into it.
-func setupRoot(cfg initConfig) error {
-	if err := syscall.Mount("", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, ""); err != nil {
-		return fmt.Errorf("make / private: %w", err)
-	}
-	m := cfg.Merged
-	if cfg.LowerBase != "" {
-		if err := os.Chdir(cfg.LowerBase); err != nil {
-			return fmt.Errorf("layers: %w", err)
-		}
-	}
-	opts := fmt.Sprintf("lowerdir=%s,upperdir=%s,workdir=%s", cfg.Lower, cfg.Upper, cfg.Work)
-	if err := syscall.Mount("overlay", m, "overlay", 0, opts+",userxattr"); err != nil {
-		if err2 := syscall.Mount("overlay", m, "overlay", 0, opts); err2 != nil {
-			return fmt.Errorf("overlay mount: %w", err)
-		}
-	}
-	// The image is not trusted, and init still sees the server's files here:
-	// a link in the image (/tmp -> /home/someone) must never lead a mkdir,
-	// a chmod or a mount out of the container's root. Every path is resolved
-	// inside it (rootDir), and mounts go through a checked descriptor.
-	dirs := map[string]string{}
-	for _, d := range []string{"proc", "dev", "sys", "tmp", "etc", "run"} {
-		p, err := rootDir(m, "/"+d)
-		if err != nil {
-			return err
-		}
-		dirs[d] = p
-	}
-	_ = os.Chmod(dirs["tmp"], 0o777|os.ModeSticky) // Go keeps the sticky bit apart from the permission bits
-	if err := syscall.Mount("proc", dirs["proc"], "proc", syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, ""); err != nil {
-		return fmt.Errorf("mount /proc: %w", err)
-	}
-	if cfg.Network != NetworkHost {
-		if err := syscall.Mount("sysfs", dirs["sys"], "sysfs", syscall.MS_RDONLY|syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, ""); err != nil {
-			_ = bindAtReadonly("/sys", dirs["sys"])
-		}
-	} else {
-		// A new sysfs needs a network namespace of our own: the host's,
-		// read-only, is shown instead.
-		_ = bindAtReadonly("/sys", dirs["sys"])
-	}
-	if err := setupDev(dirs["dev"]); err != nil {
+// bindAtReadonly binds src read-only at target. In a user namespace the
+// remount must keep nosuid, nodev and noexec where the kernel locked them, so
+// they are read back first.
+func bindAtReadonly(src, target string) error {
+	if err := unix.Mount(src, target, "", unix.MS_BIND|unix.MS_REC, ""); err != nil {
 		return err
 	}
-	for _, mt := range cfg.Mounts {
-		fi, err := os.Stat(mt.Source)
-		if err != nil {
-			return fmt.Errorf("mount %s: %w", mt.Source, err)
-		}
-		var target string
-		if fi.IsDir() {
-			target, err = rootDir(m, mt.Target)
-		} else {
-			target, err = rootFile(m, mt.Target)
-		}
-		if err != nil {
-			return fmt.Errorf("mount %s: %w", mt.Source, err)
-		}
-		err = mountInRoot(m, target, func(at string) error {
-			if err := syscall.Mount(mt.Source, at, "", syscall.MS_BIND|syscall.MS_REC, ""); err != nil {
-				return err
-			}
-			if mt.ReadOnly {
-				return remountReadonly(at)
-			}
-			return nil
-		})
-		if err != nil {
-			return fmt.Errorf("mount %s: %w", mt.Source, err)
-		}
-	}
-	for _, t := range cfg.Tmpfs {
-		target, err := rootDir(m, t.Target)
-		if err != nil {
-			return fmt.Errorf("tmpfs %s: %w", t.Target, err)
-		}
-		size := t.SizeMB
-		if size <= 0 {
-			size = TmpfsDefaultMB
-		}
-		err = mountInRoot(m, target, func(at string) error {
-			return syscall.Mount("tmpfs", at, "tmpfs", syscall.MS_NOSUID|syscall.MS_NODEV, fmt.Sprintf("mode=1777,size=%dm", size))
-		})
-		if err != nil {
-			return fmt.Errorf("tmpfs %s: %w", t.Target, err)
-		}
-	}
-	writeEtc(m, cfg)
-	if cfg.ReadOnly {
-		// The container's own files: what is mounted on them (volumes,
-		// tmpfs, /proc, /dev, /etc's files) keeps its own flags.
-		if err := remountReadonly(m); err != nil {
-			return fmt.Errorf("read-only root: %w", err)
-		}
-	}
-	if err := os.Chdir(m); err != nil {
+	var s unix.Statfs_t
+	if err := unix.Statfs(target, &s); err != nil {
 		return err
 	}
-	// pivot_root(".", ".") stacks the old root under the new one; detaching
-	// it leaves only the container's filesystem.
-	if err := syscall.PivotRoot(".", "."); err != nil {
-		return fmt.Errorf("pivot_root: %w", err)
-	}
-	if err := syscall.Unmount(".", syscall.MNT_DETACH); err != nil {
-		return fmt.Errorf("detach old root: %w", err)
-	}
-	return os.Chdir("/")
+	keep := uintptr(s.Flags) & (unix.MS_NOSUID | unix.MS_NODEV | unix.MS_NOEXEC)
+	return unix.Mount("", target, "", keep|unix.MS_BIND|unix.MS_REMOUNT|unix.MS_RDONLY, "")
 }
 
-func setupDev(dev string) error {
-	if err := syscall.Mount("tmpfs", dev, "tmpfs", syscall.MS_NOSUID|syscall.MS_STRICTATIME, "mode=755,size=65536k"); err != nil {
-		return fmt.Errorf("mount /dev: %w", err)
+// prepareRoot mounts the image's layers and returns the container as runc
+// is to make it.
+func prepareRoot(cfg initConfig) (*specs.Spec, error) {
+	// runc wants the root's real path; the data directory may sit behind a link.
+	root, err := filepath.EvalSymlinks(cfg.Merged)
+	if err != nil {
+		return nil, err
 	}
-	for _, n := range []string{"null", "zero", "full", "random", "urandom", "tty"} {
-		p := filepath.Join(dev, n)
-		f, err := os.OpenFile(p, os.O_CREATE, 0o666)
-		if err != nil {
-			return err
+	if cfg.LowerBase != "" {
+		if err := os.Chdir(cfg.LowerBase); err != nil {
+			return nil, fmt.Errorf("layers: %w", err)
 		}
-		f.Close()
-		if err := syscall.Mount("/dev/"+n, p, "", syscall.MS_BIND, ""); err != nil {
-			_ = os.Remove(p)
+		defer func() { _ = os.Chdir("/") }()
+	}
+	opts := fmt.Sprintf("lowerdir=%s,upperdir=%s,workdir=%s", cfg.Lower, cfg.Upper, cfg.Work)
+	if err := syscall.Mount("overlay", root, "overlay", 0, opts+",userxattr"); err != nil {
+		if err2 := syscall.Mount("overlay", root, "overlay", 0, opts); err2 != nil {
+			return nil, fmt.Errorf("overlay mount: %w", err)
 		}
 	}
-	_ = os.MkdirAll(filepath.Join(dev, "pts"), 0o755)
-	if err := syscall.Mount("devpts", filepath.Join(dev, "pts"), "devpts", syscall.MS_NOSUID|syscall.MS_NOEXEC, "newinstance,ptmxmode=0666,mode=0620"); err == nil {
-		_ = os.Symlink("pts/ptmx", filepath.Join(dev, "ptmx"))
+	// The image is not trusted, and init sees the server's files: a link in
+	// the image (/tmp -> /home/user) must never lead a mkdir or a chmod
+	// out of the container's root. Every path is resolved inside it.
+	tmp, err := rootDir(root, "/tmp")
+	if err != nil {
+		return nil, err
 	}
-	_ = os.MkdirAll(filepath.Join(dev, "shm"), 0o1777)
-	_ = syscall.Mount("shm", filepath.Join(dev, "shm"), "tmpfs", syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, "mode=1777,size=65536k")
-	_ = os.MkdirAll(filepath.Join(dev, "mqueue"), 0o755)
-	for name, target := range map[string]string{"fd": "/proc/self/fd", "stdin": "/proc/self/fd/0", "stdout": "/proc/self/fd/1", "stderr": "/proc/self/fd/2"} {
-		_ = os.Symlink(target, filepath.Join(dev, name))
-	}
-	return nil
+	_ = os.Chmod(tmp, 0o777|os.ModeSticky) // Go keeps the sticky bit apart from the permission bits
+	return ociSpec(cfg, root, writeEtc(root, cfg)), nil
 }
 
 // writeEtc gives the container a hostname, hosts and DNS configuration.
 // The files live in the container's directory and are bind-mounted over
 // /etc, as Docker does, so they never land in the container's own layer
 // (nor in an image built from it).
-func writeEtc(root string, cfg initConfig) {
+func writeEtc(root string, cfg initConfig) []specs.Mount {
 	host := cfg.Hostname
 	if host == "" {
 		host = "container"
@@ -430,8 +359,9 @@ func writeEtc(root string, cfg initConfig) {
 	_ = os.MkdirAll(src, 0o755)
 	etc, err := rootDir(root, "/etc") // the image's /etc may be a link
 	if err != nil {
-		return
+		return nil
 	}
+	var mounts []specs.Mount
 	for name, body := range files {
 		from := filepath.Join(src, name)
 		if err := os.WriteFile(from, body, 0o644); err != nil {
@@ -446,8 +376,9 @@ func writeEtc(root string, cfg initConfig) {
 			}
 			f.Close()
 		}
-		_ = mountInRoot(root, target, func(at string) error { return syscall.Mount(from, at, "", syscall.MS_BIND, "") })
+		mounts = append(mounts, ociMount("bind", from, "/etc/"+name, "bind"))
 	}
+	return mounts
 }
 
 // rootDir resolves p inside root, with the image's links followed as the
@@ -462,54 +393,6 @@ func rootDir(root, p string) (string, error) {
 	}
 	return dir, nil
 }
-
-// rootFile is rootDir for a file: its folder is created, and an empty file
-// when there is none.
-func rootFile(root, p string) (string, error) {
-	file, err := oci.SecureJoin(root, p)
-	if err != nil {
-		return "", err
-	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return "", err
-	}
-	f, err := os.OpenFile(file, os.O_CREATE|syscall.O_NOFOLLOW, 0o644)
-	if err != nil {
-		return "", err
-	}
-	return file, f.Close()
-}
-
-// mountInRoot opens target without following a link, checks that what was
-// opened is inside root, and calls mount with a path that names exactly
-// that file. A volume shared with a running container can change between the
-// resolution and the mount; the descriptor cannot be swapped.
-func mountInRoot(root, target string, mount func(at string) error) error {
-	fd, err := syscall.Open(target, unixOPath|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
-	if err != nil {
-		return err
-	}
-	defer syscall.Close(fd)
-	at := fmt.Sprintf("/proc/self/fd/%d", fd)
-	real, err := os.Readlink(at)
-	if err != nil {
-		return err
-	}
-	if r, err := filepath.EvalSymlinks(root); err == nil {
-		root = r // the data directory itself may sit behind a link
-	}
-	if real != root && !strings.HasPrefix(real, strings.TrimSuffix(root, "/")+"/") {
-		return fmt.Errorf("%s leads outside the container", target)
-	}
-	var st syscall.Stat_t
-	if err := syscall.Fstat(fd, &st); err == nil && st.Mode&syscall.S_IFMT == syscall.S_IFLNK {
-		return fmt.Errorf("%s is a link", target)
-	}
-	return mount(at)
-}
-
-// unixOPath is O_PATH: a descriptor that names a file without opening it.
-const unixOPath = 0x200000
 
 // initSignals receives every signal init gets, from its first moment, so a
 // stop that comes while the container is being set up reaches the workload
@@ -572,152 +455,80 @@ func drain(sig syscall.Signal, deadline time.Time, reap func() bool) {
 	}
 }
 
-// supervise starts the workload as PID 2, forwards signals, reaps orphans,
-// copies output to the log and exits with the workload's status.
-func supervise(cfg initConfig, logf *logWriter, exitf *os.File, helpers []*podHelper) (int, error) {
+// supervise starts the workload, forwards signals, copies output to the log
+// and exits with the workload's status.
+func supervise(cfg initConfig, spec *specs.Spec, pod *runner, logf *logWriter, exitf *os.File, helpers []podHelper) (int, error) {
 	if len(cfg.Args) == 0 {
 		return 125, fmt.Errorf("no command to run (the image has no CMD; give one)")
 	}
-	for _, kv := range cfg.Env {
-		if k, v, ok := strings.Cut(kv, "="); ok && k == "PATH" {
-			os.Setenv("PATH", v)
-		}
-	}
-	prog := cfg.Args[0]
-	if !strings.Contains(prog, "/") {
-		p, err := exec.LookPath(prog)
-		if err != nil {
-			logf.write("stderr", fmt.Sprintf("capivaraflow: %s: command not found", prog))
-			fmt.Fprintf(exitf, "127")
-			return 127, nil
-		}
-		prog = p
-	}
-	outR, outW, err := os.Pipe()
+	var copying sync.WaitGroup
+	main, err := pod.logged(mainContainer, spec, logf, &copying)
+	close(pod.started)
 	if err != nil {
-		return 125, err
+		return notStarted(cfg.Args[0], err, logf, exitf)
 	}
-	errR, errW, err := os.Pipe()
-	if err != nil {
-		return 125, err
-	}
-	devnull, _ := os.Open("/dev/null")
-	wd := cfg.WorkDir
-	if wd == "" {
-		wd = "/"
-	}
-	_ = os.MkdirAll(wd, 0o755)
-	attr := &syscall.SysProcAttr{Setpgid: true}
-	if cfg.UID != 0 || cfg.GID != 0 {
-		// With a range of users the workload drops root's groups; with a
-		// single user setgroups is denied and groups stay as they are.
-		attr.Credential = &syscall.Credential{Uid: uint32(cfg.UID), Gid: uint32(cfg.GID), Groups: []uint32{}, NoSetGroups: !cfg.MappedIDs}
-	}
-	proc, err := os.StartProcess(prog, cfg.Args, &os.ProcAttr{Dir: wd, Env: cfg.Env, Files: []*os.File{devnull, outW, errW}, Sys: attr})
-	outW.Close()
-	errW.Close()
-	if err != nil {
-		logf.write("stderr", "capivaraflow: start "+cfg.Args[0]+": "+err.Error())
-		fmt.Fprintf(exitf, "126")
-		return 126, nil
-	}
-	beside := map[int]string{} // helpers running beside the workload, by pid
+	beside := 0
+	helperCode := make(chan int, len(helpers)) // helpers beside the workload, as they end
 	for _, h := range helpers {
-		if !h.cfg.Once {
-			h.release()
-			beside[h.pid] = h.cfg.Name
+		if h.cfg.Once {
+			continue
 		}
-	}
-	helperCode := -1     // set when a helper beside the workload ended
-	var stopBy time.Time // then the workload is killed after this
-	var wg sync.WaitGroup
-	for stream, r := range map[string]*os.File{"stdout": outR, "stderr": errR} {
-		wg.Add(1)
-		go func(stream string, r *os.File) {
-			defer wg.Done()
-			copyLines(logf, stream, r)
-		}(stream, r)
-	}
-
-	code := -1
-	var endSig syscall.Signal // the signal that ended the workload, if one did
-	// reap collects every ended child and says whether none is left.
-	reap := func() bool {
-		procMu.Lock()
-		defer procMu.Unlock()
-		for {
-			var ws syscall.WaitStatus
-			pid, err := syscall.Wait4(-1, &ws, syscall.WNOHANG, nil)
-			if pid <= 0 || err != nil {
-				return err == syscall.ECHILD
-			}
-			if ch := execWaiters[pid]; ch != nil {
-				delete(execWaiters, pid)
-				ch <- ws
-				continue
-			}
-			if name, ok := beside[pid]; ok {
-				delete(beside, pid)
-				if helperCode < 0 && code < 0 {
-					helperCode = helperEnded(name, waitCode(ws), logf)
-					_ = syscall.Kill(proc.Pid, syscall.SIGTERM)
-					stopBy = time.Now().Add(helperStopWait)
-				}
-				continue
-			}
-			if pid == proc.Pid {
-				code = waitCode(ws)
-				if ws.Signaled() {
-					endSig = ws.Signal()
-				}
-			}
+		p, err := h.start(pod, logf, &copying)
+		if err != nil {
+			logf.write("stderr", fmt.Sprintf("capivaraflow: helper %s: %v", h.cfg.Name, err))
+			helperCode <- helperEnded(h.cfg.Name, startCode(err), logf)
+			continue
 		}
+		beside++
+		go func() { helperCode <- helperEnded(h.cfg.Name, waitCode(<-p.done), logf) }()
 	}
-	// Reaping also runs every second, like tini: a SIGCHLD the runtime
-	// could not hand over (its channel full) never leaves a zombie behind or
-	// the container running after its workload ended.
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
+	code, stopped := -1, 0
+	var endSig syscall.Signal    // the signal that ended the workload, if one did
+	var tooLong <-chan time.Time // then the workload is killed
 	forwardedSigs := map[syscall.Signal]bool{}
 	for code < 0 {
 		select {
 		case s := <-initSignals:
-			sig := s.(syscall.Signal)
-			if sig != syscall.SIGCHLD {
-				if forwarded(sig) {
-					// To the workload alone, as docker --init (tini) and
-					// podman --init (catatonit) do by default: a daemon's
-					// master decides what its workers get (nginx's SIGHUP,
-					// PostgreSQL's smart shutdown).
-					_ = syscall.Kill(proc.Pid, sig)
-					forwardedSigs[sig] = true
-				}
-				continue
+			if sig := s.(syscall.Signal); forwarded(sig) {
+				// To the workload alone, as docker --init (tini) and
+				// podman --init (catatonit) do by default: a daemon's
+				// master decides what its workers get (nginx's SIGHUP,
+				// PostgreSQL's smart shutdown).
+				_ = syscall.Kill(main.pid, sig)
+				forwardedSigs[sig] = true
 			}
-		case <-tick.C:
-			if !stopBy.IsZero() && time.Now().After(stopBy) {
-				_ = syscall.Kill(proc.Pid, syscall.SIGKILL)
+		case c := <-helperCode:
+			if stopped == 0 {
+				stopped = c
+				_ = syscall.Kill(main.pid, syscall.SIGTERM)
+				tooLong = time.After(helperStopWait)
+			}
+		case <-tooLong:
+			_ = syscall.Kill(main.pid, syscall.SIGKILL)
+		case ws := <-main.done:
+			code = waitCode(ws)
+			if ws.Signaled() {
+				endSig = ws.Signal()
 			}
 		}
-		reap()
 	}
-	if helperCode >= 0 {
-		code = helperCode
+	if stopped != 0 {
+		code = stopped
 	}
-	// Helpers still running get the stop signal and a moment to end.
-	if len(beside) > 0 {
-		drain(syscall.SIGTERM, time.Now().Add(drainWait), reap)
-	}
-	// A workload that a forwarded signal ended may leave processes behind
-	// (a shell script's command, which never saw the signal). They get the
-	// same signal and a moment to finish before the PID namespace ends and
-	// the kernel kills whatever is left.
-	if endSig != 0 && forwardedSigs[endSig] {
-		drain(endSig, time.Now().Add(drainWait), reap)
+	switch {
+	case beside > 0:
+		// Helpers still running get the stop signal and a moment to end.
+		drain(syscall.SIGTERM, time.Now().Add(drainWait), procs.reap)
+	case endSig != 0 && forwardedSigs[endSig]:
+		// A workload that a forwarded signal ended may leave processes behind
+		// (a shell script's command, which never saw the signal). They get the
+		// same signal and a moment to finish before the PID namespace ends and
+		// the kernel kills whatever is left.
+		drain(endSig, time.Now().Add(drainWait), procs.reap)
 	}
 	// Give the log copiers a moment: daemons may still hold the pipes.
 	done := make(chan struct{})
-	go func() { wg.Wait(); close(done) }()
+	go func() { copying.Wait(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
@@ -725,6 +536,48 @@ func supervise(cfg initConfig, logf *logWriter, exitf *os.File, helpers []*podHe
 	fmt.Fprintf(exitf, "%d", code)
 	exitf.Sync()
 	return code, nil
+}
+
+// notStarted records that the workload could not be started.
+func notStarted(prog string, err error, logf lineWriter, exitf *os.File) (int, error) {
+	code := startCode(err)
+	logf.write("stderr", fmt.Sprintf("capivaraflow: start %s: %v", prog, err))
+	fmt.Fprintf(exitf, "%d", code)
+	return code, nil
+}
+
+// startCode is the exit code of a program that did not start.
+func startCode(err error) int {
+	var refused *startError
+	if errors.As(err, &refused) {
+		return refused.code
+	}
+	return 126
+}
+
+// logged runs a container with its output going to w.
+func (r *runner) logged(id string, spec *specs.Spec, w lineWriter, copying *sync.WaitGroup) (program, error) {
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		return program{}, err
+	}
+	defer null.Close()
+	files := []*os.File{null}
+	for _, stream := range []string{"stdout", "stderr"} {
+		rd, wr, err := os.Pipe()
+		if err != nil {
+			return program{}, err
+		}
+		defer wr.Close()
+		files = append(files, wr)
+		copying.Add(1)
+		go func() {
+			defer copying.Done()
+			defer rd.Close()
+			copyLines(w, stream, rd)
+		}()
+	}
+	return r.run(id, spec, files)
 }
 
 // lineWriter takes the lines of a stream (the log, or a helper's prefix).
@@ -750,7 +603,7 @@ func copyLines(w lineWriter, stream string, r io.Reader) {
 // serveControl answers the engine's requests through ctl.sock. Today it
 // dials ports inside the container's network and hands the connected socket
 // back, which is how published ports work without root.
-func serveControl(l net.Listener, cfg initConfig) {
+func serveControl(l net.Listener, cfg initConfig, pod *runner) {
 	for {
 		c, err := l.Accept()
 		if err != nil {
@@ -775,7 +628,7 @@ func serveControl(l net.Listener, cfg initConfig) {
 			line := string(buf[:nb])
 			if rest, ok := strings.CutPrefix(line, "exec "); ok {
 				_ = c.SetDeadline(time.Time{})
-				serveExec(uc, cfg, rest, fds)
+				serveExec(uc, cfg, pod, rest, fds)
 				return
 			}
 			for _, fd := range fds {

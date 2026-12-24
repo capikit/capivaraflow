@@ -2,21 +2,26 @@ WEB     := internal/ui/web
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X capivaraflow/internal/app.Version=$(VERSION)
 
-.PHONY: build web backend release sign-release dev dev-web test cover limits e2e check clean
+.PHONY: build web runc backend release sign-release dev dev-web test cover cover-init limits e2e check clean
 
 build: web backend ## frontend + single binary in dist/capi
 
 web:
 	cd $(WEB) && bun install --frozen-lockfile && bun run build
 
-backend:
+# The official runc binaries the build embeds (internal/runc), checked against
+# the sums in the repository.
+runc:
+	scripts/fetch-runc.sh
+
+backend: runc
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/capi .
 
 # Release binaries for Linux (amd64, arm64), named as the installer and the
 # updater expect (capi_linux_<arch>), plus SHA256SUMS. Run `make web` first.
 # Other targets build too: make release PLATFORMS="darwin/arm64 windows/amd64".
 PLATFORMS ?= linux/amd64 linux/arm64
-release:
+release: runc
 	mkdir -p dist/release
 	cd dist/release && rm -f capi_* && : > SHA256SUMS
 	for p in $(PLATFORMS); do \
@@ -37,19 +42,25 @@ dev: ## backend on :7731 (run `make dev-web` in another terminal for hot reload 
 dev-web:
 	cd $(WEB) && bun run dev
 
-test:
+test: runc
 	go test ./...
 
 # The coverage rule (AGENTS.md): 85% of what this branch changes against
 # origin/main, and a total not below .coverage-baseline.
-cover:
+cover: runc
 	go test -coverpkg=./... -coverprofile=cover.out ./...
-	go run ./scripts/covercheck -profile cover.out -base origin/main
+	$(MAKE) cover-init
+	go run ./scripts/covercheck -profile cover.out,cover-init.out -base origin/main
+
+# What a container's init runs is counted in a second pass (cover-init.out): it
+# has processes of its own, which the first does not see.
+cover-init: runc
+	scripts/cover-init.sh
 
 # Browser tests on a throwaway server built from this tree.
 # The container tests that need cgroups (memory, CPU and process limits, pause):
 # they run here for real, and fail where a machine cannot run them.
-limits:
+limits: runc
 	CAPIVARAFLOW_TEST_REQUIRE="engine limits" go test -count=1 -exec $(CURDIR)/scripts/with-cgroup.sh ./internal/container ./internal/orchestrator -run '^(TestLimitsHoldEachApplication|TestControls|TestLiveLimitsAndPause)$$'
 
 e2e: build
