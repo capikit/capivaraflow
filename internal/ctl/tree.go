@@ -29,7 +29,7 @@ func HelpGroups() []*cobra.Group {
 }
 
 // Commands builds the client commands of capi, grouped like the panel:
-// workflow, data, app, infra and room, then settings, workspace and admin,
+// workflow, table, app, infra and room, then settings, workspace and admin,
 // each with the same verbs (list, show, create, edit, delete), and a few
 // that take files of any section (apply, diff, export, explain).
 // annotations marks them as not needing the server's config file.
@@ -44,8 +44,8 @@ func Commands(annotations map[string]string) []*cobra.Command {
 	workflow := rename(cur["workflows"], "workflow")
 	workflow.Short = "Workflows: list, create, edit, run and publish them; their executions and assistant"
 	workflow.AddCommand(rename(cur["executions"], "execution", "executions"), cur["assistant"])
-	data := group("data", "Data: the workspace's tables (columns, rows, CSV import and export)",
-		rename(cur["tables"], "table", "tables"))
+	table := rename(cur["tables"], "table", "tables")
+	table.Short = "Data tables: list and create them; their columns, rows, CSV import and export"
 	app := rename(cur["apps"], "app")
 	app.Short = "Low-code apps: list them, print one as YAML, who can open it, its pictures"
 	app.AddCommand(cur["media"])
@@ -87,7 +87,7 @@ concern all of them.`
 		}
 	}
 	add(GroupContext, cur["login"], cur["logout"], cur["use"], cur["status"])
-	add(GroupWork, workflow, data, app, infra, room)
+	add(GroupWork, workflow, table, app, infra, room)
 	add(GroupAccount, settings, ws, admin)
 	add(GroupFiles, cur["apply"], cur["diff"], cur["export"], cur["explain"], cur["api"])
 

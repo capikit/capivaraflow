@@ -10,7 +10,7 @@ import (
 func TestCommandSections(t *testing.T) {
 	root := newRoot()
 	for _, path := range []string{
-		"workflow list", "workflow execution logs", "workflow assistant ask", "data table rows",
+		"workflow list", "workflow execution logs", "workflow assistant ask", "table rows",
 		"app media upload", "infra deployment create", "infra route list", "infra status", "room say",
 		"settings connection list", "settings provider models", "settings module",
 		"workspace member", "admin user", "admin update", "local install", "local run", "local start",

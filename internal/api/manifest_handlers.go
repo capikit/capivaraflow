@@ -11,6 +11,7 @@ import (
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/manifest"
 )
 
@@ -88,7 +89,10 @@ type ApplyResult struct {
 	Changed   bool                    `json:"changed"`
 	DryRun    bool                    `json:"dryRun,omitempty"`
 	Published *domain.WorkflowVersion `json:"published,omitempty"`
-	Problems  []manifest.Problem      `json:"problems"`
+	// Changes is what differs, field by field, when only checking (dry run)
+	// a workflow that exists; secrets are never in it.
+	Changes  []resource.Change  `json:"changes,omitempty"`
+	Problems []manifest.Problem `json:"problems"`
 }
 
 // applyWorkflow creates or updates a workflow from a YAML manifest (the
@@ -234,7 +238,10 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 		wf.Graph, wf.Description, wf.ErrorWorkflowID = g, m.Description, errorWorkflow
 		res.Workflow = &wf
 		if dryRun {
-			return res, nil
+			if res.Changed {
+				res.Changes, err = s.workflowChanges(ctx, ws, *existing, wf)
+			}
+			return res, err
 		}
 		if graphChanged {
 			rev, err := s.Store.SaveWorkflowGraph(ctx, wf.ID, existing.Revision, g)
@@ -269,6 +276,19 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 		res.Published = &v
 	}
 	return res, nil
+}
+
+// workflowChanges compares two states of a workflow as their files say them.
+func (s *Server) workflowChanges(ctx context.Context, ws string, before, after domain.Workflow) ([]resource.Change, error) {
+	a, err := s.exportManifest(ctx, ws, before)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.exportManifest(ctx, ws, after)
+	if err != nil {
+		return nil, err
+	}
+	return manifest.Changes(a, b)
 }
 
 // resolveWorkflow finds a workflow of the workspace by id or name (names

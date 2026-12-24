@@ -54,9 +54,9 @@ func TestVideoBlockRows(t *testing.T) {
 		return p
 	}
 	ctlOK(t, "apply", "-f", write("t.yaml", "table: clips\ncolumns:\n  - { name: path, type: text }\n  - { name: kind, type: text }\n  - { name: title, type: text }\n"))
-	ctlOK(t, "data", "table", "rows", "insert", "clips", "--set", "path=/out/a.mp4", "--set", "kind=pub", "--set", "title=First")
-	ctlOK(t, "data", "table", "rows", "insert", "clips", "--set", "path=secret.mp4", "--set", "kind=private", "--set", "title=Hidden")
-	ctlOK(t, "data", "table", "rows", "insert", "clips", "--set", "path=b c.mp4", "--set", "kind=pub", "--set", "title=Second")
+	ctlOK(t, "table", "rows", "insert", "clips", "--set", "path=/out/a.mp4", "--set", "kind=pub", "--set", "title=First")
+	ctlOK(t, "table", "rows", "insert", "clips", "--set", "path=secret.mp4", "--set", "kind=private", "--set", "title=Hidden")
+	ctlOK(t, "table", "rows", "insert", "clips", "--set", "path=b c.mp4", "--set", "kind=pub", "--set", "title=Second")
 	ctlOK(t, "apply", "-f", write("a.yaml", `app: Clips
 slug: clips
 access: public

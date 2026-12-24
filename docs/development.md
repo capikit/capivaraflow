@@ -243,7 +243,7 @@ export CAPIVARAFLOW_CTL_CONFIG=/tmp/shots-ctl.yaml
 ./dist/capi login http://127.0.0.1:7814 --name shots   # choose Harbor Coffee when authorizing
 cd internal/ui/web/screenshots/seed
 capi="../../../../../dist/capi"
-$capi apply -f orders.yaml && $capi data table import orders orders.csv
+$capi apply -f orders.yaml && $capi table import orders orders.csv
 $capi settings connection create smtp --name "Team mailbox" --from-file mailbox.yaml --set password=example
 $capi apply -f sales.yaml -f order.yaml -f stack.yaml --publish
 $capi apply -f fw.yaml        # after the stack's routes exist

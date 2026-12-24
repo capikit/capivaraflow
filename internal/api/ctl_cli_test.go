@@ -239,28 +239,28 @@ func TestCtlParity(t *testing.T) {
 
 	// Data tables.
 	csv := write("quotes.csv", "coin,price\nUSD,5.4\nEUR,6.1\n")
-	has(t, ctlOK(t, "data", "table", "import", "quotes", csv, "--create"), "Imported 2")
-	has(t, ctlOK(t, "data", "table", "rows", "insert", "quotes", "--set", "coin=GBP", "--set", "price=7"), "Inserted 1")
-	has(t, ctlIn(t, `[{"coin":"JPY"},{"coin":"CHF"}]`, "data", "table", "rows", "insert", "quotes", "-f", "-"), "Inserted 2")
-	has(t, ctlOK(t, "data", "table", "rows", "update", "quotes", "1", "--set", "price=5.5"), "Updated row 1")
-	ctlOK(t, "data", "table", "rows", "rm", "quotes", "4", "5")
-	rows := ctlOK(t, "data", "table", "rows", "ls", "quotes", "--sort", "id")
+	has(t, ctlOK(t, "table", "import", "quotes", csv, "--create"), "Imported 2")
+	has(t, ctlOK(t, "table", "rows", "insert", "quotes", "--set", "coin=GBP", "--set", "price=7"), "Inserted 1")
+	has(t, ctlIn(t, `[{"coin":"JPY"},{"coin":"CHF"}]`, "table", "rows", "insert", "quotes", "-f", "-"), "Inserted 2")
+	has(t, ctlOK(t, "table", "rows", "update", "quotes", "1", "--set", "price=5.5"), "Updated row 1")
+	ctlOK(t, "table", "rows", "rm", "quotes", "4", "5")
+	rows := ctlOK(t, "table", "rows", "ls", "quotes", "--sort", "id")
 	has(t, rows, "USD", "5.5", "GBP")
 	if strings.Contains(rows, "JPY") {
 		t.Fatalf("deleted rows listed:\n%s", rows)
 	}
-	has(t, ctlOK(t, "data", "table", "rows", "ls", "quotes", "--where", `[{"column":"coin","op":"eq","value":"EUR"}]`, "-o", "json"), `"coin": "EUR"`)
-	ctlOK(t, "data", "table", "alter", "quotes", "--rename", "price=bid", "--add", "note:text")
-	has(t, ctlOK(t, "data", "table", "get", "quotes"), "bid", "note")
-	has(t, ctlOK(t, "data", "table", "export", "quotes"), "id,coin", "USD")
+	has(t, ctlOK(t, "table", "rows", "ls", "quotes", "--where", `[{"column":"coin","op":"eq","value":"EUR"}]`, "-o", "json"), `"coin": "EUR"`)
+	ctlOK(t, "table", "alter", "quotes", "--rename", "price=bid", "--add", "note:text")
+	has(t, ctlOK(t, "table", "get", "quotes"), "bid", "note")
+	has(t, ctlOK(t, "table", "export", "quotes"), "id,coin", "USD")
 	out := filepath.Join(dir, "out.csv")
-	ctlOK(t, "data", "table", "export", "quotes", "-o", out)
+	ctlOK(t, "table", "export", "quotes", "-o", out)
 	if b, _ := os.ReadFile(out); !strings.Contains(string(b), "GBP") {
 		t.Fatalf("export file: %s", b)
 	}
-	ctlFails(t, "--yes", "data", "table", "rm", "quotes")
-	ctlOK(t, "data", "table", "rm", "quotes", "--yes")
-	if strings.Contains(ctlOK(t, "data", "table"), "quotes") {
+	ctlFails(t, "--yes", "table", "rm", "quotes")
+	ctlOK(t, "table", "rm", "quotes", "--yes")
+	if strings.Contains(ctlOK(t, "table"), "quotes") {
 		t.Fatal("dropped table still listed")
 	}
 

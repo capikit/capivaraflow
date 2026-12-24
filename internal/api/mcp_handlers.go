@@ -851,6 +851,9 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			verb = "updated"
 		}
 		fmt.Fprintf(&b, "workflow %q %s", res.Workflow.Name, verb)
+		if len(res.Changes) > 0 {
+			b.WriteString(":\n" + resource.FormatChanges(res.Changes))
+		}
 		if !res.DryRun {
 			fmt.Fprintf(&b, " (id %s)", res.Workflow.ID)
 		}

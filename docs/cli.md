@@ -12,7 +12,7 @@ controls servers. **Every command says what it acts on**:
 | Heading | Commands | Acts on |
 |---|---|---|
 | Servers | `login`, `logout`, `use`, `status` | contexts; a server's REST API |
-| Work (the sections of the panel) | `workflow` (with `execution` and `assistant`), `data` (`table`), `app` (with `links` and `media`), `infra` (one group per kind, plus `status`, `events`, `top`, `orphans`, `containers`), `room` | the current context's server, with its API key |
+| Work (the sections of the panel) | `workflow` (with `execution` and `assistant`), `table`, `app` (with `links` and `media`), `infra` (one group per kind, plus `status`, `events`, `top`, `orphans`, `containers`), `room` | the current context's server, with its API key |
 | Settings, workspace and administration | `settings` (`connection`, `provider`, `module`), `workspace` (`member`, `key`, `project`, `folder`, `quota`, `audit`), `admin` (`update`, `user`, `invite`, `backup`, `https`, `manifest`) | the current context's server |
 | Files and reference | `apply`, `diff`, `export`, `explain`, `api` | the current context's server |
 | This machine | `local`: `update`, the service (`install`, `uninstall`, `start`, `stop`, `restart`, `enable`, `disable`, `status`, `logs`), `run` (in the foreground), `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `recover`, `restore` | this machine: its config file and database |
@@ -272,16 +272,16 @@ leave out the leading `capi`.
 
 | Command | Does | REST |
 |---|---|---|
-| `data table`, `data table show NAME` | list with each table's project and folder (`--project NAME`, `--project none` for those in no project); columns of one | `GET /tables[?project=]`, `GET /tables/{t}` |
-| `data table create NAME` | `--column NAME[:TYPE]` (repeat), `--project`, `--folder` (name or path); no project by default | `POST /tables` |
-| `data table move NAME` | `--project`, `--folder`, `--root`, `--no-project`; the name, columns and rows stay, so steps and apps keep finding it | `PATCH /tables/{t}` (`projectId`, `folderId`) |
-| `data table alter NAME` | `--add NAME[:TYPE]`, `--rename OLD=NEW`, `--drop COL` | `PATCH /tables/{t}` |
-| `data table delete NAME` | drop the table and its rows | `DELETE /tables/{t}` |
-| `data table rows ls TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
-| `data table rows insert TABLE` | `--set COL=VALUE` (JSON values), or an object or list with `--data`/`-f FILE` (`-` stdin) | `POST /tables/{t}/rows` |
-| `data table rows update TABLE ID`, `data table rows delete TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
-| `data table import TABLE FILE.csv` | add CSV rows (header names the columns; missing ones added as text); `--create`; `-` stdin | `POST /tables/{t}/import` |
-| `data table export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
+| `table`, `table show NAME` | list with each table's project and folder (`--project NAME`, `--project none` for those in no project); columns of one | `GET /tables[?project=]`, `GET /tables/{t}` |
+| `table create NAME` | `--column NAME[:TYPE]` (repeat), `--project`, `--folder` (name or path); no project by default | `POST /tables` |
+| `table move NAME` | `--project`, `--folder`, `--root`, `--no-project`; the name, columns and rows stay, so steps and apps keep finding it | `PATCH /tables/{t}` (`projectId`, `folderId`) |
+| `table alter NAME` | `--add NAME[:TYPE]`, `--rename OLD=NEW`, `--drop COL` | `PATCH /tables/{t}` |
+| `table delete NAME` | drop the table and its rows | `DELETE /tables/{t}` |
+| `table rows ls TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
+| `table rows insert TABLE` | `--set COL=VALUE` (JSON values), or an object or list with `--data`/`-f FILE` (`-` stdin) | `POST /tables/{t}/rows` |
+| `table rows update TABLE ID`, `table rows delete TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
+| `table import TABLE FILE.csv` | add CSV rows (header names the columns; missing ones added as text); `--create`; `-` stdin | `POST /tables/{t}/import` |
+| `table export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
 | `app`, `app show SLUG`, `app access SLUG internal\|restricted\|public`, `app delete SLUG` | low-code apps: list with each app's project (`--project NAME`, `--project none`); the `app:` file; who can open it; delete | `GET /apps[?project=]`, `GET`/`PUT`/`DELETE /apps/{id}` |
 | `app move SLUG` | `--project NAME` or `--no-project`; the slug, address and links stay | `POST /apps/{id}/move` (`projectId`) |
 | `app links APP`, `app links create APP --for NAME`, `app links delete APP ID` | personal links to a restricted app: list; make one (printed once); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
@@ -327,10 +327,10 @@ leave out the leading `capi`.
 | Command | Does |
 |---|---|
 | `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`) and infrastructure (documents with `kind:`) from YAML; `--dry-run`, `--publish`, `--strict` (warnings are errors); several `-f`, or `-f -` |
-| `diff -f FILE` | what `apply` would change in the infrastructure, field by field, changing nothing |
+| `diff -f FILE` | what `apply` would change, field by field, changing nothing: workflows (their draft), apps, tables and infrastructure; it also checks the files (`--strict`: warnings are errors), `-o json` |
 | `export WORKFLOW`, `export --app SLUG`, `export --kind table\|KIND [NAME]`, `export --kind infra` | the workflow, app, table or infrastructure resources as a YAML file (`-o file`); secrets without values |
 | `explain workflow\|app\|table\|infrastructure\|KIND\|types\|TYPE` | the file format, one infrastructure kind's fields (`explain firewall`), the step types, one type's settings with an example |
-| `api [FILTER]` | the REST API reference: every route, who may call it and what it does (`--json`) |
+| `api [SECTION \| WORD \| PATH]` | the REST API: alone, its sections; a section's routes, or those about a word, a line each; up to 5 in full, with who may call them (`-o json`, `-o markdown` for the whole reference) |
 
 Secrets: the client never prints a secret value back (connections, provider keys). Give
 them in a file, on standard input or at the prompt; `--set` with a secret field works
@@ -394,16 +394,16 @@ same verbs over `/infra/{kind}`.
 | editor: approve, answer the assistant | `POST /interactions/{id}` | `capi workflow assistant interactions [approve\|reject\|answer]` |
 | rooms: list, create, open, post | `GET`/`POST /rooms`, `GET /rooms/{id}`, `GET`/`POST /rooms/{id}/messages` | `capi room [show\|create\|say\|log]` |
 | rooms: agents, settings, delete, comment, stop, retry, decisions, tasks | `PATCH`/`DELETE /rooms/{id}`, `POST`/`PATCH`/`DELETE /rooms/{id}/participants[/{p}]`, `POST /rooms/{id}/comment\|stop`, `POST /messages/{m}/retry\|decision`, `GET`/`POST /rooms/{id}/tasks`, `POST /tasks/{t}/approve` | REST (`capi api`); panel |
-| data tables | `GET`/`POST /tables`, `GET`/`PATCH`/`DELETE /tables/{t}` | `capi data table [show\|create\|move\|alter\|delete]`, `capi apply` (`table:`), `capi export --kind table` |
-| table rows | `GET`/`POST /tables/{t}/rows`, `PATCH`/`DELETE /rows/{id}` | `capi data table rows [ls\|insert\|update\|delete]` |
-| CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `capi data table import\|export` |
+| data tables | `GET`/`POST /tables`, `GET`/`PATCH`/`DELETE /tables/{t}` | `capi table [show\|create\|move\|alter\|delete]`, `capi apply` (`table:`), `capi export --kind table` |
+| table rows | `GET`/`POST /tables/{t}/rows`, `PATCH`/`DELETE /rows/{id}` | `capi table rows [ls\|insert\|update\|delete]` |
+| CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `capi table import\|export` |
 | apps: list, open the editor, save | `GET`/`POST /apps`, `GET`/`PUT /apps/{id}` | `capi app [show]`, `capi apply` (`app:`) |
 | apps: delete | `DELETE /apps/{id}` | `capi app delete` |
 | apps and infrastructure: "Move to…" (another project) | `POST /apps/{id}/move`, `PATCH /infra/{kind}/{name}` (`project`) | `capi app move`, `capi infra <kind> edit NAME --project NAME`, `project:` in a file |
 | the project selector (what the panel shows) | `?projectId=ID` on `GET /workflows`; `?project=ID\|NAME\|none` on `GET /tables`, `/apps`, `/infra/{kind}` | `--project` on the matching list command |
 | apps: personal links (restricted access) | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` | `capi app links [create\|delete]` |
 | apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `capi app media [upload\|delete]` |
-| apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `capi data table rows insert\|update\|delete` (the table itself) |
+| apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `capi table rows insert\|update\|delete` (the table itself) |
 | activity log, CSV | `GET /audit[?format=csv]` | `capi workspace audit [-o csv]` |
 | live editor events | `GET /workflows/{id}/events` (SSE) | `capi workflow execution logs -f`, `capi workflow assistant ask` (polling) |
 
@@ -642,7 +642,7 @@ successor when possible, otherwise the canvas order (left to right, then top to 
 
 API: `GET /api/v1/workspaces/{ws}/workflows/{id}/export` returns the YAML;
 `POST /api/v1/workspaces/{ws}/workflows/apply` takes it as the body
-(`?dry_run=1`, `?publish=1`, `?strict=1`) and answers `{workflow, created, changed, published,
-problems}`, with status 422 when the file has errors. The workflow is matched by name
+(`?dry_run=1`, `?publish=1`, `?strict=1`) and answers `{workflow, created, changed, changes, published,
+problems}` (`changes`: what differs, field by field, with `dry_run`), with status 422 when the file has errors. The workflow is matched by name
 inside its project (`project:`, default the first project). Applying is recorded in
 the audit log as `workflow.apply`.

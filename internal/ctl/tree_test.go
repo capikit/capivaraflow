@@ -16,7 +16,7 @@ func TestCommandTree(t *testing.T) {
 		"workflow list", "workflow show", "workflow run", "workflow export", "workflow delete", "workflow publish",
 		"workflow execution list", "workflow execution show", "workflow execution logs", "workflow execution waits approve", "workflow execution stop",
 		"workflow assistant ask", "workflow assistant interactions answer",
-		"data table show", "data table rows insert", "data table delete", "app show", "app links create", "app media upload",
+		"table show", "table rows insert", "table delete", "app show", "app links create", "app media upload",
 		"settings connection show", "settings connection create", "settings connection connect", "settings provider models", "settings module",
 		"infra deployment edit", "infra deployment port-forward", "infra route list", "infra job run", "infra containers", "infra build create", "infra volume cp", "diff",
 		"login", "logout", "use", "status", "admin update", "admin update list",
@@ -30,13 +30,13 @@ func TestCommandTree(t *testing.T) {
 		}
 	}
 	// Aliases keep the other verbs.
-	for path, want := range map[string]string{"data table get": "show", "app rm": "delete", "workflow rm": "delete", "workflow ls": "list", "data tables": "table"} {
+	for path, want := range map[string]string{"table get": "show", "app rm": "delete", "workflow rm": "delete", "workflow ls": "list", "tables": "table"} {
 		if c, _, err := root.Find(strings.Fields(path)); err != nil || c.Name() != want {
 			t.Errorf("capi %s = %v, want %s", path, c.Name(), want)
 		}
 	}
 	// The older top-level forms are gone.
-	for _, path := range []string{"workflows", "pod", "update", "auth", "ctl"} {
+	for _, path := range []string{"workflows", "data", "pod", "update", "auth", "ctl"} {
 		if c, _, _ := root.Find(strings.Fields(path)); c != nil && c != root {
 			t.Errorf("capi %s still answers", path)
 		}
