@@ -300,12 +300,19 @@ func (k domainKind) Save(ctx context.Context, ws string, obj resource.Object, cu
 	}
 	claims.Lock()
 	defer claims.Unlock()
-	if cur == nil {
+	// Looked at again now that nobody else can: it may have been made, or
+	// deleted and taken, since cur was read.
+	_, err := g.records.Row(ctx, ws, "domain", obj.Name)
+	switch {
+	case err == nil && cur == nil:
+		return fmt.Errorf("%w: domain %q was made meanwhile; look at it and try again", domain.ErrConflict, obj.Name)
+	case errors.Is(err, domain.ErrNotFound):
 		if err := g.mayUse(ctx, ws, obj.Name); err != nil {
 			return err
 		}
+	case err != nil:
+		return err
 	}
-	var err error
 	if spec.To, err = g.resolve(ctx, ws, spec.To, before.To); err != nil {
 		return err
 	}

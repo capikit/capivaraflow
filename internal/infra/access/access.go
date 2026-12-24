@@ -58,8 +58,21 @@ func (d *Desk) Addresses() desk.Ops { return addressesKind{d} }
 // Firewalls answers for the kind firewall.
 func (d *Desk) Firewalls() desk.Ops { return firewallKind{d} }
 
-// Reload gives the guard every workspace's firewalls and lists.
+// Reload gives the guard every workspace's firewalls and lists. What was
+// just stored must not be served by the rules of before: when they cannot be
+// read, everybody is refused until they can.
 func (d *Desk) Reload(ctx context.Context) error {
+	err := d.read(ctx)
+	if err == nil {
+		return nil
+	}
+	if again := d.guard.Rescue(); again != nil {
+		return again()
+	}
+	return err
+}
+
+func (d *Desk) read(ctx context.Context) error {
 	if d.guard == nil {
 		return nil
 	}
@@ -103,9 +116,18 @@ func doorsOf(s resource.FirewallSpec) []string {
 // without them, and the reading is tried again until it works. The
 // management port is never a route, so the panel stays reachable.
 func (d *Desk) Load(ctx context.Context, retry time.Duration, failed func(error)) {
-	err := d.Reload(ctx)
-	if err == nil || d.guard == nil {
+	if d.guard == nil {
 		return
+	}
+	again := func() error { return d.load(ctx, retry, failed) }
+	d.guard.SetRescue(again)
+	_ = again()
+}
+
+func (d *Desk) load(ctx context.Context, retry time.Duration, failed func(error)) error {
+	err := d.read(ctx)
+	if err == nil {
+		return nil
 	}
 	d.guard.Shut()
 	failed(err)
@@ -116,11 +138,12 @@ func (d *Desk) Load(ctx context.Context, retry time.Duration, failed func(error)
 				return
 			case <-time.After(retry):
 			}
-			if err := d.Reload(ctx); err == nil {
+			if err := d.read(ctx); err == nil {
 				return
 			}
 		}
 	}()
+	return err
 }
 
 func listOf(r store.InfraResource) firewall.List {
@@ -400,12 +423,12 @@ func (k firewallKind) Save(ctx context.Context, ws string, obj resource.Object, 
 	sort.Strings(spec.Containers)
 	for _, name := range spec.Domains {
 		host, _, _ := strings.Cut(name, "/")
-		if !k.d.doors.HasDomain(ctx, ws, name) && !desk.IsPlanned(ctx, "domain", host) {
+		if !k.d.doors.HasDomain(ctx, ws, name) && !desk.IsPlanned(ctx, "domain", host) && !desk.IsComing(ctx, "domain", host) {
 			return domain.Invalid("domains", fmt.Sprintf("there is no domain %q in this workspace", name))
 		}
 	}
 	for _, name := range spec.Containers {
-		if !k.d.doors.HasContainer(ctx, ws, name) && !desk.IsPlanned(ctx, "container", name) {
+		if !k.d.doors.HasContainer(ctx, ws, name) && !desk.IsPlanned(ctx, "container", name) && !desk.IsComing(ctx, "container", name) {
 			return domain.Invalid("containers", fmt.Sprintf("there is no container %q in this workspace", name))
 		}
 	}

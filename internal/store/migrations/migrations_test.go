@@ -3,14 +3,18 @@ package migrations
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 	"github.com/uptrace/bun/dialect/sqlitedialect"
+	"github.com/uptrace/bun/driver/pgdriver"
 	"github.com/uptrace/bun/driver/sqliteshim"
 	"github.com/uptrace/bun/migrate"
 )
@@ -47,13 +51,31 @@ func TestMigrationFileNames(t *testing.T) {
 	}
 }
 
+// open is an empty database: SQLite, or the Postgres CAPIVARAFLOW_TEST_POSTGRES
+// names (a server for tests, where each test makes a schema of its own).
 func open(t *testing.T) *bun.DB {
 	t.Helper()
+	if dsn := os.Getenv("CAPIVARAFLOW_TEST_POSTGRES"); dsn != "" {
+		return openPostgres(t, dsn)
+	}
 	sqldb, err := sql.Open(sqliteshim.ShimName, "file:"+filepath.Join(t.TempDir(), "m.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	db := bun.NewDB(sqldb, sqlitedialect.New())
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func openPostgres(t *testing.T, dsn string) *bun.DB {
+	t.Helper()
+	schema := fmt.Sprintf("t%d", time.Now().UnixNano())
+	sqldb := sql.OpenDB(pgdriver.NewConnector(pgdriver.WithDSN(dsn)))
+	sqldb.SetMaxOpenConns(1) // the schema is the connection's
+	if _, err := sqldb.Exec("CREATE SCHEMA " + schema + "; SET search_path TO " + schema); err != nil {
+		t.Fatal(err)
+	}
+	db := bun.NewDB(sqldb, pgdialect.New())
 	t.Cleanup(func() { db.Close() })
 	return db
 }

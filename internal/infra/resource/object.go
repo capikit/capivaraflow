@@ -446,6 +446,17 @@ func ValidImageName(name string) error {
 
 var domainRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
+// CleanName is a name of the kind as it is stored: without spaces around it,
+// and a domain in lower case with no dot at its end. It is what a resource
+// is looked for by, so that two ways of writing one name are one resource.
+func (k Kind) CleanName(name string) string {
+	name = strings.TrimSpace(name)
+	if k.DomainNames {
+		name = strings.TrimSuffix(strings.ToLower(name), ".")
+	}
+	return name
+}
+
 // ValidDomainName checks a domain used as a name (example.com,
 // shop.localhost, *.example.com).
 func ValidDomainName(name string) error {

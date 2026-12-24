@@ -280,11 +280,31 @@ type Guard struct {
 	// shut: what is declared could not be read, so nothing is known to be
 	// allowed. Everybody is refused until a Load.
 	shut atomic.Bool
+	// rescue reads what is declared again, for as long as it takes.
+	rescue func() error
 }
 
 // Shut refuses everything until the next Load: the answer when the
 // declared firewalls could not be read, instead of serving without them.
 func (g *Guard) Shut() { g.shut.Store(true) }
+
+// SetRescue says how to go on when what is declared cannot be read after a
+// change; Rescue is that, or nil before the server has started.
+func (g *Guard) SetRescue(again func() error) {
+	g.mu.Lock()
+	g.rescue = again
+	g.mu.Unlock()
+}
+
+// Rescue is what SetRescue was given.
+func (g *Guard) Rescue() func() error {
+	if g == nil {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.rescue
+}
 
 // Refuses is the table's answer, or yes to everything while shut.
 func (g *Guard) Refuses(workspace, route, visitor, peer string) bool {

@@ -237,6 +237,10 @@ func (r *run) infraWrite(touchesSecret bool, do func(ctx context.Context, opt in
 			_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 				Action: "infra." + o.Kind + "." + o.Action, Target: o.Name, TargetName: o.Name, Via: "assistant"})
 		}
+		if o.MadeSecret != "" {
+			_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
+				Action: "infra.secret." + infra.ActCreated, Target: o.MadeSecret, TargetName: o.MadeSecret, Via: "assistant"})
+		}
 	}
 	if err != nil {
 		return map[string]any{"results": out}, err

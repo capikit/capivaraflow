@@ -332,7 +332,11 @@ func desiredView(s Service) any {
 		Publish  []PublishedPort `json:",omitempty"`
 		Limits   string
 		Sleep    int `json:",omitempty"`
-	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry, s.Publish, s.LimitsKey(), s.SleepAfterMin}
+		// What is said about it, which no copy runs.
+		Login    *Login            `json:",omitempty"`
+		Template string            `json:",omitempty"`
+		With     map[string]string `json:",omitempty"`
+	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry, s.Publish, s.LimitsKey(), s.SleepAfterMin, s.Login, s.Template, s.With}
 }
 
 // hostAccess refuses, outside the system workspace, what reaches the server

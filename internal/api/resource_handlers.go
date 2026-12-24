@@ -103,6 +103,10 @@ func (s *Server) auditOutcome(r *http.Request, o infra.Outcome, via string) {
 		details["fields"] = fields
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "infra." + o.Kind + "." + o.Action, Target: o.Name, TargetName: o.Name, Details: details})
+	if o.MadeSecret != "" {
+		s.auditEvent(r, domain.AuditEvent{Action: "infra.secret." + infra.ActCreated, Target: o.MadeSecret, TargetName: o.MadeSecret,
+			Details: map[string]any{"via": via, "for": o.Kind + "/" + o.Name}})
+	}
 }
 
 func (s *Server) listKinds(w http.ResponseWriter, r *http.Request) {

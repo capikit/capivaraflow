@@ -104,6 +104,9 @@ func declaredBy(n domain.Node) (resource.Object, bool, error) {
 		return resource.Object{}, false, fmt.Errorf("declares exactly one %s", kind)
 	}
 	o := objs[0]
+	if k := resource.KindOf(kind); k != nil {
+		o.Name = k.CleanName(o.Name)
+	}
 	// Values only written (a secret's) never live in a workflow: its
 	// graph, versions and exports are read by every member.
 	if k := resource.KindOf(kind); k != nil {

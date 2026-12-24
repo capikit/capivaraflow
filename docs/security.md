@@ -266,8 +266,8 @@ and published ports alike.
   only from `trusted_proxies`. The connection's own address is kept beside it for
   `through`, so "only by way of the proxy" cannot be met by sending a header.
 - Rules and lists are per workspace; a firewall never sees another workspace's domains.
-- Firewalls that cannot be read when the server starts shut every domain and port until they
-  are (fail closed); saves are loaded one at a time, so the newest rules are the ones
+- Firewalls that cannot be read, when the server starts or after a change, shut every domain
+  and port until they are (fail closed); saves are loaded one at a time, so the newest rules are the ones
   in force.
 - An address that cannot be read is outside every list. A list that does not exist
   lets nobody in through `allow` (and saving such a rule is refused).

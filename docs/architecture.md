@@ -562,7 +562,8 @@ running. A resource created without a project stays in no project (`infra.WithPr
 lets the assistant put it in the project of the workflow it builds); an update without
 one keeps its project, and `project:` changes it without touching running containers.
 `Apply` orders a file's resources itself (networks, volumes, secrets and configs before
-what uses them, domains last). Volumes, secrets, configs and networks must exist before a
+what uses them, domains last), and firewalls before the containers and domains they
+name, so nothing is open before who may come in is known. Volumes, secrets, configs and networks must exist before a
 workload names them; workflow steps that name a volume create it when missing
 (`Store.EnsureVolumes`).
 

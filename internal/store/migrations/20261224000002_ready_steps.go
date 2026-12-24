@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/uptrace/bun"
@@ -117,8 +118,23 @@ func (c *readySteps) graph(ctx context.Context, ws, workflow string, g map[strin
 			y, _ := at["y"].(float64)
 			step["position"] = map[string]any{"x": x + 280, "y": y + 120}
 		}
-		if text, err = c.domain(ctx, ws, workflow, host, s.str("name", ""), fmt.Sprint(node["name"]), fmt.Sprint(step["name"])); err != nil {
+		title := fmt.Sprint(step["name"])
+		var other map[string]any
+		if node["disabled"] != true {
+			if other = domainStep(list, host); other != nil {
+				title = fmt.Sprint(other["name"])
+			}
+		}
+		if text, err = c.domain(ctx, ws, workflow, host, s.str("name", ""), fmt.Sprint(node["name"]), title); err != nil {
 			return false, err
+		}
+		if other != nil {
+			// An address is declared once: the step that says the rest of
+			// it says this too.
+			params := other["params"].(map[string]any)
+			own, _ := params["resource"].(string)
+			params["resource"] = withPaths(own, text)
+			continue
 		}
 		step["params"] = map[string]any{"resource": text}
 		list = append(list, step)
@@ -128,6 +144,58 @@ func (c *readySteps) graph(ctx context.Context, ws, workflow string, g map[strin
 		g["nodes"], g["edges"] = list, edges
 	}
 	return changed, nil
+}
+
+// domainStep is the step that declares a domain already.
+func domainStep(list []any, host string) map[string]any {
+	for _, n := range list {
+		node, _ := n.(map[string]any)
+		params, _ := node["params"].(map[string]any)
+		text, _ := params["resource"].(string)
+		if node["type"] == "infra.domain" && node["disabled"] != true && strings.ToLower(yamlName(text)) == host {
+			return node
+		}
+	}
+	return nil
+}
+
+// withPaths is the domain own declares, with the paths only the other text
+// has.
+func withPaths(own, other string) string {
+	doc, _, fields, ok := yamlDoc(own)
+	_, _, from, ok2 := yamlDoc(other)
+	if !ok || !ok2 {
+		return own
+	}
+	paths := map[string]any{}
+	for _, m := range []*yaml.Node{from, fields} { // own last: it is what the step says
+		to := yamlValue(m, "to")
+		if to == nil {
+			continue
+		}
+		var v any
+		if to.Decode(&v) != nil {
+			return own
+		}
+		byPath, isMap := v.(map[string]any)
+		for p := range byPath {
+			isMap = isMap && strings.HasPrefix(p, "/")
+		}
+		if !isMap { // a target of its own: all of the address
+			byPath = map[string]any{"/": v}
+		}
+		maps.Copy(paths, byPath)
+	}
+	var to yaml.Node
+	if to.Encode(wholeOr(paths)) != nil {
+		return own
+	}
+	if had := yamlValue(fields, "to"); had != nil {
+		*had = to
+	} else {
+		fields.Content = append(fields.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "to"}, &to)
+	}
+	return yamlText(&doc, own)
 }
 
 // domain is the step of the address a container had, which says what is

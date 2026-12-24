@@ -84,6 +84,24 @@ func PlannedPorts(ctx context.Context, name string) ([]int, bool) {
 	return nil, false
 }
 
+type comingKey struct{}
+
+// WithComing says what the file being applied is about to make, for a
+// firewall to name what comes after it.
+func WithComing(ctx context.Context, objs []resource.Object) context.Context {
+	coming := map[string]bool{}
+	for _, o := range objs {
+		coming[o.Kind+"/"+o.Name] = true
+	}
+	return context.WithValue(ctx, comingKey{}, coming)
+}
+
+// IsComing says whether the file being applied has it.
+func IsComing(ctx context.Context, kind, name string) bool {
+	coming, _ := ctx.Value(comingKey{}).(map[string]bool)
+	return coming[kind+"/"+name]
+}
+
 // IsPlanned says whether this dry run would have made it.
 func IsPlanned(ctx context.Context, kind, name string) bool {
 	_, ok := Planned(ctx, kind, name)

@@ -105,6 +105,7 @@ func (m *Manager) Get(ctx context.Context, ws, kind, name string) (resource.Obje
 	if err != nil {
 		return resource.Object{}, err
 	}
+	name = k.CleanName(name)
 	o, err := ops.Get(ctx, ws, name)
 	if err != nil {
 		return o, err
@@ -155,7 +156,7 @@ func (m *Manager) Create(ctx context.Context, ws string, obj resource.Object, op
 	if !k.Create {
 		return Outcome{}, domain.Invalid("kind", fmt.Sprintf("a %s is not created by hand: %s", k.Name, k.Help))
 	}
-	obj.Kind = k.Name
+	obj.Kind, obj.Name = k.Name, k.CleanName(obj.Name)
 	obj.Status, obj.Meta = nil, nil // the server's to say
 	return m.make(ctx, ws, ops, *k, obj, opt)
 }
@@ -175,6 +176,11 @@ func (m *Manager) make(ctx context.Context, ws string, ops desk.Ops, k resource.
 			return Outcome{}, err
 		}
 	}
+	hadSecret := true
+	if _, ok := obj.Spec["template"]; ok && !opt.DryRun {
+		_, err := m.Get(ctx, ws, "secret", obj.Name)
+		hadSecret = !errors.Is(err, domain.ErrNotFound)
+	}
 	ctx, err := m.fill(ctx, ws, &obj, nil, opt)
 	if err != nil {
 		return Outcome{}, err
@@ -189,6 +195,11 @@ func (m *Manager) make(ctx context.Context, ws string, ops desk.Ops, k resource.
 	if err == nil {
 		if name, parts := filledIn(obj); name != "" {
 			out.Filled = parts
+			if !hadSecret {
+				if _, err := m.Get(ctx, ws, "secret", obj.Name); err == nil {
+					out.MadeSecret = obj.Name
+				}
+			}
 			var text []string
 			for _, p := range parts {
 				text = append(text, p.String())
@@ -210,6 +221,7 @@ func (m *Manager) Edit(ctx context.Context, ws, kind, name string, change resour
 	if err != nil {
 		return Outcome{}, err
 	}
+	name = k.CleanName(name)
 	cur, err := ops.Get(ctx, ws, name)
 	if err != nil {
 		return Outcome{}, err
@@ -273,9 +285,16 @@ func merged(cur, change resource.Object) resource.Object {
 // exists has the file's fields merged in (what the file leaves out keeps
 // its value). Objects are applied in the order that lets each find what it
 // uses (networks, volumes, secrets and configs before what mounts them,
-// domains last); the first error stops.
+// domains last). Firewalls come before the containers and domains they
+// name, so nothing is open before who may come in is known. The first error
+// stops.
 func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, opt Opts) ([]Outcome, error) {
 	sorted := append([]resource.Object{}, objs...)
+	for i, o := range sorted {
+		if k := resource.KindOf(o.Kind); k != nil {
+			sorted[i].Kind, sorted[i].Name = k.Name, k.CleanName(o.Name)
+		}
+	}
 	sort.SliceStable(sorted, func(i, j int) bool {
 		if a, b := applyOrder(sorted[i].Kind), applyOrder(sorted[j].Kind); a != b {
 			return a < b
@@ -284,6 +303,7 @@ func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, 
 	})
 	var out []Outcome
 	var p desk.Plan
+	ctx = desk.WithComing(ctx, sorted)
 	if opt.DryRun {
 		ctx, p = desk.WithPlan(ctx)
 	}
@@ -339,15 +359,12 @@ func applyOrder(kind string) int {
 	switch strings.ToLower(kind) {
 	case "network", "volume", "secret", "config", "addresses":
 		return 0
-	case "image", "build":
+	case "image", "build", "firewall":
 		return 1
 	case "container", "job":
 		return 2
 	case "service":
 		return 3
-	}
-	if strings.EqualFold(kind, "firewall") {
-		return 5 // after the domains it names
 	}
 	return 4 // domains, after what they lead to
 }
@@ -355,13 +372,12 @@ func applyOrder(kind string) int {
 // checkObject checks what every kind shares: the name, labels and the
 // spec's fields.
 func checkObject(k resource.Kind, o *resource.Object) error {
-	o.Name = strings.TrimSpace(o.Name)
+	o.Name = k.CleanName(o.Name)
 	valid := resource.ValidName
 	switch {
 	case k.ImageNames:
 		valid = resource.ValidImageName
 	case k.DomainNames:
-		o.Name = strings.TrimSuffix(strings.ToLower(o.Name), ".")
 		valid = resource.ValidDomainName
 	}
 	if err := valid(o.Name); err != nil {
@@ -522,6 +538,7 @@ func (m *Manager) Delete(ctx context.Context, ws, kind, name string, opt Opts) (
 	if err != nil {
 		return Outcome{}, err
 	}
+	name = k.CleanName(name)
 	cur, err := ops.Get(ctx, ws, name)
 	if err != nil {
 		return Outcome{}, err
@@ -580,6 +597,7 @@ func (m *Manager) Act(ctx context.Context, ws, kind, name, action string, args m
 	if err := checkArgs(a, args); err != nil {
 		return nil, err
 	}
+	name = k.CleanName(name)
 	switch action {
 	case "templates":
 		return m.TemplateList(), nil

@@ -18,6 +18,9 @@ type Outcome struct {
 	Object  *resource.Object  `json:"object,omitempty"`
 	// Filled is what the template of a new container wrote, one thing each.
 	Filled []Filled `json:"filled,omitempty"`
+	// MadeSecret is the secret made for a template's container: a change of
+	// its own, for the activity log.
+	MadeSecret string `json:"-"`
 	// Domains lead to the container that is deleted: they stay, and answer
 	// nothing until told where to lead.
 	Domains []string `json:"domains,omitempty"`

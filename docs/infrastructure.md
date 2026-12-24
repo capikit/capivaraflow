@@ -136,7 +136,8 @@ separated by `---`. A Kubernetes-style document (`metadata.name`, fields under `
 is read too. An unknown field is an error that names it.
 
 Apply it with `capi apply -f api.yaml`. The server orders the documents itself
-(networks, volumes, secrets and configs before what uses them, domains last), so the
+(networks, volumes, secrets and configs before what uses them, firewalls before what they
+cover, domains last), so the
 order in the file does not matter.
 
 Secrets, configs, networks and volumes given by name must exist before a container uses
@@ -634,8 +635,8 @@ mode: observe            # try it first; enforce is the default
   does not exist is refused when it is saved. One deleted later leaves the firewall
   *failed* ("MissingDoors") until it is back or taken out. Workspaces never see each
   other's lists or rules.
-- **When the rules cannot be read.** If the server starts and cannot read its firewalls,
-  every domain is refused (and the log says so) until they are read, tried again every
+- **When the rules cannot be read.** If the server cannot read its firewalls, when it
+  starts or after a change, every domain and published port is refused (and the log says so) until they are read, tried again every
   few seconds: nothing is served without its firewalls. The panel is not covered.
 - A domain's own *check* action is not a visit: no firewall is asked and nothing is counted.
 
@@ -722,8 +723,9 @@ What a server runs is converted when it is updated
 (`internal/store/migrations/20261224000001_containers_and_domains.go`), and goes on
 running: a pod or a deployment becomes a container of the same name, with its volumes,
 secrets and versions; the routes of a host become one domain with their paths, their
-firewalls kept; a tcp route becomes a published port; a domain that was only kept
-becomes one with no `to`. The steps of workflows (`infra.deployment`, `run.api`,
+firewalls kept; a tcp route becomes a published port of its container (one that led to a
+service of one's own closes: publish the port in the container); a domain that was only
+kept becomes one with no `to`. The steps of workflows (`infra.deployment`, `run.api`,
 `run.database`…) become the container, domain and job steps they stood for. Files kept
 elsewhere are refused with the new way to write them.
 

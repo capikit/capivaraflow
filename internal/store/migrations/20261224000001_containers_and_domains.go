@@ -95,6 +95,23 @@ func (c *containersAndDomains) kinds(ctx context.Context) error {
 	if err := c.tx.NewSelect().Model(&rows).Order("id ASC").Scan(ctx); err != nil {
 		return fmt.Errorf("read resources: %w", err)
 	}
+	var svcs []services
+	if err := c.tx.NewSelect().Model(&svcs).Column("id", "workspace_id", "name", "spec").Scan(ctx); err != nil {
+		return fmt.Errorf("read containers: %w", err)
+	}
+	c.containers = map[string]bool{}
+	was := map[string]string{} // what each one is, for a name with a row of both
+	for _, s := range svcs {
+		key := s.WorkspaceID + "/" + s.Name
+		c.containers[key], was[key] = true, "deployment"
+		if s.Spec["kind"] == "pod" {
+			was[key] = "pod"
+		}
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		live := func(r infraResources) bool { return r.Kind == was[r.WorkspaceID+"/"+r.Name] }
+		return live(rows[i]) && !live(rows[j])
+	})
 	taken := map[string]bool{}
 	c.services = map[string]bool{}
 	for _, r := range rows {
@@ -127,14 +144,6 @@ func (c *containersAndDomains) kinds(ctx context.Context) error {
 			return fmt.Errorf("%s %s: %w", r.Kind, r.Name, err)
 		}
 	}
-	var svcs []services
-	if err := c.tx.NewSelect().Model(&svcs).Column("id", "workspace_id", "name").Scan(ctx); err != nil {
-		return fmt.Errorf("read containers: %w", err)
-	}
-	c.containers = map[string]bool{}
-	for _, s := range svcs {
-		c.containers[s.WorkspaceID+"/"+s.Name] = true
-	}
 	return nil
 }
 
@@ -160,6 +169,9 @@ func (c *containersAndDomains) readRoutes(ctx context.Context) error {
 		if r.spec.tcp() || r.spec.Host == "" {
 			continue // a port of a container; an address nobody wrote is none
 		}
+		if len(r.spec.Host) > maxDomain {
+			continue // longer than a domain can be kept: it leads nowhere
+		}
 		key := row.WorkspaceID + "/" + r.spec.Host
 		d := c.domains[key]
 		if d == nil {
@@ -175,6 +187,9 @@ func (c *containersAndDomains) readRoutes(ctx context.Context) error {
 	}
 	return nil
 }
+
+// maxDomain is the longest name a resource has.
+const maxDomain = 128
 
 func pathOf(r oldRouteSpec) string {
 	if p := strings.TrimSuffix(r.Path, "/"); p != "" {
@@ -312,7 +327,8 @@ func (c *containersAndDomains) publish(ctx context.Context) error {
 
 // dropClaims forgets the domains that were only taken by a route's first
 // save: the workspace that uses a name owns the domain now. One that
-// another workspace also has a part of is kept, so nothing changes hands.
+// another workspace also has a part of is kept, and so is one narrower than
+// a registered name (a part of a name many share), so nothing changes hands.
 func (c *containersAndDomains) dropClaims(ctx context.Context) error {
 	var rows []infraResources
 	if err := c.tx.NewSelect().Model(&rows).Where("kind = 'domain'").Order("id ASC").Scan(ctx); err != nil {
@@ -326,7 +342,7 @@ func (c *containersAndDomains) dropClaims(ctx context.Context) error {
 		return name
 	}
 	for _, claim := range rows {
-		if c.domains[claim.WorkspaceID+"/"+claim.Name] != nil || claim.ManagedWorkflow != "" {
+		if c.domains[claim.WorkspaceID+"/"+claim.Name] != nil || claim.ManagedWorkflow != "" || part(claim.Name) != strings.TrimPrefix(claim.Name, "*.") {
 			continue
 		}
 		used, shared := false, false
@@ -377,7 +393,7 @@ func (c *containersAndDomains) firewalls(ctx context.Context) error {
 		for _, n := range names {
 			r, ok := c.routes[f.WorkspaceID+"/"+fmt.Sprint(n)]
 			switch {
-			case !ok || (!r.spec.tcp() && r.spec.Host == ""):
+			case !ok || (!r.spec.tcp() && c.domains[f.WorkspaceID+"/"+r.spec.Host] == nil):
 				// Gone: it must not turn into "covers everything".
 				domains = append(domains, fmt.Sprint(n)+".invalid")
 			case r.spec.tcp():

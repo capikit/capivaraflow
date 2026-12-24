@@ -40,7 +40,7 @@ func (m *Desk) users(ctx context.Context, ws string, test func(network string, v
 			return nil, err
 		}
 		for _, s := range svcs {
-			if by := ref(s); test(s.Network, withHelperVolumes(s.Volumes, s.Helpers), s.Secrets()) && !desk.Dropped(ctx, by) {
+			if by := ref(s); test(s.Network, withHelperVolumes(s.Volumes, s.Helpers), readBy(s)) && !desk.Dropped(ctx, by) {
 				out = append(out, by)
 			}
 		}
