@@ -82,8 +82,8 @@ test('drags the dialog cannot use are cancelled, the list still scrolls', async 
 		w.cancelled = [];
 		window.addEventListener('touchmove', (e) => {
 			const el = e.target as HTMLElement;
-			const where = el.closest('[role="tablist"]')
-				? 'tabs'
+			const where = el.closest('[data-slot="picker-tool"]')
+				? 'header'
 				: el.closest('[data-slot="command-list"]')
 					? 'list'
 					: 'other';
@@ -93,9 +93,11 @@ test('drags the dialog cannot use are cancelled, the list still scrolls', async 
 	const cancelled = () =>
 		page.evaluate(() => (window as unknown as { cancelled: string[] }).cancelled.splice(0));
 
-	// The tab row does not scroll up or down: the drag is cancelled.
-	await swipeUp(page, '[role="tablist"]');
-	expect(new Set(await cancelled())).toEqual(new Set(['tabs:true']));
+	// The row with the tool's name does not scroll up or down: the drag is cancelled.
+	await page.getByRole('option', { name: 'Airtable' }).click();
+	await swipeUp(page, '[data-slot="picker-tool"]');
+	expect(new Set(await cancelled())).toEqual(new Set(['header:true']));
+	await page.getByRole('button', { name: 'All steps' }).click();
 	// The list at its top, finger going down: nothing to show, cancelled.
 	await swipeDown(page, '[data-slot="command-list"]');
 	expect(new Set(await cancelled())).toEqual(new Set(['list:true']));

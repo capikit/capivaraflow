@@ -197,7 +197,7 @@
 	{filter}
 >
 	{#if tool}
-		<div class="flex items-center gap-2 px-2 pt-2 pb-1">
+		<div data-slot="picker-tool" class="flex items-center gap-2 px-2 pt-2 pb-1">
 			<Button variant="ghost" size="icon-sm" aria-label={t('steps.back')} onclick={back}>
 				<ArrowLeft />
 			</Button>
