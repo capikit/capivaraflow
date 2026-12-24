@@ -34,8 +34,9 @@ type Rule struct {
 	Workspace string
 	Name      string
 	// Doors it covers: a domain (shop.example.com), one of its paths
-	// (shop.example.com/admin), or container/NAME for the ports a container
-	// publishes; empty: every one of the workspace.
+	// (shop.example.com/admin; shop.example.com/ is what no other path of it
+	// answers), or container/NAME for the ports a container publishes;
+	// empty: every one of the workspace.
 	Doors []string
 	// Through: the connection itself must come from one of these (a proxy
 	// in front of the server). Empty: from anywhere.
@@ -195,7 +196,7 @@ func (t *Table) Check(workspace, route, visitor, peer string) Verdict {
 	var out Verdict
 	for _, c := range cs {
 		host, _, _ := strings.Cut(route, "/")
-		if c.routes != nil && !c.routes[route] && !c.routes[host] {
+		if c.routes != nil && !c.routes[route] && !c.routes[host] && !(route == host && c.routes[host+"/"]) {
 			continue
 		}
 		why := c.refuses(v, p)
