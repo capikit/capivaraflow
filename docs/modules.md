@@ -6,6 +6,19 @@ folders with a `module.yaml`, installed while capivaraflow runs, without rebuild
 Most integrations only call a web API with a secret, so most modules are a YAML file
 and nothing else.
 
+## Built in or a module?
+
+For each new integration, in this order:
+
+1. **capivaraflow needs it to work** (triggers, logic, tables, infrastructure): built in.
+2. **It is an open protocol or a system that keeps its way of talking for years** (SSH,
+   e-mail, PostgreSQL, Redis): built in.
+3. **It is a company's or a product's own API, which changes when they decide**: a module,
+   so a fix does not wait for a release of capivaraflow.
+
+A module only calls web addresses over HTTPS, so what needs another protocol is built in
+whatever the answer to 3.
+
 ## Installing
 
 Administrators install modules in **Settings → Modules**, or through the API

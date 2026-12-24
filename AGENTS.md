@@ -20,7 +20,8 @@ automations on a visual canvas. It aims to centralise three kinds of work in one
 
 Pillar 1 is implemented. Integrations beyond the built-in core come as node modules
 (a `module.yaml` per product: the official ones in `modules/` come embedded, others are
-installed at run time; see [docs/modules.md](docs/modules.md)), so the
+installed at run time; a product's own API is a module, an open protocol or a stable
+system is built in; see [docs/modules.md](docs/modules.md)), so the
 binary does not grow with every product. Pillar 2 has started with low-code Apps: pages of blocks
 (numbers, charts, tables, forms, buttons) bound to the workspace's tables and workflows,
 served at `/apps/<id>` to members or to anyone (a route gives one an address of one's choice). Projects group a workspace's workflows, tables, apps and infrastructure (names stay unique per workspace, so moving between projects changes nothing that refers to them); the panel shows one project or all of them. Pillar 3 (infrastructure) is its own layer on the Infrastructure page, a small

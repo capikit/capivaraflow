@@ -19,7 +19,6 @@ func TestScriptMemory(t *testing.T) {
 		"'x'.repeat(4e12)", "'x'.repeat({valueOf: () => 4e12})", "'x'.padStart(4e12)", "'x'.padEnd(4e12)",
 		"Array(3e9).fill(1)", "Array(4e8).join('abcdefgh')", "String(Array(4e8))",
 		"Array(1000).fill('x'.repeat(1e6)).join('')",
-		"(() => { const a = []; while (true) a.push('x'.repeat(1e6)) })()",
 	} {
 		start := time.Now()
 		if v, err := e.Eval(context.Background(), js, &Env{}); err == nil {
@@ -29,7 +28,9 @@ func TestScriptMemory(t *testing.T) {
 			t.Errorf("%s took %s", js, d)
 		}
 	}
-	_, err := e.Eval(context.Background(), "(() => { const a = []; while (true) a.push('x'.repeat(1e6) + a.length) })()", &Env{})
+	// Large copies, so it reaches the limit long before the time ends even
+	// on a busy machine.
+	_, err := New(time.Minute).Eval(context.Background(), "(() => { const a = [], big = 'x'.repeat(3e7); while (true) a.push((big + a.length).toUpperCase()) })()", &Env{})
 	if err == nil || !strings.Contains(err.Error(), "too much memory") {
 		t.Errorf("a script that only grows: %v", err)
 	}

@@ -145,6 +145,9 @@ func (r *Runner) Start(ctx context.Context) {
 // their runs are marked failed, so nothing waits for them any more, and
 // left alone they would go on working beside the next run.
 func (r *Runner) removeLeftovers(ctx context.Context) {
+	if r.eng == nil {
+		return
+	}
 	list, err := r.eng.List(ctx, map[string]string{container.LabelManaged: "true", container.LabelRole: "job"}, true)
 	if err != nil {
 		r.log.Warn("jobs: containers of interrupted runs", "error", err)
