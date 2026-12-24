@@ -75,8 +75,8 @@ func TestInfraResourcesRefOwnerAndEmptySpec(t *testing.T) {
 	}
 	// Owner and managed fields are a change, not a new version.
 	r3, changed, err := st.SaveInfraResource(ctx, InfraResource{WorkspaceID: "ws1", Kind: "volume", Name: "data",
-		Owner: "deployment/api", ManagedWorkflow: "wf1", ManagedNode: "n1"})
-	if err != nil || !changed || r3.Version != 1 || r3.Owner != "deployment/api" || r3.ManagedWorkflow != "wf1" || r3.ManagedNode != "n1" {
+		Owner: "container/api", ManagedWorkflow: "wf1", ManagedNode: "n1"})
+	if err != nil || !changed || r3.Version != 1 || r3.Owner != "container/api" || r3.ManagedWorkflow != "wf1" || r3.ManagedNode != "n1" {
 		t.Fatalf("owner: %+v %v %v", r3, changed, err)
 	}
 

@@ -247,7 +247,7 @@ func (r *Router) passTCP(ctx context.Context, rt domain.Route, c net.Conn, gone 
 	// A tcp connection has no proxy header: who connects is the visitor.
 	blocked := r.refused(rt, c.RemoteAddr().String(), "")
 	if !blocked {
-		// Long enough for a sleeping deployment to wake; one that is not
+		// Long enough for a sleeping container to wake; one that is not
 		// being woken is answered by the orchestrator within seconds.
 		dctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		up, err = dial.DialService(dctx, rt.WorkspaceID, rt.Service, rt.Port)

@@ -33,10 +33,10 @@ func TestWorkflowDeclaresIntents(t *testing.T) {
 		t.Fatalf("declarations: %+v %v", decl, err)
 	}
 	ref := WorkflowRef{ID: wf.ID, Name: wf.Name}
-	// The plan sees the whole set, the secret the deployment reads included,
+	// The plan sees the whole set, the secret the container reads included,
 	// and makes nothing.
 	plan, err := m.Declare(ctx, ws, ref, decl, Opts{DryRun: true})
-	if err != nil || !strings.Contains(actions(plan), "deployment/shop-db=created") {
+	if err != nil || !strings.Contains(actions(plan), "container/shop-db=created") {
 		t.Fatalf("plan: %s %v", actions(plan), err)
 	}
 	if _, err := m.Get(ctx, ws, "secret", "shop-db"); !errors.Is(err, domain.ErrNotFound) {
@@ -46,14 +46,14 @@ func TestWorkflowDeclaresIntents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("declare: %s %v", actions(out), err)
 	}
-	for _, r := range []string{"volume/shop-db-data", "secret/shop-db", "deployment/shop-db", "deployment/shop", "route/shop", "job/nightly"} {
+	for _, r := range []string{"volume/shop-db-data", "secret/shop-db", "container/shop-db", "container/shop", "route/shop", "job/nightly"} {
 		if !strings.Contains(actions(out), r+"=created") {
 			t.Fatalf("%s was not created: %s", r, actions(out))
 		}
 	}
-	db, err := m.Get(ctx, ws, "deployment", "shop-db")
+	db, err := m.Get(ctx, ws, "container", "shop-db")
 	if err != nil || db.Meta.ManagedBy == nil || db.Meta.ManagedBy.Node != "Database" {
-		t.Fatalf("the database's deployment: %+v %v", db.Meta, err)
+		t.Fatalf("the database's container: %+v %v", db.Meta, err)
 	}
 	src, err := m.Workloads().Source(ctx, ws, "secret", "shop-db")
 	password := src.Data["password"]
@@ -84,7 +84,7 @@ func TestWorkflowDeclaresIntents(t *testing.T) {
 		t.Fatalf("two steps for one route: %v", err)
 	}
 	g.Nodes = append(g.Nodes[:len(g.Nodes)-1], domain.Node{ID: "dup2", Type: "run.api", Name: "Twin", Params: map[string]any{"name": "shop", "image": "x"}})
-	if _, err := Declarations(g); err == nil || !strings.Contains(err.Error(), "both declare deployment/shop") {
+	if _, err := Declarations(g); err == nil || !strings.Contains(err.Error(), "both declare container/shop") {
 		t.Fatalf("two intents with one name: %v", err)
 	}
 	g.Nodes[len(g.Nodes)-1] = domain.Node{ID: "bad", Type: "run.api", Name: "Broken", Params: map[string]any{"name": "x"}}
@@ -97,7 +97,7 @@ func TestWorkflowDeclaresIntents(t *testing.T) {
 	g.Nodes = g.Nodes[1:]
 	decl, _ = Declarations(g)
 	gone, err := m.Declare(ctx, ws, ref, decl, Opts{})
-	if err != nil || !strings.Contains(actions(gone), "deployment/shop-db=deleted") {
+	if err != nil || !strings.Contains(actions(gone), "container/shop-db=deleted") {
 		t.Fatalf("without the database step: %s %v", actions(gone), err)
 	}
 	if _, err := m.Get(ctx, ws, "volume", "shop-db-data"); err != nil {

@@ -91,12 +91,12 @@ func TestAttachRefusals(t *testing.T) {
 	if _, err := m.Attach(ctx, ws, "config", "missing", wf.ID, Opts{}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("no resource: %v", err)
 	}
-	// A pod's service comes with the pod.
-	if _, err := m.Create(ctx, ws, resource.Object{Kind: "pod", Name: "api", Spec: map[string]any{"image": "nginx:1", "ports": []any{8080}}}, Opts{}); err != nil {
+	// A copy's service comes with the copy.
+	if _, err := m.Create(ctx, ws, resource.Object{Kind: "container", Name: "api", Spec: map[string]any{"image": "nginx:1", "port": []any{8080}}}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Attach(ctx, ws, "service", "api", wf.ID, Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "comes with pod/api") {
-		t.Fatalf("a pod's service: %v", err)
+	if _, err := m.Attach(ctx, ws, "service", "api", wf.ID, Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "comes with container/api") {
+		t.Fatalf("a copy's service: %v", err)
 	}
 
 	// A dry run names the step and changes nothing.

@@ -58,7 +58,7 @@ func TestResourcesRemoteRef(t *testing.T) {
 
 func TestResourcesIsResourceFile(t *testing.T) {
 	for in, want := range map[string]bool{
-		"kind: deployment\nname: api\n":                 true,
+		"kind: container\nname: api\n":                  true,
 		"# c\n\n---\napiVersion: v1\nkind: \"Route\"\n": true,
 		"kind: 'jobs'\n":                                true,
 		"kind: workflow\n":                              false,
@@ -87,7 +87,7 @@ func TestResourcesOutcomes(t *testing.T) {
 		}
 	}
 	list := []outcome{
-		{Kind: "deployment", Name: "api", Action: "updated", Changes: []resource.Change{{Field: "replicas", Before: 1, After: 3}}},
+		{Kind: "container", Name: "api", Action: "updated", Changes: []resource.Change{{Field: "replicas", Before: 1, After: 3}}},
 		{Kind: "volume", Name: "v", Action: "created", Changes: []resource.Change{{Field: "sizeMb", After: 1}}},
 	}
 	out := cliStdout(t, func() {
@@ -95,7 +95,7 @@ func TestResourcesOutcomes(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if !strings.Contains(out, "deployment/api updated\n  ") || !strings.Contains(out, "replicas") || strings.Contains(out, "sizeMb") {
+	if !strings.Contains(out, "container/api updated\n  ") || !strings.Contains(out, "replicas") || strings.Contains(out, "sizeMb") {
 		t.Fatalf("outcomes:\n%s", out)
 	}
 	out = cliStdout(t, func() { _ = printOutcomes(list, "json") })
@@ -142,12 +142,12 @@ func TestResourcesPrintAction(t *testing.T) {
 }
 
 func TestResourcesDescribe(t *testing.T) {
-	o := resource.Object{Kind: "deployment", Name: "api", Spec: map[string]any{"image": "x:1"},
+	o := resource.Object{Kind: "container", Name: "api", Spec: map[string]any{"image": "x:1"},
 		Status: &resource.Status{State: "failed", Summary: "0/1 ready", Reason: "CrashLoop", Message: "it ends", Details: map[string]any{"restarts": 3}},
-		Meta:   &resource.Meta{UpdatedAt: time.Now(), Owner: "deployment/x", ManagedBy: &resource.Managed{WorkflowName: "Deploy"}}}
+		Meta:   &resource.Meta{UpdatedAt: time.Now(), Owner: "container/x", ManagedBy: &resource.Managed{WorkflowName: "Deploy"}}}
 	out := cliStdout(t, func() { describe(o) })
-	for _, w := range []string{"deployment/api", "State:    failed, 0/1 ready", "Reason:   CrashLoop: it ends", `by the workflow "Deploy"`,
-		"Owner:    deployment/x", "Changed:", "image: x:1", "restarts: 3"} {
+	for _, w := range []string{"container/api", "State:    failed, 0/1 ready", "Reason:   CrashLoop: it ends", `by the workflow "Deploy"`,
+		"Owner:    container/x", "Changed:", "image: x:1", "restarts: 3"} {
 		if !strings.Contains(out, w) {
 			t.Fatalf("missing %q in:\n%s", w, out)
 		}

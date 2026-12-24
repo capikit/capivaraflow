@@ -14,10 +14,10 @@ func TestInfraStatusAndPlan(t *testing.T) {
 	covServer(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/infra/summary"):
-			sum := map[string]any{"kinds": map[string]any{"pod": map[string]int{"total": 2, "ok": 1, "bad": 1}},
+			sum := map[string]any{"kinds": map[string]any{"container": map[string]int{"total": 2, "ok": 1, "bad": 1}},
 				"containers": map[string]int{"total": 3, "ok": 2, "off": 1}, "failed": []any{}}
 			if failed {
-				sum["failed"] = []any{map[string]string{"kind": "pod", "name": "broken", "reason": "ImageError", "message": "no image nope:1"},
+				sum["failed"] = []any{map[string]string{"kind": "container", "name": "broken", "reason": "ImageError", "message": "no image nope:1"},
 					map[string]string{"kind": "job", "name": "nightly", "reason": "LastRunFailed"}}
 			}
 			json.NewEncoder(w).Encode(sum)
@@ -35,7 +35,7 @@ func TestInfraStatusAndPlan(t *testing.T) {
 	})
 	out, _, err := run(t, "infra", "status")
 	if err != nil || !strings.Contains(out, "KIND") || !strings.Contains(out, "containers") ||
-		!strings.Contains(out, "Not working (2):") || !strings.Contains(out, "pod/broken: no image nope:1") || !strings.Contains(out, "job/nightly: LastRunFailed") {
+		!strings.Contains(out, "Not working (2):") || !strings.Contains(out, "container/broken: no image nope:1") || !strings.Contains(out, "job/nightly: LastRunFailed") {
 		t.Fatalf("status: %q %v", out, err)
 	}
 	failed = false

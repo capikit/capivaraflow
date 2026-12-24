@@ -71,15 +71,15 @@ func TestIntentsMakeResourcesOfTheCatalog(t *testing.T) {
 func TestAPIAndSiteIntents(t *testing.T) {
 	// Only what is required: the defaults, and no route without a domain.
 	objs := expand(t, "run.api", map[string]any{"name": "api", "image": "local/api"})
-	want := map[string]any{"image": "local/api", "replicas": 1, "ports": []any{8080}, "memoryMb": 256}
-	if refs(objs) != "deployment/api" || !reflect.DeepEqual(objs[0].Spec, want) {
+	want := map[string]any{"image": "local/api", "copies": 1, "port": 8080, "memoryMb": 256}
+	if refs(objs) != "container/api" || !reflect.DeepEqual(objs[0].Spec, want) {
 		t.Fatalf("%s %v", refs(objs), objs[0].Spec)
 	}
 	// Values as a form sends them (strings, a list of pairs) and as YAML does.
 	objs = expand(t, "run.api", map[string]any{"name": "api", "image": "local/api", "port": "3000", "copies": float64(2), "domain": " api.example.com ",
 		"health": "/health", "env": []any{map[string]any{"name": "LOG", "value": "info"}, map[string]any{"name": "", "value": "x"}}})
 	d, r := objs[0].Spec, objs[1].Spec
-	if refs(objs) != "deployment/api route/api" || d["replicas"] != 2 || !reflect.DeepEqual(d["ports"], []any{3000}) ||
+	if refs(objs) != "container/api route/api" || d["copies"] != 2 || !reflect.DeepEqual(d["port"], 3000) ||
 		!reflect.DeepEqual(d["env"], map[string]any{"LOG": "info"}) ||
 		!reflect.DeepEqual(d["health"], map[string]any{"readiness": map[string]any{"path": "/health", "port": 3000}}) ||
 		!reflect.DeepEqual(r, map[string]any{"host": "api.example.com", "to": map[string]any{"service": "api", "port": 3000}}) {
@@ -87,7 +87,7 @@ func TestAPIAndSiteIntents(t *testing.T) {
 	}
 	// A site has its domain, port 80 and a health check by default.
 	objs = expand(t, "run.site", map[string]any{"name": "www", "image": "local/site", "domain": "www.example.com"})
-	if refs(objs) != "deployment/www route/www" || !reflect.DeepEqual(objs[0].Spec["health"], map[string]any{"readiness": map[string]any{"path": "/", "port": 80}}) {
+	if refs(objs) != "container/www route/www" || !reflect.DeepEqual(objs[0].Spec["health"], map[string]any{"readiness": map[string]any{"path": "/", "port": 80}}) {
 		t.Fatalf("%s %v", refs(objs), objs[0].Spec)
 	}
 }
@@ -95,7 +95,7 @@ func TestAPIAndSiteIntents(t *testing.T) {
 func TestDatabaseIntent(t *testing.T) {
 	objs := expand(t, "run.database", map[string]any{"name": "shop-db"})
 	d := objs[0].Spec
-	if refs(objs) != "deployment/shop-db volume/shop-db-data secret/shop-db" || d["image"] != "postgres:17" || d["strategy"] != "recreate" || d["replicas"] != 1 ||
+	if refs(objs) != "container/shop-db volume/shop-db-data secret/shop-db" || d["image"] != "postgres:17" || d["strategy"] != "recreate" || d["copies"] != nil ||
 		!reflect.DeepEqual(d["volumes"], []any{"shop-db-data:/var/lib/postgresql/data"}) ||
 		!reflect.DeepEqual(d["env"], map[string]any{"POSTGRES_PASSWORD": map[string]any{"secret": "shop-db", "key": "password"}, "POSTGRES_DB": "shop_db"}) ||
 		!reflect.DeepEqual(objs[2].Spec, map[string]any{"generate": []any{"password"}}) || objs[1].Spec["sizeMb"] != 2048 {
@@ -114,7 +114,7 @@ func TestDatabaseIntent(t *testing.T) {
 		}
 	}
 	objs = expand(t, "run.database", map[string]any{"name": "cache", "engine": "redis", "version": "7-alpine", "sizeMb": "256"})
-	if refs(objs) != "deployment/cache volume/cache-data" || objs[0].Spec["image"] != "redis:7-alpine" || objs[0].Spec["env"] != nil || DatabasePort("redis") != 6379 {
+	if refs(objs) != "container/cache volume/cache-data" || objs[0].Spec["image"] != "redis:7-alpine" || objs[0].Spec["env"] != nil || DatabasePort("redis") != 6379 {
 		t.Fatalf("%s %v", refs(objs), objs[0].Spec)
 	}
 }
@@ -159,7 +159,7 @@ func TestIntentSettingsAreChecked(t *testing.T) {
 			t.Errorf("%s was accepted", name)
 		}
 	}
-	for _, step := range []string{"run.nothing", "infra.deployment", "core.set"} {
+	for _, step := range []string{"run.nothing", "infra.container", "core.set"} {
 		if _, ok := IntentOf(step); ok {
 			t.Errorf("%s is no intent", step)
 		}

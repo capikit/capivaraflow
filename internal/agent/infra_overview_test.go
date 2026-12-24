@@ -21,7 +21,7 @@ type overviewInfra struct {
 }
 
 func (o *overviewInfra) Summary(context.Context, string) (infra.Summary, error) {
-	return infra.Summary{Kinds: map[string]infra.Tally{"pod": {Total: 1, OK: 1}}, Failed: []infra.Problem{}}, nil
+	return infra.Summary{Kinds: map[string]infra.Tally{"container": {Total: 1, OK: 1}}, Failed: []infra.Problem{}}, nil
 }
 
 func (o *overviewInfra) Containers(context.Context, string) ([]container.Info, error) {
@@ -84,10 +84,10 @@ func TestInfraOverviewTools(t *testing.T) {
 		"c1": {ID: "c1", Name: "web-1", Image: "nginx:1", State: "running", Labels: map[string]string{container.LabelWorkflow: "wf1"}},
 	}}
 	r, a := e.run(o, domain.AgentAsk)
-	if out, err := r.infraOverview(nil); err != nil || out.(infra.Summary).Kinds["pod"].OK != 1 {
+	if out, err := r.infraOverview(nil); err != nil || out.(infra.Summary).Kinds["container"].OK != 1 {
 		t.Fatalf("overview: %v %v", out, err)
 	}
-	if _, err := r.infraEvents(map[string]any{"kind": "pod", "warnings": true, "limit": float64(7)}); err != nil || o.q.Kind != "pod" || o.q.Type != domain.EventWarning || o.q.Limit != 7 || o.q.WorkspaceID != e.ws {
+	if _, err := r.infraEvents(map[string]any{"kind": "container", "warnings": true, "limit": float64(7)}); err != nil || o.q.Kind != "container" || o.q.Type != domain.EventWarning || o.q.Limit != 7 || o.q.WorkspaceID != e.ws {
 		t.Fatalf("events: %+v %v", o.q, err)
 	}
 	out, err := r.listContainers(nil)
@@ -158,7 +158,7 @@ func TestInfraActionDryRun(t *testing.T) {
 	e := newInfraEnv(t)
 	f := &fakeInfra{actOut: map[string]any{"message": "would restart"}}
 	r, _ := e.run(f, domain.AgentAsk)
-	out, err := r.infraAction(map[string]any{"kind": "deployment", "name": "api", "action": "restart", "dry_run": true})
+	out, err := r.infraAction(map[string]any{"kind": "container", "name": "api", "action": "restart", "dry_run": true})
 	if err != nil || !f.actOpt.DryRun || out.(map[string]any)["message"] != "would restart" {
 		t.Fatalf("dry run: %v %v %+v", out, err, f.actOpt)
 	}

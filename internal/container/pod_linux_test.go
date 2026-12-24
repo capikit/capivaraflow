@@ -9,9 +9,9 @@ import (
 	"time"
 )
 
-// Helpers share the pod's network and the volumes they name: one that runs
+// Helpers share the copy's network and the volumes they name: one that runs
 // once fills a volume before the main container starts, one beside it
-// answers on localhost; their output is in the pod's log with their names.
+// answers on localhost; their output is in the copy's log with their names.
 func TestPodHelpers(t *testing.T) {
 	n := engine(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -28,7 +28,7 @@ func TestPodHelpers(t *testing.T) {
 	if res.ExitCode != 0 || !strings.Contains(res.Stdout, "hello from pod1") || !strings.Contains(res.Stdout, "[side] listening") {
 		t.Fatalf("beside helper: %+v", res)
 	}
-	// A volume made for a pod is open to every user of its containers (a
+	// A volume made for a copy is open to every user of its containers (a
 	// web server's worker is not root).
 	if fi, err := os.Stat(filepath.Join(n.root, "volumes", "shared")); err != nil || fi.Mode().Perm() != 0o755 {
 		t.Fatalf("new volume folder: %v %v", fi.Mode(), err)
@@ -46,7 +46,7 @@ func TestPodHelpers(t *testing.T) {
 		t.Fatalf("failed helper: %+v %v", res, err)
 	}
 
-	// A helper beside the main container that ends ends the pod.
+	// A helper beside the main container that ends ends the copy.
 	start := time.Now()
 	res, err = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "trap", "15", "0"},
 		Helpers: []Helper{{Name: "short", Image: "test/app:1", Cmd: []string{"/bin/app", "exit"}}}})

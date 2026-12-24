@@ -18,7 +18,7 @@ import (
 	"capivaraflow/internal/infra/resource"
 )
 
-// A service of one's own reaches the deployments and pods with its labels,
+// A service of one's own reaches the containers with its labels,
 // through its own port; routes go to it, and it is not deleted while one
 // does.
 func TestLabelService(t *testing.T) {
@@ -31,10 +31,10 @@ func TestLabelService(t *testing.T) {
 	_, portText, _ := net.SplitHostPort(srv.Listener.Addr().String())
 	port, _ := strconv.Atoi(portText)
 	ws := domain.SystemWorkspaceID
-	pod := func(name string, labels map[string]string) {
+	copy := func(name string, labels map[string]string) {
 		t.Helper()
-		spec := map[string]any{"image": containertest.Image, "command": []any{"/bin/app", "trap", "15", "0"}, "ports": []any{port}, "network": "host"}
-		if _, err := m.Create(ctx, ws, resource.Object{Kind: "pod", Name: name, Labels: labels, Spec: spec}, Opts{}); err != nil {
+		spec := map[string]any{"image": containertest.Image, "command": []any{"/bin/app", "trap", "15", "0"}, "port": []any{port}, "network": "host"}
+		if _, err := m.Create(ctx, ws, resource.Object{Kind: "container", Name: name, Labels: labels, Spec: spec}, Opts{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -49,16 +49,16 @@ func TestLabelService(t *testing.T) {
 	if err != nil || o.Status.Reason != "NothingMatches" || o.Meta.Owner != "" {
 		t.Fatalf("no match: %+v %v", o.Status, err)
 	}
-	pod("web-v1", map[string]string{"app": "web", "version": "1"})
-	pod("other", map[string]string{"app": "shop"})
-	waitState(t, m, ws, "pod", "web-v1", resource.StateReady)
+	copy("web-v1", map[string]string{"app": "web", "version": "1"})
+	copy("other", map[string]string{"app": "shop"})
+	waitState(t, m, ws, "container", "web-v1", resource.StateReady)
 	waitState(t, m, ws, "service", "web", resource.StateReady)
 	o, _ = m.Get(ctx, ws, "service", "web")
-	if reaches := o.Status.Details.(map[string]any)["reaches"].([]string); len(reaches) != 1 || reaches[0] != "pod/web-v1" {
+	if reaches := o.Status.Details.(map[string]any)["reaches"].([]string); len(reaches) != 1 || reaches[0] != "container/web-v1" {
 		t.Fatalf("reaches: %+v", o.Status.Details)
 	}
 
-	// Its port 80 leads to the pods' port.
+	// Its port 80 leads to the copies' port.
 	res, err := m.Act(ctx, ws, "service", "web", "request", map[string]any{"path": "/hi"}, Opts{})
 	if rr, ok := res.(workload.RequestResult); err != nil || !ok || rr.Body != "v1 /hi" {
 		t.Fatalf("request: %+v %v", res, err)
@@ -66,10 +66,10 @@ func TestLabelService(t *testing.T) {
 	if _, err := m.Workloads().DialService(ctx, ws, "web", 81); err == nil || !strings.Contains(err.Error(), "no port 81") {
 		t.Fatalf("a port it does not have: %v", err)
 	}
-	if a := m.Workloads().ServiceAliases(ctx, domain.Service{WorkspaceID: ws, Name: "web-v1", Kind: domain.KindPod}); len(a) != 1 || a[0] != "web" {
+	if a := m.Workloads().ServiceAliases(ctx, domain.Service{WorkspaceID: ws, Name: "web-v1"}); len(a) != 1 || a[0] != "web" {
 		t.Fatalf("aliases: %v", a)
 	}
-	if a := m.Workloads().ServiceAliases(ctx, domain.Service{WorkspaceID: ws, Name: "other", Kind: domain.KindPod}); len(a) != 0 {
+	if a := m.Workloads().ServiceAliases(ctx, domain.Service{WorkspaceID: ws, Name: "other"}); len(a) != 0 {
 		t.Fatalf("aliases of another: %v", a)
 	}
 
@@ -100,20 +100,20 @@ func TestLabelService(t *testing.T) {
 		t.Fatalf("split to nothing: %v", err)
 	}
 
-	// Its name is taken; a pod cannot have it, and it cannot take a pod's.
-	if _, err := m.Create(ctx, ws, resource.Object{Kind: "pod", Name: "web", Spec: map[string]any{"image": containertest.Image}}, Opts{}); !errors.Is(err, domain.ErrConflict) {
-		t.Fatalf("a pod named like the service: %v", err)
+	// Its name is taken; a copy cannot have it, and it cannot take a copy's.
+	if _, err := m.Create(ctx, ws, resource.Object{Kind: "container", Name: "web", Spec: map[string]any{"image": containertest.Image}}, Opts{}); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("a copy named like the service: %v", err)
 	}
 	taken := svc
 	taken.Name = "other"
 	if _, err := m.Create(ctx, ws, taken, Opts{}); !errors.Is(err, domain.ErrConflict) {
-		t.Fatalf("a service named like a pod: %v", err)
+		t.Fatalf("a service named like a copy: %v", err)
 	}
 	if _, err := m.Edit(ctx, ws, "service", "other", resource.Object{Spec: map[string]any{"match": map[string]any{"a": "b"}}}, Opts{}); err == nil {
-		t.Fatal("a pod's service edited")
+		t.Fatal("a copy's service edited")
 	}
-	if _, err := m.Apply(ctx, ws, []resource.Object{taken}, Opts{}); err == nil || !strings.Contains(err.Error(), "comes with pod/other") {
-		t.Fatalf("a pod's service applied: %v", err)
+	if _, err := m.Apply(ctx, ws, []resource.Object{taken}, Opts{}); err == nil || !strings.Contains(err.Error(), "comes with container/other") {
+		t.Fatalf("a copy's service applied: %v", err)
 	}
 
 	// Routes use it: it stays.
@@ -145,7 +145,7 @@ func TestLabelServiceChecks(t *testing.T) {
 		{map[string]any{"match": map[string]any{"app": "web"}, "ports": []any{80, 80}}, "twice"},
 		{map[string]any{"match": map[string]any{"app": "web"}, "ports": []any{0}}, "1 to 65535"},
 		{map[string]any{"match": map[string]any{"bad key!": "web"}, "ports": []any{80}}, "match"},
-		{map[string]any{"selector": "deployment/x", "match": map[string]any{"app": "web"}, "ports": []any{80}}, "selector belongs"},
+		{map[string]any{"selector": "container/x", "match": map[string]any{"app": "web"}, "ports": []any{80}}, "selector belongs"},
 	} {
 		_, err := m.Create(ctx, "ws", resource.Object{Kind: "service", Name: "web", Spec: tc.spec}, Opts{})
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -176,7 +176,7 @@ func TestLabelServiceChecks(t *testing.T) {
 }
 
 // A dry run of a file knows what the file itself creates: a route may lead
-// to a service of the same file, a pod mount one of its volumes.
+// to a service of the same file, a copy mount one of its volumes.
 func TestDiffSeesTheFile(t *testing.T) {
 	m := workloadManager(t)
 	ctx := context.Background()
@@ -185,7 +185,7 @@ func TestDiffSeesTheFile(t *testing.T) {
 		{Kind: "route", Name: "front", Spec: map[string]any{"host": "front.localhost", "to": map[string]any{"split": []any{
 			map[string]any{"service": "web", "port": 80, "weight": 9}, map[string]any{"service": "api", "weight": 1}}}}},
 		{Kind: "service", Name: "web", Spec: map[string]any{"match": map[string]any{"app": "web"}, "ports": []any{80}}},
-		{Kind: "deployment", Name: "api", Spec: map[string]any{"image": containertest.Image, "ports": []any{8080},
+		{Kind: "container", Name: "api", Spec: map[string]any{"image": containertest.Image, "port": []any{8080},
 			"volumes": []any{"data:/data"}, "network": "back"}},
 		{Kind: "volume", Name: "data"},
 		{Kind: "network", Name: "back"},
@@ -200,10 +200,10 @@ func TestDiffSeesTheFile(t *testing.T) {
 		t.Fatalf("a dry run made a volume: %v", err)
 	}
 	// A route to a service the file does not have still fails, and so does
-	// one to a pod without ports.
+	// one to a copy without ports.
 	for _, bad := range [][]resource.Object{
 		{file[0]},
-		{file[0], file[1], {Kind: "pod", Name: "api", Spec: map[string]any{"image": containertest.Image}}},
+		{file[0], file[1], {Kind: "container", Name: "api", Spec: map[string]any{"image": containertest.Image}}},
 	} {
 		if _, err := m.Diff(ctx, ws, bad); err == nil {
 			t.Fatalf("diff of %v passed", bad)

@@ -27,7 +27,7 @@ type Store interface {
 
 // Users is what this part asks of whoever runs the containers.
 type Users interface {
-	// UsingNetwork lists who is on a network ("pod/web").
+	// UsingNetwork lists who is on a network ("container/web").
 	UsingNetwork(ctx context.Context, ws, name string) ([]string, error)
 	// MountingVolumes maps the engine's names of volumes to who mounts them.
 	MountingVolumes(ctx context.Context, ws string) (map[string][]string, error)

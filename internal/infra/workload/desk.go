@@ -1,5 +1,5 @@
-// Package workload keeps containers running as they were asked for: pods and
-// deployments, the services they are reached by, jobs, and the secrets and
+// Package workload keeps containers running as they were asked for: in how
+// many copies, the services they are reached by, jobs, and the secrets and
 // configs they read. It asks for images, volumes and networks (Supply); of
 // domains and routes it only knows who leads to a service of its own.
 package workload
@@ -56,7 +56,7 @@ type Config struct {
 	Orch   *orchestrator.Orchestrator
 	Jobs   *jobs.Runner
 	Engine container.Engine
-	// Refs checks the secrets and configs pods and jobs read, and the
+	// Refs checks the secrets and configs containers and jobs read, and the
 	// registry logins; nil refuses every reference.
 	Refs *runconfig.Resolver
 	// Vault seals secrets; nil refuses them.
@@ -70,7 +70,7 @@ type Config struct {
 	Edit func(ctx context.Context, ws, kind, name string, change resource.Object, opt desk.Opts) (desk.Outcome, error)
 }
 
-// Desk answers for the pods, deployments, services, jobs, secrets and
+// Desk answers for the containers, services, jobs, secrets and
 // configs.
 type Desk struct {
 	records desk.Records
@@ -87,7 +87,7 @@ type Desk struct {
 }
 
 // Kinds are the kinds this part keeps.
-var Kinds = []string{"pod", "deployment", "job", "service", "secret", "config"}
+var Kinds = []string{"container", "job", "service", "secret", "config"}
 
 // New builds the desk; st holds the generic table, of which it opens only
 // its own kinds.
@@ -96,11 +96,8 @@ func New(st *store.Store, c Config) *Desk {
 		vault: c.Vault, events: c.Events, supply: c.Supply, routes: c.Routes, edit: c.Edit}
 }
 
-// Pods answers for the kind pod.
-func (m *Desk) Pods() desk.Ops { return podKind{m} }
-
-// Deployments answers for the kind deployment.
-func (m *Desk) Deployments() desk.Ops { return deploymentKind{m} }
+// Containers answers for the kind container.
+func (m *Desk) Containers() desk.Ops { return containerKind{m} }
 
 // Services answers for the kind service.
 func (m *Desk) Services() desk.Ops { return serviceKind{m} }

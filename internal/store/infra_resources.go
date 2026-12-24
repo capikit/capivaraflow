@@ -31,7 +31,7 @@ type InfraResource struct {
 	Ref     string
 	Labels  map[string]string
 	Version int
-	// Owner is the resource it belongs to ("deployment/api").
+	// Owner is the resource it belongs to ("container/api").
 	Owner           string
 	ManagedWorkflow string
 	ManagedNode     string

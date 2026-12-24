@@ -10,8 +10,8 @@ import (
 // Kind describes one kind of resource: its fields and what can be done to
 // it. Every interface is built from this list.
 type Kind struct {
-	Name  string `json:"name"`  // deployment
-	Title string `json:"title"` // Deployment
+	Name  string `json:"name"`  // container
+	Title string `json:"title"` // Container
 	Help  string `json:"help"`
 	// Verbs are the common verbs the kind takes (list and show always).
 	Create bool `json:"create"`
@@ -50,13 +50,13 @@ type Field struct {
 	Section string `json:"section,omitempty"`
 }
 
-// sections places the fields of pods, deployments and jobs in a form;
+// sections places the fields of containers and jobs in a form;
 // every other field is in general.
 var sections = map[string]string{
 	"command": "run", "env": "run", "files": "run", "entrypoint": "run", "user": "run", "workDir": "run",
 	"readOnly": "storage", "tmpfs": "storage", "dns": "network", "hosts": "network", "helpers": "helpers",
-	"volumes": "storage",
-	"network": "network", "ports": "network",
+	"volumes":  "storage",
+	"network":  "network",
 	"health":   "health",
 	"memoryMb": "limits", "cpus": "limits", "stopSignal": "limits", "stopTimeoutSec": "limits",
 	"logMaxSizeMb": "limits", "logMaxFiles": "limits",
@@ -70,7 +70,7 @@ var labels = map[string]string{
 	"files": "Files", "volumes": "Volumes", "network": "Network", "memoryMb": "Memory (MB)", "cpus": "CPUs",
 	"stopSignal": "Stop signal", "stopTimeoutSec": "Time to stop (s)", "logMaxSizeMb": "Log size (MB)",
 	"logMaxFiles": "Log files kept", "ports": "Ports", "health": "Health checks", "restart": "Restart",
-	"stopped": "Stopped", "replicas": "Copies", "entrypoint": "Entrypoint", "user": "User", "workDir": "Working folder",
+	"stopped": "Stopped", "copies": "Copies", "entrypoint": "Entrypoint", "user": "User", "workDir": "Working folder",
 	"readOnly": "Read-only files", "tmpfs": "Folders in memory", "dns": "Name servers", "hosts": "More hosts", "helpers": "Helpers", "strategy": "Update strategy",
 	"progressDeadlineSec": "Update deadline (s)", "sleepAfterMin": "Sleep when idle (min)", "autoRollback": "Go back when an update fails",
 	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "workflow": "Workflow", "signal": "Signal", "to": "Goes to", "stripPath": "Remove the path", "protocol": "Protocol", "listenPort": "Server port",
@@ -80,7 +80,7 @@ var labels = map[string]string{
 	"context": "Build folder", "args": "Build arguments",
 	// arguments of actions
 	"all": "All", "as": "New name", "body": "Body", "content": "Content", "encoding": "Encoding", "follow": "Follow",
-	"method": "Method", "noCache": "Without cache", "pod": "Pod", "port": "Port", "recursive": "With what is inside",
+	"method": "Method", "noCache": "Without cache", "copy": "Copy", "port": "Port", "recursive": "With what is inside",
 	"revision": "Version", "run": "Run", "tail": "Last lines",
 }
 
@@ -97,7 +97,7 @@ func labelled(fs []Field) []Field {
 
 // declarable are the kinds a workflow step can declare (see infra's
 // managed.go): they all take attach and detach.
-var declarable = []string{"deployment", "pod", "service", "route", "job", "volume", "secret", "config", "network"}
+var declarable = []string{"container", "service", "route", "job", "volume", "secret", "config", "network"}
 
 // ownerActions hand a resource to a workflow and take it back.
 var ownerActions = []Action{
@@ -119,7 +119,7 @@ func init() {
 		for i, f := range labelled(k.Fields) {
 			f.Section = "general"
 			// Only kinds that run containers have more than one section.
-			if s, ok := sections[f.Name]; ok && (k.Name == "pod" || k.Name == "deployment" || k.Name == "job") {
+			if s, ok := sections[f.Name]; ok && (k.Name == "container" || k.Name == "job") {
 				f.Section = s
 			}
 			fields[i] = f
@@ -194,7 +194,7 @@ var containerFields = []Field{
 	{Name: "command", Type: "strings", Help: "the command, replacing the image's"},
 	{Name: "env", Type: "map", Help: "variables: NAME=value, or a key of a secret or config ({secret: db, key: password})"},
 	{Name: "files", Type: "object", Help: "files written before it starts: {path, content} or {path, secret|config, key}"},
-	{Name: "volumes", Type: "strings", Help: "volumes to mount: name:/path or name:/path:ro"},
+	{Name: "volumes", Type: "strings", Help: "folders kept when it is replaced: name:/path, name:/path:ro, or only /path (or {path, sizeMb}) for a volume of its own"},
 	{Name: "network", Type: "string", Help: "the network: default, a network's name, or none"},
 	{Name: "memoryMb", Type: "int", Help: "memory limit in MB"},
 	{Name: "cpus", Type: "number", Help: "CPU limit (0.5 is half a core)"},
@@ -207,14 +207,9 @@ var containerFields = []Field{
 	{Name: "workDir", Type: "string", Help: "the folder it starts in (/app)"},
 	{Name: "readOnly", Type: "bool", Help: "its own files cannot be written; volumes and tmpfs can"},
 	{Name: "tmpfs", Type: "object", Help: "folders in memory, empty at every start: [{target: /tmp, sizeMb: 64}]"},
-	{Name: "dns", Type: "strings", Help: "name servers to ask instead of the workspace's (1.1.1.1); names of other pods are then not answered"},
+	{Name: "dns", Type: "strings", Help: "name servers to ask instead of the workspace's (1.1.1.1); names of other containers are then not answered"},
 	{Name: "hosts", Type: "map", Help: "more names and their addresses: db.local=10.0.0.5"},
-	{Name: "helpers", Type: "object", Help: "more containers in the same pod, reached on localhost: [{name, image, command, env, volumes, once}]; once: runs to the end before the main container (prepares data), otherwise beside it (its end ends the pod)"},
-}
-
-var servingFields = []Field{
-	{Name: "ports", Type: "strings", Help: "ports it listens on (8080); its service reaches them by name"},
-	{Name: "health", Type: "object", Help: "checks: {readiness, liveness, startup}, each {path, port} or {command}"},
+	{Name: "helpers", Type: "object", Help: "more containers beside it, reached on localhost: [{name, image, command, env, volumes, once}]; once: runs to the end before the main container (prepares data), otherwise beside it (its end ends the copy)"},
 }
 
 func pick(list []Action, names ...string) []Action {
@@ -242,31 +237,31 @@ var accessArgs = []Field{
 	{Name: "limit", Type: "int", Help: "how many requests (default 100, at most 1000)"},
 }
 
-var podActions = []Action{
+var containerActions = []Action{
 	{Name: "logs", Mode: ModeStream, Help: "show its output (follow to keep watching)", Args: []Field{
 		{Name: "follow", Type: "bool", Help: "keep printing new lines"},
 		{Name: "tail", Type: "int", Help: "how many of the last lines (default 200)"},
-		{Name: "pod", Type: "string", Help: "only this pod"},
+		{Name: "copy", Type: "string", Help: "only this copy"},
 	}},
 	{Name: "exec", Mode: ModeCall, Write: true, Help: "run a command in it and show the output", Args: []Field{
 		{Name: "command", Type: "strings", Help: "the command", Required: true},
-		{Name: "pod", Type: "string", Help: "in this pod (default: the first ready one)"},
+		{Name: "copy", Type: "string", Help: "in this copy (default: the first ready one)"},
 	}},
 	{Name: "shell", Mode: ModeTerminal, Write: true, Help: "open a terminal in it", Args: []Field{
-		{Name: "pod", Type: "string", Help: "in this pod (default: the first ready one)"},
+		{Name: "copy", Type: "string", Help: "in this copy (default: the first ready one)"},
 	}},
-	{Name: "restart", Mode: ModeCall, Write: true, Help: "replace its pods with new ones"},
+	{Name: "restart", Mode: ModeCall, Write: true, Help: "replace its copies with new ones"},
 	{Name: "stop", Mode: ModeCall, Write: true, Help: "stop it (sets stopped: true)"},
 	{Name: "start", Mode: ModeCall, Write: true, Help: "start it again (sets stopped: false)"},
-	{Name: "pause", Mode: ModeCall, Write: true, Help: "freeze its pods: every process stops where it is until resume (checks wait meanwhile)", Args: []Field{
-		{Name: "pod", Type: "string", Help: "only this pod"},
+	{Name: "pause", Mode: ModeCall, Write: true, Help: "freeze its copies: every process stops where it is until resume (checks wait meanwhile)", Args: []Field{
+		{Name: "copy", Type: "string", Help: "only this copy"},
 	}},
-	{Name: "resume", Mode: ModeCall, Write: true, Help: "let paused pods go on from where they stopped", Args: []Field{
-		{Name: "pod", Type: "string", Help: "only this pod"},
+	{Name: "resume", Mode: ModeCall, Write: true, Help: "let paused copies go on from where they stopped", Args: []Field{
+		{Name: "copy", Type: "string", Help: "only this copy"},
 	}},
 	{Name: "signal", Mode: ModeCall, Write: true, Help: "send a signal to its program (SIGHUP to reload, SIGUSR1…)", Args: []Field{
 		{Name: "signal", Type: "string", Help: "the signal: SIGHUP, HUP or 1", Required: true},
-		{Name: "pod", Type: "string", Help: "only this pod"},
+		{Name: "copy", Type: "string", Help: "only this copy"},
 	}},
 	{Name: "port-forward", Mode: ModeTunnel, Write: true, Help: "reach one of its ports from this machine", Args: []Field{
 		{Name: "port", Type: "int", Help: "the port (default: the first)"},
@@ -282,43 +277,36 @@ var podActions = []Action{
 
 var kinds = []*Kind{
 	{
-		Name: "pod", Title: "Pod", Create: true, Edit: true, Delete: true,
-		Help: "one container kept running (or run until it ends); a deployment's pods are listed here too",
-		Fields: with(with(containerFields, servingFields...),
-			Field{Name: "restart", Type: "string", Enum: []string{"always", "on-failure", "never"}, Help: "restart it when it ends: always (default), on-failure or never"},
-			Field{Name: "stopped", Type: "bool", Help: "keep it stopped"},
-		),
-		Actions: podActions,
-		spec:    reflect.TypeFor[PodSpec](),
-	},
-	{
-		Name: "deployment", Title: "Deployment", Create: true, Edit: true, Delete: true,
-		Help: "copies of a pod kept running and replaced a few at a time on every change; comes with a service of the same name",
-		Fields: with(with(containerFields, servingFields...),
-			Field{Name: "replicas", Type: "int", Help: "how many copies (default 1)"},
-			Field{Name: "stopped", Type: "bool", Help: "keep every copy stopped"},
+		Name: "container", Title: "Container", Create: true, Edit: true, Delete: true,
+		Help: "a program kept running, in one or more copies replaced a few at a time on every change; others reach it at NAME:PORT, and a domain leads people to it",
+		Fields: with(containerFields,
+			Field{Name: "port", Type: "strings", Help: "the port the program listens on (8080), or a list; others reach it at NAME:PORT"},
+			Field{Name: "health", Type: "object", Help: "how to tell that it works: a path (/health), or checks {readiness, liveness, startup}, each {path, port} or {command}"},
+			Field{Name: "copies", Type: "int", Help: "how many run at once (1)"},
+			Field{Name: "stopped", Type: "bool", Help: "keep it turned off: no memory or processor, its volumes stay"},
+			Field{Name: "restart", Type: "string", Enum: []string{"always", "on-failure", "never"}, Help: "start it again when it ends: always (default), on-failure or never"},
 			Field{Name: "strategy", Type: "string", Enum: []string{"rolling", "recreate"}, Help: "rolling (new copies first) or recreate (old ones go first)"},
 			Field{Name: "progressDeadlineSec", Type: "int", Help: "an update fails when no new copy is ready for this long (600)"},
 			Field{Name: "autoRollback", Type: "bool", Help: "go back to the last version that worked when an update fails (true)"},
-			Field{Name: "sleepAfterMin", Type: "int", Help: "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes through routes, steps and forwarded ports, not containers talking to each other"},
+			Field{Name: "sleepAfterMin", Type: "int", Help: "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes from outside, from steps and from forwarded ports, not containers talking to each other"},
 		),
-		Actions: append(append([]Action{}, podActions...),
+		Actions: append(append([]Action{}, containerActions...),
 			Action{Name: "revisions", Mode: ModeCall, Help: "its versions"},
 			Action{Name: "rollback", Mode: ModeCall, Write: true, Help: "go back to a version", Args: []Field{
 				{Name: "revision", Type: "int", Help: "the version (default: the one before)"},
 			}},
 		),
-		spec: reflect.TypeFor[DeploymentSpec](),
+		spec: reflect.TypeFor[ContainerSpec](),
 	},
 	{
 		Name: "service", Title: "Service", Create: true, Edit: true, Delete: true,
-		Help: "the stable name pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one, and one of your own reaches every deployment and pod with some labels",
+		Help: "one name for several containers: it reaches every container with some labels; a container with a port has one of its own (http://api:8080 inside the workspace)",
 		Fields: []Field{
-			{Name: "match", Type: "map", Help: "the labels of the deployments and pods it reaches (app=web)"},
-			{Name: "ports", Type: "strings", Help: "its ports: 80, or {port: 80, targetPort: 8080} to reach another port of the pods"},
-			{Name: "selector", Type: "string", Help: "the deployment or pod it comes with (deployment/api); only services that come with one"},
+			{Name: "match", Type: "map", Help: "the labels of the containers it reaches (app=web)"},
+			{Name: "ports", Type: "strings", Help: "its ports: 80, or {port: 80, targetPort: 8080} to reach another port of the containers"},
+			{Name: "selector", Type: "string", Help: "the container it comes with (container/api); only services that come with one"},
 		},
-		Actions: pick(podActions, "port-forward", "request", "events"),
+		Actions: pick(containerActions, "port-forward", "request", "events"),
 		spec:    reflect.TypeFor[ServiceSpec](),
 	},
 	{
@@ -378,7 +366,7 @@ var kinds = []*Kind{
 	},
 	{
 		Name: "volume", Title: "Volume", Create: true, Edit: true, Delete: true,
-		Help: "a folder that outlives the pods that use it",
+		Help: "a folder that outlives the containers that use it",
 		Fields: []Field{
 			{Name: "sizeMb", Type: "int", Help: "the most it may hold in MB (0: no limit); over it, what writes to the volume stops until it fits"},
 		},
@@ -402,7 +390,7 @@ var kinds = []*Kind{
 	},
 	{
 		Name: "secret", Title: "Secret", Create: true, Edit: true, Delete: true,
-		Help: "values kept encrypted (passwords, keys), given to pods as variables or files; shown by key, never by value",
+		Help: "values kept encrypted (passwords, keys), given to containers as variables or files; shown by key, never by value",
 		Fields: []Field{
 			{Name: "data", Type: "map", Help: "KEY=value pairs", WriteOnly: true},
 			{Name: "generate", Type: "strings", Help: "keys that get a random value (32 letters and digits) while they have none: a password nobody has to choose, see or write down"},
@@ -411,7 +399,7 @@ var kinds = []*Kind{
 	},
 	{
 		Name: "config", Title: "Config", Create: true, Edit: true, Delete: true,
-		Help: "values and files that are not secret, shared by pods as variables or files",
+		Help: "values and files that are not secret, shared by containers as variables or files",
 		Fields: []Field{
 			{Name: "data", Type: "map", Help: "KEY=value pairs (a value can be a whole file)"},
 		},
@@ -419,7 +407,7 @@ var kinds = []*Kind{
 	},
 	{
 		Name: "network", Title: "Network", Create: true, Delete: true,
-		Help:   "a private network: pods on it reach each other by name and the internet; default always exists",
+		Help:   "a private network: containers on it reach each other by name and the internet; default always exists",
 		Fields: []Field{},
 		spec:   reflect.TypeFor[NetworkSpec](),
 	},
@@ -486,6 +474,19 @@ func Kinds() []Kind {
 		out[i] = *k
 	}
 	return out
+}
+
+// gone are kinds of before, and how what they did is written now.
+var gone = map[string]string{
+	"pod":        "a pod is a container now: write kind: container (one copy is the default)",
+	"deployment": "a deployment is a container now: write kind: container, and copies instead of replicas",
+}
+
+// Gone says how to write what a kind of before did ("" when the name never
+// was one).
+func Gone(name string) string {
+	name = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), "s")
+	return gone[name]
 }
 
 // KindNames lists the kinds' names.

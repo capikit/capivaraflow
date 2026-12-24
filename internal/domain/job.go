@@ -23,7 +23,7 @@ type Job struct {
 	Command  []string          `json:"command,omitempty"`
 	Env      map[string]string `json:"env,omitempty"`
 	Volumes  []ServiceVolume   `json:"volumes,omitempty"`
-	// Network: as for a pod: default (the workspace's network), a
+	// Network: as for a copy: default (the workspace's network), a
 	// network's name, none, or host (system workspace only).
 	Network  string  `json:"network"`
 	MemoryMB int64   `json:"memoryMb,omitempty"`

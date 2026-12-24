@@ -14,15 +14,15 @@ func Reference() string {
 Every resource is a small YAML document: kind, name, an optional project and
 labels, then its fields. Several resources go in one file separated by ---.
 
-  kind: deployment
+  kind: container
   name: api
   image: ghcr.io/me/api:1.2
-  replicas: 2
-  ports: [8080]
+  port: 8080
+  copies: 2
   env:
     LOG_LEVEL: info
     DB_PASSWORD: {secret: db, key: password}
-  volumes: ["data:/var/lib/app"]        # volume:path[:ro]
+  volumes: [/var/lib/app]        # a volume of its own, or name:/path[:ro]
   ---
   kind: route
   name: api
@@ -34,12 +34,12 @@ labels, then its fields. Several resources go in one file separated by ---.
   capi export --kind infra    everything, as one file (secrets without values)
 
 The same verbs work for every kind: capi infra <kind> list|show|create|edit|delete.
-Changing replicas or the image is changing that field (capi infra deployment edit
-api --replicas 3); there is no other command for it, so apply never undoes
-an edit. A deployment or pod with ports gets a service of the same name; a
-route is the only way in from outside. Volumes, secrets, configs and networks
-are created first: using one that does not exist is an error. A Kubernetes
-style file (metadata.name, spec:) is read too.
+Changing the copies or the image is changing that field (capi infra container
+edit api --copies 3); there is no other command for it, so apply never undoes
+an edit. Other containers reach one at NAME:PORT; a route is the only way in
+from outside. Secrets, configs, networks and volumes given by name are created
+first: using one that does not exist is an error. A Kubernetes style file
+(metadata.name, spec:) is read too.
 `)
 	for _, k := range Kinds() {
 		b.WriteString("\n" + KindReference(k))

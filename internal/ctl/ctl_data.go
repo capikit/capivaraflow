@@ -721,7 +721,7 @@ func lowCodeAppsCmd() *cobra.Command {
 		Short:   "List low-code apps; print one as YAML, change who can open it or delete it",
 		Long: `Apps are pages of blocks bound to the workspace's tables and workflows,
 served at /apps/ID (a route gives one a public address). Create or change one with an "app:" file and
-capi apply (see: capi explain app). Containers (deployments, pods, jobs)
+capi apply (see: capi explain app). Containers and jobs
 are under capi infra.`,
 		Example: `  capi app
   capi app --project Finance

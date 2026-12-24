@@ -103,7 +103,7 @@ func TestContainersRESTAndMCP(t *testing.T) {
 	restWant(t, code, body, 200, `"kinds"`, `"failed":[]`)
 	out, err = mcp("infra_overview", map[string]any{})
 	restHas(t, out, err, `"containers"`)
-	out, err = mcp("infra_events", map[string]any{"kind": "deployment", "warnings": true, "limit": 5})
+	out, err = mcp("infra_events", map[string]any{"kind": "container", "warnings": true, "limit": 5})
 	restHas(t, out, err, `"events"`)
 	out, err = mcp("get_quota", map[string]any{})
 	restHas(t, out, err, "{")

@@ -15,7 +15,7 @@ import (
 )
 
 // Managed resources: a workflow declares infrastructure with one step per
-// resource ("infra.deployment", "infra.route"...). Publishing the workflow
+// resource ("infra.container", "infra.route"...). Publishing the workflow
 // makes the workspace match: what its steps declare is created or updated,
 // and what it declared before and no longer does is deleted, except volumes
 // and secrets, which hold data and are only let go (they then have no

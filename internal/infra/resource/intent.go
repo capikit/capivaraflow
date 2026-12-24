@@ -9,7 +9,7 @@ import (
 
 // Intents are the layer above the kinds: what a person wants to run ("an
 // API", "a database", "a site", "a scheduled task"), in a handful of plain
-// settings. Each one becomes the resources that do it (a deployment and
+// settings. Each one becomes the resources that do it (a container and
 // its route, a volume and a secret…), named after it and with the defaults
 // one would otherwise have to know. Nothing is hidden: the resources show
 // on the Infrastructure page as any other, managed by the workflow whose
@@ -165,7 +165,7 @@ func obj(kind, name string, spec map[string]any) Object {
 	return Object{Kind: kind, Name: name, Spec: spec}
 }
 
-// web is the deployment and route of something that answers HTTP.
+// web is the container and route of something that answers HTTP.
 func web(p intentValues, defaultHealth string) ([]Object, error) {
 	name := p.str("name")
 	port, err := p.positive("port")
@@ -184,7 +184,7 @@ func web(p intentValues, defaultHealth string) ([]Object, error) {
 	if err != nil {
 		return nil, err
 	}
-	spec := map[string]any{"image": p.str("image"), "replicas": copies, "ports": []any{port}, "memoryMb": mem}
+	spec := map[string]any{"image": p.str("image"), "copies": copies, "port": port, "memoryMb": mem}
 	if len(env) > 0 {
 		spec["env"] = env
 	}
@@ -198,7 +198,7 @@ func web(p intentValues, defaultHealth string) ([]Object, error) {
 		}
 		spec["health"] = map[string]any{"readiness": map[string]any{"path": health, "port": port}}
 	}
-	out := []Object{obj("deployment", name, spec)}
+	out := []Object{obj("container", name, spec)}
 	if domain := p.str("domain"); domain != "" {
 		out = append(out, obj("route", name, map[string]any{"host": domain, "to": map[string]any{"service": name, "port": port}}))
 	}
@@ -242,9 +242,9 @@ func DatabasePort(engine string) int { return databases[engine].port }
 
 var intents = []Intent{
 	{
-		Name: "api", Title: "Run an API", Icon: "server", Main: "deployment",
+		Name: "api", Title: "Run an API", Icon: "server", Main: "container",
 		Help:  "A program that answers HTTP, kept running: copies of an image, restarted when they stop, updated one by one, with an address when a domain is given.",
-		Makes: "a deployment NAME (with its service NAME) and, with a domain, a route NAME to it",
+		Makes: "a container NAME and, with a domain, a route NAME to it",
 		Params: []IntentParam{
 			{Name: "name", Label: "Name", Type: "string", Required: true, Help: "lower-case letters, digits and '-'; other steps and containers reach it at http://NAME:PORT"},
 			{Name: "image", Label: "Image", Type: "string", Required: true, Help: "the image to run, e.g. ghcr.io/me/api:1.2 or one built here (local/api)"},
@@ -258,9 +258,9 @@ var intents = []Intent{
 		expand: func(p intentValues) ([]Object, error) { return web(p, "") },
 	},
 	{
-		Name: "site", Title: "Run a site", Icon: "globe", Main: "deployment",
+		Name: "site", Title: "Run a site", Icon: "globe", Main: "container",
 		Help:  "A site at a domain: an image that serves pages, kept running, with HTTPS at its address.",
-		Makes: "a deployment NAME (with its service NAME) and a route NAME at the domain",
+		Makes: "a container NAME and a route NAME at the domain",
 		Params: []IntentParam{
 			{Name: "name", Label: "Name", Type: "string", Required: true, Help: "lower-case letters, digits and '-'"},
 			{Name: "image", Label: "Image", Type: "string", Required: true, Help: "the image that serves the site, e.g. one built here from its files (local/site)"},
@@ -274,9 +274,9 @@ var intents = []Intent{
 		expand: func(p intentValues) ([]Object, error) { return web(p, "/") },
 	},
 	{
-		Name: "database", Title: "Run a database", Icon: "database", Main: "deployment",
+		Name: "database", Title: "Run a database", Icon: "database", Main: "container",
 		Help:  "A database kept running, with its files in a volume and a password nobody has to choose: other containers of the workspace reach it by its name.",
-		Makes: "a volume NAME-data, a secret NAME with a generated key password (not for redis), and a deployment NAME (one copy, with its service NAME)",
+		Makes: "a volume NAME-data, a secret NAME with a generated key password (not for redis), and a container NAME",
 		Params: []IntentParam{
 			{Name: "name", Label: "Name", Type: "string", Required: true, Help: "lower-case letters, digits and '-'; it is the host name other containers use, and the database's name"},
 			{Name: "engine", Label: "Engine", Type: "options", Options: databaseEngines(), Default: "postgres"},
@@ -308,9 +308,9 @@ var intents = []Intent{
 				// major version and refuses a volume at the old place.
 				dir = "/var/lib/postgresql"
 			}
-			spec := map[string]any{"image": db.image + ":" + version, "replicas": 1, "strategy": "recreate", "ports": []any{db.port},
+			spec := map[string]any{"image": db.image + ":" + version, "strategy": "recreate", "port": db.port,
 				"volumes": []any{name + "-data:" + dir}, "memoryMb": mem}
-			out := []Object{obj("deployment", name, spec), obj("volume", name+"-data", map[string]any{"sizeMb": size})}
+			out := []Object{obj("container", name, spec), obj("volume", name+"-data", map[string]any{"sizeMb": size})}
 			if db.passwordEnv != "" {
 				spec["env"] = map[string]any{db.passwordEnv: map[string]any{"secret": name, "key": "password"}, db.nameEnv: strings.ReplaceAll(name, "-", "_")}
 				out = append(out, obj("secret", name, map[string]any{"generate": []any{"password"}}))

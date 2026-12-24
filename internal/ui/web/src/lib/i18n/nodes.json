@@ -3687,13 +3687,9 @@
     "um contêiner executado até o fim: quando pedido, em uma agenda ou por um fluxo",
     "un contenedor ejecutado hasta el final: cuando se pide, en un horario o desde un flujo"
   ],
-  "a folder that outlives the pods that use it": [
-    "uma pasta que dura mais que os pods que a usam",
-    "una carpeta que dura más que los pods que la usan"
-  ],
-  "a private network: pods on it reach each other by name and the internet; default always exists": [
-    "uma rede privada: os pods nela se acham pelo nome e chegam à internet; a default sempre existe",
-    "una red privada: los pods en ella se encuentran por nombre y llegan a internet; default siempre existe"
+  "a private network: containers on it reach each other by name and the internet; default always exists": [
+    "uma rede privada: os contêineres nela se acham pelo nome e chegam à internet; a default sempre existe",
+    "una red privada: los contenedores en ella se encuentran por nombre y llegan a internet; default siempre existe"
   ],
   "Action": [
     "Ação",
@@ -3711,10 +3707,6 @@
     "Config",
     "Config"
   ],
-  "copies of a pod kept running and replaced a few at a time on every change; comes with a service of the same name": [
-    "cópias de um pod mantidas no ar e trocadas aos poucos a cada mudança; vem com um service de mesmo nome",
-    "copias de un pod mantenidas en marcha y reemplazadas de a poco en cada cambio; viene con un service del mismo nombre"
-  ],
   "Creates, lists or removes networks of a Docker host, and attaches its containers to them.": [
     "Cria, lista ou remove redes de um Docker host e conecta os contêineres dele a elas.",
     "Crea, lista o elimina redes de un Docker host y conecta sus contenedores a ellas."
@@ -3730,10 +3722,6 @@
   "Declares a resource of this workflow: publishing the workflow creates or updates it; removing this step keeps it, with no owner (data is never deleted with a workflow).": [
     "Declara um recurso deste fluxo: publicar o fluxo cria ou atualiza o recurso; remover este passo o mantém, sem dono (dados nunca são apagados junto com um fluxo).",
     "Declara un recurso de este flujo: publicar el flujo lo crea o actualiza; quitar este paso lo conserva, sin dueño (los datos nunca se borran junto con un flujo)."
-  ],
-  "Deployment": [
-    "Deployment",
-    "Deployment"
   ],
   "Docker host": [
     "Docker host",
@@ -3759,10 +3747,6 @@
     "Docker host: volume",
     "Docker host: volumen"
   ],
-  "Does an action of a resource during a run: restart a deployment after a new image is built, roll it back, run a job, read its events.": [
-    "Faz uma ação de um recurso durante uma execução: reiniciar um deployment depois que uma imagem nova é construída, voltar a versão, rodar um job, ler os eventos.",
-    "Hace una acción de un recurso durante una ejecución: reiniciar un deployment después de construir una imagen nueva, volver a una versión, ejecutar un job, leer sus eventos."
-  ],
   "Domain": [
     "Domínio",
     "Dominio"
@@ -3778,14 +3762,6 @@
   "Kind": [
     "Tipo",
     "Tipo"
-  ],
-  "one container kept running (or run until it ends); a deployment's pods are listed here too": [
-    "um contêiner mantido no ar (ou executado até terminar); os pods de um deployment também aparecem aqui",
-    "un contenedor mantenido en marcha (o ejecutado hasta que termine); los pods de un deployment también aparecen aquí"
-  ],
-  "Pod": [
-    "Pod",
-    "Pod"
   ],
   "restart, rollback, stop, start, run (a job), revisions, events… (capi explain infrastructure lists each kind's actions)": [
     "restart, rollback, stop, start, run (um job), revisions, events… (capi explain infrastructure lista as ações de cada tipo)",
@@ -3803,17 +3779,13 @@
     "Roda e administra contêineres no Docker de outra máquina (uma conexão de Docker host), fora da infraestrutura do próprio capivaraflow: rodar (criar ou atualizar), iniciar, parar, reiniciar, remover, logs, listar.",
     "Ejecuta y administra contenedores en el Docker de otra máquina (una conexión de Docker host), fuera de la infraestructura del propio capivaraflow: ejecutar (crear o actualizar), iniciar, detener, reiniciar, eliminar, logs, listar."
   ],
-  "the stable name pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one, and one of your own reaches every deployment and pod with some labels": [
-    "o nome fixo pelo qual os pods são alcançados (http://api:8080 dentro do workspace); todo deployment e pod com portas tem um, e um seu alcança todo deployment e pod com certos rótulos",
-    "el nombre fijo por el que se llega a los pods (http://api:8080 dentro del workspace); todo deployment y pod con puertos tiene uno, y uno propio alcanza todo deployment y pod con ciertas etiquetas"
+  "values and files that are not secret, shared by containers as variables or files": [
+    "valores e arquivos que não são secretos, usados pelos contêineres como variáveis ou arquivos",
+    "valores y archivos que no son secretos, usados por los contenedores como variables o archivos"
   ],
-  "values and files that are not secret, shared by pods as variables or files": [
-    "valores e arquivos que não são secretos, usados pelos pods como variáveis ou arquivos",
-    "valores y archivos que no son secretos, usados por los pods como variables o archivos"
-  ],
-  "values kept encrypted (passwords, keys), given to pods as variables or files; shown by key, never by value": [
-    "valores guardados criptografados (senhas, chaves), entregues aos pods como variáveis ou arquivos; mostrados pela chave, nunca pelo valor",
-    "valores guardados cifrados (contraseñas, claves), entregados a los pods como variables o archivos; se muestran por clave, nunca por valor"
+  "values kept encrypted (passwords, keys), given to containers as variables or files; shown by key, never by value": [
+    "valores guardados criptografados (senhas, chaves), entregues aos contêineres como variáveis ou arquivos; mostrados pela chave, nunca pelo valor",
+    "valores guardados cifrados (contraseñas, claves), entregados a los contenedores como variables o archivos; se muestran por clave, nunca por valor"
   ],
   "A command in a container that runs to the end: on a schedule, or when asked (the Infrastructure action step, or by hand).": [
     "Um comando num contêiner que roda até o fim: numa agenda, ou quando pedido (pela etapa Ação de infraestrutura, ou à mão).",
@@ -3966,5 +3938,21 @@
   "Firewall": [
     "Firewall",
     "Firewall"
+  ],
+  "Does an action of a resource during a run: restart a container after a new image is built, roll it back, run a job, read its events.": [
+    "Faz uma ação de um recurso durante uma execução: reiniciar um contêiner depois de construir uma imagem nova, voltar uma versão, rodar um job, ler os eventos.",
+    "Hace una acción de un recurso durante una ejecución: reiniciar un contenedor después de construir una imagen nueva, volver una versión, ejecutar un job, leer sus eventos."
+  ],
+  "a folder that outlives the containers that use it": [
+    "uma pasta que continua existindo depois dos contêineres que a usam",
+    "una carpeta que sigue existiendo después de los contenedores que la usan"
+  ],
+  "a program kept running, in one or more copies replaced a few at a time on every change; others reach it at NAME:PORT, and a domain leads people to it": [
+    "um programa mantido rodando, em uma ou mais cópias trocadas aos poucos a cada mudança; os outros chegam a ele por NOME:PORTA, e um domínio leva as pessoas até ele",
+    "un programa que se mantiene en marcha, en una o más copias reemplazadas de a poco en cada cambio; los demás llegan a él por NOMBRE:PUERTO, y un dominio lleva a las personas hasta él"
+  ],
+  "one name for several containers: it reaches every container with some labels; a container with a port has one of its own (http://api:8080 inside the workspace)": [
+    "um nome para vários contêineres: alcança todo contêiner com certos rótulos; um contêiner com porta já tem o seu (http://api:8080 dentro do workspace)",
+    "un nombre para varios contenedores: alcanza todo contenedor con ciertas etiquetas; un contenedor con puerto ya tiene el suyo (http://api:8080 dentro del workspace)"
   ]
 }

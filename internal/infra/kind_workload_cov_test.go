@@ -14,23 +14,23 @@ import (
 	"capivaraflow/internal/infra/resource"
 )
 
-// A deployment's copy that ended shows as failed, with the reason.
-func TestDeploymentReplicaExited(t *testing.T) {
+// A container whose copy keeps ending says so, with the reason.
+func TestWorkloadCopyExited(t *testing.T) {
 	m := workloadManager(t)
 	ctx := context.Background()
 	ws := domain.SystemWorkspaceID
 	spec := map[string]any{"image": containertest.Image, "command": []any{"/bin/app", "exit"}}
-	if _, err := m.Create(ctx, ws, resource.Object{Kind: "deployment", Name: "crash", Spec: spec}, Opts{}); err != nil {
+	if _, err := m.Create(ctx, ws, resource.Object{Kind: "container", Name: "crash", Spec: spec}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "an exited copy", 60*time.Second, func() bool {
-		pods, err := m.List(ctx, ws, "pod", "")
+		o, err := m.Get(ctx, ws, "container", "crash")
 		if err != nil {
 			return false
 		}
-		for _, p := range pods {
-			if p.Meta != nil && p.Meta.Owner == "deployment/crash" && p.Status.State == resource.StateFailed && p.Status.Reason == "Exited" {
-				return true
+		for _, r := range replicas(t, m, ws, "crash") {
+			if r.State == "exited" && r.ExitCode == 7 {
+				return o.Status.State != resource.StateReady && o.Status.Message != ""
 			}
 		}
 		return false
@@ -38,7 +38,7 @@ func TestDeploymentReplicaExited(t *testing.T) {
 }
 
 // A service of one's own tries every workload it reaches, by their ready
-// pods, and gives the last error when none answers.
+// copies, and gives the last error when none answers.
 func TestLabelServiceDialTriesEveryWorkload(t *testing.T) {
 	m := workloadManager(t)
 	ctx := context.Background()
@@ -55,8 +55,8 @@ func TestLabelServiceDialTriesEveryWorkload(t *testing.T) {
 	l.Close()
 	ws := domain.SystemWorkspaceID
 	for _, name := range []string{"a", "b"} {
-		spec := map[string]any{"image": containertest.Image, "command": []any{"/bin/app", "trap", "15", "0"}, "ports": []any{port}, "network": "host"}
-		if _, err := m.Create(ctx, ws, resource.Object{Kind: "pod", Name: name, Labels: map[string]string{"app": "web"}, Spec: spec}, Opts{}); err != nil {
+		spec := map[string]any{"image": containertest.Image, "command": []any{"/bin/app", "trap", "15", "0"}, "port": []any{port}, "network": "host"}
+		if _, err := m.Create(ctx, ws, resource.Object{Kind: "container", Name: name, Labels: map[string]string{"app": "web"}, Spec: spec}, Opts{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -65,8 +65,8 @@ func TestLabelServiceDialTriesEveryWorkload(t *testing.T) {
 	if _, err := m.Create(ctx, ws, svc, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	waitState(t, m, ws, "pod", "a", resource.StateReady)
-	waitState(t, m, ws, "pod", "b", resource.StateReady)
+	waitState(t, m, ws, "container", "a", resource.StateReady)
+	waitState(t, m, ws, "container", "b", resource.StateReady)
 	for range 20 {
 		conn, err := m.Workloads().DialService(ctx, ws, "web", 80)
 		if err == nil {

@@ -6,13 +6,13 @@ import (
 	"strings"
 )
 
-// Helper is one more container in a pod: it shares the pod's network (it
+// Helper is one more program beside a container: it shares its network (it
 // reaches the main container on localhost, and the other way around),
 // hostname and processes' view, and the volumes both name. A helper that
 // runs once (Once) runs to the end before the main container starts, in
 // the order written, and must end well (exit code 0); the others run beside
-// it the whole time, and one that ends ends the pod, which is then replaced
-// like any pod that ends.
+// it the whole time, and one that ends ends the copy, which is then replaced
+// like any copy that ends.
 type Helper struct {
 	Name    string            `json:"name"`
 	Image   string            `json:"image"`
@@ -22,7 +22,7 @@ type Helper struct {
 	Once    bool              `json:"once,omitempty"`
 }
 
-// MaxHelpers is how many helpers a pod may have.
+// MaxHelpers is how many helpers a copy may have.
 const MaxHelpers = 4
 
 var (
@@ -30,7 +30,7 @@ var (
 	envKeyRe     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
-// normalizeHelpers checks a pod's helpers.
+// normalizeHelpers checks a copy's helpers.
 func normalizeHelpers(workspaceID, network string, hs []Helper) ([]Helper, error) {
 	if len(hs) == 0 {
 		return nil, nil

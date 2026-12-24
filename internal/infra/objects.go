@@ -34,13 +34,14 @@ const (
 func (m *Manager) ops(kind string) (desk.Ops, *resource.Kind, error) {
 	k := resource.KindOf(kind)
 	if k == nil {
+		if now := resource.Gone(kind); now != "" {
+			return nil, nil, domain.Invalid("kind", now)
+		}
 		return nil, nil, domain.Invalid("kind", fmt.Sprintf("unknown kind %q; use one of %s", kind, strings.Join(resource.KindNames(), ", ")))
 	}
 	switch k.Name {
-	case "pod":
-		return m.Workloads().Pods(), k, nil
-	case "deployment":
-		return m.Workloads().Deployments(), k, nil
+	case "container":
+		return m.Workloads().Containers(), k, nil
 	case "service":
 		return m.Workloads().Services(), k, nil
 	case "route":
@@ -294,7 +295,7 @@ func applyOrder(kind string) int {
 		return 0
 	case "image", "build":
 		return 1
-	case "pod", "deployment", "job":
+	case "container", "job":
 		return 2
 	case "service":
 		return 3
@@ -625,7 +626,7 @@ func checkArgs(a resource.Action, args map[string]any) error {
 }
 
 // Export writes a workspace's objects (of a kind, or one) as a file to
-// apply elsewhere: no status, no secret values, nothing a deployment owns.
+// apply elsewhere: no status, no secret values, nothing a container owns.
 func (m *Manager) Export(ctx context.Context, ws, kind, name string) ([]byte, error) {
 	var objs []resource.Object
 	kinds := resource.KindNames()

@@ -1,5 +1,5 @@
 // Package resource is capivaraflow's infrastructure model as every interface
-// sees it: the kinds of resources (pod, deployment, service, route, domain, job,
+// sees it: the kinds of resources (container, service, route, domain, job,
 // volume, secret, config, network, image, build), the one shape an object has
 // in the REST API, YAML files, the CLI, MCP and the assistant, the verbs and
 // actions each kind takes, and how a change is merged and compared.
@@ -30,7 +30,7 @@ import (
 // under a key, in YAML and JSON); Status and Meta are reported by the
 // server and ignored when an object is written.
 //
-//	kind: deployment
+//	kind: container
 //	name: api
 //	project: Web shop
 //	image: api:1.2
@@ -51,7 +51,7 @@ type Meta struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	CreatedBy string    `json:"createdBy,omitempty"`
 	// Owner is the object this one belongs to and goes away with (a
-	// deployment's pods and service): "deployment/api".
+	// container's copies and service): "container/api".
 	Owner string `json:"owner,omitempty"`
 	// ManagedBy is the workflow node that declares the object; changing it
 	// anywhere else is refused (see Managed).

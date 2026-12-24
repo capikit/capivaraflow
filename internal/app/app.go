@@ -274,11 +274,11 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if ports, err := routing.ParseTCPPorts(cfg.TCPPorts); err == nil {
 		im.TCPPorts = ports
 	}
-	// Pods and jobs read secrets and configs through the manager.
+	// Containers and jobs read secrets and configs through the manager.
 	runCfg.UseSources(im.Workloads())
 	if orch != nil {
 		// Routes reach services of one's own (chosen by label) through the
-		// manager, and new pods are found by those services' names.
+		// manager, and new copies are found by those services' names.
 		routes.SetDialer(im.Workloads())
 		orch.UseAliases(func(s domain.Service) []string { return im.Workloads().ServiceAliases(context.Background(), s) })
 	}

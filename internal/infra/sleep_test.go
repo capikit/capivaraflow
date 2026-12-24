@@ -14,10 +14,10 @@ import (
 	"capivaraflow/internal/orchestrator"
 )
 
-// A deployment with sleepAfterMin shows as idle ("Asleep") once nobody
+// A container with sleepAfterMin shows as idle ("Asleep") once nobody
 // reaches it, keeps its route ready, and wakes for a connection that comes
 // by its own service or by a service that finds it by labels. The setting
-// is a field like any other: edited alone, it is kept; a pod refuses it.
+// is a field like any other: edited alone, it is kept; a copy refuses it.
 func TestDeploymentSleepSetting(t *testing.T) {
 	m := workloadManager(t)
 	orchestrator.SleepUnit = 500 * time.Millisecond
@@ -25,7 +25,7 @@ func TestDeploymentSleepSetting(t *testing.T) {
 	ctx := context.Background()
 	ws := domain.SystemWorkspaceID
 
-	dep := resource.Object{Kind: "deployment", Name: "nap", Labels: map[string]string{"app": "nap"}, Spec: serveSpec(map[string]any{"sleepAfterMin": 2})}
+	dep := resource.Object{Kind: "container", Name: "nap", Labels: map[string]string{"app": "nap"}, Spec: serveSpec(map[string]any{"sleepAfterMin": 2})}
 	if _, err := m.Create(ctx, ws, dep, Opts{}); err != nil {
 		t.Fatal(err)
 	}
@@ -39,19 +39,19 @@ func TestDeploymentSleepSetting(t *testing.T) {
 	}
 	asleep := func() {
 		t.Helper()
-		o := waitState(t, m, ws, "deployment", "nap", resource.StateIdle)
+		o := waitState(t, m, ws, "container", "nap", resource.StateIdle)
 		if o.Status.Reason != "Asleep" {
 			t.Fatalf("status: %+v", o.Status)
 		}
 	}
 	asleep()
 	if r, _ := m.Get(ctx, ws, "route", "nap"); r.Status.State != resource.StateReady {
-		t.Fatalf("the route of a sleeping deployment: %+v", r.Status)
+		t.Fatalf("the route of a sleeping container: %+v", r.Status)
 	}
-	// Its services say asleep, not "no pod is ready": nothing is wrong.
+	// Its services say asleep, not "no copy is ready": nothing is wrong.
 	for _, name := range []string{"nap", "naps"} {
 		if sv, err := m.Get(ctx, ws, "service", name); err != nil || sv.Status.State != resource.StateIdle || sv.Status.Reason != "Asleep" {
-			t.Fatalf("service %s of a sleeping deployment: %+v %v", name, sv.Status, err)
+			t.Fatalf("service %s of a sleeping container: %+v %v", name, sv.Status, err)
 		}
 	}
 	answers := func(service string, port int) {
@@ -73,19 +73,19 @@ func TestDeploymentSleepSetting(t *testing.T) {
 	answers("nap", 8080)
 	asleep()
 	answers("naps", 80) // found by labels while it sleeps
-	if o, _ := m.Get(ctx, ws, "deployment", "nap"); o.Status.State == resource.StateIdle {
+	if o, _ := m.Get(ctx, ws, "container", "nap"); o.Status.State == resource.StateIdle {
 		t.Fatalf("still asleep after a connection: %+v", o.Status)
 	}
 
 	// Edited alone, the setting is stored and shown.
-	if _, err := m.Edit(ctx, ws, "deployment", "nap", resource.Object{Spec: map[string]any{"sleepAfterMin": 45}}, Opts{}); err != nil {
+	if _, err := m.Edit(ctx, ws, "container", "nap", resource.Object{Spec: map[string]any{"sleepAfterMin": 45}}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	if o, _ := m.Get(ctx, ws, "deployment", "nap"); fmt.Sprint(o.Spec["sleepAfterMin"]) != "45" {
+	if o, _ := m.Get(ctx, ws, "container", "nap"); fmt.Sprint(o.Spec["sleepAfterMin"]) != "45" {
 		t.Fatalf("sleepAfterMin after the edit: %v", o.Spec["sleepAfterMin"])
 	}
-	pod := resource.Object{Kind: "pod", Name: "solo", Spec: serveSpec(map[string]any{"sleepAfterMin": 5})}
-	if _, err := m.Create(ctx, ws, pod, Opts{}); err == nil {
-		t.Fatal("a pod took sleepAfterMin")
+	ends := resource.Object{Kind: "container", Name: "solo", Spec: serveSpec(map[string]any{"sleepAfterMin": 5, "restart": "never"})}
+	if _, err := m.Create(ctx, ws, ends, Opts{}); err == nil {
+		t.Fatal("a container that ends took sleepAfterMin")
 	}
 }

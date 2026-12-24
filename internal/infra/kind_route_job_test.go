@@ -191,8 +191,8 @@ func TestRouteToService(t *testing.T) {
 	if fmt.Sprint(to["port"]) != "8080" || to["service"] != "api" {
 		t.Fatalf("to: %+v", to)
 	}
-	// Nothing runs: no pod is ready to answer.
-	if got.Status.State != resource.StateProgressing || got.Status.Reason != "NoReadyPods" {
+	// Nothing runs: no copy is ready to answer.
+	if got.Status.State != resource.StateProgressing || got.Status.Reason != "NoReadyCopies" {
 		t.Fatalf("status: %+v", got.Status)
 	}
 	// Checking needs the router.

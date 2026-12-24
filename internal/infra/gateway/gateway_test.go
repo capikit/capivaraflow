@@ -92,7 +92,7 @@ func TestRouteSaysWhetherItsServiceAnswers(t *testing.T) {
 	if got := state("web"); got != resource.StateReady+" " {
 		t.Errorf("two copies answer: %q", got)
 	}
-	if got := state("worker"); got != resource.StateProgressing+" NoReadyPods" {
+	if got := state("worker"); got != resource.StateProgressing+" NoReadyCopies" {
 		t.Errorf("no copy answers: %q", got)
 	}
 	delete(svcs, "web")

@@ -46,9 +46,9 @@ func TestIntentStepsTellHowToReachWhatTheyRun(t *testing.T) {
 	}
 
 	infra := &fakeInfra{objs: map[string]resource.Object{
-		"deployment/shop-db": {Kind: "deployment", Name: "shop-db", Status: &resource.Status{State: "ready", Summary: "1/1"}},
-		"deployment/shop":    {Kind: "deployment", Name: "shop"},
-		"job/nightly":        {Kind: "job", Name: "nightly", Status: &resource.Status{State: "idle"}},
+		"container/shop-db": {Kind: "container", Name: "shop-db", Status: &resource.Status{State: "ready", Summary: "1/1"}},
+		"container/shop":    {Kind: "container", Name: "shop"},
+		"job/nightly":       {Kind: "job", Name: "nightly", Status: &resource.Status{State: "idle"}},
 	}}
 	out, err := runIntent(intentNode(t, "run.database"), infra, map[string]any{"name": "shop-db"})
 	if err != nil {

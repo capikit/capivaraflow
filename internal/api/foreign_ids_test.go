@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"image"
@@ -114,10 +113,8 @@ func (f *ctlFixture) tenant(t *testing.T, name string, u *domain.User) *tenant {
 		}
 	}
 	x.ids["/volumes/{vol}"] = name + "-volume"
-	for _, kind := range []string{domain.KindPod, ""} { // a pod and a deployment
-		if _, _, err := f.st.SaveService(ctx, domain.Service{Kind: kind, WorkspaceID: ws.ID, Name: name + "-" + cmp.Or(kind, "deployment"), Image: "example.com/app:1", Network: "default", Replicas: 1, Restart: "always", Stopped: true}); err != nil {
-			t.Fatal(err)
-		}
+	if _, _, err := f.st.SaveService(ctx, domain.Service{WorkspaceID: ws.ID, Name: name + "-container", Image: "example.com/app:1", Network: "default", Replicas: 1, Restart: "always", Stopped: true}); err != nil {
+		t.Fatal(err)
 	}
 	return x
 }
@@ -184,8 +181,8 @@ func TestObjectsStayInTheirWorkspace(t *testing.T) {
 		}
 		var tries []string
 		if strings.HasPrefix(path, "/infra/{kind}/") {
-			for kind, action := range map[string]string{"secret": "detach", "config": "detach", "volume": "files", "network": "detach", "route": "check", "pod": "restart", "deployment": "restart"} {
-				// Only pods and deployments have what runs inside.
+			for kind, action := range map[string]string{"secret": "detach", "config": "detach", "volume": "files", "network": "detach", "route": "check", "container": "restart"} {
+				// Only containers have what runs inside.
 				if inside := path[strings.LastIndex(path, "/"):]; (inside == "/logs" || inside == "/exec" || inside == "/shell" || inside == "/port-forward") && action != "restart" {
 					continue
 				}
@@ -245,7 +242,7 @@ func snapshot(t *testing.T, f *ctlFixture, x *tenant) string {
 	t.Helper()
 	var all strings.Builder
 	for _, p := range []string{"/projects", "/credentials", "/providers", "/workflows", "/executions", "/apps", "/rooms", "/rooms/" + x.ids["/rooms/{rid}"], "/tables",
-		"/tables/" + x.ids["/tables/{table}"] + "/rows", "/media", "/members", "/infra/secret", "/infra/config", "/infra/volume", "/infra/network", "/infra/route", "/infra/pod", "/infra/deployment"} {
+		"/tables/" + x.ids["/tables/{table}"] + "/rows", "/media", "/members", "/infra/secret", "/infra/config", "/infra/volume", "/infra/network", "/infra/route", "/infra/container"} {
 		code, b := x.call(t, f.server, "GET", p, nil)
 		if code != http.StatusOK || !strings.Contains(string(b), x.secret) && p != "/members" {
 			t.Fatalf("GET %s: %d %s", p, code, b)

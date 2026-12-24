@@ -21,11 +21,11 @@ func TestUnknownFieldsGoLast(t *testing.T) {
 
 // Status and meta in a file use the API's names and leave empty ones out.
 func TestStatusYAMLUsesAPINames(t *testing.T) {
-	out, err := EncodeYAML(Object{Kind: "volume", Name: "data", Status: &Status{State: StateReady}, Meta: &Meta{Owner: "deployment/x"}})
+	out, err := EncodeYAML(Object{Kind: "volume", Name: "data", Status: &Status{State: StateReady}, Meta: &Meta{Owner: "container/x"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "state: ready") || !strings.Contains(string(out), "owner: deployment/x") || strings.Contains(string(out), "reason") || strings.Contains(string(out), "managedby") {
+	if !strings.Contains(string(out), "state: ready") || !strings.Contains(string(out), "owner: container/x") || strings.Contains(string(out), "reason") || strings.Contains(string(out), "managedby") {
 		t.Fatalf("%s", out)
 	}
 }
@@ -52,10 +52,10 @@ func TestDecodeChecks(t *testing.T) {
 // A value a spec type's own reader refuses names its field, and a nested
 // unknown key gets no list of the kind's fields.
 func TestSpecErrorsNameTheField(t *testing.T) {
-	var spec DeploymentSpec
-	err := DecodeSpec(Object{Kind: "deployment", Spec: map[string]any{"image": "x", "ports": []any{"http"}}}, &spec)
+	var spec ContainerSpec
+	err := DecodeSpec(Object{Kind: "container", Spec: map[string]any{"image": "x", "port": []any{"http"}}}, &spec)
 	var ve *domain.ValidationError
-	if !errors.As(err, &ve) || ve.Field != "ports" {
+	if !errors.As(err, &ve) || ve.Field != "port" {
 		t.Fatalf("%#v", err)
 	}
 	var rs RouteSpec
@@ -71,15 +71,15 @@ func TestSpecErrorsNameTheField(t *testing.T) {
 
 // The changes of an edit need not say their kind.
 func TestDecodeAs(t *testing.T) {
-	objs, err := DecodeAs([]byte("replicas: 3\n"), "deployment")
-	if err != nil || objs[0].Kind != "deployment" || objs[0].Spec["replicas"] != 3 {
+	objs, err := DecodeAs([]byte("copies: 3\n"), "container")
+	if err != nil || objs[0].Kind != "container" || objs[0].Spec["copies"] != 3 {
 		t.Fatalf("%+v %v", objs, err)
 	}
-	objs, err = DecodeAs([]byte(`[{"replicas": 3}]`), "deployment")
-	if err != nil || objs[0].Kind != "deployment" {
+	objs, err = DecodeAs([]byte(`[{"copies": 3}]`), "container")
+	if err != nil || objs[0].Kind != "container" {
 		t.Fatalf("%+v %v", objs, err)
 	}
-	if _, err := Decode([]byte("replicas: 3\n")); err == nil {
+	if _, err := Decode([]byte("copies: 3\n")); err == nil {
 		t.Fatal("no kind")
 	}
 }
@@ -95,7 +95,7 @@ func TestFieldSections(t *testing.T) {
 			}
 			seen[f.Section] = true
 		}
-		runs := k.Name == "pod" || k.Name == "deployment" || k.Name == "job"
+		runs := k.Name == "container" || k.Name == "job"
 		if !runs && len(seen) > 1 {
 			t.Errorf("%s: sections %v", k.Name, seen)
 		}
@@ -103,8 +103,8 @@ func TestFieldSections(t *testing.T) {
 			t.Errorf("%s has no run section: %v", k.Name, seen)
 		}
 	}
-	d := KindOf("deployment")
-	if f, _ := d.Field("replicas"); f.Section != "general" {
+	d := KindOf("container")
+	if f, _ := d.Field("copies"); f.Section != "general" {
 		t.Fatal(f)
 	}
 	if f, _ := d.Field("strategy"); f.Section != "rollout" {

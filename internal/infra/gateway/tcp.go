@@ -57,7 +57,7 @@ func (g *Desk) checkTCP(ctx context.Context, rt domain.Route) (Check, error) {
 }
 
 // tcpRouteObject is a tcp route as the catalog shows it: ready when its
-// port is open and the service has a ready pod.
+// port is open and the service has a ready copy.
 func (g *Desk) tcpRouteObject(ctx context.Context, rt domain.Route, spec resource.RouteSpec) resource.Object {
 	status := &resource.Status{State: resource.StateReady, Summary: fmt.Sprintf(":%d → %s:%d", rt.ListenPort, rt.Service, rt.Port)}
 	if g.services != nil {

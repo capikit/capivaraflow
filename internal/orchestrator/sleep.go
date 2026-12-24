@@ -9,7 +9,7 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// Sleeping when idle (a deployment's sleepAfterMin). An application nobody
+// Sleeping when idle (a container's sleepAfterMin). An application nobody
 // has reached for that long is scaled to no copies, and the next connection
 // that comes for it through capivaraflow (a route, a step, a published
 // port, a port-forward) wakes it: the copies are made again and the
@@ -25,7 +25,7 @@ import (
 // SleepUnit is what sleepAfterMin counts in (tests shorten it, like MinReady).
 var (
 	wakeWait = 90 * time.Second
-	// wakeDialWait is how long a connection to a deployment that sleeps
+	// wakeDialWait is how long a connection to a container that sleeps
 	// keeps trying while its copy does not take connections yet.
 	wakeDialWait = 10 * time.Second
 	SleepUnit    = time.Minute
@@ -99,7 +99,7 @@ func (o *Orchestrator) sleeps(st *state, now time.Time, running int) bool {
 
 // used notes a connection for the service and wakes it when it sleeps. It
 // reports whether the connection should wait for a copy: only while one
-// is being woken, so a deployment that is simply broken answers at once.
+// is being woken, so a container that is simply broken answers at once.
 func (o *Orchestrator) used(st *state) (wait bool) {
 	o.mu.Lock()
 	s := &st.sleep

@@ -80,7 +80,7 @@ func newInfraCtx(n nodes.Node, in nodes.Infra, params map[string]any, items ...d
 }
 
 func TestDeclareStepWithoutInfraFails(t *testing.T) {
-	n := infraNode(t, "infra.deployment")
+	n := infraNode(t, "infra.container")
 	_, err := n.Execute(newInfraCtx(n, nil, nil))
 	if err == nil || !strings.Contains(err.Error(), "unavailable") {
 		t.Fatalf("err = %v, want infrastructure unavailable", err)
@@ -226,13 +226,13 @@ func TestInfraActionActsPerItemAndAudits(t *testing.T) {
 	}
 	for i, name := range []string{"api", "web"} {
 		it := res["main"][i]
-		if it["kind"] != "deployment" || it["name"] != name || it["action"] != "rollback" || it["revision"] != 3 || it["ok"] != true {
+		if it["kind"] != "container" || it["name"] != name || it["action"] != "rollback" || it["revision"] != 3 || it["ok"] != true {
 			t.Fatalf("item %d = %v", i, it)
 		}
-		if in.acts[i] != "ws|wf1|deployment/"+name+"|rollback" || in.args[i]["revision"] != 3 {
+		if in.acts[i] != "ws|wf1|container/"+name+"|rollback" || in.args[i]["revision"] != 3 {
 			t.Fatalf("act %d = %s %v", i, in.acts[i], in.args[i])
 		}
-		if c.audits[i] != "infra.rollback deployment/"+name {
+		if c.audits[i] != "infra.rollback container/"+name {
 			t.Fatalf("audit %d = %s", i, c.audits[i])
 		}
 	}
@@ -256,10 +256,10 @@ func TestInfraActionNonObjectResult(t *testing.T) {
 
 func TestInfraActionError(t *testing.T) {
 	n := infraNode(t, "infra.action")
-	in := &fakeInfra{actErr: errors.New("deployment \"api\" not found")}
+	in := &fakeInfra{actErr: errors.New("container \"api\" not found")}
 	c := newInfraCtx(n, in, map[string]any{"name": "api", "action": "restart"})
 	_, err := n.Execute(c)
-	if err == nil || err.Error() != `deployment "api" not found` {
+	if err == nil || err.Error() != `container "api" not found` {
 		t.Fatalf("err = %v", err)
 	}
 	if len(c.audits) != 0 {

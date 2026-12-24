@@ -30,8 +30,8 @@ const (
 type secretKind struct{ m *Desk }
 type configKind struct{ m *Desk }
 
-// users lists the pods, deployments and jobs whose definition uses
-// something ("pod/web"), found by test.
+// users lists the containers and jobs whose definition uses
+// something ("container/web"), found by test.
 func (m *Desk) users(ctx context.Context, ws string, test func(network string, vols []domain.ServiceVolume, refs []string) bool) ([]string, error) {
 	var out []string
 	if m.orch != nil {
@@ -40,8 +40,8 @@ func (m *Desk) users(ctx context.Context, ws string, test func(network string, v
 			return nil, err
 		}
 		for _, s := range svcs {
-			if ref := workloadKind(s) + "/" + s.Name; test(s.Network, withHelperVolumes(s.Volumes, s.Helpers), s.Secrets()) && !desk.Dropped(ctx, ref) {
-				out = append(out, ref)
+			if by := ref(s); test(s.Network, withHelperVolumes(s.Volumes, s.Helpers), s.Secrets()) && !desk.Dropped(ctx, by) {
+				out = append(out, by)
 			}
 		}
 	}
@@ -58,7 +58,7 @@ func (m *Desk) users(ctx context.Context, ws string, test func(network string, v
 	return out, nil
 }
 
-// withHelperVolumes is every volume a pod mounts, its helpers' too.
+// withHelperVolumes is every volume a container mounts, its helpers' too.
 func withHelperVolumes(vols []domain.ServiceVolume, hs []domain.Helper) []domain.ServiceVolume {
 	if len(hs) == 0 {
 		return vols
@@ -83,7 +83,7 @@ func (m *Desk) MountingVolumes(ctx context.Context, ws string) (map[string][]str
 	if m.orch != nil {
 		svcs, _ := m.orch.List(ctx, ws, "")
 		for _, s := range svcs {
-			add(workloadKind(s)+"/"+s.Name, withHelperVolumes(s.Volumes, s.Helpers))
+			add(ref(s), withHelperVolumes(s.Volumes, s.Helpers))
 		}
 	}
 	jobs, err := m.store.Jobs(ctx, ws)
@@ -93,7 +93,7 @@ func (m *Desk) MountingVolumes(ctx context.Context, ws string) (map[string][]str
 	return out, err
 }
 
-// UsingNetwork lists the pods, deployments and jobs on a network.
+// UsingNetwork lists the containers and jobs on a network.
 func (m *Desk) UsingNetwork(ctx context.Context, ws, name string) ([]string, error) {
 	return m.users(ctx, ws, func(n string, _ []domain.ServiceVolume, _ []string) bool { return n == name })
 }
@@ -153,7 +153,7 @@ func (m *Desk) secretData(ctx context.Context, r store.InfraResource) (map[strin
 	return data, nil
 }
 
-// Source reads a secret or config for the pods that use it
+// Source reads a secret or config for the containers that use it
 // (runconfig.Sources).
 func (m *Desk) Source(ctx context.Context, ws, kind, name string) (runconfig.Source, error) {
 	if kind != "secret" && kind != "config" {
@@ -476,7 +476,7 @@ func (k configKind) Remove(ctx context.Context, ws string, obj resource.Object, 
 }
 
 // kickOrch makes the orchestrator look again (a secret or config changed:
-// the pods that read it are replaced).
+// the copies that read it are replaced).
 func (m *Desk) kickOrch() {
 	if m.orch != nil {
 		m.orch.Kick()

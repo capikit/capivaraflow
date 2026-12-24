@@ -19,21 +19,21 @@ func TestServiceNormalizeRejectsCov(t *testing.T) {
 		svc   Service
 		field string
 	}{
-		"bad restart":          {Service{Name: "a", Image: "x", Restart: "sometimes"}, "restart"},
-		"pod with replicas":    {Service{Name: "a", Image: "x", Kind: KindPod, Replicas: 3}, "replicas"},
-		"pod with strategy":    {Service{Name: "a", Image: "x", Kind: KindPod, Replicas: 1, Strategy: StrategyRecreate}, "strategy"},
-		"deployment that ends": {Service{Name: "a", Image: "x", Restart: "never"}, "restart"},
-		"unknown kind":         {Service{Name: "a", Image: "x", Kind: "daemonset"}, "kind"},
-		"port out of range":    {Service{Name: "a", Image: "x", Ports: []ServicePort{{Port: 70000, Target: 80}}}, "ports"},
-		"no target":            {Service{Name: "a", Image: "x", Ports: []ServicePort{{Port: 8080}}}, "ports"},
+		"bad restart":           {Service{Name: "a", Image: "x", Restart: "sometimes"}, "restart"},
+		"several that end":      {Service{Name: "a", Image: "x", Replicas: 3, Restart: "never"}, "restart"},
+		"one that ends, asleep": {Service{Name: "a", Image: "x", Replicas: 1, Restart: "never", SleepAfterMin: 5}, "sleepAfterMin"},
+		"unknown strategy":      {Service{Name: "a", Image: "x", Replicas: 1, Strategy: "canary"}, "strategy"},
+		"too many":              {Service{Name: "a", Image: "x", Replicas: 51}, "copies"},
+		"port out of range":     {Service{Name: "a", Image: "x", Ports: []ServicePort{{Port: 70000, Target: 80}}}, "ports"},
+		"no target":             {Service{Name: "a", Image: "x", Ports: []ServicePort{{Port: 8080}}}, "ports"},
 	} {
 		if got := fieldOf(t, tc.svc.Normalize()); got != tc.field {
 			t.Errorf("%s: field %q, want %q", name, got, tc.field)
 		}
 	}
-	pod := Service{Name: "a", Image: "x", Kind: KindPod, Replicas: 1, Restart: "on-failure"}
-	if err := pod.Normalize(); err != nil {
-		t.Fatalf("a pod that restarts on failure: %v", err)
+	one := Service{Name: "a", Image: "x", Replicas: 1, Restart: "on-failure"}
+	if err := one.Normalize(); err != nil {
+		t.Fatalf("one copy that restarts on failure: %v", err)
 	}
 }
 

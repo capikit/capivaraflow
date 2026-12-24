@@ -172,7 +172,7 @@ func (g *Desk) routeBackends(ctx context.Context, rt *domain.Route) error {
 }
 
 // backendStatus: a route is ready when each service it sends traffic to
-// has a ready pod.
+// has a ready copy.
 func (g *Desk) backendStatus(ctx context.Context, rt domain.Route, status *resource.Status) {
 	for _, b := range rt.Backends() {
 		if b.Weight == 0 && len(rt.Split) > 0 {
@@ -184,7 +184,7 @@ func (g *Desk) backendStatus(ctx context.Context, rt domain.Route, status *resou
 			return
 		}
 		if ready == 0 {
-			status.State, status.Reason, status.Message = resource.StateProgressing, "NoReadyPods", "no pod of "+b.Service+" is ready to answer"
+			status.State, status.Reason, status.Message = resource.StateProgressing, "NoReadyCopies", "no copy of "+b.Service+" is ready to answer"
 			return
 		}
 	}

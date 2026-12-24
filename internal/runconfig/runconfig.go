@@ -1,4 +1,4 @@
-// Package runconfig turns the configuration of a pod, deployment or job
+// Package runconfig turns the configuration of a container or job
 // (variables and files from secrets and configs) into what its containers
 // get. It is the only place that reads those values for containers: right
 // before a container starts, so no value is ever stored with the workload,
@@ -42,7 +42,7 @@ type Sources interface {
 	Source(ctx context.Context, ws, kind, name string) (Source, error)
 }
 
-// Resolver reads what pods, deployments and jobs reference.
+// Resolver reads what containers and jobs reference.
 type Resolver struct {
 	store Store
 	vault Vault
@@ -97,7 +97,7 @@ func (r *Resolver) sources(ctx context.Context, ws string, names []string) (map[
 
 // Digest fingerprints the configuration and the versions of the secrets
 // and configs it reads (never their values). It changes when one of them
-// is edited, which rolls the pods, the way a changed pod template does.
+// is edited, which replaces the copies.
 func (r *Resolver) Digest(ctx context.Context, ws string, c Config) (string, error) {
 	srcs, err := r.sources(ctx, ws, c.names())
 	if err != nil {

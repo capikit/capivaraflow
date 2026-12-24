@@ -327,7 +327,7 @@ func listCmd() *cobra.Command {
 		ValidArgs: []string{"workflows", "executions", "projects", "connections", "tables", "apps", "applications", "routes", "jobs", "types"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Infrastructure has its own commands now.
-			if name, ok := map[string]string{"application": "deployment", "route": "route", "job": "job"}[strings.TrimSuffix(args[0], "s")]; ok {
+			if name, ok := map[string]string{"application": "container", "route": "route", "job": "job"}[strings.TrimSuffix(args[0], "s")]; ok {
 				return fmt.Errorf("use: capi infra %s list", name)
 			}
 			c, err := connect()
@@ -1051,7 +1051,7 @@ See the format with: capi explain workflow`,
 		Example: `  capi export "Daily report" > daily-report.yaml
   capi export "Daily report" -o daily-report.yaml
   capi export --kind table quotes -o quotes.yaml
-  capi export --kind deployment api -o api.yaml
+  capi export --kind container api -o api.yaml
   capi export --kind infra -o infra.yaml      # every infrastructure resource`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if k, _ := cmd.Flags().GetString("kind"); (k == "infra" || resource.KindOf(k) != nil) && len(args) == 0 {
@@ -1122,7 +1122,7 @@ See the format with: capi explain workflow`,
 	}
 	cmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default: standard output)")
 	cmd.Flags().BoolVar(&asApp, "app", false, "export the app with this slug instead of a workflow (same as --kind app)")
-	cmd.Flags().StringVar(&kind, "kind", "", "what to export: workflow (default), app, table, an infrastructure kind (deployment, route…) or infra (all of it)")
+	cmd.Flags().StringVar(&kind, "kind", "", "what to export: workflow (default), app, table, an infrastructure kind (container, route…) or infra (all of it)")
 	return cmd
 }
 
@@ -1230,7 +1230,7 @@ makes it an error too, so a pipeline stops on a typo.
 
 A file that starts with app: creates or replaces the app with that slug; one
 that starts with table: creates the table or adds the columns it lacks (it
-never removes columns or rows). Documents with kind: (deployment, route,
+never removes columns or rows). Documents with kind: (container, route,
 secret…) create or update infrastructure; fields they leave out keep their
 value, and capi diff -f shows what would change. See: capi explain
 app|table|infrastructure`,
@@ -1238,7 +1238,7 @@ app|table|infrastructure`,
   capi apply -f workflows/*.yaml --publish
   capi diff -f daily-report.yaml                 # what would change, first
   capi apply -f workflows/*.yaml --strict        # warnings are errors (CI)
-  capi apply -f api.yaml                         # kind: deployment, route…
+  capi apply -f api.yaml                         # kind: container, route…
   cat daily-report.yaml | capi apply -f -`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(files) == 0 {
@@ -1385,7 +1385,7 @@ func explainCmd() *cobra.Command {
   capi explain app              app files and every block
   capi explain table            table files
   capi explain infrastructure   infrastructure files: every kind, its fields and actions
-  capi explain deployment       one kind (pod, deployment, service, route, job, volume…)
+  capi explain container        one kind (container, service, route, job, volume…)
   capi explain types            every step type, by category
   capi explain http.request     one type: its settings and an example`,
 		Args: cobra.ExactArgs(1),

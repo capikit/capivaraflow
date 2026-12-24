@@ -47,19 +47,19 @@ func Commands(annotations map[string]string) []*cobra.Command {
 	app.Short = "Low-code apps: list them, print one as YAML, who can open it, its pictures"
 	app.AddCommand(cur["media"])
 	infra := cur["infra"]
-	infra.Short = "Infrastructure: every kind (pod, deployment, service, route...), the overview, events and usage"
+	infra.Short = "Infrastructure: every kind (container, service, route...), the overview, events and usage"
 	infra.Long = `Each kind of infrastructure has the same verbs (list, show, create, edit, delete,
-and its own actions): capi infra pod, deployment, service, route, domain, job, volume,
+and its own actions): capi infra container, service, route, domain, job, volume,
 secret, config, network, addresses, firewall, image, build. Files: capi apply -f, capi diff -f,
 capi export --kind KIND.
 
 capi infra alone shows the overview; status, events, top, orphans and container
 concern all of them.`
 	infra.Example = `  capi infra
-  capi infra deployment list
-  capi infra deployment create api --image nginx:1.27-alpine --replicas 2 --ports 80
+  capi infra container list
+  capi infra container create api --image nginx:1.27-alpine --copies 2 --port 80
   capi infra route create site --host app.example.com --set to.service=api --set to.port=80
-  capi infra events --kind deployment --warnings
+  capi infra events --kind container --warnings
   capi infra top`
 	for _, k := range resource.Kinds() {
 		infra.AddCommand(cur[k.Name])

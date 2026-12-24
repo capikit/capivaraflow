@@ -77,11 +77,9 @@ func intentStep(in resource.Intent) nodes.Node {
 		}
 		for _, r := range objs {
 			switch r.Kind {
-			case "deployment":
+			case "container":
 				item["host"] = r.Name
-				if ports, _ := r.Spec["ports"].([]any); len(ports) > 0 {
-					item["port"] = ports[0]
-				}
+				item["port"] = r.Spec["port"]
 			case "route":
 				item["url"] = "https://" + fmt.Sprint(r.Spec["host"])
 			case "secret":

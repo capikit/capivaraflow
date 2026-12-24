@@ -33,7 +33,7 @@ func TestTCPRoutes(t *testing.T) {
 		return resource.Object{Kind: "route", Name: name, Spec: map[string]any{"protocol": "tcp", "listenPort": listen,
 			"to": map[string]any{"service": svc, "port": 8080}}}
 	}
-	if _, err := m.Create(ctx, ws, resource.Object{Kind: "deployment", Name: "web", Spec: serveSpec(nil)}, Opts{}); err != nil {
+	if _, err := m.Create(ctx, ws, resource.Object{Kind: "container", Name: "web", Spec: serveSpec(nil)}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.Create(ctx, ws, route("x", port), Opts{}); err == nil || !strings.Contains(err.Error(), "service") {
@@ -60,7 +60,7 @@ func TestTCPRoutes(t *testing.T) {
 	if _, err := m.Create(ctx, ws, route("db2", port), Opts{DryRun: true}); err == nil || !strings.Contains(err.Error(), "already takes port") {
 		t.Fatalf("taken: %v", err)
 	}
-	waitState(t, m, ws, "deployment", "web", resource.StateReady)
+	waitState(t, m, ws, "container", "web", resource.StateReady)
 	o := waitState(t, m, ws, "route", "db", resource.StateReady)
 	if o.Spec["protocol"] != "tcp" || o.Spec["path"] != nil || o.Status.Summary != ":"+strconv.Itoa(port)+" → web:8080" {
 		t.Fatalf("route: %+v %+v", o.Spec, o.Status)
@@ -91,7 +91,7 @@ func TestTCPRoutes(t *testing.T) {
 	if ch := res.(gateway.Check); !strings.Contains(ch.Note, "outside") {
 		t.Fatalf("check closed: %+v", ch)
 	}
-	if _, err := m.Delete(ctx, ws, "deployment", "web", Opts{}); err != nil {
+	if _, err := m.Delete(ctx, ws, "container", "web", Opts{}); err != nil {
 		t.Fatal(err)
 	}
 	res, _ = m.Act(ctx, ws, "route", "db", "check", nil, Opts{})

@@ -10,17 +10,17 @@ import (
 	"capivaraflow/internal/nodes"
 )
 
-// Infrastructure in a workflow. A declaring step ("infra.deployment",
+// Infrastructure in a workflow. A declaring step ("infra.container",
 // "infra.route"...) holds one resource as YAML: publishing the workflow
 // creates or updates it, and removing the step and publishing again
 // deletes it (volumes and secrets are kept, with no owner). The resource
 // is then the workflow's: changed only through it, operated anywhere. When
 // a run reaches the step, it passes on the resource's state. The action
 // step does what is not a change of fields during a run: restart a
-// deployment after a build, run a job, roll back.
+// container after a build, run a job, roll back.
 
 // infraIcons are the steps' icons, by kind.
-var infraIcons = map[string]string{"deployment": "layers", "pod": "box", "service": "share-2", "route": "globe", "job": "play",
+var infraIcons = map[string]string{"container": "box", "service": "share-2", "route": "globe", "job": "play",
 	"volume": "hard-drive", "secret": "key-round", "config": "file-cog", "network": "network"}
 
 func infraSteps() []nodes.Node {
@@ -41,15 +41,14 @@ func declareStep(k resource.Kind) nodes.Node {
 		}
 	}
 	example := map[string]string{
-		"deployment": "name: api\nimage: ghcr.io/me/api:1.2\nreplicas: 2\nports: [8080]",
-		"pod":        "name: worker\nimage: ghcr.io/me/worker:1\nrestart: on-failure",
-		"service":    "name: web\nmatch: {app: web}\nports: [80]",
-		"route":      "name: api\nhost: api.example.com\nto: {service: api, port: 8080}",
-		"job":        "name: backup\nimage: alpine:3\ncommand: [sh, -c, \"tar czf /backup/x.tgz /data\"]\nschedule: \"0 3 * * *\"",
-		"volume":     "name: data\nsizeMb: 2048",
-		"secret":     "name: db",
-		"config":     "name: nginx\ndata:\n  LOG_LEVEL: info",
-		"network":    "name: backend",
+		"container": "name: api\nimage: ghcr.io/me/api:1.2\nport: 8080\ncopies: 2",
+		"service":   "name: web\nmatch: {app: web}\nports: [80]",
+		"route":     "name: api\nhost: api.example.com\nto: {service: api, port: 8080}",
+		"job":       "name: backup\nimage: alpine:3\ncommand: [sh, -c, \"tar czf /backup/x.tgz /data\"]\nschedule: \"0 3 * * *\"",
+		"volume":    "name: data\nsizeMb: 2048",
+		"secret":    "name: db",
+		"config":    "name: nginx\ndata:\n  LOG_LEVEL: info",
+		"network":   "name: backend",
 	}[k.Name]
 	desc := "Declares a resource of this workflow: publishing the workflow creates or updates it, and removing this step deletes it."
 	if k.Name == "volume" || k.Name == "secret" {
@@ -124,18 +123,18 @@ func infraAction() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "infra.action", DisplayName: "Infrastructure action", Category: "infra", Layer: "infra", Icon: "zap", Risk: nodes.RiskWrite,
 		RiskBy:      &nodes.RiskBy{Param: "action", Values: risks},
-		Description: "Does an action of a resource during a run: restart a deployment after a new image is built, roll it back, run a job, read its events.",
+		Description: "Does an action of a resource during a run: restart a container after a new image is built, roll it back, run a job, read its events.",
 		Params: []nodes.ParamSpec{
-			{Name: "kind", Label: "Kind", Type: nodes.TOptions, Options: kinds, Default: "deployment", NoExpr: true},
+			{Name: "kind", Label: "Kind", Type: nodes.TOptions, Options: kinds, Default: "container", NoExpr: true},
 			{Name: "name", Label: "Name", Type: nodes.TString, Required: true, Placeholder: "api"},
 			{Name: "action", Label: "Action", Type: nodes.TString, Required: true, Placeholder: "restart",
 				Description: "restart, rollback, stop, start, run (a job), revisions, events… (capi explain infrastructure lists each kind's actions)"},
 			{Name: "args", Label: "Arguments", Type: nodes.TJSON, Placeholder: `{"revision": 2}`},
 		},
-		AgentHints: `Does one action of a resource, once per input item: {"kind":"deployment","name":"api","action":"restart"}; a job: {"kind":"job","name":"backup","action":"run"}; ` +
-			`rolling back: {"kind":"deployment","name":"api","action":"rollback","args":{"revision":3}}. Output: the action's answer. ` +
-			`Usual CI: trigger.git -> git.fetch -> image.build (local/api) -> infra.action restart of the deployment that runs local/api:latest. ` +
-			`To change fields (image, replicas), edit the declaring step and publish, or use the infra tools: actions never change fields.`,
+		AgentHints: `Does one action of a resource, once per input item: {"kind":"container","name":"api","action":"restart"}; a job: {"kind":"job","name":"backup","action":"run"}; ` +
+			`rolling back: {"kind":"container","name":"api","action":"rollback","args":{"revision":3}}. Output: the action's answer. ` +
+			`Usual CI: trigger.git -> git.fetch -> image.build (local/api) -> infra.action restart of the container that runs local/api:latest. ` +
+			`To change fields (image, copies), edit the declaring step and publish, or use the infra tools: actions never change fields.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		in, err := c.Infra()
 		if err != nil {

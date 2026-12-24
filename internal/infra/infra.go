@@ -41,7 +41,7 @@ type Manager struct {
 	TCPPorts routing.TCPPorts
 	// Builder builds images; nil when the server cannot build them.
 	Builder supply.ImageBuilder
-	// Config checks the secrets and configs pods and jobs read, and the
+	// Config checks the secrets and configs copies and jobs read, and the
 	// registry logins; nil refuses every reference.
 	Config *runconfig.Resolver
 	// Vault seals secrets; nil refuses them.
@@ -75,8 +75,8 @@ func (m *Manager) Supply() *supply.Desk {
 		GC: m.ImageGC, VolumeUploadMax: m.VolumeUploadMax, BuildContextMax: m.BuildContextMax, State: &m.supplied})
 }
 
-// Workloads is the part that keeps the containers running: pods,
-// deployments, services, jobs and the secrets and configs they read. The
+// Workloads is the part that keeps the containers running: copies,
+// containers, services, jobs and the secrets and configs they read. The
 // parts it asks are given as functions: they ask it too.
 func (m *Manager) Workloads() *workload.Desk {
 	return workload.New(m.Store, workload.Config{Store: m.Store, Orch: m.Orch, Jobs: m.Jobs, Engine: m.Engine, Refs: m.Config, Vault: m.Vault, Events: m.Recorder,

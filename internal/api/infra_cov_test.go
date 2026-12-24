@@ -137,7 +137,7 @@ func TestWorkflowInfraStoreErrors(t *testing.T) {
 func TestWorkflowResourcesInfraState(t *testing.T) {
 	s := restServer(t)
 	wf := infraWorkflow(t, s, "Shop", domain.Node{ID: "a", Type: "infra.action", Name: "Restart",
-		Params: map[string]any{"kind": "deployment", "name": "ghost", "action": "restart"}})
+		Params: map[string]any{"kind": "container", "name": "ghost", "action": "restart"}})
 	code, body := s.restDo(t, "POST", "/workflows/"+wf.ID+"/publish", s.editor, `{}`)
 	restWant(t, code, body, 200)
 	code, body = s.restDo(t, "GET", "/workflows/"+wf.ID+"/resources", s.viewer, "")
@@ -152,7 +152,7 @@ func TestWorkflowResourcesInfraState(t *testing.T) {
 	for _, it := range res.Infra {
 		seen[it.Kind+"/"+it.Name] = it
 	}
-	if !seen["config/cfg-shop"].Exists || !seen["volume/data-shop"].Exists || seen["deployment/ghost"].Exists {
+	if !seen["config/cfg-shop"].Exists || !seen["volume/data-shop"].Exists || seen["container/ghost"].Exists {
 		t.Fatalf("infra = %+v", res.Infra)
 	}
 	stated := false

@@ -478,7 +478,7 @@ func kindEnum() map[string]any {
 
 // InfraGuide is how infrastructure YAML is written, for tool descriptions.
 const InfraGuide = `A resource is flat YAML: kind, name, optional project and labels, then its fields. Example:
-kind: deployment
+kind: container
 name: api
 image: ghcr.io/me/api:1.2
 replicas: 2
@@ -492,5 +492,5 @@ kind: route
 name: api
 host: api.example.com
 to: {service: api, port: 8080}
-A deployment or pod with ports gets a service of the same name; a route reaches it. Volumes, secrets, configs and networks are created first (they are never made by mistake). Changing replicas or the image is changing that field.
-Infrastructure a workflow owns is a step: infra.<kind> (infra.deployment, infra.route, infra.volume…) whose "resource" setting is the YAML above without its kind. Publishing the workflow creates or updates it (and deletes what a removed step declared; volumes and secrets are kept with no owner); edit and delete by hand are refused for it. infra.action does an action during a run (restart a deployment after image.build). attach hands an existing resource to a workflow, detach takes it back.`
+Other containers reach it at NAME:PORT; a route leads people to it. Volumes, secrets, configs and networks are created first (they are never made by mistake). Changing copies or the image is changing that field.
+Infrastructure a workflow owns is a step: infra.<kind> (infra.container, infra.route, infra.volume…) whose "resource" setting is the YAML above without its kind. Publishing the workflow creates or updates it (and deletes what a removed step declared; volumes and secrets are kept with no owner); edit and delete by hand are refused for it. infra.action does an action during a run (restart a container after image.build). attach hands an existing resource to a workflow, detach takes it back.`

@@ -13,7 +13,7 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// A deployment nobody reaches goes to no copies; the next connection makes
+// A container nobody reaches goes to no copies; the next connection makes
 // them again and is answered; while a connection is open it stays awake;
 // one stopped by hand or without the setting never sleeps.
 func TestDeploymentSleepsWhenIdleAndWakesOnAConnection(t *testing.T) {
@@ -44,7 +44,7 @@ func TestDeploymentSleepsWhenIdleAndWakesOnAConnection(t *testing.T) {
 		return s.Asleep && s.Desired == 0 && len(s.Replicas) == 0
 	})
 	if s := o.Status(always); s.Asleep || s.Ready != 1 {
-		t.Fatalf("a deployment without the setting slept: %+v", s)
+		t.Fatalf("a container without the setting slept: %+v", s)
 	}
 
 	// The connection that wakes it is answered by the new copy.
@@ -96,7 +96,7 @@ func TestDeploymentSleepsWhenIdleAndWakesOnAConnection(t *testing.T) {
 	wakeWait = 300 * time.Millisecond
 	defer func() { wakeWait = old }()
 	if _, err := o.DialService(ctx, "ws", "web", 8080); err == nil {
-		t.Fatal("a stopped deployment answered")
+		t.Fatal("a stopped container answered")
 	}
 }
 
@@ -104,10 +104,10 @@ func TestSleepSettingIsChecked(t *testing.T) {
 	for _, s := range []domain.Service{
 		{WorkspaceID: "ws", Name: "a", Image: "x", Replicas: 1, SleepAfterMin: -1},
 		{WorkspaceID: "ws", Name: "a", Image: "x", Replicas: 1, SleepAfterMin: 10081},
-		{WorkspaceID: "ws", Name: "a", Image: "x", Replicas: 1, SleepAfterMin: 5, Kind: domain.KindPod},
+		{WorkspaceID: "ws", Name: "a", Image: "x", Replicas: 1, Restart: "never", SleepAfterMin: 5},
 	} {
 		if err := s.Normalize(); err == nil {
-			t.Errorf("sleepAfterMin %d on %q was accepted", s.SleepAfterMin, s.Kind)
+			t.Errorf("sleepAfterMin %d with restart %q was accepted", s.SleepAfterMin, s.Restart)
 		}
 	}
 	ok := domain.Service{WorkspaceID: "ws", Name: "a", Image: "x", Replicas: 1, SleepAfterMin: 30}
@@ -116,7 +116,7 @@ func TestSleepSettingIsChecked(t *testing.T) {
 	}
 }
 
-// An update applied to a sleeping deployment wakes it, so its rollout can
+// An update applied to a sleeping container wakes it, so its rollout can
 // prove the new definition instead of failing and being undone; a wait for
 // it does not return before the new copy is there.
 func TestUpdateWakesASleepingDeployment(t *testing.T) {
@@ -137,7 +137,7 @@ func TestUpdateWakesASleepingDeployment(t *testing.T) {
 		t.Fatalf("update: %+v %v %v", v2.Revision, changed, err)
 	}
 	if s := o.Status(v2); s.Asleep {
-		t.Fatalf("a deployment just updated reads as asleep: %+v", s)
+		t.Fatalf("a container just updated reads as asleep: %+v", s)
 	}
 	wctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -152,7 +152,7 @@ func TestUpdateWakesASleepingDeployment(t *testing.T) {
 	waitFor(t, "web to sleep again", func() bool { return o.Status(v2).Asleep })
 }
 
-// A deployment that sleeps but is simply not running (never asleep, nothing
+// A container that sleeps but is simply not running (never asleep, nothing
 // waking) answers a connection at once instead of holding it for the wake
 // time: only one being woken is waited for.
 func TestSleeperThatIsNotWakingAnswersAtOnce(t *testing.T) {
@@ -168,14 +168,14 @@ func TestSleeperThatIsNotWakingAnswersAtOnce(t *testing.T) {
 	})
 	start := time.Now()
 	if _, err := o.DialService(ctx, "ws", "broken", 8080); err == nil {
-		t.Fatal("a deployment with no copy answered")
+		t.Fatal("a container with no copy answered")
 	}
 	if d := time.Since(start); d > 3*time.Second {
 		t.Fatalf("the connection was held %v", d)
 	}
 }
 
-// After a server restart a deployment that was asleep stays asleep (no
+// After a server restart a container that was asleep stays asleep (no
 // container is made), and a connection still wakes it.
 func TestSleeperStaysAsleepAcrossARestart(t *testing.T) {
 	SleepUnit = 300 * time.Millisecond
@@ -190,7 +190,7 @@ func TestSleeperStaysAsleepAcrossARestart(t *testing.T) {
 	waitFor(t, "web to fall asleep", func() bool { s := o.Status(web); return s.Asleep && len(s.Replicas) == 0 })
 
 	// "Restart": a new orchestrator over the same store and engine, made
-	// after the deployment was stored. The first one only watches a
+	// after the container was stored. The first one only watches a
 	// workspace nobody uses, so the two do not fight.
 	SleepUnit = time.Hour // it must not be the idle time that puts it to sleep
 	time.Sleep(10 * time.Millisecond)
@@ -207,7 +207,7 @@ func TestSleeperStaysAsleepAcrossARestart(t *testing.T) {
 	fresh := cur
 	fresh.ID, fresh.Name, fresh.UpdatedAt = "fresh", "fresh", time.Now().Add(time.Second)
 	if o2.sleeps(o2.stateOf(fresh), time.Now(), 0) {
-		t.Fatal("a deployment made after the start was taken for a sleeping one")
+		t.Fatal("a container made after the start was taken for a sleeping one")
 	}
 	// A connection wakes the one that slept through the restart.
 	if !o2.used(o2.stateOf(cur)) {
