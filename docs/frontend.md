@@ -494,6 +494,11 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 - an app opened through a route keeps the route's address: `lib/apps/mount.ts` reads the
   `capivaraflow-app` meta the server adds, `src/hooks.ts` (`reroute`) renders the app page for
   addresses under it, and links to an app's pages are built with `appHref()`, never by hand;
+- in a text, `[Title](/path)` is a page of the app and `[Title](#the-heading)` a heading of the
+  page, resolved for visitors by `lib/apps/links.ts` (they open in place; every other link
+  opens in a new tab). The server checks them by the same rule (`domain.SlugOf`);
+- an app with more than six pages shows its menu at the side (from 1024 px) and, on
+  smaller screens, behind a button with the page's name;
 - `routes/invite/[token]` is the page an invited person opens; `lib/invites/InvitesPanel.svelte`
   (Settings, administrators) makes and cancels invites;
 - the system workspace shows as "System" in the workspace switcher (administrators) and

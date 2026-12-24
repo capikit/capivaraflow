@@ -1,7 +1,8 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
 	import { page } from '$app/state';
-	import { LogOut, Pencil, RefreshCw } from '@lucide/svelte';
+	import { tick } from 'svelte';
+	import { ChevronsUpDown, LogOut, Pencil, RefreshCw } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
@@ -11,6 +12,8 @@
 	import AppPageView from '#lib/apps/AppPageView.svelte';
 	import { themeClass, themeStyle } from '#lib/apps/style.js';
 	import { appHref, mounted } from '#lib/apps/mount.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { innerLink, provideLinks } from '#lib/apps/links.js';
 	import AppSignIn from '#lib/apps/AppSignIn.svelte';
 	import AskDialogs from '#lib/ask/AskDialogs.svelte';
 	import type { PublicApp } from '#lib/types.js';
@@ -74,6 +77,20 @@
 		app ? (app.pages.find((p) => p.path === (page.params.page ?? '')) ?? null) : null
 	);
 
+	/** More pages than a line at the top holds: the menu goes to the side. */
+	const many = $derived((app?.pages.length ?? 0) > 6);
+
+	provideLinks((href) =>
+		app ? innerLink(href, app.pages.map((p) => p.path), (path) => appHref(app!.id, path)) : undefined
+	);
+	// The page's content arrives after the address was opened, so a link to a
+	// heading is followed once the heading is there.
+	$effect(() => {
+		if (!current) return;
+		const id = page.url.hash.slice(1);
+		if (id.startsWith('h-')) tick().then(() => document.getElementById(id)?.scrollIntoView());
+	});
+
 	// Data blocks are read again while the page is open: every minute, or as
 	// often as the page says (refresh, in seconds; -1 never).
 	$effect(() => {
@@ -109,11 +126,11 @@
 		</div>
 	{:else}
 		<header class="border-b">
-			<div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
+			<div class={cn('mx-auto flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6', many ? 'max-w-7xl' : 'max-w-6xl')}>
 				<a href={appHref(app.id)} class="font-display text-lg font-semibold tracking-tight">
 					{app.name}
 				</a>
-				{#if app.pages.length > 1}
+				{#if app.pages.length > 1 && !many}
 					<nav class="-mx-2 flex flex-1 gap-1 overflow-x-auto" aria-label={t('Pages')}>
 						{#each app.pages as p (p.id)}
 							{@const active = p.id === current?.id}
@@ -155,15 +172,54 @@
 				</div>
 			</div>
 		</header>
-		<main class="pb-8">
-			{#if current}
-				<AppPageView slug={app.id} page={current} {version} />
-			{:else}
-				<Empty.Root>
-					<Empty.Header><Empty.Title>{t('Page not found')}</Empty.Title></Empty.Header>
-				</Empty.Root>
+		{#if many}
+			<!-- A phone or a tablet: one button with the page's name opens the list. -->
+			<nav class="border-b px-4 py-2 sm:px-6 lg:hidden" aria-label={t('Pages')}>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger class={cn(buttonVariants({ variant: 'outline' }), 'h-10 w-full justify-between')}>
+						<span class="truncate">{current?.title ?? t('Pages')}</span><ChevronsUpDown data-icon="inline-end" />
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="start" class="max-h-[70dvh] w-(--bits-dropdown-menu-anchor-width) overflow-y-auto">
+						{#each app.pages as p (p.id)}
+							<DropdownMenu.Item class={cn('min-h-10', p.id === current?.id && 'bg-secondary font-medium')}>
+								{#snippet child({ props })}
+									<a href={appHref(app!.id, p.path)} aria-current={p.id === current?.id ? 'page' : undefined} {...props}>{p.title}</a>
+								{/snippet}
+							</DropdownMenu.Item>
+						{/each}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			</nav>
+		{/if}
+		<div class={cn(many && 'mx-auto max-w-7xl lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]')}>
+			{#if many}
+				<nav class="sticky top-0 hidden max-h-dvh flex-col gap-0.5 self-start overflow-y-auto px-4 py-6 lg:flex" aria-label={t('Pages')}>
+					{#each app.pages as p (p.id)}
+						{@const active = p.id === current?.id}
+						<a
+							href={appHref(app.id, p.path)}
+							aria-current={active ? 'page' : undefined}
+							class={cn(
+								buttonVariants({ variant: active ? 'secondary' : 'ghost' }),
+								'h-auto min-h-9 justify-start py-1.5 text-left whitespace-normal',
+								!active && 'text-muted-foreground'
+							)}
+						>
+							{p.title}
+						</a>
+					{/each}
+				</nav>
 			{/if}
-		</main>
+			<main class={cn('min-w-0 pb-8', many && 'lg:border-l')}>
+				{#if current}
+					<AppPageView slug={app.id} page={current} {version} />
+				{:else}
+					<Empty.Root>
+						<Empty.Header><Empty.Title>{t('Page not found')}</Empty.Title></Empty.Header>
+					</Empty.Root>
+				{/if}
+			</main>
+		</div>
 	{/if}
 </div>
 

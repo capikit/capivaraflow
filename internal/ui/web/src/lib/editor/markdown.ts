@@ -11,6 +11,9 @@ function esc(s: string) {
 	return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+/** How the text being rendered reaches its own headings and pages, if it can. */
+let own: { anchor: (text: string) => string; link: (href: string) => string | undefined } | undefined;
+
 const md = new Marked({
 	gfm: true,
 	breaks: true,
@@ -18,6 +21,10 @@ const md = new Marked({
 		// HTML written in the text is shown as it was typed, never run.
 		html({ text }: Tokens.HTML | Tokens.Tag) {
 			return esc(text);
+		},
+		heading(this: { parser: { parseInline(tokens: Tokens.Generic[]): string } }, h: Tokens.Heading) {
+			const id = own ? ` id="${own.anchor(plain(h.tokens))}"` : '';
+			return `<h${h.depth}${id}>${this.parser.parseInline(h.tokens)}</h${h.depth}>`;
 		},
 		// A task list shows a drawn box: nothing to press in a message.
 		checkbox({ checked }: Tokens.Checkbox) {
@@ -45,12 +52,33 @@ const md = new Marked({
 // Links open in another tab and never hand this page to the one they open.
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 	if (node.tagName === 'A') {
+		const inner = own?.link(node.getAttribute('href') ?? '');
+		if (inner) {
+			node.setAttribute('href', inner);
+			return;
+		}
 		node.setAttribute('target', '_blank');
 		node.setAttribute('rel', 'noopener noreferrer');
 	}
 });
 
-export function markdown(src: string): string {
+/** The words of a heading, without its marks. */
+function plain(tokens: Tokens.Generic[]): string {
+	return tokens.map((x) => (x.tokens ? plain(x.tokens) : (x.text ?? ''))).join('');
+}
+
+/** within: for a text that is part of a site, how its headings are named and
+ *  its links to other parts of the site resolved (those open in place). */
+export function markdown(src: string, within?: typeof own): string {
+	own = within;
+	try {
+		return render(src);
+	} finally {
+		own = undefined;
+	}
+}
+
+function render(src: string): string {
 	const html = md.parse(src ?? '', { async: false }) as string;
 	return DOMPurify.sanitize(html, {
 		USE_PROFILES: { html: true },
