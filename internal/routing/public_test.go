@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caddyserver/certmagic"
+
 	"capivaraflow/internal/domain"
 )
 
@@ -53,7 +55,7 @@ func publicRouter(t *testing.T, o TLSOptions) *Router {
 }
 
 func TestAutoHostsAndPolicy(t *testing.T) {
-	certs := NewCerts(ACMEConfig{Directory: "http://127.0.0.1:1/dir", Cache: &memCache{}, Log: quietLog()})
+	certs := NewCerts(ACMEConfig{Directory: "http://127.0.0.1:1/dir", Storage: &certmagic.FileStorage{Path: t.TempDir()}, Log: quietLog()})
 	publicRouter(t, TLSOptions{ACME: certs, UIHost: "flow.example.com", HTTPS: true, Manual: selfSigned(t, "*.covered.example")})
 	for host, want := range map[string]bool{
 		"shop.example.com":      true,
@@ -73,7 +75,7 @@ func TestAutoHostsAndPolicy(t *testing.T) {
 
 func TestGetCertificatePicksSource(t *testing.T) {
 	manual := selfSigned(t, "*.covered.example", "intranet.corp.example")
-	certs := NewCerts(ACMEConfig{Directory: "http://127.0.0.1:1/dir", Cache: &memCache{}, Log: quietLog()})
+	certs := NewCerts(ACMEConfig{Directory: "http://127.0.0.1:1/dir", Storage: &certmagic.FileStorage{Path: t.TempDir()}, Log: quietLog()})
 	r := publicRouter(t, TLSOptions{ACME: certs, Manual: manual, HTTPS: true})
 
 	for _, host := range []string{"a.covered.example", "intranet.corp.example"} {
@@ -94,7 +96,7 @@ func TestGetCertificatePicksSource(t *testing.T) {
 
 func TestPublicHTTP(t *testing.T) {
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "served "+r.Host+r.URL.Path) })
-	certs := NewCerts(ACMEConfig{Directory: "http://127.0.0.1:1/dir", Cache: &memCache{}, Log: quietLog()})
+	certs := NewCerts(ACMEConfig{Directory: "http://127.0.0.1:1/dir", Storage: &certmagic.FileStorage{Path: t.TempDir()}, Log: quietLog()})
 	r := publicRouter(t, TLSOptions{ACME: certs, UIHost: "flow.example.com", HTTPS: true, HTTPSPort: "443"})
 	h := r.PublicHTTP(next)
 	for _, c := range []struct {
@@ -111,9 +113,9 @@ func TestPublicHTTP(t *testing.T) {
 		{"GET", "http://evil.example.com/", 404, "", ""},
 		{"GET", "http://promo.example.com/login", 404, "", ""}, // capivaraflow's pages stay off route domains
 		{"GET", "http://anything.example.com/promo", 404, "", ""},
-		// HTTP-01: unknown hosts are refused by the policy, allowed ones look up their token.
-		{"GET", "http://evil.example.com/.well-known/acme-challenge/tok", 403, "", ""},
-		{"GET", "http://shop.example.com/.well-known/acme-challenge/tok", 404, "", ""},
+		// HTTP-01: a token nobody is waiting for is a request like any other.
+		{"GET", "http://evil.example.com/.well-known/acme-challenge/tok", 404, "", ""},
+		{"GET", "http://shop.example.com/.well-known/acme-challenge/tok", 308, "https://shop.example.com/.well-known/acme-challenge/tok", ""},
 	} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(c.method, c.url, nil))
@@ -161,7 +163,7 @@ func TestPublicHTTPS(t *testing.T) {
 }
 
 func TestTLSStatus(t *testing.T) {
-	certs := NewCerts(ACMEConfig{Directory: "http://127.0.0.1:1/dir", Cache: &memCache{}, Log: quietLog()})
+	certs := NewCerts(ACMEConfig{Directory: "http://127.0.0.1:1/dir", Storage: &certmagic.FileStorage{Path: t.TempDir()}, Log: quietLog()})
 	r := publicRouter(t, TLSOptions{ACME: certs, Manual: selfSigned(t, "*.covered.example"), HTTPS: true})
 	state := func(name string) *domain.CertStatus {
 		for _, rt := range testRoutes {

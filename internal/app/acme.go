@@ -5,12 +5,14 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"path/filepath"
 	"syscall"
 	"time"
 
+	"github.com/caddyserver/certmagic"
 	"golang.org/x/crypto/acme/autocert"
 
 	"capivaraflow/internal/crypto"
@@ -21,8 +23,9 @@ import (
 // key, apart from every workspace's.
 const acmeVaultScope = "system:acme"
 
-// vaultCache keeps autocert's files (the CA account key, certificates with
-// their private keys, challenge tokens) in data_dir/acme, sealed by the vault.
+// vaultCache keeps the DNS certificate and its CA account key in
+// data_dir/acme, sealed by the vault; the domains' certificates of versions
+// up to 0.1.74 are read from it too.
 // A copy of the data directory (a backup, a stolen disk) then holds no usable
 // private key without the master key, like every other secret capivaraflow keeps.
 type vaultCache struct {
@@ -53,6 +56,48 @@ func (c vaultCache) Put(ctx context.Context, name string, data []byte) error {
 
 func (c vaultCache) Delete(ctx context.Context, name string) error { return c.dir.Delete(ctx, name) }
 
+// sealedStorage is where certmagic keeps the CA account key, the certificates
+// with their private keys and the challenge tokens: its own file storage (with
+// its folders and locks), each file sealed by the vault as in vaultCache.
+type sealedStorage struct {
+	*certmagic.FileStorage
+	vault *crypto.Vault
+}
+
+func (s sealedStorage) Store(ctx context.Context, key string, value []byte) error {
+	sealed, err := s.vault.Encrypt(ctx, acmeVaultScope, value)
+	if err != nil {
+		return err
+	}
+	return s.FileStorage.Store(ctx, key, sealed)
+}
+
+func (s sealedStorage) Load(ctx context.Context, key string) ([]byte, error) {
+	data, err := s.FileStorage.Load(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	plain, err := s.vault.Decrypt(ctx, acmeVaultScope, data)
+	if err != nil {
+		// An unreadable entry is requested again rather than stopping HTTPS.
+		return nil, fs.ErrNotExist
+	}
+	return plain, nil
+}
+
+// Exists says no for an entry that does not open, or certmagic would take the
+// certificate for kept and never request it.
+func (s sealedStorage) Exists(ctx context.Context, key string) bool {
+	info, err := s.Stat(ctx, key)
+	if err != nil {
+		return false
+	}
+	if info.IsTerminal {
+		_, err = s.Load(ctx, key)
+	}
+	return err == nil
+}
+
 // setupRouteTLS configures the router for the public listeners and returns
 // the ACME manager (nil when automatic HTTPS is off).
 func (a *App) setupRouteTLS(ctx context.Context, certs *certReloader) *routing.Certs {
@@ -68,7 +113,10 @@ func (a *App) setupRouteTLS(ctx context.Context, certs *certReloader) *routing.C
 		opts.ACME = routing.NewCerts(routing.ACMEConfig{
 			Email:     a.Cfg.ACMEEmail,
 			Directory: a.Cfg.ACMEDirectory,
-			Cache:     vaultCache{dir: autocert.DirCache(filepath.Join(a.Cfg.DataDir, "acme")), vault: a.Vault},
+			Storage:   sealedStorage{&certmagic.FileStorage{Path: filepath.Join(a.Cfg.DataDir, "acme", "certmagic")}, a.Vault},
+			Old:       vaultCache{dir: autocert.DirCache(filepath.Join(a.Cfg.DataDir, "acme")), vault: a.Vault},
+			HTTPAddr:  a.Cfg.HTTPAddr,
+			HTTPSAddr: a.Cfg.HTTPSAddr,
 			Log:       a.Log,
 		})
 	}
