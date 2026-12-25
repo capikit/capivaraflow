@@ -110,11 +110,16 @@ workflow's (the editor lends `Editor.chat` with `dock.useEditor`) or the person'
 workspace assistant conversation (`/assistant`, kept live from `/assistant/events`;
 `pageContext()` sends the screen with each message). `lib/assistant/chat.svelte.ts` is one
 conversation (messages, streaming, Stop, the model chosen); the editor and the dock share
-it. The Rooms view is the workflow's room in an editor (`WorkflowRoom`) and the
+it. Messages stay in the order they were written, whichever arrives first (`order.ts`),
+and each call of the assistant says what it did and to what, by the name the person knows
+(`toolline.ts`). While it looks over its work before ending, the panel says so
+(`agent.checking`). The Rooms view is the workflow's room in an editor (`WorkflowRoom`) and the
 workspace's rooms elsewhere (`DockRooms`: pick one, back to the list, open it in Rooms).
-`onAssistantChange(fn)` lets a screen load again when the workspace assistant saves an
-app, a table or infrastructure (apps, app editor, data, infrastructure use it; the app
-editor keeps changes not yet saved and says so). The canvas' zoom buttons sit at the
+`onAssistantChange(fn)` lets a screen load again when the workspace assistant saves a
+workflow, an app, a table or infrastructure (automations, a project, history, apps, app
+editor, data, infrastructure use it; the app editor keeps changes not yet saved and says
+so). An approval asked there names the workflow it is about, and every approval of a
+change lists the steps it adds, changes and takes out (`InteractionCard.svelte`). The canvas' zoom buttons sit at the
 bottom left, clear of the button. The tour (`Welcome.svelte`) has a step for the dock and
 lights the real button up (`dock.spotlight`) while it shows.
 
@@ -230,7 +235,7 @@ patches to the API; moves are batched.
 | Header | name, status badge, saving (`SaveControl.svelte`: auto-save switch and save button), undo/redo, add step, test run, active switch, publish, Resources (`ResourcesDialog.svelte`, in the More menu on a phone: the tables and infrastructure the steps use, the apps that call the workflow and what its assistant created, each a link to where it lives, missing ones marked; from `GET /workflows/{id}/resources`), executions menu |
 | Assistant | `AgentPanel.svelte`, shown by the assistant dock (below) at the right of the editor with this workflow's conversation (`Editor.chat`); the Room view is the workflow's room. Chat with the assistant, subagent blocks, interaction cards. Under the box: the model (one `Command.Dialog` with every provider's models and a search across them; names wrap, so it fits a phone), the reasoning level (a menu that says what each level does) and the mode. A question the assistant asked stays in the history with what the person answered, and a requested connection with its name. Every message has actions under it (copy; edit for the person's; try again for an answer) and the same in a context menu (right click, or touch and hold). Editing or trying again sends `replaceFrom`: the conversation goes back to that message, the canvas keeps what was built. Text is Markdown (`markdown.ts`: marked, then DOMPurify; raw HTML is shown as typed; code blocks have a copy button through the `mdActions` action). Submenus (`dropdown-menu-sub-content.svelte`) open under their item on a phone, inside the screen |
 | Centre | `Canvas.svelte` + `FlowNode.svelte`: left-to-right flow; a step card shows its type with its layer's wire colour (its mark is `StepIcon`: the product's logo in its own colours, kept readable in light and dark mode, else the step's icon in the wire's colour), a status lamp, its name and `summary()` from `node-meta.ts` ("Every 60 min", "GET host/path"…) (inputs on the left, outputs on the right with their labels on the line), smoothstep edges, "Arrange" sends the `arrange` patch op, so the server lays the graph out with the same layered layout it uses for steps added without a position (`ed.tidy()`; see `domain/layout.go` in [architecture.md](architecture.md): layers by longest path, fewer crossings, branches stacked, long flows wrapped into rows, notes fitted around their steps; grid `LAYOUT` shared with the server for "add a step after"). One fit button, the animated one in the toolbar (the canvas controls keep only zoom in and out). `NoteNode.svelte` draws notes behind the steps (`zIndex -1`, `elevateNodesOnSelect` off): Markdown, resizable, six tints, double-click to write; the "Note" button frames the selected steps or drops one in the middle of the view; dragging a note carries the steps it frames and those lying wholly on it (Alt moves it alone) |
-| Step window | `NodeInspector.svelte` in a centred `Dialog` (double click or `Enter`; one tap on touch screens): Parameters / Node settings on the left, Input / Output / Logs (`DataView.svelte`) on the right, so input fields drag into parameters. Phones show it full screen, stacked |
+| Step window | `NodeInspector.svelte` in a centred `Dialog` (double click or `Enter`; one tap on touch screens): Parameters / Node settings on the left, Input / Output / Logs (`DataView.svelte`) on the right, so input fields drag into parameters. A step a run is paused at says on top what it waits for and is answered there: approve or reject, copy the address to call, go on without waiting, or stop the run (`StepWait.svelte`). Phones show it full screen, stacked |
 | Dialog | `NodePalette.svelte`: picks a step in two moves (`tools.ts`, tested): a grid with capivaraflow's own groups (start, conditions, data, code, AI, tables…) and every outside tool with its logo in its own colour, then what that tool can do, starts first, whether its steps are built in or come from modules. Typing finds tools and steps; Backspace on an empty search goes back. The Code step is listed once per language (JavaScript, Python, Go…), each adding `core.code` with that language and its starter code |
 | Phones | `StepList.svelte`: the workflow as a list of steps in running order (the default view on phones, beside Canvas; the assistant is the dock's button); each step shows its summary and where its outputs go, and opens full screen |
 
@@ -306,6 +311,10 @@ shadcn Resizable panes (drag the dividers; sizes kept by `autoSaveId`). Panel ch
 and text size are kept in the browser. A code parameter can take its language from a sibling parameter
 (`languageFrom`), and switching language swaps in that language's starter code
 (`languageDefaults`) unless the user already wrote their own.
+
+A run that has not ended is followed step by step (`node.status` events), also after the
+page is loaded again: the canvas and the phone's list show the steps done and the one that
+waits for somebody. A paused run may wait for days, so it leaves the test button free.
 
 *Check run*, in the editor's More menu, starts a check run (`ed.run(undefined, true)`). The interface calls it a
 simulation: the plan panel says nothing was changed or sent, who ran it (the assistant's check runs

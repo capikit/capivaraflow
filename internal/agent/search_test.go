@@ -3,6 +3,8 @@ package agent
 import (
 	"reflect"
 	"testing"
+
+	"capivaraflow/internal/domain"
 )
 
 // A model's search words find a name that has only some of them, accents
@@ -27,7 +29,7 @@ func TestRankByWords(t *testing.T) {
 	if got := rankByWords(names, "fatura", id); len(got) != 0 {
 		t.Errorf("no match: %v", got)
 	}
-	if fold("Ação") != "acao" {
-		t.Error(fold("Ação"))
+	if domain.Fold("Ação") != "acao" {
+		t.Error(domain.Fold("Ação"))
 	}
 }

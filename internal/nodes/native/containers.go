@@ -57,7 +57,7 @@ func ctrContainer() nodes.Node {
 			{Name: "tail", Advanced: true, Label: "Last lines", Type: nodes.TNumber, Default: 100, ShowIf: showOps("logs")},
 			{Name: "includeStopped", Advanced: true, Label: "Include stopped", Type: nodes.TBoolean, Default: true, ShowIf: showOps("list")},
 		},
-		Credentials: []string{"dockerRegistry"},
+		Credentials: []string{"dockerRegistry"}, CredentialOptional: true,
 		AgentHints: `capivaraflow's own containers (built-in engine, no Docker needed). "run" is idempotent: it creates the container, or recreates it only when image/command/ports/env/volumes/network/limits changed, otherwise just ensures it runs. ` +
 			`network "private" (default): the workspace's network, with internet access, where applications and jobs are reached by name; published ports are forwarded by capivaraflow; "isolated": no network at all; "host": shares the server's network (listens on server ports directly). ` +
 			`Volumes: a plain name is a persistent volume kept by capivaraflow; an absolute path binds a server directory, and network "host" is the server's own: both only in the system workspace (administrators), since they reach the server itself. ` +
@@ -383,8 +383,8 @@ func ctrImage() nodes.Node {
 			dockerOps("operation", nodes.Option{Value: "pull", Label: "Download"}, nodes.Option{Value: "list", Label: "List"}, nodes.Option{Value: "remove", Label: "Remove"}),
 			{Name: "image", Label: "Image", Type: nodes.TString, Placeholder: "python:3.13-alpine", ShowIf: showOps("pull", "remove")},
 		},
-		Credentials: []string{"dockerRegistry"},
-		AgentHints:  `pull: {"image","changed"} (downloads updates). list: one item per image {"id","tags","sizeMb","created"}. remove fails while a container uses the image.`,
+		Credentials: []string{"dockerRegistry"}, CredentialOptional: true,
+		AgentHints: `pull: {"image","changed"} (downloads updates). list: one item per image {"id","tags","sizeMb","created"}. remove fails while a container uses the image.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		eng, err := c.Containers()
 		if err != nil {

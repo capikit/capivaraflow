@@ -2,6 +2,7 @@
 	import Tip from '#lib/components/Tip.svelte';
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.js';
+	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t, relTime, duration } from '#lib/i18n/index.svelte.js';
 	import type { ExecutionSummary } from '#lib/types.js';
@@ -41,6 +42,10 @@
 		more = page.length === 50;
 	}
 	onMount(() => load());
+	// Older pages someone asked for stay on the screen.
+	onAssistantChange(() => {
+		if ((list?.length ?? 0) <= 50) load();
+	});
 	const took = (e: ExecutionSummary) =>
 		e.startedAt && e.finishedAt
 			? duration(new Date(e.finishedAt).getTime() - new Date(e.startedAt).getTime())

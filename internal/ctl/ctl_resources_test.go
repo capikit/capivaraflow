@@ -42,4 +42,22 @@ func TestInteractionSummary(t *testing.T) {
 	if s := interactionSummary(map[string]any{"kind": "patch", "summary": "Add a step"}); s != "Add a step" {
 		t.Fatalf("summary = %q", s)
 	}
+	// Asked in the workspace assistant's conversation, which has no workflow
+	// of its own, it says which one.
+	about := map[string]any{"id": "0193b1", "name": "Daily report"}
+	for want, p := range map[string]map[string]any{
+		`workflow "Daily report": Send it; added: Send, Log; removed: Old`: {"kind": "patch", "summary": "Send it", "workflow": about,
+			"steps": map[string]any{"added": []any{"Send", "Log"}, "removed": []any{"Old"}}},
+		`workflow "Daily report": wants to run risky steps (write risk): Send`: {"kind": "run", "risk": "write", "nodes": []any{"Send"}, "workflow": about},
+		`wants to run risky steps (write risk): Send; in this test the assistant answers Ask the boss (approved), Wait for the payment (the call arrives), Wait a day (the time runs out)`: {
+			"kind": "run", "risk": "write", "nodes": []any{"Send"}, "answers": []any{
+				map[string]any{"step": "Ask the boss", "answer": "approved"},
+				map[string]any{"step": "Wait for the payment", "answer": "call"},
+				map[string]any{"step": "Wait a day", "answer": "timeout"}}},
+		"-": {"kind": "patch"},
+	} {
+		if s := interactionSummary(p); s != want {
+			t.Errorf("summary = %q, want %q", s, want)
+		}
+	}
 }

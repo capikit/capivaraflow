@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"capivaraflow/internal/domain"
@@ -62,5 +63,12 @@ func TestFormFields(t *testing.T) {
 	}})
 	if len(fs) != 1 || fs[0].Label != "email" || !fs[0].Required {
 		t.Fatalf("fields = %+v", fs)
+	}
+	// The answers of a choice come as a list or as text, one per line.
+	for _, given := range []any{[]any{"Site", "Loja, com estoque"}, "Site\n Loja, com estoque\n"} {
+		fs = formFields(map[string]any{"fields": []any{map[string]any{"column": "service", "type": "select", "options": given}}})
+		if len(fs) != 1 || !slices.Equal(fs[0].Options, []string{"Site", "Loja, com estoque"}) {
+			t.Fatalf("%v: %+v", given, fs)
+		}
 	}
 }

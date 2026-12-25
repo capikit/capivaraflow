@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -72,6 +73,29 @@ func (s *Store) AppByID(ctx context.Context, id string) (domain.App, error) {
 	return r.toDomain(), nil
 }
 
+// callByID gives the forms and buttons that name a workflow its id, which
+// stays the same when the workflow gets another name.
+func callByID(ctx context.Context, db bun.IDB, a domain.App) error {
+	var names *domain.Names
+	for _, p := range a.Pages {
+		for _, b := range p.AllBlocks() {
+			ref, _ := b.Props["workflow"].(string)
+			if strings.TrimSpace(ref) == "" {
+				continue
+			}
+			if names == nil {
+				n, err := workflowNames(ctx, db, a.WorkspaceID)
+				if err != nil {
+					return err
+				}
+				names = &n
+			}
+			b.Props["workflow"] = names.OrSame(ref)
+		}
+	}
+	return nil
+}
+
 // SaveApp creates an app (empty ID) or replaces one. A slug already used by
 // another app of the workspace is a conflict.
 func (s *Store) SaveApp(ctx context.Context, a domain.App) (domain.App, error) {
@@ -87,6 +111,9 @@ func (s *Store) SaveApp(ctx context.Context, a domain.App) (domain.App, error) {
 			return domain.Invalid("slug", "another app of this workspace is already called "+a.Slug)
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err := callByID(ctx, tx, a); err != nil {
 			return err
 		}
 		isNew := a.ID == ""

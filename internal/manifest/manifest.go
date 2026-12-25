@@ -342,6 +342,8 @@ type Catalog struct {
 	ConnectionName func(id string) string
 	// WorkflowName gives the name of a workflow id of the workspace.
 	WorkflowName func(id string) string
+	// WorkflowID resolves a workflow's name (or id) to its id.
+	WorkflowID func(name string) (string, error)
 }
 
 // NewCatalog indexes descriptors by type.
@@ -354,6 +356,7 @@ func NewCatalog(ds []nodes.Descriptor) Catalog {
 	c.ConnectionID = func(string) (string, bool) { return "", false }
 	c.ConnectionName = func(id string) string { return id }
 	c.WorkflowName = func(id string) string { return id }
+	c.WorkflowID = func(name string) (string, error) { return name, nil }
 	return c
 }
 
@@ -441,6 +444,28 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 				n.Params[k] = nodes.KeyValueList(n.Params[k])
 			}
 		}
+		// "cron:" alone is a schedule by cron: a setting makes the choice it
+		// is for, and one that would do nothing is told.
+		implied, idle := nodes.Implied(d, n.Params, nil)
+		for k, v := range implied {
+			n.Params[k] = normalize(v)
+		}
+		for k, v := range nodes.Workflows(d.Params, n.Params, func(ref string) string {
+			id, err := cat.WorkflowID(ref)
+			if err != nil { // it may come with the next file
+				add(s.line, name, err.Error()+", so this step fails until there is one", true)
+				return ref
+			}
+			return id
+		}) {
+			n.Params[k] = v
+		}
+		for _, i := range idle {
+			add(s.line, name, i.String()+fmt.Sprintf(" (see: capi explain %s)", s.Type), true)
+		}
+		for _, msg := range nodes.CheckOptions(d, n.Params) {
+			add(s.line, name, msg+fmt.Sprintf(" (see: capi explain %s)", s.Type), true)
+		}
 		for _, ps := range d.Params {
 			if ps.Secret && n.Params[ps.Name] == nodes.SecretPlaceholder {
 				// The export's mark of a secret: keep the saved value.
@@ -460,6 +485,12 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 					continue
 				}
 			}
+			if prev != nil && prev.Params[ps.Name] != nil && !nodes.Counts(ps, d.Params, n.Params) {
+				// Exports leave out what does nothing under the choices made;
+				// the editor still has it for when the choice changes back.
+				n.Params[ps.Name] = prev.Params[ps.Name]
+				continue
+			}
 			if ps.Default != nil {
 				n.Params[ps.Name] = normalize(ps.Default)
 			}
@@ -473,6 +504,8 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 				add(s.line, name, fmt.Sprintf("there is no connection named %q (see: capi workspace connection)", s.Connection), false)
 			}
 			n.Credential = id
+		} else if d.LacksConnection(n) {
+			add(s.line, name, fmt.Sprintf("no connection is chosen, and this step needs one (%s): name it with connection:, or choose it in the editor", strings.Join(d.Credentials, " or ")), true)
 		}
 		byName[name] = len(g.Nodes)
 		g.Nodes = append(g.Nodes, n)
@@ -563,6 +596,9 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 	if err := g.Validate(); err != nil {
 		add(0, "", validationMessage(err), false)
 		return g, probs
+	}
+	for _, p := range nodes.CheckFlow(g) {
+		add(m.Steps[stepIndex(m, p.Step)].line, p.Step, p.Message, true)
 	}
 
 	// Notes come first so that laying out new steps keeps the steps of a note
@@ -667,8 +703,8 @@ func normalize(v any) any {
 
 // Export writes a workflow as a manifest: steps in running order, next: only
 // where the flow is not simply "the step below", parameters left at their
-// default and secret parameters shown as nodes.SecretPlaceholder. A
-// connection no run follows has no way to be written (a file with it would be
+// default (or that do nothing under the choices made) left out and secret
+// parameters shown as nodes.SecretPlaceholder. A connection no run follows has no way to be written (a file with it would be
 // refused): it is left out, and a comment at the top of the file says so.
 func Export(wf domain.Workflow, project string, cat Catalog) ([]byte, error) {
 	g := wf.Graph
@@ -703,8 +739,15 @@ func Export(wf domain.Workflow, project string, cat Catalog) ([]byte, error) {
 		for _, ps := range d.Params {
 			specs[ps.Name] = ps
 		}
+		called := nodes.Workflows(d.Params, n.Params, cat.WorkflowName)
 		for k, v := range n.Params {
 			ps, known := specs[k]
+			if name, ok := called[k]; ok {
+				v = name
+			}
+			if known && !nodes.Counts(ps, d.Params, n.Params) {
+				continue // it does nothing here, and in a file it would read as if it did
+			}
 			if known && ps.Secret {
 				if v == nil || v == "" {
 					continue

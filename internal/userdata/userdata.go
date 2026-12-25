@@ -13,16 +13,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/uptrace/bun/driver/sqliteshim"
+
+	"capivaraflow/internal/sheet"
 )
 
 // ColumnType is the kind of value a column holds.
@@ -233,6 +235,21 @@ func Slug(label string) string {
 	return out
 }
 
+// ColumnFor is the column a field goes in: its own name when a column can have
+// it, else the closest one ("submittedAt" is submittedat, "Valor total" is
+// valor_total). A field that would become one of the columns every row has
+// (id, created_at, updated_at) keeps its name, which no column has.
+func ColumnFor(field string) string {
+	field = strings.TrimSpace(field)
+	if ValidName(field) == nil {
+		return field
+	}
+	if s := Slug(field); s != "" && !isSystem(s) {
+		return s
+	}
+	return field
+}
+
 func validType(t ColumnType) bool {
 	switch t {
 	case Text, Number, Boolean, Date, JSON:
@@ -341,7 +358,7 @@ func checkColumns(cols []Column) error {
 			return err
 		}
 		if isSystem(c.Name) {
-			return fmt.Errorf("column %q is added by capivaraflow", c.Name)
+			return fmt.Errorf("column %q is added by capivaraflow to every table: leave it out, or give yours another name", c.Name)
 		}
 		if !validType(c.Type) {
 			return fmt.Errorf("column %q: type must be text, number, boolean, date or json (got %q)", c.Name, c.Type)
@@ -630,9 +647,13 @@ func encode(c Column, v any) (any, error) {
 	case Number:
 		switch x := v.(type) {
 		case float64:
+			// 1/0 in an expression: nothing could read the row back.
+			if math.IsInf(x, 0) || math.IsNaN(x) {
+				return nil, fmt.Errorf("column %s: %v is not a number", c.Name, x)
+			}
 			return x, nil
 		case float32:
-			return float64(x), nil
+			return encode(c, float64(x))
 		case int:
 			return float64(x), nil
 		case int64:
@@ -649,8 +670,8 @@ func encode(c Column, v any) (any, error) {
 			if s == "" {
 				return nil, nil
 			}
-			f, err := strconv.ParseFloat(strings.ReplaceAll(s, ",", "."), 64)
-			if err != nil {
+			f, ok := sheet.ParseNumber(s)
+			if !ok {
 				return nil, fmt.Errorf("column %s: %q is not a number", c.Name, x)
 			}
 			return f, nil
@@ -806,6 +827,18 @@ func (t Table) values(r map[string]any) ([]string, []any, error) {
 	return cols, vals, nil
 }
 
+// known is a row to add without the empty fields the table has no column for:
+// nothing of them would be kept, and nothing says what column they would be.
+func (t Table) known(r map[string]any) map[string]any {
+	out := make(map[string]any, len(r))
+	for k, v := range r {
+		if _, ok := t.column(k); ok || v != nil {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 func (t Table) names() []string {
 	out := make([]string, len(t.Columns))
 	for i, c := range t.Columns {
@@ -832,9 +865,12 @@ func (s *Store) Insert(ctx context.Context, ws, name string, rows []map[string]a
 		return nil, err
 	}
 	ids := make([]int64, 0, len(rows))
-	for _, r := range rows {
+	for i, r := range rows {
 		id, err := insertRow(ctx, tx, t, r)
 		if err != nil {
+			if len(rows) > 1 {
+				err = &RowError{Row: i + 1, Err: err}
+			}
 			return nil, err
 		}
 		ids = append(ids, id)
@@ -847,7 +883,7 @@ func (s *Store) Insert(ctx context.Context, ws, name string, rows []map[string]a
 }
 
 func insertRow(ctx context.Context, tx queryer, t Table, r map[string]any) (int64, error) {
-	cols, vals, err := t.values(r)
+	cols, vals, err := t.values(t.known(r))
 	if err != nil {
 		return 0, err
 	}
@@ -872,11 +908,39 @@ type UpsertResult struct {
 	Action string `json:"action"` // inserted | updated | unchanged
 }
 
+// CheckKey refuses rows that have no value for a key column, saying what they
+// have instead: a row with nothing to be found by cannot be added or updated.
+// Whoever creates the table for the rows asks first, so a mistake leaves no
+// table with the wrong columns behind.
+func CheckKey(key []string, rows []map[string]any) error {
+	if len(key) == 0 {
+		return errors.New("upsert needs at least one key column")
+	}
+	for i, r := range rows {
+		for _, k := range key {
+			if _, ok := r[k]; ok {
+				continue
+			}
+			has := make([]string, 0, len(r))
+			for f := range r {
+				has = append(has, f)
+			}
+			sort.Strings(has)
+			fields := "it has no columns"
+			if len(has) > 0 {
+				fields = "it has: " + strings.Join(has[:min(len(has), 30)], ", ")
+			}
+			return fmt.Errorf("row %d has no value for the key column %q (%s)", i+1, k, fields)
+		}
+	}
+	return nil
+}
+
 // Upsert updates the row whose key columns match each input row, or inserts
 // it when there is none.
 func (s *Store) Upsert(ctx context.Context, ws, name string, key []string, rows []map[string]any) ([]UpsertResult, error) {
-	if len(key) == 0 {
-		return nil, errors.New("upsert needs at least one key column")
+	if err := CheckKey(key, rows); err != nil {
+		return nil, err
 	}
 	db, mu, err := s.open(ws)
 	if err != nil {
@@ -897,11 +961,7 @@ func (s *Store) Upsert(ctx context.Context, ws, name string, key []string, rows 
 	for _, r := range rows {
 		var where []Filter
 		for _, k := range key {
-			v, ok := r[k]
-			if !ok {
-				return nil, fmt.Errorf("row has no value for key column %q", k)
-			}
-			where = append(where, Filter{Column: k, Op: "eq", Value: v})
+			where = append(where, Filter{Column: k, Op: "eq", Value: r[k]})
 		}
 		found, err := selectRows(ctx, tx, t, Query{Where: where, Limit: 2})
 		if err != nil {
@@ -920,7 +980,7 @@ func (s *Store) Upsert(ctx context.Context, ws, name string, key []string, rows 
 			out = append(out, UpsertResult{Row: got[0], Action: "inserted"})
 		case 1:
 			id := found[0]["id"].(int64)
-			changed, err := updateRow(ctx, tx, t, id, r, found[0])
+			changed, err := updateRow(ctx, tx, t, id, t.known(r), found[0])
 			if err != nil {
 				return nil, err
 			}
@@ -1319,6 +1379,33 @@ func scanRows(ctx context.Context, db queryer, t Table, q string, args []any) ([
 	return out, rows.Err()
 }
 
+// dateBound compares a date column with a bound, stored form at, written as
+// given. A row whose date is a day with no time ("2026-12-01", kept as that
+// day's midnight in UTC) is that day in every time zone, so it is compared
+// with what the clock of the bound's own zone says: a sale of the 1st belongs
+// to the month that begins at 2026-12-01T00:00:00-03:00, which is 3 hours
+// later than the midnight it is kept as.
+func dateBound(col, sym string, at, given any) (string, []any) {
+	// Without the Z at the end the text sorts as time does, fractions of a
+	// second too ("…00.4" comes after "…00").
+	bare := func(s string) string { return strings.TrimSuffix(s, "Z") }
+	text, _ := at.(string)
+	cmp := "rtrim(" + col + ", 'Z') " + sym + " ?"
+	var clock string
+	switch x := given.(type) {
+	case time.Time:
+		clock = x.Format("2006-01-02T15:04:05.999999999")
+	case string:
+		if t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(x)); err == nil {
+			clock = t.Format("2006-01-02T15:04:05.999999999")
+		}
+	}
+	if clock == "" || clock == bare(text) {
+		return cmp, []any{bare(text)}
+	}
+	return "CASE WHEN substr(" + col + ", 11) = 'T00:00:00Z' THEN " + cmp + " ELSE " + cmp + " END", []any{clock, bare(text)}
+}
+
 func (t Table) where(fs []Filter) (string, []any, error) {
 	if len(fs) == 0 {
 		return "", nil, nil
@@ -1364,9 +1451,14 @@ func (t Table) where(fs []Filter) (string, []any, error) {
 					continue
 				}
 			}
-			if op == "ne" {
+			switch {
+			case op == "ne":
 				parts = append(parts, "("+col+" <> ? OR "+col+" IS NULL)")
-			} else {
+			case c.Type == Date && op != "eq":
+				cond, bounds := dateBound(col, sym, v, f.Value)
+				parts, args = append(parts, cond), append(args, bounds...)
+				continue
+			default:
 				parts = append(parts, col+" "+sym+" ?")
 			}
 			args = append(args, v)

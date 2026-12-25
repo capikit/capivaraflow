@@ -49,13 +49,13 @@
 
 	$effect(() => {
 		ed.graphVersion;
-		const running = ed.running;
-		const live = ed.live;
 		const agentEdges = ed.agentEdges;
-		const runs = ed.runs;
 		edges = ed.graph.edges.map((e) => {
-			const active = running && live[e.source]?.status === 'success' && live[e.target]?.status === 'running';
-			const ok = !running && runs[e.source]?.status === 'success' && runs[e.target];
+			// The way the run took: drawn as it goes, and kept when it ends.
+			const from = ed.statusOf(e.source);
+			const to = ed.statusOf(e.target);
+			const active = from === 'success' && to === 'running';
+			const ok = from === 'success' && !active && !!to && to !== 'skipped';
 			return {
 				id: e.id, source: e.source, target: e.target,
 				sourceHandle: e.sourcePort || 'main', targetHandle: e.targetPort || 'main',

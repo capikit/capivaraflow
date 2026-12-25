@@ -1,0 +1,15 @@
+# The same news never comes twice, and the page is asked for afterwards.
+scenario: News without repeats
+ask: |
+  Todo dia de manhã quero uma lista das notícias novas de tecnologia do G1 numa
+  tabela, sem repetir notícia que já está lá.
+then:
+  - Agora faz também uma página com as notícias do dia, para eu abrir no celular.
+timeout: 12m
+expect:
+  steps: ["trigger.schedule|trigger.feed", "table.insert|table.upsert", "app.list|app.table"]
+  public: false
+  runs: 2
+  min_rows: 5
+  unique: link|url|guid|title|titulo
+  filled: true

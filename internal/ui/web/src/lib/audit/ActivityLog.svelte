@@ -120,6 +120,10 @@
 		if (d.summary) out.push(String(d.summary));
 		if (d.message) out.push(String(d.message));
 		if (d.node && e.actor === 'workflow') out.push(t('step {name}', { name: d.node }));
+		if (Array.isArray(d.answers))
+			out.push(
+				`${t('ask.answers')}: ${d.answers.map((a) => `${a.step} (${t('ask.answers.' + a.answer)})`).join(', ')}`
+			);
 		return out;
 	}
 	function day(iso: string): string {
@@ -213,7 +217,7 @@
 						{#if extra.length}
 							<Tip text={extra.join('\n')}>
 								{#snippet trigger(tip)}<p
-										class="mt-0.5 truncate font-mono text-xs text-muted-foreground"
+										class="mt-0.5 font-mono text-xs [overflow-wrap:anywhere] text-muted-foreground sm:truncate"
 										{...tip}
 									>
 										{extra.join('  ·  ')}

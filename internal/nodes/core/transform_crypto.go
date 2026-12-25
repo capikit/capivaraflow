@@ -33,7 +33,7 @@ func cryptoNode() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "core.crypto", DisplayName: "Encode and hash", Category: "data", Icon: "shield-check", Kind: nodes.KindAction,
 		Description: "Hashes, signs (HMAC), encodes and decodes text, and makes random strings and UUIDs.",
-		Credentials: []string{"secretKey"},
+		Credentials: []string{"secretKey"}, CredentialOptional: true,
 		Params: []nodes.ParamSpec{
 			{Name: "operation", Label: "Operation", Type: nodes.TOptions, Default: "hash", NoExpr: true, Options: []nodes.Option{
 				{Value: "hash", Label: "Hash"},
@@ -283,8 +283,8 @@ func jwtNode() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "core.jwt", DisplayName: "Signed token (JWT)", Category: "data", Icon: "badge-check", Kind: nodes.KindAction,
 		Description: "Creates, checks or reads JSON Web Tokens signed with a shared secret (HS256, HS384, HS512).",
-		Credentials: []string{"secretKey"},
-		Outputs:     []string{"main", "invalid"},
+		Credentials: []string{"secretKey"}, CredentialOptional: true,
+		Outputs: []string{"main", "invalid"},
 		Params: []nodes.ParamSpec{
 			{Name: "operation", Label: "Operation", Type: nodes.TOptions, Default: "sign", NoExpr: true, Options: []nodes.Option{
 				{Value: "sign", Label: "Create a token"},

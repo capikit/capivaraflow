@@ -31,7 +31,7 @@ func showOps(ops ...string) map[string][]string { return map[string][]string{"op
 
 func dockerContainer() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "docker.container", DisplayName: "Docker host: container", Product: "Docker host", Brand: "docker", Category: "infra", Icon: "box", Risk: nodes.RiskDestructive, Credentials: []string{"dockerHost"},
+		Type: "docker.container", DisplayName: "Docker host: container", Product: "Docker host", Brand: "docker", Category: "infra", Icon: "box", Risk: nodes.RiskDestructive, Credentials: []string{"dockerHost"}, CredentialOptional: true,
 		Description: "Runs and manages containers on another machine's Docker (a Docker host connection), apart from capivaraflow's own infrastructure: run (create or update), start, stop, restart, remove, logs, list.",
 		RiskBy: &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{
 			"list": nodes.RiskRead, "get": nodes.RiskRead, "logs": nodes.RiskRead,
@@ -370,7 +370,7 @@ func imageID(ctx context.Context, cli *docker.Client, ref string) string {
 
 func dockerExec() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "docker.exec", DisplayName: "Docker host: command", Product: "Docker host", Brand: "docker", Category: "infra", Icon: "terminal", Risk: nodes.RiskDestructive, Credentials: []string{"dockerHost"},
+		Type: "docker.exec", DisplayName: "Docker host: command", Product: "Docker host", Brand: "docker", Category: "infra", Icon: "terminal", Risk: nodes.RiskDestructive, Credentials: []string{"dockerHost"}, CredentialOptional: true,
 		Description: "Runs a command inside a running container of a Docker host and returns its output.",
 		Params: []nodes.ParamSpec{
 			{Name: "container", Label: "Container name", Type: nodes.TString, Required: true, Placeholder: "db"},
@@ -418,8 +418,8 @@ func dockerImage() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "docker.image", DisplayName: "Docker host: image", Product: "Docker host", Brand: "docker", Category: "infra", Icon: "layers", Risk: nodes.RiskDestructive,
 		Description: "Downloads, lists or removes images on a Docker host.",
-		Credentials: []string{"dockerHost", "dockerRegistry"},
-		RiskBy:      &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{"list": nodes.RiskRead, "pull": nodes.RiskWrite, "remove": nodes.RiskDestructive}},
+		Credentials: []string{"dockerHost", "dockerRegistry"}, CredentialOptional: true,
+		RiskBy: &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{"list": nodes.RiskRead, "pull": nodes.RiskWrite, "remove": nodes.RiskDestructive}},
 		Params: []nodes.ParamSpec{
 			dockerOps("operation", nodes.Option{Value: "pull", Label: "Download"}, nodes.Option{Value: "list", Label: "List"}, nodes.Option{Value: "remove", Label: "Remove"}),
 			{Name: "image", Label: "Image", Type: nodes.TString, Placeholder: "postgres:17", ShowIf: showOps("pull", "remove")},
@@ -479,7 +479,7 @@ func dockerImage() nodes.Node {
 
 func dockerNetwork() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "docker.network", DisplayName: "Docker host: network", Product: "Docker host", Brand: "docker", Category: "infra", Icon: "network", Risk: nodes.RiskDestructive, Credentials: []string{"dockerHost"},
+		Type: "docker.network", DisplayName: "Docker host: network", Product: "Docker host", Brand: "docker", Category: "infra", Icon: "network", Risk: nodes.RiskDestructive, Credentials: []string{"dockerHost"}, CredentialOptional: true,
 		Description: "Creates, lists or removes networks of a Docker host, and attaches its containers to them.",
 		RiskBy: &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{"list": nodes.RiskRead, "ensure": nodes.RiskWrite,
 			"connect": nodes.RiskWrite, "disconnect": nodes.RiskWrite, "remove": nodes.RiskDestructive}},
@@ -565,7 +565,7 @@ func dockerNetwork() nodes.Node {
 
 func dockerVolume() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "docker.volume", DisplayName: "Docker host: volume", Product: "Docker host", Brand: "docker", Category: "infra", Icon: "hard-drive", Risk: nodes.RiskDestructive, Credentials: []string{"dockerHost"},
+		Type: "docker.volume", DisplayName: "Docker host: volume", Product: "Docker host", Brand: "docker", Category: "infra", Icon: "hard-drive", Risk: nodes.RiskDestructive, Credentials: []string{"dockerHost"}, CredentialOptional: true,
 		Description: "Creates, lists or removes volumes of a Docker host: storage that survives when its containers are recreated.",
 		RiskBy:      &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{"list": nodes.RiskRead, "ensure": nodes.RiskWrite, "remove": nodes.RiskDestructive}},
 		Params: []nodes.ParamSpec{

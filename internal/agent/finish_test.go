@@ -86,7 +86,8 @@ func lastText(req llm.Request) string {
 }
 
 // A turn that ends with pages of the site missing is sent on by itself, and
-// ends when nothing more is asked of it.
+// ends when nothing more is asked of it (the last time is the look over what
+// was saved).
 func TestSiteOfTheDocumentationGoesOn(t *testing.T) {
 	f := setup(t)
 	var parts []llm.Part
@@ -120,7 +121,7 @@ func TestSiteOfTheDocumentationGoesOn(t *testing.T) {
 	}
 	model.mu.Lock()
 	defer model.mu.Unlock()
-	if len(model.seen) != 12 || !strings.Contains(lastText(model.seen[4]), "The site is not finished") {
+	if len(model.seen) != 13 || !strings.Contains(lastText(model.seen[4]), "The site is not finished") {
 		t.Fatalf("asked %d times; the fifth: %s", len(model.seen), lastText(model.seen[min(4, len(model.seen)-1)]))
 	}
 }

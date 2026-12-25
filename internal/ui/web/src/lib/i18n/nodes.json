@@ -1719,6 +1719,14 @@
     "Ao receber um formulário",
     "Al recibir un formulario"
   ],
+  "On its own": [
+    "Automaticamente",
+    "Automáticamente"
+  ],
+  "On its own, the call gets what an \"Answer the request\" step chooses, or 202 at once when the workflow has none.": [
+    "Automaticamente: a chamada recebe o que a etapa \"Responder à requisição\" escolher, ou 202 na hora quando o fluxo não tem essa etapa.",
+    "Automáticamente: la llamada recibe lo que elija el paso \"Responder a la solicitud\", o 202 al instante cuando el flujo no tiene ese paso."
+  ],
   "On new feed entries": [
     "Ao surgir novas entradas no feed",
     "Al haber nuevas entradas en el feed"
@@ -1743,9 +1751,9 @@
     "Uma vez com todos os itens",
     "Una vez con todos los elementos"
   ],
-  "One character; \"\\t\" or \"tab\" for tab.": [
-    "Um caractere; \"\\t\" ou \"tab\" para tabulação.",
-    "Un carácter; \"\\t\" o \"tab\" para tabulación."
+  "One character; \"\\t\" or \"tab\" for tab. Empty: found by itself when reading, a comma when writing.": [
+    "Um caractere; \"\\t\" ou \"tab\" para tabulação. Vazio: descoberto sozinho ao ler, vírgula ao escrever.",
+    "Un carácter; \"\\t\" o \"tab\" para tabulación. Vacío: se descubre solo al leer, coma al escribir."
   ],
   "One file per item": [
     "Um arquivo por item",
@@ -3146,6 +3154,10 @@
   "is not empty": [
     "não está vazio",
     "no está vacío"
+  ],
+  "is one of": [
+    "é um destes",
+    "es uno de estos"
   ],
   "less than": [
     "menor que",

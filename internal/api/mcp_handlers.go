@@ -233,7 +233,7 @@ func mcpTools() []mcpTool {
 				"publish": map[string]any{"type": "boolean", "description": "Publish and activate its triggers"},
 			}), "yaml")},
 		{Name: "run_workflow", Title: "Run a workflow", Annotations: write, write: true,
-			Description: "Runs a workflow's draft and waits up to 60 seconds for it to end, returning each step's status and the last result. Longer runs return the execution id to read later with get_execution.",
+			Description: "Runs a workflow's draft and waits up to 60 seconds for it to end, returning each step's status and the last result. A run that pauses for a person, a call or a date comes back at once, saying what it waits for. Longer runs return the execution id to read later with get_execution.",
 			InputSchema: obj(withWorkspace(map[string]any{
 				"workflow": str("Workflow name or id"),
 				"data":     map[string]any{"type": "object", "description": "Trigger data"},
@@ -880,14 +880,30 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			return "", err
 		}
 		deadline := time.Now().Add(60 * time.Second)
+		rested := 0 // looks in a row that found only steps that wait
 		for time.Now().Before(deadline) {
 			var ex struct {
-				Status string `json:"status"`
+				Status   string `json:"status"`
+				NodeRuns []struct {
+					Status string `json:"status"`
+				} `json:"nodeRuns"`
 			}
 			if err := c.call("GET", c.wsPath("/executions/"+started.ExecutionID), nil, &ex); err != nil {
 				return "", err
 			}
-			if ex.Status == "success" || ex.Status == "error" || ex.Status == "canceled" {
+			waiting, working := 0, 0
+			for _, n := range ex.NodeRuns {
+				switch n.Status {
+				case "waiting":
+					waiting++
+				case "running":
+					working++
+				}
+			}
+			if rested++; waiting == 0 || working > 0 {
+				rested = 0
+			}
+			if ex.Status == "success" || ex.Status == "error" || ex.Status == "canceled" || rested == 2 {
 				return c.execution(started.ExecutionID, "")
 			}
 			select {
@@ -1128,7 +1144,47 @@ func (c *mcpCaller) execution(id, step string) (string, error) {
 	}
 	out["steps"] = steps
 	out["lastResult"] = last
+	if ex.FinishedAt == nil {
+		if waits := c.waitsOf(ex.ID); len(waits) > 0 {
+			out["waitsFor"] = waits
+		}
+	}
 	return jsonText(out), nil
+}
+
+// waitsOf tells what a run that has not ended waits for, and how it goes on.
+func (c *mcpCaller) waitsOf(execution string) []map[string]any {
+	var list []struct {
+		ID       string          `json:"id"`
+		NodeName string          `json:"nodeName"`
+		Kind     string          `json:"kind"`
+		Info     map[string]any  `json:"info"`
+		Deadline *time.Time      `json:"deadline"`
+		Links    *nodes.RunLinks `json:"links"`
+	}
+	if err := c.call("GET", c.wsPath("/waits?execution="+url.QueryEscape(execution)), nil, &list); err != nil {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, w := range list {
+		m := map[string]any{"step": w.NodeName, "for": map[string]string{"approval": "a person to approve or reject", "webhook": "a call to its address"}[w.Kind]}
+		if m["for"] == "" {
+			m["for"] = "a date"
+		}
+		if w.Links != nil && w.Kind == "approval" {
+			m["page"] = w.Links.Approval
+		} else if w.Links != nil && w.Kind == "webhook" {
+			m["address"] = w.Links.Resume
+		}
+		if w.Info["message"] != nil {
+			m["asks"] = w.Info["message"]
+		}
+		if w.Deadline != nil {
+			m["until"] = w.Deadline
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 func pick(list []map[string]any, keep []string) []map[string]any {

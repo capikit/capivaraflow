@@ -239,7 +239,7 @@ leave out the leading `capi`.
 |---|---|---|
 | `workflow` | list (`--project`) | `GET /workflows` |
 | `workflow show NAME` | steps, versions and state; `-o json\|yaml` | `GET /workflows/{id}` |
-| `workflow run NAME` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout`; `--check` changes nothing and prints what the run would change (the plan) | `POST /workflows/{id}/run` |
+| `workflow run NAME` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. A step that waits for a person, a call or a date says so, with the command that answers it. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout`; `--check` changes nothing and prints what the run would change (the plan) | `POST /workflows/{id}/run` |
 | `workflow export NAME` | the workflow as a YAML file (`-o file`) | `GET /workflows/{id}/export` |
 | `workflow create NAME` | an empty workflow; `--project`, `--folder`, `--description` | `POST /workflows` |
 | `workflow edit NAME` | `--name`, `--description`, `--error-workflow NAME` (`""` clears) | `PATCH /workflows/{id}` |
@@ -256,11 +256,11 @@ leave out the leading `capi`.
 | `workflow execution wait` | paused runs: approvals, waits for a call or a date (`--execution`) | `GET /waits` |
 | `workflow execution wait approve\|reject ID`, `workflow execution wait resume ID` | answer an approval (`-m` written answer); resume a wait (`--data KEY=VALUE`) or end a timed one now | `POST /waits/{id}` |
 | `workflow assistant WORKFLOW` | the conversation (`--last`); every `assistant` command takes `-` instead of a workflow for your workspace assistant conversation (the one the panel opens from any other screen; `/assistant/conversation…`) | `GET /workflows/{id}/conversation` |
-| `workflow assistant ask WORKFLOW TEXT` | send and print the answer as it comes, with any request it waits on; `--mode plan\|ask\|auto`, `--provider`, `--model`, `--effort off\|low\|medium\|high\|max`, `--no-wait`, `--timeout`, `--replace-last` (in the place of your last message) | `POST /conversation/messages` |
-| `workflow assistant check FILE...` | measure the assistant: for each scenario file (a request and what the workflow must have afterwards) a workflow is made, the assistant builds it, the result is judged and the workflow deleted; ends with an error when one fails; `--provider`, `--model`, `--keep`, `-o json` (see [agent.md](agent.md#measuring-the-assistant-scenarios)) | the calls of `ask`, `GET /workflows/{id}`, `POST /workflows/{id}/run` |
+| `workflow assistant ask WORKFLOW TEXT` | send and print the answer as it comes, with any request it waits on; `--mode plan\|ask\|auto`, `--provider`, `--model`, `--effort off\|low\|medium\|high\|max`, `--no-wait`, `--timeout`, `--replace-last` (in the place of your last message); "at 8" is 8 o'clock on this machine's clock | `POST /conversation/messages` |
+| `workflow assistant check FILE...` | measure the assistant: for each scenario file (a request and what must work afterwards) the assistant builds in a project of its own, what it built is used (requests, forms, approvals, runs, rows, pages) and the project deleted with all in it; ends with an error when one fails; `--provider`, `--model`, `--keep`, `-o json` (see [agent.md](agent.md#measuring-the-assistant-scenarios)) | the calls of `ask`, and those that make a project, run a workflow, answer a wait, read tables and apps |
 | `workflow assistant stop\|clear WORKFLOW` | stop the answer; forget the conversation | `POST /conversation/stop\|clear` |
 | `workflow assistant compact WORKFLOW` | summarise the older messages for the model now; `--focus` what to keep in detail, `--provider`, `--model` | `POST /conversation/compact` |
-| `workflow assistant interactions WORKFLOW` | what the assistant waits for (approval, risky run, questions, a connection) | `GET /workflows/{id}/conversation` (`pending`) |
+| `workflow assistant interactions WORKFLOW` | what the assistant waits for (approval, risky run, questions, a connection), each with the workflow and the steps it is about, and the decisions the assistant answers itself in a test | `GET /workflows/{id}/conversation` (`pending`) |
 | `room` | list (`--workflow` for a workflow's own room) with agents and whether one is answering | `GET /rooms` |
 | `room show ROOM` | agents, decisions, tasks and the providers that receive the content | `GET /rooms/{id}` |
 | `room create NAME` | a room; `--agent Name=PROVIDER[:model]` (repeat), `--without-at everyone\|nobody`; `--workflow NAME` opens that workflow's room, whose agents work on it when asked | `POST /rooms` |
@@ -280,7 +280,7 @@ leave out the leading `capi`.
 | `table row list TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
 | `table row create TABLE` | `--set COL=VALUE` (JSON values), or an object or list with `--data`/`-f FILE` (`-` stdin) | `POST /tables/{t}/rows` |
 | `table row edit TABLE ID`, `table row delete TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
-| `table import TABLE FILE.csv` | add CSV rows (header names the columns; missing ones added as text); `--create`; `-` stdin | `POST /tables/{t}/import` |
+| `table import TABLE FILE.csv` | add CSV rows, read as the country that wrote them does ([spreadsheets](#spreadsheets-csv)); `--create`, `--column NAME:TYPE`; `-` stdin | `POST /tables/{t}/import` |
 | `table export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
 | `app`, `app show SLUG`, `app access SLUG internal\|restricted\|public`, `app delete SLUG` | low-code apps: list with each app's project (`--project NAME`, `--project none`); the `app:` file; who can open it; delete | `GET /apps[?project=]`, `GET`/`PUT`/`DELETE /apps/{id}` |
 | `app move SLUG` | `--project NAME` or `--no-project`; the slug, address and links stay | `POST /apps/{id}/move` (`projectId`) |
@@ -328,7 +328,7 @@ leave out the leading `capi`.
 |---|---|
 | `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`) and infrastructure (documents with `kind:`) from YAML; `--dry-run`, `--publish`, `--strict` (warnings are errors); several `-f`, or `-f -` |
 | `diff -f FILE` | what `apply` would change, field by field, changing nothing: workflows (their draft), apps, tables and infrastructure; it also checks the files (`--strict`: warnings are errors), `-o json` |
-| `export WORKFLOW`, `export --app SLUG`, `export --kind table\|KIND [NAME]`, `export --kind infra` | the workflow, app, table or infrastructure resources as a YAML file (`-o file`); secrets without values |
+| `export WORKFLOW`, `export --app SLUG`, `export --kind table\|KIND [NAME]`, `export --kind infra` | the workflow, app, table or infrastructure resources as a YAML file (`-o file`); secrets without values, connections and called workflows by name |
 | `explain workflow\|app\|table\|infrastructure\|KIND\|types\|TYPE` | the file format, one infrastructure kind's fields (`explain firewall`), the step types, one type's settings with an example |
 | `api [SECTION \| WORD \| PATH]` | the REST API: alone, its sections; a section's routes, or those about a word, a line each; up to 5 in full, with who may call them (`-o json`, `-o markdown` for the whole reference) |
 
@@ -414,8 +414,33 @@ the same slug. One that starts with `table:` creates the table or adds the colum
 lacks, never removing anything; its optional `project:` (by name) and `folder:` (a path
 in that project) place a new table and move an existing one there, while a file without
 them leaves the table where it is. An `app:` file's `project:` works the same way for
-the app. `capi export --kind table NAME` writes one back. `capi explain app` and `explain table` print
+the app. The `workflow:` of a form or a button is the workflow's name, like everywhere in
+these files (its id works too); the server keeps the id, so renaming the workflow breaks
+nothing. `capi export --kind table NAME` writes one back. `capi explain app` and `explain table` print
 the formats and every block (`internal/manifest/resources.go`).
+
+## Spreadsheets (CSV)
+
+`capi table import`, the panel's import and the CSV steps read a file the way the program
+that saved it writes in its country (`internal/sheet`):
+
+- **Separator**: comma, semicolon or tab, told from the first line.
+- **Columns**: the first line names them, and a name no column can have is adapted
+  ("Valor total" is `valor_total`). A column the table lacks is added with the type **all**
+  its values have:
+
+  | Type | Read from |
+  |---|---|
+  | number | `1234.50`, `1,234.50`, `1.234,50`, `R$ 10,00`; the column is read together, since `1.234` alone could be either |
+  | date | `2026-03-01`, `01/03/2026`, `2026-03-01 14:30`. Whether the day or the month comes first is told by the other dates of the column, or by a file that writes decimals with a comma; when nothing tells, it stays text (`--column when:date` reads the day first) |
+  | boolean | `true` and `false` |
+  | text | everything else, and codes: `007`, a phone number |
+
+- `--column code:text` says the type of a new column when its values would tell another.
+  Columns the table already has keep their type.
+- **A date with no time is that day**, the same in every time zone; a time with no time
+  zone is on the clock of the machine that runs `capi` (in the panel, the browser's).
+- Nothing is written when a line does not fit: the message names the line. Up to 20 MB.
 
 ## Infrastructure files
 
@@ -626,7 +651,19 @@ Rules:
   nobody placed anything by hand: then a step put between two others makes room for
   itself), id and test data by name, and unchanged links keep their ids, so applying the
   same file again changes nothing (no new revision).
-- Connections are referred to by name. A secret setting (a webhook's `secret`, for
+- Connections, and the workflows a step calls (`flow.call`, the tools of `ai.agent`), are
+  referred to by name; an id works too. The server keeps the id, and export writes the
+  name back when only one workflow has it. A name nobody has is a warning, since the next
+  file may bring it: the step fails until there is one.
+- A setting makes the choice it is for: `cron:` alone is a schedule by cron (no `mode:`
+  needed), `json:` alone a JSON body. Export leaves out a setting that does nothing under
+  the choices made.
+- **Warnings** (errors with `--strict`) tell what the file asks for and no run would do:
+  unknown settings, a setting that does nothing under the choice written beside it, a
+  choice that does not exist, a step that needs a connection and names none, an expression
+  that reads a step that is not there or does not run before it, a pause nobody is asked to
+  end, and an answer to a webhook held back by one.
+- A secret setting (a webhook's `secret`, for
   example) is exported as `••••••••` when it is set, never as its value. On apply, that
   mark (or the setting left out) keeps the saved value, a new value replaces it and `""`
   clears it; the mark on a step that has no saved secret is an error. Settings left at
@@ -642,9 +679,9 @@ Rules:
 - A loop's body hangs from its `batch` output:
   `next: { batch: Enrich, done: Report }`; the body's last step ends with `next: end`
   (never back to the loop: graphs have no cycles).
-- Errors carry the line: unknown fields, unknown types and missing steps get a
-  suggestion ("did you mean http.request?"). Unknown settings are warnings, and
-  `--strict` makes them errors (for CI, where a typo should stop the deploy).
+- Errors and warnings carry the line; unknown fields, unknown types and missing steps get
+  a suggestion ("did you mean http.request?"). `--strict` makes warnings errors (for CI,
+  where a typo should stop the deploy).
 - Settings a step cannot use are errors, since the step would otherwise report success
   without doing what was asked: pairs (`fields`, `values`, headers) in a shape other than
   a map or a list of `{name, value}` (`key` is read as `name`), and JavaScript in a Code

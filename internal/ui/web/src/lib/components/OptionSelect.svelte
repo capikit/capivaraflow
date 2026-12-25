@@ -22,7 +22,8 @@
 		id,
 		size = 'default',
 		class: className = '',
-		'aria-label': ariaLabel
+		'aria-label': ariaLabel,
+		'aria-invalid': ariaInvalid
 	}: {
 		value?: string;
 		options: Option[];
@@ -33,6 +34,7 @@
 		size?: 'sm' | 'default';
 		class?: string;
 		'aria-label'?: string;
+		'aria-invalid'?: boolean;
 	} = $props();
 
 	const chosen = $derived(options.find((o) => o.value === value));
@@ -49,7 +51,7 @@
 </script>
 
 <Select.Root type="single" bind:value {disabled} onValueChange={(v) => onValueChange?.(v)}>
-	<Select.Trigger {id} {size} aria-label={ariaLabel} class={cn('w-full min-w-0', className)}>
+	<Select.Trigger {id} {size} aria-label={ariaLabel} aria-invalid={ariaInvalid} class={cn('w-full min-w-0', className)}>
 		<span data-slot="select-value" class={cn('truncate', !chosen && 'text-muted-foreground')}>
 			{chosen?.label ?? placeholder}
 		</span>

@@ -461,13 +461,14 @@ func (h *remoteHost) Save(role string, parts []llm.Part, kind, model string, u l
 	return err
 }
 
-func (h *remoteHost) Left() (string, error) {
+func (h *remoteHost) Left() (owed, error) {
+	var next owed
 	f, err := h.ask(h.ctx, h.turn, "left", nil)
 	if err != nil {
-		return "", err
+		return next, err
 	}
-	var next string
-	return next, json.Unmarshal(f.Body, &next)
+	err = json.Unmarshal(f.Body, &next)
+	return next, err
 }
 
 func (h *remoteHost) Emit(event string, payload map[string]any) {

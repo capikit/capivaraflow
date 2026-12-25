@@ -7,6 +7,10 @@ then:
   - Agora dê 10% de desconto quando a quantidade for maior que 10.
 timeout: 12m
 expect:
-  steps: [trigger.webhook, core.respond, "core.if|core.switch|core.code|core.set"]
-  min_steps: 3
+  steps: [trigger.webhook, core.respond]
   max_steps: 12
+  requests:
+    - send: {produto: caneta, quantidade: 2}
+      says: [25]
+    - send: {produto: caneta, quantidade: 20}
+      says: [225]

@@ -80,7 +80,11 @@ export class Editor {
 		const stop = subscribe(
 			this.path('/events'),
 			(ev) => this.onEvent(ev),
-			() => void this.chat.resync()
+			() => {
+				void this.chat.resync();
+				// The run may have gone on, or ended, while nothing arrived.
+				if (this.running || this.execution?.id === this.trackedExecution) this.followed();
+			}
 		);
 		const unfollow = this.chat.follow();
 		this.unsub = () => {
@@ -91,10 +95,13 @@ export class Editor {
 		// Show the latest run on the canvas so results survive a reload.
 		const last = await api.get<{ id: string; status: string }[]>(wsPath(`/executions?workflowId=${this.id}&limit=1`)).catch(() => []);
 		if (last[0] && !this.execution) {
+			// One at work holds the Test button, as when it was started here. A
+			// paused one may wait for days: it is followed, and leaves it free.
 			if (last[0].status === 'running' || last[0].status === 'queued') {
 				this.trackedExecution = last[0].id;
 				this.running = true;
-			} else await this.showExecution(last[0].id);
+			}
+			await this.showExecution(last[0].id);
 		}
 	}
 
@@ -396,6 +403,7 @@ export class Editor {
 		if (this.unsaved) return;
 		try {
 			this.running = true;
+			this.trackedExecution = ''; // the next one to be queued
 			this.live = {};
 			this.early.clear();
 			const res = await api.post<{ executionId: string }>(this.path('/run'), { ...(startNode ? { startNode } : {}), ...(check ? { check: true } : {}) });
@@ -406,7 +414,7 @@ export class Editor {
 		}
 	}
 
-	private trackedExecution = '';
+	private trackedExecution = $state('');
 	private early = new Set<string>();
 	private trackExecution(id: string) {
 		this.trackedExecution = id;
@@ -420,14 +428,45 @@ export class Editor {
 		});
 	}
 
-	async showExecution(id: string) {
+	private followed() {
+		if (this.trackedExecution) void this.showExecution(this.trackedExecution).catch(() => {});
+	}
+
+	/** Shows a run on the canvas. One that has not ended is followed as it
+	 *  goes on, unless another one is at work here. */
+	async showExecution(id: string): Promise<Execution> {
+		// What a followed run tells while it is being read is newer than what
+		// is read, and stays over it.
+		const followed = id === this.trackedExecution;
+		if (!followed) this.live = {};
 		const ex = await api.get<Execution>(wsPath(`/executions/${id}`));
+		const going = ['queued', 'running', 'waiting'].includes(ex.status);
+		if (going && !followed && !this.running) {
+			this.trackedExecution = id;
+			return this.showExecution(id);
+		}
 		this.execution = ex;
 		const runs: Record<string, NodeRun> = {};
 		for (const r of ex.nodeRuns ?? []) runs[r.nodeId] = r;
 		this.runs = runs;
-		this.live = {};
+		if (!going) {
+			this.live = {};
+			if (followed) this.running = false;
+		}
 		return ex;
+	}
+
+	/** How a step stands in the run shown: what the run just told, else what
+	 *  was read of it. A run that begins hides what the one before it left. */
+	statusOf(id: string): ExecStatus | undefined {
+		const stale = this.running && this.execution?.id !== this.trackedExecution;
+		return this.live[id]?.status ?? (stale ? undefined : this.runs[id]?.status);
+	}
+
+	/** The run in which a step is paused now; '' when it is in none. */
+	pausedIn(id: string): string {
+		if (this.statusOf(id) !== 'waiting') return '';
+		return this.live[id] ? this.trackedExecution : (this.execution?.id ?? '');
 	}
 
 	async stopExecution() {
@@ -548,6 +587,9 @@ export class Editor {
 				break;
 			case 'node.started':
 				if (d.executionId === this.trackedExecution) this.live = { ...this.live, [d.nodeId]: { status: 'running' } };
+				break;
+			case 'node.status': // paused, or going on again
+				if (d.executionId === this.trackedExecution) this.live = { ...this.live, [d.nodeId]: { status: d.status } };
 				break;
 			case 'node.finished':
 				if (d.executionId === this.trackedExecution) {

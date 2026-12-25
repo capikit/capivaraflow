@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"slices"
 	"strings"
 
 	"capivaraflow/internal/infra/resource"
@@ -36,9 +35,6 @@ func str(desc string) map[string]any { return map[string]any{"type": "string", "
 
 func (r *run) tools() []llm.Tool {
 	all := append(r.baseTools(), delegateTool())
-	if r.sub == nil && r.wfID != "" {
-		return all
-	}
 	out := all[:0]
 	for _, t := range all {
 		if r.allows(t.Name) {
@@ -73,10 +69,15 @@ func (r *run) baseTools() []llm.Tool {
 		"required": []string{"op"},
 	}
 	return []llm.Tool{
-		{Name: "search_node_types", Description: "Search the catalog of node types (triggers, logic, data, HTTP, AI, messaging, infrastructure). Returns type ids with a one-line description. Use an empty query to list everything.",
-			Schema: obj(map[string]any{"query": str("words such as 'telegram', 'schedule', 'ssh', 'branch'")})},
-		{Name: "get_node_type", Description: "Full description of a node type: parameters with types and defaults, output ports, accepted credential types, risk and usage hints. Read this before using a type.",
-			Schema: obj(map[string]any{"type": str("node type id")}, "type")},
+		{Name: "search_node_types", Description: "Search the catalog of node types, best match first; also tells which modules that are not installed bring one. Use it for a product or a service (telegram, stripe…): the built-in steps are already listed in your instructions.",
+			Schema: obj(map[string]any{"query": str("words in English, such as 'telegram', 'schedule', 'ssh', 'branch'; empty lists everything")})},
+		{Name: "get_node_type", Description: "How node types are set: every setting with its choices and defaults, outputs, the connection it takes, an example. Read this before using a type, all the ones you need in one call.",
+			Schema: obj(map[string]any{"types": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "node type ids, such as [\"trigger.form\", \"table.insert\"]"}}, "types")},
+		{Name: "open_workflow", Description: "Open a workflow to read, change and test it here: get_workflow, apply_patch, set_workflow_info, pin_data and run_workflow work on the one open, until you open another. Returns its draft.",
+			Schema: obj(map[string]any{"workflow": str("its name or id, from list_workflows")}, "workflow")},
+		{Name: "create_workflow", Description: "Make a new workflow, empty, and open it. Then build it with apply_patch.",
+			Schema: obj(map[string]any{"name": str("a short name that says what it does, in the user's words and language"), "description": str("one or two sentences on what it is for"),
+				"project": str("the project it goes into, by name (optional)")}, "name")},
 		{Name: "get_workflow", Description: "Current draft of the workflow: nodes (id, name, type, params, credential), connections and canvas notes. A secret parameter that is set shows as \"" + nodes.SecretPlaceholder + "\": leave it as it is to keep it, and never copy it to a new step.",
 			Schema: obj(map[string]any{})},
 		{Name: "apply_patch", Description: "Change the workflow draft atomically with a list of operations (add/update/remove nodes, connect/disconnect, add/update/remove canvas notes). The canvas updates live. Returns the ids of created nodes and validation errors, if any.",
@@ -84,19 +85,21 @@ func (r *run) baseTools() []llm.Tool {
 				"summary":    str("one short sentence for the user describing the change, in their language"),
 				"operations": map[string]any{"type": "array", "items": patchOp},
 			}, "summary", "operations")},
-		{Name: "set_workflow_info", Description: "Rename the workflow or set its description.",
-			Schema: obj(map[string]any{"name": str("new name"), "description": str("one-paragraph description")})},
+		{Name: "set_workflow_info", Description: "Set the workflow's description, or name one that has no name yet. A name the user gave stays, unless they ask for another.",
+			Schema: obj(map[string]any{"name": str("new name"), "description": str("one-paragraph description, in the user's language"),
+				"renameAsked": map[string]any{"type": "boolean", "description": "true only when the user asked for another name"}})},
 		{Name: "pin_data", Description: "Pin sample output items on a node (usually a webhook trigger) so tests use them instead of running the node. Pass an empty list to unpin.",
 			Schema: obj(map[string]any{"node": str("node id or name"), "items": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}}, "node", "items")},
-		{Name: "run_workflow", Description: "Execute the current draft and wait for the result (up to 5 minutes). Returns status, the error if any, and for each node its status, item counts and a sample of its output. Nodes with side effects may need the user's approval. With check=true nothing is changed and no approval is needed: steps that only read run, infrastructure steps (containers, applications, jobs, HTTP calls that are not GET) report what they would do in \"plan\", and other steps with side effects are skipped; use it to preview an infrastructure workflow before running it for real.",
-			Schema: obj(map[string]any{"startNode": str("optional trigger node id or name to start from"),
-				"check":       map[string]any{"type": "boolean", "description": "check run: change nothing and return a plan"},
-				"triggerData": map[string]any{"type": "object", "description": "optional data for the trigger output item"}})},
+		{Name: "run_workflow", Description: "Test the current draft and wait for the result (up to 5 minutes): what each step gave (every field, long texts shortened), its error and its log, and for a webhook the answer the caller gets. A run that pauses for a person, a call or a far date comes back at once, saying where: give answers to test what follows. Steps with side effects really happen, and may need the user's approval; with check=true nothing is changed: steps that only read run, others say what they would do in \"plan\".",
+			Schema: obj(map[string]any{"startNode": str("trigger to start from, by id or name; needed only when there are several"),
+				"triggerData": map[string]any{"type": "object", "description": "what the trigger receives: for a webhook {\"body\": {…}, \"query\": {…}}, for a form its fields"},
+				"answers":     map[string]any{"type": "object", "description": "how the pauses of this test end, by step name: \"approved\", \"rejected\" or \"timeout\" for an approval, \"timeout\" for a wait (the time passed), {\"body\": {…}} for a wait on a call"},
+				"check":       map[string]any{"type": "boolean", "description": "change nothing and return a plan"}})},
 		{Name: "list_executions", Description: "Past runs of the workspace's workflows, newest first: id, workflow, status, when, how it started and the error of those that failed. Start here to say whether a workflow runs, when it ran or why it failed.",
 			Schema: obj(map[string]any{"workflow": str("only this workflow, by name or id"), "status": map[string]any{"type": "string", "enum": []string{"success", "error", "running", "waiting", "queued", "canceled"}},
 				"limit": map[string]any{"type": "integer", "description": "how many, up to 50; default 10"}})},
-		{Name: "get_execution", Description: "One past run. Without node: its error and each step's status and error. With node: the items that step received and produced (up to 20).",
-			Schema: obj(map[string]any{"executionId": str("an id from list_executions"), "node": str("a step, by id or name")}, "executionId")},
+		{Name: "get_execution", Description: "One run, past or going on. Without node: its error and each step's status and error. With node: the items that step received and produced (up to 20) and its log.",
+			Schema: obj(map[string]any{"executionId": str("an id from list_executions or run_workflow"), "node": str("a step, by id or name")}, "executionId")},
 		{Name: "ask_user", Description: "Ask the user one or more clarifying questions shown as a form, and wait for the answers (nothing else happens until then). Each question is one short sentence (at most 200 characters) with 2-4 options to click whenever there are choices; the user can still type another answer. Say why you ask (what failed, what you found) in your message before calling, not in the questions.",
 			Schema: obj(map[string]any{"questions": map[string]any{"type": "array", "items": map[string]any{
 				"type": "object",
@@ -133,9 +136,10 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"app": str("the app's slug or id")}, "app")},
 		{Name: "app_guide", Description: "How to write an app: the pages, the grid, every type of block with its settings, and examples.",
 			Schema: obj(map[string]any{})},
-		{Name: "save_app", Description: "Create an app, or replace one (same id or slug), from its full definition. Read app_guide once before the first save: it has the blocks and their settings.",
-			Schema: obj(map[string]any{"app": map[string]any{"type": "object", "description": "the whole app: name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"},
-				"project": str("the project it goes into, by name (optional; an app that exists stays where it is when left out)")}, "app")},
+		{Name: "save_app", Description: "Create an app, or change one (same id or slug): what you leave out of an app that exists stays, and pages given replace all its pages. Read app_guide once before the first save: it has the blocks and their settings.",
+			Schema: obj(map[string]any{"app": map[string]any{"type": "object", "description": "name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"},
+				"publicBecause": str("needed for access public: the user's own words that ask for people outside to open it, copied from their message"),
+				"project":       str("the project it goes into, by name (optional; an app that exists stays where it is when left out)")}, "app")},
 		{Name: "save_app_page", Description: "Add one page to an app that exists, or replace its page with the same path. For a site with several pages: save_app with the home page, then one call per page, so each page is written in full.",
 			Schema: obj(map[string]any{"app": str("the app's slug or id"),
 				"page": map[string]any{"type": "object", "description": "the whole page: title, path, blocks or sections, as in app_guide"}}, "app", "page")},
@@ -185,11 +189,11 @@ type handler func(map[string]any) (any, error)
 
 func (r *run) handlers() map[string]handler {
 	hs := r.allHandlers()
-	if r.sub != nil || r.wfID == "" {
-		for k := range hs {
-			if !r.allows(k) {
-				delete(hs, k)
-			}
+	for k := range hs {
+		if !r.allows(k) {
+			delete(hs, k)
+		} else if workflowTools[k] && r.flow() == "" {
+			hs[k] = noneOpen
 		}
 	}
 	return hs
@@ -200,6 +204,8 @@ func (r *run) allHandlers() map[string]handler {
 		"delegate_task":      r.delegateTask,
 		"search_node_types":  r.searchNodeTypes,
 		"get_node_type":      r.getNodeType,
+		"open_workflow":      r.openWorkflow,
+		"create_workflow":    r.createWorkflow,
 		"get_workflow":       r.getWorkflow,
 		"apply_patch":        r.applyPatch,
 		"set_workflow_info":  r.setInfo,
@@ -258,10 +264,7 @@ func (r *run) listTables(map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	project := ""
-	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID); err == nil {
-		project = wf.ProjectID
-	}
+	project := r.flowProject()
 	out := make([]map[string]any, 0, len(list))
 	for _, t := range list {
 		out = append(out, map[string]any{"name": t.Name, "columns": t.Columns, "rows": t.Rows, "inThisProject": project != "" && t.ProjectID == project})
@@ -292,17 +295,13 @@ func (r *run) createTable(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var cols []userdata.Column
-	b, _ := json.Marshal(in["columns"])
-	if err := json.Unmarshal(b, &cols); err != nil {
-		return nil, fmt.Errorf("columns: %w", err)
+	cols, err := readColumns(in["columns"])
+	if err != nil {
+		return nil, err
 	}
 	// The table goes into the project of the workflow being built, at its
 	// root, so the Data page shows it next to the work that uses it.
-	var at userdata.Place
-	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID); err == nil {
-		at.ProjectID = wf.ProjectID
-	}
+	at := userdata.Place{ProjectID: r.flowProject()}
 	if id, err := r.projectID(in); err != nil {
 		return nil, err
 	} else if id != "" {
@@ -313,7 +312,7 @@ func (r *run) createTable(in map[string]any) (any, error) {
 		return nil, err
 	}
 	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
-		Action: "table.create", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID, WorkflowID: r.wfID, Via: "assistant"})
+		Action: "table.create", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID, WorkflowID: r.flow(), Via: "assistant"})
 	return map[string]any{"created": t.Name, "columns": t.Columns}, nil
 }
 
@@ -361,11 +360,11 @@ func (r *run) searchNodeTypes(in map[string]any) (any, error) {
 		if d.Disabled {
 			continue
 		}
-		out = append(out, map[string]any{"type": d.Type, "name": d.DisplayName, "category": d.Category, "risk": d.Risk, "description": d.Description})
+		out = append(out, map[string]any{"type": d.Type, "name": d.DisplayName, "description": d.Description})
 	}
 	var off []map[string]any
 	for _, d := range r.a.eng.Registry().SearchShelved(s(in, "query")) {
-		if len(off) == 20 {
+		if len(off) == 10 {
 			break
 		}
 		off = append(off, map[string]any{"type": d.Type, "name": d.DisplayName, "module": d.Module})
@@ -383,16 +382,50 @@ func (r *run) searchNodeTypes(in map[string]any) (any, error) {
 	return map[string]any{"results": out}, nil
 }
 
+// getNodeType tells how step types are set, in plain text: a third of what
+// the same takes as JSON, and what it says stays in the conversation.
 func (r *run) getNodeType(in map[string]any) (any, error) {
-	t, ok := r.a.eng.Registry().Get(s(in, "type"))
-	if !ok {
-		if r.a.eng.Registry().ShelvedModule(s(in, "type")) != "" {
-			return nil, r.a.eng.Registry().UnknownType(s(in, "type"))
+	var want []string
+	for _, k := range []string{"types", "type"} { // "type": one, as it was asked before
+		switch v := in[k].(type) {
+		case string:
+			want = append(want, splitNames(v)...)
+		case []any:
+			for _, e := range v {
+				if name, ok := e.(string); ok {
+					want = append(want, strings.TrimSpace(name))
+				}
+			}
 		}
-		return nil, fmt.Errorf("unknown node type %q; use search_node_types", s(in, "type"))
 	}
-	r.inspected[t.Descriptor().Type] = true
-	return t.Descriptor(), nil
+	if len(want) == 0 {
+		return nil, errors.New(`say which: {"types": ["trigger.form", "table.insert"]}`)
+	}
+	reg := r.a.eng.Registry()
+	var known, unknown []string
+	for _, typ := range want {
+		n, ok := reg.Get(typ)
+		if !ok {
+			unknown = append(unknown, unknownType(reg, typ).Error())
+			continue
+		}
+		r.inspected[typ] = true
+		known = append(known, nodes.Reference(n.Descriptor()))
+	}
+	if len(known) == 0 {
+		return nil, errors.New(strings.Join(unknown, "\n"))
+	}
+	return strings.Join(append(known, unknown...), "\n\n"), nil
+}
+
+// unknownType is the error for a type that does not exist, with the ones it
+// may have meant.
+func unknownType(reg *nodes.Registry, typ string) error {
+	err := reg.UnknownType(typ)
+	if near := reg.Near(typ); len(near) > 0 && reg.ShelvedModule(typ) == "" {
+		return fmt.Errorf("%w; there is: %s", err, strings.Join(near, ", "))
+	}
+	return err
 }
 
 func compactGraph(g domain.Graph) map[string]any {
@@ -435,7 +468,7 @@ func compactGraph(g domain.Graph) map[string]any {
 }
 
 func (r *run) getWorkflow(map[string]any) (any, error) {
-	wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID)
+	wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.flow())
 	if err != nil {
 		return nil, err
 	}
@@ -443,6 +476,9 @@ func (r *run) getWorkflow(map[string]any) (any, error) {
 	out["name"], out["description"], out["revision"] = wf.Name, wf.Description, wf.Revision
 	if todo := r.unfinished(wf.Graph); len(todo) > 0 {
 		out["unfinished"] = todo
+	}
+	if list := r.unconnected(wf.Graph); len(list) > 0 {
+		out["withoutCredential"] = lines(list)
 	}
 	return out, nil
 }
@@ -459,9 +495,9 @@ func (r *run) validateOps(ops []domain.PatchOp) error {
 	reg := r.a.eng.Registry()
 	var problems []string
 	for i, op := range ops {
-		if op.Op == "add_node" {
+		if op.Op == "add_node" || op.Op == "update_node" && op.Type != "" {
 			if _, ok := reg.Get(op.Type); !ok {
-				problems = append(problems, fmt.Sprintf("op %d: %v", i, reg.UnknownType(op.Type)))
+				problems = append(problems, fmt.Sprintf("op %d: %v", i, unknownType(reg, op.Type)))
 			}
 		}
 		if op.Credential != nil && *op.Credential != "" && !strings.HasPrefix(*op.Credential, domain.ContainerConnection) {
@@ -508,31 +544,73 @@ func checkExpressions(js *script.Engine, v any) error {
 	return nil
 }
 
+// readPatch reads the operations of a patch, repairs what can only mean one
+// thing, and refuses the patch with everything that is wrong in it, and how
+// the steps it is about are set, so that the next try is right.
+func (r *run) readPatch(g domain.Graph, raw any) ([]domain.PatchOp, error) {
+	reg := r.a.eng.Registry()
+	ops, bad := readOps(reg, g, raw)
+	if len(bad) > 0 {
+		return nil, errors.New("nothing was changed. " + strings.Join(bad, "; "))
+	}
+	if len(ops) == 0 {
+		return nil, errors.New("no operations: send at least one, such as " + opExample)
+	}
+	r.unnamedOps = map[int]bool{}
+	for i, op := range ops {
+		if op.Op == "add_node" && (strings.TrimSpace(op.Name) == "" || op.Name == op.Type) {
+			r.unnamedOps[i] = true // it gets its type's name, which says what the step is and not what it does here
+		}
+		// Another kind of step in the same place: a name that only said what
+		// the old one was would now be wrong.
+		if n := g.Node(op.ID); op.Op == "update_node" && op.Type != "" && op.Name == "" && n != nil && n.Type != op.Type {
+			was, ok := reg.Get(n.Type)
+			now, known := reg.Get(op.Type)
+			if ok && known && strings.TrimRight(n.Name, " 0123456789") == was.Descriptor().DisplayName {
+				ops[i].Name = freeName(g, now.Descriptor().DisplayName)
+				r.unnamedOps[i] = true
+			}
+		}
+	}
+	normalizeParams(reg, g, ops, r.a.eng.Script().CheckTemplate)
+	bad, types := patchProblems(reg, g, ops, r.workflowNamed)
+	bad = append(bad, wholeTableUpdates(ops)...)
+	if err := r.validateOps(ops); err != nil {
+		bad = append(bad, err.Error())
+	}
+	if len(bad) == 0 {
+		return ops, nil
+	}
+	msg := strings.Join(bad, "; ")
+	for _, typ := range types {
+		if r.inspected[typ] {
+			continue // it has the whole description already
+		}
+		n, _ := reg.Get(typ)
+		r.inspected[typ] = true
+		msg += "\n\n" + nodes.Brief(n.Descriptor())
+		if hints := n.Descriptor().AgentHints; hints != "" {
+			msg += " " + hints
+		}
+	}
+	return nil, errors.New("nothing was changed. " + msg)
+}
+
 func (r *run) applyPatch(in map[string]any) (any, error) {
 	if err := r.blockedInPlan(); err != nil {
 		return nil, err
 	}
-	raw, _ := json.Marshal(in["operations"])
-	var ops []domain.PatchOp
-	if err := json.Unmarshal(raw, &ops); err != nil {
-		return nil, fmt.Errorf("operations: %v", err)
+	wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.flow())
+	if err != nil {
+		return nil, err
 	}
-	if len(ops) == 0 {
-		return nil, errors.New("no operations")
-	}
-	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID); err == nil {
-		normalizeParams(r.a.eng.Registry(), wf.Graph, ops)
-		bad := append(unknownParams(r.a.eng.Registry(), wf.Graph, ops), wholeTableUpdates(ops)...)
-		if len(bad) > 0 {
-			return nil, errors.New(strings.Join(bad, "; "))
-		}
-	}
-	if err := r.validateOps(ops); err != nil {
+	ops, err := r.readPatch(wf.Graph, in["operations"])
+	if err != nil {
 		return nil, err
 	}
 	summary := s(in, "summary")
 	for attempt := 0; attempt < 3; attempt++ {
-		wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID)
+		wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.flow())
 		if err != nil {
 			return nil, err
 		}
@@ -544,7 +622,7 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 			return nil, err
 		}
 		if r.opts.Mode == domain.AgentAsk && attempt == 0 {
-			ans, err := r.ask("patch", map[string]any{"summary": summary, "operations": ops, "preview": r.a.eng.Registry().RedactGraph(next)})
+			ans, err := r.ask("patch", map[string]any{"summary": summary, "operations": ops, "steps": stepsChanged(wf.Graph, next), "preview": r.a.eng.Registry().RedactGraph(next)})
 			if err != nil {
 				return nil, err
 			}
@@ -564,6 +642,7 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		r.did.changing(wf)
 		changed := []string{}
 		for _, id := range res.CreatedNodeIDs {
 			changed = append(changed, id)
@@ -575,35 +654,75 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 				}
 			}
 		}
-		r.a.bus.Publish(eventbus.WorkflowTopic(r.wfID), "workflow.updated", map[string]any{"graph": r.a.eng.Registry().RedactGraph(next), "revision": rev, "by": "agent",
+		r.a.bus.Publish(eventbus.WorkflowTopic(r.flow()), "workflow.updated", map[string]any{"graph": r.a.eng.Registry().RedactGraph(next), "revision": rev, "by": "agent",
 			"summary": summary, "changed": changed})
 		_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
-			Action: "workflow.patch", Target: r.wfID, WorkflowID: r.wfID, Via: "assistant", Details: map[string]any{"summary": summary, "ops": len(ops)}})
+			Action: "workflow.patch", Target: r.flow(), WorkflowID: r.flow(), Via: "assistant", Details: map[string]any{"summary": summary, "ops": len(ops)}})
 		created := map[string]string{}
 		for idx, id := range res.CreatedNodeIDs {
 			created[fmt.Sprint(idx)] = id
 		}
+		for idx := range r.unnamedOps {
+			id := ops[idx].ID
+			if made := res.CreatedNodeIDs[idx]; made != "" {
+				id = made
+			}
+			if n := next.Node(id); n != nil {
+				if r.unnamed == nil {
+					r.unnamed = map[string]string{}
+				}
+				r.unnamed[n.ID] = n.Name
+			}
+		}
 		out := map[string]any{"ok": true, "revision": rev, "createdNodeIds": created, "workflow": compactGraph(r.a.eng.Registry().RedactGraph(next))}
-		if todo := r.unfinished(next); len(todo) > 0 {
+		if todo := append(r.unfinished(next), r.nameless(next)...); len(todo) > 0 {
 			out["unfinished"] = todo
 			out["note"] = "The change was saved, but the workflow is not complete yet: fix every line of \"unfinished\" with update_node (params) and connect before you test or finish."
+		}
+		if list := r.unconnected(next); len(list) > 0 {
+			out["withoutCredential"] = lines(list)
 		}
 		return out, nil
 	}
 	return nil, errors.New("the workflow kept changing while applying the patch; read it again with get_workflow")
 }
 
+// stepsChanged names the steps a change adds, changes and takes out, for
+// whoever is asked to approve it.
+func stepsChanged(was, now domain.Graph) map[string][]string {
+	out := map[string][]string{}
+	for _, n := range now.Nodes {
+		switch old := was.Node(n.ID); {
+		case old == nil:
+			out["added"] = append(out["added"], n.Name)
+		case old.Name != n.Name || stepKey(*old) != stepKey(n):
+			out["changed"] = append(out["changed"], n.Name)
+		}
+	}
+	for _, n := range was.Nodes {
+		if now.Node(n.ID) == nil {
+			out["removed"] = append(out["removed"], n.Name)
+		}
+	}
+	return out
+}
+
 func (r *run) setInfo(in map[string]any) (any, error) {
 	if err := r.blockedInPlan(); err != nil {
 		return nil, err
 	}
-	wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID)
+	wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.flow())
 	if err != nil {
 		return nil, err
 	}
 	name, desc := wf.Name, wf.Description
-	if v := s(in, "name"); v != "" {
-		name = v
+	kept := false
+	if v := s(in, "name"); v != "" && v != name {
+		if asked, _ := in["renameAsked"].(bool); asked || Unnamed(name) {
+			name = v
+		} else {
+			kept = true
+		}
 	}
 	if v, ok := in["description"].(string); ok {
 		desc = v
@@ -611,8 +730,12 @@ func (r *run) setInfo(in map[string]any) (any, error) {
 	if err := r.a.store.UpdateWorkflowMeta(r.ctx, wf.ID, name, desc); err != nil {
 		return nil, err
 	}
-	r.a.bus.Publish(eventbus.WorkflowTopic(r.wfID), "workflow.meta", map[string]any{"name": name, "description": desc})
-	return map[string]any{"ok": true}, nil
+	r.a.bus.Publish(eventbus.WorkflowTopic(r.flow()), "workflow.meta", map[string]any{"name": name, "description": desc})
+	out := map[string]any{"ok": true, "name": name}
+	if kept {
+		out["note"] = "The workflow keeps the name the user gave it. Send renameAsked: true only when they asked for another one."
+	}
+	return out, nil
 }
 
 func (r *run) pinData(in map[string]any) (any, error) {
@@ -633,7 +756,7 @@ func (r *run) pinData(in map[string]any) (any, error) {
 // applyPatchDirect applies a small patch without asking (used for pinning).
 func (r *run) applyPatchDirect(ops []domain.PatchOp, summary string) (any, error) {
 	for attempt := 0; attempt < 3; attempt++ {
-		wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID)
+		wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.flow())
 		if err != nil {
 			return nil, err
 		}
@@ -651,135 +774,24 @@ func (r *run) applyPatchDirect(ops []domain.PatchOp, summary string) (any, error
 		if err != nil {
 			return nil, err
 		}
-		r.a.bus.Publish(eventbus.WorkflowTopic(r.wfID), "workflow.updated", map[string]any{"graph": r.a.eng.Registry().RedactGraph(next), "revision": rev, "by": "agent", "summary": summary})
+		r.a.bus.Publish(eventbus.WorkflowTopic(r.flow()), "workflow.updated", map[string]any{"graph": r.a.eng.Registry().RedactGraph(next), "revision": rev, "by": "agent", "summary": summary})
 		return map[string]any{"ok": true, "revision": rev}, nil
 	}
 	return nil, errors.New("conflict while saving")
 }
 
-func (r *run) runWorkflow(in map[string]any) (any, error) {
-	if err := r.blockedInPlan(); err != nil {
-		return nil, err
-	}
-	wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID)
-	if err != nil {
-		return nil, err
-	}
-	if len(wf.Graph.Nodes) == 0 {
-		return nil, errors.New("the workflow is empty")
-	}
-	risk, risky := riskOf(r.a.eng.Registry(), wf.Graph)
-	check, _ := in["check"].(bool)
-	needApproval := risk == nodes.RiskDestructive || (risk == nodes.RiskWrite && r.opts.Mode != domain.AgentAuto)
-	if needApproval && !check { // a check run changes nothing
-		ans, err := r.ask("run", map[string]any{"risk": risk, "nodes": risky,
-			"summary": "The agent wants to run the workflow. These nodes have real side effects."})
-		if err != nil {
-			return nil, err
-		}
-		if !ans.Approved {
-			msg := "The user did not allow this test run."
-			if ans.Message != "" {
-				msg += " Their feedback: " + ans.Message
-			}
-			return nil, errors.New(msg)
-		}
-	}
-	ex := &domain.Execution{WorkspaceID: r.wsID, WorkflowID: wf.ID, Mode: domain.ModeAgent, Graph: wf.Graph, Check: check, CreatedBy: r.user.ID}
-	if sn := s(in, "startNode"); sn != "" {
-		if n := wf.Graph.Node(sn); n != nil {
-			ex.StartNode = n.ID
-		}
-	}
-	if td, ok := in["triggerData"].(map[string]any); ok {
-		ex.TriggerData = td
-	}
-	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
-		Action: "execution.start", Target: r.wfID, WorkflowID: r.wfID, Via: "assistant"})
-	if err := r.a.eng.SubmitNow(r.ctx, ex); err != nil {
-		return nil, err
-	}
-	r.a.bus.Publish(r.topic, "agent.execution", map[string]any{"executionId": ex.ID})
-	ctx, cancel := context.WithTimeout(r.ctx, 5*time.Minute)
-	defer cancel()
-	res, err := r.a.eng.Wait(ctx, r.wsID, ex.ID)
-	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return map[string]any{"executionId": ex.ID, "status": "still running after 5 minutes"}, nil
-		}
-		return nil, err
-	}
-	return summarizeExecution(res), nil
-}
-
-func summarizeExecution(ex domain.Execution) map[string]any {
-	runs := make([]map[string]any, 0, len(ex.NodeRuns))
-	for _, nr := range ex.NodeRuns {
-		m := map[string]any{"node": nr.NodeName, "status": nr.Status, "durationMs": nr.DurationMs}
-		if nr.Error != "" {
-			m["error"] = nr.Error
-		}
-		counts := map[string]int{}
-		for port, items := range nr.Output {
-			counts[port] = len(items)
-		}
-		if len(counts) > 0 {
-			m["outputItems"] = counts
-		}
-		if nr.Status == domain.StatusSuccess {
-			for _, items := range nr.Output {
-				if len(items) > 0 {
-					sample := items
-					if len(sample) > 2 {
-						sample = sample[:2]
-					}
-					b, _ := json.Marshal(sample)
-					m["sample"] = truncate(string(b), 1500)
-					break
-				}
-			}
-		}
-		runs = append(runs, m)
-	}
-	out := map[string]any{"executionId": ex.ID, "status": ex.Status, "nodes": runs}
-	if ex.Check {
-		out["check"], out["plan"] = true, domain.PlanOf(ex)
-	}
-	if ex.Error != "" {
-		out["error"] = ex.Error
-	}
-	return out
-}
-
-// listExecutions tells what ran and why it failed. A workflow is found by
-// id, by its exact name or, when only one fits, by words of it.
+// listExecutions tells what ran and why it failed.
 func (r *run) listExecutions(in map[string]any) (any, error) {
 	f := store.ExecutionFilter{WorkspaceID: r.wsID, Status: s(in, "status"), Limit: 10}
 	if n, ok := in["limit"].(float64); ok && n >= 1 {
 		f.Limit = min(int(n), 50)
 	}
 	if want := strings.TrimSpace(s(in, "workflow")); want != "" {
-		ws, err := r.a.store.ListWorkflows(r.ctx, r.wsID, "")
+		w, err := r.findWorkflow(want)
 		if err != nil {
 			return nil, err
 		}
-		for _, w := range ws {
-			if w.ID == want || strings.EqualFold(w.Name, want) {
-				f.WorkflowID = w.ID
-				break
-			}
-		}
-		if f.WorkflowID == "" {
-			found := rankByWords(ws, want, func(w store.WorkflowSummary) string { return w.Name })
-			if len(found) != 1 {
-				names := make([]string, 0, len(ws))
-				for _, w := range ws[:min(len(ws), 50)] {
-					names = append(names, w.Name)
-				}
-				return nil, fmt.Errorf("no single workflow is called %q; the workflows: %s", want, strings.Join(names, "; "))
-			}
-			f.WorkflowID = found[0].ID
-		}
+		f.WorkflowID = w.ID
 	}
 	list, err := r.a.store.ListExecutions(r.ctx, f)
 	if err != nil {
@@ -799,46 +811,6 @@ func (r *run) listExecutions(in map[string]any) (any, error) {
 func (r *run) appGuide(map[string]any) (any, error) {
 	r.guideRead.Store(true)
 	return map[string]any{"guide": AppGuide}, nil
-}
-
-func (r *run) getExecution(in map[string]any) (any, error) {
-	ex, err := r.a.store.Execution(r.ctx, r.wsID, s(in, "executionId"))
-	if errors.Is(err, domain.ErrNotFound) {
-		return nil, fmt.Errorf("no execution has the id %q; list_executions gives the ids", s(in, "executionId"))
-	}
-	if err != nil {
-		return nil, err
-	}
-	want := s(in, "node")
-	if want == "" || want == "*" {
-		steps := make([]map[string]any, 0, len(ex.NodeRuns))
-		for _, nr := range ex.NodeRuns {
-			step := map[string]any{"node": nr.NodeName, "status": nr.Status}
-			if nr.Error != "" {
-				step["error"] = nr.Error
-			}
-			steps = append(steps, step)
-		}
-		return map[string]any{"id": ex.ID, "status": ex.Status, "error": ex.Error, "steps": steps}, nil
-	}
-	for _, nr := range ex.NodeRuns {
-		if nr.NodeID == want || nr.NodeName == want {
-			lim := func(items []domain.Item) []domain.Item {
-				if len(items) > 20 {
-					return items[:20]
-				}
-				return items
-			}
-			out := map[string]any{"node": nr.NodeName, "status": nr.Status, "error": nr.Error, "input": lim(nr.Input)}
-			outs := map[string]any{}
-			for p, items := range nr.Output {
-				outs[p] = lim(items)
-			}
-			out["output"] = outs
-			return out, nil
-		}
-	}
-	return nil, fmt.Errorf("node %q did not run in execution %s", want, ex.ID)
 }
 
 // maxQuestion is the longest question ask_user puts in front of someone.
@@ -886,7 +858,7 @@ func (r *run) listWorkflows(in map[string]any) (any, error) {
 			reusable = reusable || t == "trigger.called"
 		}
 		out = append(out, map[string]any{"id": w.ID, "name": w.Name, "description": w.Description,
-			"published": w.PublishedVersionID != nil, "callable": reusable, "current": w.ID == r.wfID})
+			"published": w.PublishedVersionID != nil, "callable": reusable, "current": w.ID == r.flow()})
 	}
 	return map[string]any{"workflows": out}, nil
 }
@@ -928,7 +900,8 @@ func (r *run) requestCredential(in map[string]any) (any, error) {
 	}
 	id, _ := ans.Answers["credentialId"].(string)
 	if !ans.Approved || id == "" {
-		return nil, errors.New("the user closed the form without creating the connection: they may not have those details (an address, a password, a token). Do not ask for it again; ask them what they have or would rather do, or offer another way that needs no connection (the workspace's own tables keep data without one)")
+		r.did.noConnection(typ)
+		return nil, errors.New("the user closed the form without creating the connection: they may not have those details at hand. Do not ask for it again, and do not put something else in the place of what they asked for: keep the step in the workflow without a connection, finish and test the rest (check: true shows what that step would do), and end by telling them the step works once they choose or create a connection in its settings")
 	}
 	c, err := r.a.store.Credential(r.ctx, r.wsID, id)
 	if err != nil {
@@ -980,84 +953,3 @@ func (r *run) fetchURL(in map[string]any) (any, error) {
 }
 
 var _ = eventbus.WorkflowTopic
-
-// shown reports whether a setting is visible for these values (its showIf
-// holds): a hidden required setting is not missing.
-func shown(p nodes.ParamSpec, specs []nodes.ParamSpec, params map[string]any) bool {
-	for k, vals := range p.ShowIf {
-		v, ok := params[k]
-		if !ok || v == nil {
-			for _, sp := range specs {
-				if sp.Name == k {
-					v = sp.Default
-				}
-			}
-		}
-		cur := fmt.Sprint(v)
-		if v == nil {
-			cur = ""
-		}
-		match := false
-		for _, want := range vals {
-			match = match || want == cur
-		}
-		if !match {
-			return false
-		}
-	}
-	return true
-}
-
-// unfinished lists what keeps a graph from running as it stands: required
-// parameters left empty, steps nothing leads to and connections no run
-// follows. It goes back with every patch, so a model that adds bare nodes
-// sees at once what is missing.
-func (r *run) unfinished(g domain.Graph) []string {
-	reg := r.a.eng.Registry()
-	var out []string
-	loose := map[string]bool{}
-	for _, l := range g.Loose(reg.Ports) {
-		loose[l.ID] = true
-		out = append(out, fmt.Sprintf("the connection from %q to %q is never followed, because %s: disconnect it and connect the right ports",
-			g.Node(l.Source).Name, g.Node(l.Target).Name, l.Why))
-	}
-	arrives := map[string][]string{} // step -> the inputs its connections arrive at
-	for _, c := range g.Edges {
-		if !loose[c.ID] {
-			arrives[c.Target] = append(arrives[c.Target], c.TargetPort)
-		}
-	}
-	for _, n := range g.Nodes {
-		node, ok := reg.Get(n.Type)
-		if !ok {
-			continue
-		}
-		d := node.Descriptor()
-		var missing []string
-		for _, p := range d.Params {
-			if !p.Required || !shown(p, d.Params, n.Params) {
-				continue
-			}
-			if v, set := n.Params[p.Name]; !set || v == nil || v == "" {
-				missing = append(missing, p.Name)
-			}
-		}
-		if len(missing) > 0 {
-			out = append(out, fmt.Sprintf("%q (%s): required params not set: %s", n.Name, n.Type, strings.Join(missing, ", ")))
-		}
-		if d.Kind == nodes.KindTrigger || n.Disabled {
-			continue
-		}
-		in := arrives[n.ID]
-		if len(in) == 0 {
-			out = append(out, fmt.Sprintf("%q (%s): nothing is connected to it, so it never runs", n.Name, n.Type))
-		} else if len(in) < len(d.Inputs) { // a Merge with one side only
-			for _, p := range d.Inputs {
-				if !slices.Contains(in, p) {
-					out = append(out, fmt.Sprintf("%q (%s): nothing arrives at its input %s", n.Name, n.Type, p))
-				}
-			}
-		}
-	}
-	return out
-}

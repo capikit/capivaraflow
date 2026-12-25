@@ -25,7 +25,7 @@ func TestNormalizeParams(t *testing.T) {
 		{Op: "update_node", ID: "Save", Params: map[string]any{"values": map[string]any{"dolar": "{{ $json.bid }}"}}},
 	}
 	ops = append(ops, domain.PatchOp{Op: "add_node", Type: "test.kv", Name: "test.kv"})
-	normalizeParams(reg, g, ops)
+	normalizeParams(reg, g, ops, nil)
 	if ops[2].Name != "Save rows" || ops[0].Name != "Save rows" {
 		t.Fatalf("steps named after their type should get its display name: %q %q", ops[0].Name, ops[2].Name)
 	}
@@ -57,14 +57,14 @@ func TestStepSettingsAndUnknownParams(t *testing.T) {
 		{Op: "add_node", Type: "test.kv", Params: map[string]any{"retryOnFail": 2.0, "continueOnFail": true, "body": "x"}},
 		{Op: "update_node", ID: "Save", Params: map[string]any{"valeus": "typo"}},
 	}
-	normalizeParams(reg, g, ops)
+	normalizeParams(reg, g, ops, nil)
 	if ops[0].RetryOnFail == nil || *ops[0].RetryOnFail != 2 || ops[0].ContinueOnFail == nil || !*ops[0].ContinueOnFail {
 		t.Fatalf("settings not lifted: %+v", ops[0])
 	}
 	if _, left := ops[0].Params["retryOnFail"]; left {
 		t.Fatal("the setting stayed among the parameters")
 	}
-	bad := unknownParams(reg, g, ops)
+	bad, _ := patchProblems(reg, g, ops, asNamed)
 	if len(bad) != 1 || !strings.Contains(bad[0], `"valeus"`) {
 		t.Fatalf("unknown params: %v", bad)
 	}
@@ -92,11 +92,11 @@ func TestWhereBecomesFilters(t *testing.T) {
 	reg := nodes.NewRegistry()
 	reg.Register(filterNode{})
 	ops := []domain.PatchOp{{Op: "add_node", Type: "test.filter", Params: map[string]any{"where": []any{"x"}}}}
-	normalizeParams(reg, domain.Graph{}, ops)
+	normalizeParams(reg, domain.Graph{}, ops, nil)
 	if _, ok := ops[0].Params["filters"]; !ok || ops[0].Params["where"] != nil {
 		t.Fatalf("%v", ops[0].Params)
 	}
-	if bad := unknownParams(reg, domain.Graph{}, ops); len(bad) != 0 {
+	if bad, _ := patchProblems(reg, domain.Graph{}, ops, asNamed); len(bad) != 0 {
 		t.Fatalf("%v", bad)
 	}
 }
@@ -106,11 +106,11 @@ func TestNullRemovesUnknownKeys(t *testing.T) {
 	reg.Register(kvNode{})
 	g := domain.Graph{Nodes: []domain.Node{{ID: "n1", Name: "Save", Type: "test.kv", Params: map[string]any{"continueOnFail": true}}}}
 	ops := []domain.PatchOp{{Op: "update_node", ID: "Save", Params: map[string]any{"continueOnFail": nil, "where": nil}}}
-	normalizeParams(reg, g, ops)
+	normalizeParams(reg, g, ops, nil)
 	if v, kept := ops[0].Params["continueOnFail"]; !kept || v != nil {
 		t.Fatalf("null must stay to remove the key: %v", ops[0].Params)
 	}
-	if bad := unknownParams(reg, g, ops); len(bad) != 0 {
+	if bad, _ := patchProblems(reg, g, ops, asNamed); len(bad) != 0 {
 		t.Fatalf("%v", bad)
 	}
 }

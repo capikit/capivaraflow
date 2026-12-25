@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/engine"
 	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/nodes/core"
 	"capivaraflow/internal/scheduler"
 )
 
@@ -132,7 +134,7 @@ const webhookWait = 2 * time.Minute
 // with what an "Answer the request" step (core.respond) chose.
 func (s *Server) startAndAnswer(w http.ResponseWriter, r *http.Request, ex *domain.Execution, respond string) {
 	var answer <-chan nodes.HTTPResponse
-	if respond == "respondNode" {
+	if respond == core.RespondStep {
 		ch, forget := s.Engine.ExpectResponse(ex.ID)
 		defer forget()
 		answer = ch
@@ -140,14 +142,15 @@ func (s *Server) startAndAnswer(w http.ResponseWriter, r *http.Request, ex *doma
 	// A request that waits for the run is refused while the server drains;
 	// one answered at once is queued and runs after the restart.
 	submit := s.Engine.Submit
-	if respond == "lastNode" || respond == "respondNode" {
+	waits := respond == core.RespondLast || respond == core.RespondStep
+	if waits {
 		submit = s.Engine.SubmitNow
 	}
 	if err := submit(context.Background(), ex); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if respond != "lastNode" && respond != "respondNode" {
+	if !waits {
 		writeJSON(w, http.StatusAccepted, map[string]any{"executionId": ex.ID})
 		return
 	}
@@ -176,25 +179,8 @@ func (s *Server) startAndAnswer(w http.ResponseWriter, r *http.Request, ex *doma
 		writeJSON(w, http.StatusAccepted, map[string]any{"executionId": ex.ID, "status": "running"})
 		return
 	}
-	if res.Status != domain.StatusSuccess {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"executionId": ex.ID, "status": res.Status, "error": res.Error})
-		return
-	}
-	var last []domain.Item
-	if len(res.NodeRuns) > 0 {
-		lr := res.NodeRuns[len(res.NodeRuns)-1]
-		for _, items := range lr.Output {
-			last = append(last, items...)
-		}
-	}
-	switch len(last) {
-	case 0:
-		writeJSON(w, http.StatusOK, map[string]any{"executionId": ex.ID, "status": "success"})
-	case 1:
-		writeJSON(w, http.StatusOK, last[0])
-	default:
-		writeJSON(w, http.StatusOK, last)
-	}
+	status, body := engine.LastAnswer(res)
+	writeJSON(w, status, body)
 }
 
 // gitWebhook starts a run for an event of a git host. The host must prove
@@ -239,7 +225,7 @@ func (s *Server) gitWebhook(w http.ResponseWriter, r *http.Request, hook schedul
 		vid := hook.VersionID
 		ex.VersionID = &vid
 	}
-	s.startAndAnswer(w, r, ex, "immediately")
+	s.startAndAnswer(w, r, ex, core.RespondNow)
 }
 
 func (s *Server) findTestWebhook(ctx context.Context, path string) (scheduler.Webhook, bool) {
@@ -263,10 +249,10 @@ func (s *Server) findTestWebhook(ctx context.Context, path string) (scheduler.We
 			}
 			if n.Type == "trigger.git" {
 				return scheduler.Webhook{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, NodeID: n.ID, Method: "POST",
-					Respond: "immediately", Secret: str("secret", ""), Graph: wf.Graph, Git: scheduler.GitHookOf(n.Params)}, true
+					Respond: core.RespondNow, Secret: str("secret", ""), Graph: wf.Graph, Git: scheduler.GitHookOf(n.Params)}, true
 			}
 			return scheduler.Webhook{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, NodeID: n.ID, Method: str("method", "POST"),
-				Respond: str("respond", "immediately"), Secret: str("secret", ""), Graph: wf.Graph}, true
+				Respond: core.RespondOf(wf.Graph, n), Secret: str("secret", ""), Graph: wf.Graph}, true
 		}
 	}
 	return scheduler.Webhook{}, false

@@ -5,23 +5,14 @@ import (
 	"strings"
 	"unicode"
 
-	"golang.org/x/text/runes"
-	"golang.org/x/text/transform"
-	"golang.org/x/text/unicode/norm"
+	"capivaraflow/internal/domain"
 )
-
-// fold lowercases s and drops its accents ("Cotação" → "cotacao").
-func fold(s string) string {
-	t := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
-	out, _, _ := transform.String(t, s) // the transformers never fail on a string
-	return strings.ToLower(out)
-}
 
 // searchWords are a query's words worth looking for: three letters or more,
 // folded ("o painel do dólar" → painel, dolar).
 func searchWords(query string) []string {
 	var words []string
-	for _, w := range strings.FieldsFunc(fold(query), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+	for _, w := range strings.FieldsFunc(domain.Fold(query), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
 		if len([]rune(w)) >= 3 {
 			words = append(words, w)
 		}
@@ -40,7 +31,7 @@ func rankByWords[T any](items []T, query string, text func(T) string) []T {
 			return items
 		}
 		// Only short words: look for the whole query.
-		words = []string{fold(strings.TrimSpace(query))}
+		words = []string{domain.Fold(strings.TrimSpace(query))}
 	}
 	type hit struct {
 		item  T
@@ -48,7 +39,7 @@ func rankByWords[T any](items []T, query string, text func(T) string) []T {
 	}
 	var hits []hit
 	for _, it := range items {
-		hay, n := fold(text(it)), 0
+		hay, n := domain.Fold(text(it)), 0
 		for _, w := range words {
 			if strings.Contains(hay, w) {
 				n++

@@ -277,6 +277,7 @@ func (s *Server) patchGraph(w http.ResponseWriter, r *http.Request) {
 		if in.Graph != nil {
 			base = in.Graph.Clone()
 		}
+		s.Engine.Registry().Imply(base, in.Operations, s.workflowRef(r.Context(), wsID(r)))
 		next, res, err := domain.ApplyPatch(base, in.Operations, s.Engine.Registry().Ports)
 		if err != nil {
 			s.fail(w, r, err)
@@ -297,6 +298,7 @@ func (s *Server) patchGraph(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
+		s.Engine.Registry().Imply(wf.Graph, in.Operations, s.workflowRef(r.Context(), wsID(r))) // cron alone means mode cron
 		next, res, err := domain.ApplyPatch(wf.Graph, in.Operations, s.Engine.Registry().Ports)
 		if err == nil {
 			err = s.keepSecrets(&next, &wf.Graph)
@@ -713,7 +715,7 @@ func (s *Server) listExecutions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getExecution(w http.ResponseWriter, r *http.Request) {
-	ex, err := s.Store.Execution(r.Context(), wsID(r), chi.URLParam(r, "id"))
+	ex, err := s.Engine.Execution(r.Context(), wsID(r), chi.URLParam(r, "id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return

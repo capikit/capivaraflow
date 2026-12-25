@@ -65,7 +65,11 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 	topic := eventbus.WorkflowTopic(wf.ID)
 	e.bus.Publish(topic, "execution.started", map[string]any{"executionId": child.ID, "mode": child.Mode})
 
-	runs, out, runErr := e.runGraph(context.WithValue(ctx, depthKey{}, depth), child)
+	back := liveOf(ctx).aside(nil)
+	childCtx, forget := e.track(context.WithValue(ctx, depthKey{}, depth), child.ID)
+	runs, out, runErr := e.runGraph(childCtx, child)
+	forget()
+	back()
 
 	status, msg := domain.StatusSuccess, ""
 	if runErr != nil {

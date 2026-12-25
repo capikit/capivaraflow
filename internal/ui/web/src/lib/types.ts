@@ -138,9 +138,25 @@ export interface ChatMessage {
 }
 export interface Interaction {
 	id: string; kind: 'patch' | 'run' | 'question' | 'credential' | 'infra'; conversationId: string;
-	summary?: string; diff?: string[]; operations?: unknown[]; risk?: string; nodes?: string[];
+	summary?: string; diff?: string[]; operations?: unknown[]; risk?: string;
+	/** the steps of a test that change something */
+	acts?: { step: string; type: string; risk: 'write' | 'destructive' }[];
+	/** how the assistant ends the pauses of a test: nobody else is asked there */
+	answers?: { step: string; answer: 'approved' | 'rejected' | 'timeout' | 'call' }[];
+	/** the workflow it is about, when the conversation belongs to none */
+	workflow?: { id: string; name: string };
+	/** the steps a change adds, changes and takes out, by name */
+	steps?: Partial<Record<'added' | 'changed' | 'removed', string[]>>;
 	questions?: { id: string; question: string; options?: string[]; multiSelect?: boolean; placeholder?: string }[];
 	credentialType?: string; name?: string; reason?: string;
+}
+/** A paused step of a run, and what it waits for. */
+export interface Wait {
+	id: string; executionId: string; nodeId: string; nodeName: string; kind: 'approval' | 'webhook' | 'time';
+	info: { title?: string; message?: string; approveLabel?: string; rejectLabel?: string; comment?: 'none' | 'optional' | 'required' };
+	createdAt: string; deadline?: string;
+	/** only for those who may answer */
+	links?: { resumeUrl: string; approvalUrl: string };
 }
 export type AgentMode = 'plan' | 'ask' | 'auto';
 export interface ServerEvent { type: string; data: any; at: string }

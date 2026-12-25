@@ -1,0 +1,20 @@
+# Customers ask on the internet; only the team reads what they sent.
+scenario: Quote requests
+ask: |
+  Preciso que os clientes peçam orçamento por um formulário na internet, com
+  nome, telefone, serviço (pintura, elétrica ou hidráulica) e o que precisam.
+  Quero ver os pedidos numa tela e poder marcar cada um como atendido.
+timeout: 10m
+expect:
+  steps: ["trigger.form|app.form", "app.table|app.list"]
+  mentions: [pintura, hidráulica, atendid]
+  public: true
+  forms:
+    - fill:
+        nome: Ana
+        telefone|fone|celular|whats: 11 5555-0100
+        serviço: pintura
+        precis|descri|detalh|mensagem|observa: Pintar a sala
+  rows:
+    - [Ana, pintura, Pintar a sala]
+  filled: true

@@ -1,6 +1,8 @@
 package ctl
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -63,5 +65,35 @@ func TestTroubledTurnsArePrinted(t *testing.T) {
 	want := "(Today 14:36: the assistant stopped: the answer stopped coming)\n(Today 14:36: stopped by a person)\n"
 	if out != want {
 		t.Fatalf("got:\n%s", out)
+	}
+}
+
+// The time zone sent with a message is this machine's: from TZ, else from the
+// link the system keeps, and none when neither says a real one.
+func TestLocalZone(t *testing.T) {
+	was := zoneLink
+	t.Cleanup(func() { zoneLink = was })
+	dir := t.TempDir()
+	file := filepath.Join(dir, "zoneinfo", "America", "Sao_Paulo")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	zoneLink = filepath.Join(dir, "localtime")
+	if err := os.Symlink(file, zoneLink); err != nil {
+		t.Fatal(err)
+	}
+	for tz, want := range map[string]string{"": "America/Sao_Paulo", "Asia/Tokyo": "Asia/Tokyo", ":Europe/Lisbon": "Europe/Lisbon", "Nowhere/At_All": ""} {
+		t.Setenv("TZ", tz)
+		if got := localZone(); got != want {
+			t.Errorf("TZ=%q: %q, want %q", tz, got, want)
+		}
+	}
+	t.Setenv("TZ", "")
+	zoneLink = filepath.Join(dir, "missing")
+	if got := localZone(); got != "" {
+		t.Errorf("without a link: %q", got)
 	}
 }

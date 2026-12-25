@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/sheet"
 	"capivaraflow/internal/userdata"
 )
 
@@ -434,7 +433,7 @@ func cell(v any) string {
 	case nil:
 		return ""
 	case string:
-		return csvSafe(x)
+		return sheet.Safe(x)
 	case map[string]any, []any:
 		b, _ := json.Marshal(x)
 		return string(b)
@@ -448,80 +447,37 @@ func cell(v any) string {
 	case bool:
 		return strconv.FormatBool(x)
 	}
-	return csvSafe(fmt.Sprint(v))
+	return sheet.Safe(fmt.Sprint(v))
 }
 
 // importCSV adds the rows of a CSV file (first line: column names). Columns
-// the table lacks are added as text; with ?create=1 a missing table is made.
+// the table lacks are added with the type their values have, or the one given
+// (?type=code:text, as many as needed); with ?create=1 a missing table is
+// made. ?tz= is the time zone of times written without one.
 func (s *Server) importCSV(w http.ResponseWriter, r *http.Request) {
 	st, ok := s.tables(w)
 	if !ok {
 		return
 	}
-	name := chi.URLParam(r, "table")
-	cr := csv.NewReader(io.LimitReader(r.Body, 20<<20))
-	cr.FieldsPerRecord = -1
-	head, err := cr.Read()
-	if err != nil {
-		s.tableFail(w, r, fmt.Errorf("read CSV header: %w", err))
-		return
+	name, q := chi.URLParam(r, "table"), r.URL.Query()
+	o := userdata.Import{Create: q.Get("create") == "1", Types: map[string]userdata.ColumnType{}}
+	for _, v := range q["type"] {
+		col, typ, _ := strings.Cut(v, ":")
+		o.Types[col] = userdata.ColumnType(typ)
 	}
-	for i, h := range head {
-		h = strings.TrimPrefix(strings.TrimSpace(h), "\ufeff")
-		if userdata.ValidName(h) != nil {
-			h = userdata.Slug(h)
-		}
-		head[i] = h
-	}
-	var rows []map[string]any
-	for {
-		rec, err := cr.Read()
-		if err == io.EOF {
-			break
-		}
+	if tz := q.Get("tz"); tz != "" {
+		loc, err := time.LoadLocation(tz)
 		if err != nil {
-			s.tableFail(w, r, fmt.Errorf("read CSV: %w", err))
+			s.tableFail(w, r, fmt.Errorf("unknown time zone %q", tz))
 			return
 		}
-		row := map[string]any{}
-		for i, v := range rec {
-			if i < len(head) && head[i] != "" && head[i] != "id" && head[i] != "created_at" && head[i] != "updated_at" {
-				row[head[i]] = csvUnsafe(v)
-			}
-		}
-		rows = append(rows, row)
+		o.Zone = loc
 	}
-	t, err := st.GetTable(r.Context(), wsID(r), name)
-	if errors.Is(err, userdata.ErrNotFound) && r.URL.Query().Get("create") == "1" {
-		t, err = st.CreateTable(r.Context(), wsID(r), name, nil)
-	}
+	got, err := st.ImportCSV(r.Context(), wsID(r), name, r.Body, o)
 	if err != nil {
 		s.tableFail(w, r, err)
 		return
 	}
-	have := map[string]bool{}
-	for _, c := range t.Columns {
-		have[c.Name] = true
-	}
-	var add []userdata.Column
-	for _, h := range head {
-		if h != "" && !have[h] && h != "id" && h != "created_at" && h != "updated_at" && userdata.ValidName(h) == nil {
-			have[h] = true
-			add = append(add, userdata.Column{Name: h, Type: userdata.Text})
-		}
-	}
-	sort.Slice(add, func(i, j int) bool { return add[i].Name < add[j].Name })
-	if len(add) > 0 {
-		if _, err := st.AlterTable(r.Context(), wsID(r), name, userdata.Change{Add: add}); err != nil {
-			s.tableFail(w, r, err)
-			return
-		}
-	}
-	got, err := st.Insert(r.Context(), wsID(r), name, rows)
-	if err != nil {
-		s.tableFail(w, r, err)
-		return
-	}
-	s.auditEvent(r, domain.AuditEvent{Action: "table.import", Target: name, TargetName: name, Details: map[string]any{"rows": len(got)}})
-	writeJSON(w, http.StatusOK, map[string]any{"imported": len(got), "at": time.Now().UTC()})
+	s.auditEvent(r, domain.AuditEvent{Action: "table.import", Target: name, TargetName: name, Details: map[string]any{"rows": got.Rows}})
+	writeJSON(w, http.StatusOK, map[string]any{"imported": got.Rows, "columns": got.Columns, "at": time.Now().UTC()})
 }

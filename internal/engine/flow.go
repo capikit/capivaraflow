@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"sync"
@@ -89,6 +90,7 @@ type flowState struct {
 	secret     []byte
 	waits      map[string]*waitEntry
 	responders map[string]chan nodes.HTTPResponse
+	decided    map[string]map[string]Decision // by run, then step (see Decide)
 }
 
 type waitEntry struct {
@@ -116,6 +118,7 @@ func (f *flowState) init() {
 		_, _ = rand.Read(f.secret)
 		f.waits = map[string]*waitEntry{}
 		f.responders = map[string]chan nodes.HTTPResponse{}
+		f.decided = map[string]map[string]Decision{}
 	}
 }
 
@@ -188,6 +191,27 @@ func (e *Engine) ExpectResponse(executionID string) (<-chan nodes.HTTPResponse, 
 	return ch, func() { e.dropResponder(executionID) }
 }
 
+// LastAnswer is what a request that waited for a run gets when the run ended
+// without an "Answer the request" step: the last step's items, or the error.
+func LastAnswer(ex domain.Execution) (status int, body any) {
+	if ex.Status != domain.StatusSuccess {
+		return http.StatusInternalServerError, map[string]any{"executionId": ex.ID, "status": ex.Status, "error": ex.Error}
+	}
+	var last []domain.Item
+	if len(ex.NodeRuns) > 0 {
+		for _, items := range ex.NodeRuns[len(ex.NodeRuns)-1].Output {
+			last = append(last, items...)
+		}
+	}
+	switch len(last) {
+	case 0:
+		return http.StatusOK, map[string]any{"executionId": ex.ID, "status": "success"}
+	case 1:
+		return http.StatusOK, last[0]
+	}
+	return http.StatusOK, last
+}
+
 func (e *Engine) dropResponder(executionID string) {
 	e.flow.mu.Lock()
 	e.flow.init()
@@ -239,6 +263,13 @@ func (c *nodeContext) Suspend(req nodes.WaitRequest) (nodes.WaitAnswer, error) {
 		}
 		return nodes.WaitAnswer{Data: map[string]any{"check": true}}, nil
 	}
+	if d, ok := e.decided(liveOf(c.ctx), c.node); ok {
+		c.Log("not waiting (%s): the answer came with the run", req.Kind)
+		if d.TimedOut {
+			return nodes.WaitAnswer{}, nodes.ErrWaitTimeout
+		}
+		return nodes.WaitAnswer{Data: d.Data}, nil
+	}
 	w := &waitEntry{Wait: Wait{ID: domain.NewID(), ExecutionID: c.ex.ID, WorkspaceID: c.ex.WorkspaceID, WorkflowID: c.ex.WorkflowID,
 		NodeID: c.node.ID, NodeName: c.node.Name, Kind: req.Kind, Info: req.Info, CreatedAt: time.Now().UTC()}, ch: make(chan map[string]any, 1)}
 	if w.Info == nil {
@@ -258,14 +289,16 @@ func (c *nodeContext) Suspend(req nodes.WaitRequest) (nodes.WaitAnswer, error) {
 	e.flow.mu.Unlock()
 	b, _ := c.ctx.Value(budgetKey{}).(*budget)
 	b.pause()
-	e.setWaiting(c.ex, true)
+	e.setWaiting(c.ex, c.node.ID, true)
 	e.slots.pause(c.ex.ID)
+	back := liveOf(c.ctx).aside(&w.Wait)
 	defer func() {
+		back()
 		e.slots.resume(c.ctx, c.ex.ID)
 		e.flow.mu.Lock()
 		delete(e.flow.waits, w.ID)
 		e.flow.mu.Unlock()
-		e.setWaiting(c.ex, false)
+		e.setWaiting(c.ex, c.node.ID, false)
 		b.resume()
 	}()
 	c.Log("waiting (%s)", req.Kind)
@@ -279,14 +312,15 @@ func (c *nodeContext) Suspend(req nodes.WaitRequest) (nodes.WaitAnswer, error) {
 	}
 }
 
-// setWaiting marks the execution "waiting" while any of its steps is paused
-// and "running" again when none is.
-func (e *Engine) setWaiting(ex *domain.Execution, waiting bool) {
-	others := len(e.Waits("", ex.ID))
+// setWaiting tells that a step is paused, or goes on, and marks the execution
+// "waiting" while any of its steps is paused and "running" when none is.
+func (e *Engine) setWaiting(ex *domain.Execution, nodeID string, waiting bool) {
 	status := domain.StatusRunning
 	if waiting {
 		status = domain.StatusWaiting
-	} else if others > 0 {
+	}
+	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "node.status", map[string]any{"executionId": ex.ID, "nodeId": nodeID, "status": status})
+	if !waiting && len(e.Waits("", ex.ID)) > 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -329,6 +363,7 @@ func (c *nodeContext) RunBranch(port string, items []domain.Item) ([]domain.Item
 			return nil, fmt.Errorf("step %q is both inside the loop and after it; connect it to one of the two", g.Node(s).Name)
 		}
 	}
+	defer liveOf(c.ctx).aside(nil)()
 	runs, out, err := c.eng.runScope(c.ctx, c.ex, starts, inputs, c.outputs, exclude)
 	if c.branch != nil {
 		*c.branch = append(*c.branch, runs...)

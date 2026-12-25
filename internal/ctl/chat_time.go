@@ -2,6 +2,9 @@ package ctl
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -48,4 +51,26 @@ func dayName(t time.Time) string {
 		return l.Format("Monday")
 	}
 	return l.Format("Mon 2 Jan 2006")
+}
+
+// zoneLink says this machine's time zone: a link into the zoneinfo folder (a
+// test sets it).
+var zoneLink = "/etc/localtime"
+
+// localZone is the name of this machine's time zone (America/Sao_Paulo), sent
+// with a message so that "at 8" is the writer's 8 o'clock; empty when the
+// machine does not say.
+func localZone() string {
+	name := strings.TrimPrefix(os.Getenv("TZ"), ":")
+	if name == "" {
+		file, err := filepath.EvalSymlinks(zoneLink)
+		if err != nil {
+			return ""
+		}
+		_, name, _ = strings.Cut(filepath.ToSlash(file), "/zoneinfo/")
+	}
+	if _, err := time.LoadLocation(name); err != nil {
+		return ""
+	}
+	return name
 }

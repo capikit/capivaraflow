@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"net/mail"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/sheet"
 )
 
 // extraTriggers are the triggers that bring outside things in: hosted forms
@@ -94,6 +94,31 @@ func FieldKey(label string) string {
 	return k
 }
 
+// Choices reads the answers a field offers: a list, or text with one per
+// line (a single line may separate them with commas).
+func Choices(v any) []string {
+	raw, _ := v.(string)
+	if list, ok := v.([]any); ok {
+		var parts []string
+		for _, o := range list {
+			parts = append(parts, fmt.Sprint(o))
+		}
+		raw = strings.Join(parts, "\n")
+	}
+	raw = strings.TrimSpace(raw)
+	sep := "\n"
+	if _, list := v.([]any); !list && !strings.Contains(raw, "\n") {
+		sep = ","
+	}
+	var out []string
+	for _, o := range strings.Split(raw, sep) {
+		if o = strings.TrimSpace(o); o != "" {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 func str(p map[string]any, k, def string) string {
 	if v, ok := p[k].(string); ok && strings.TrimSpace(v) != "" {
 		return v
@@ -136,24 +161,7 @@ func FormFrom(p map[string]any) Form {
 			ff.Type = "text"
 		}
 		if ff.Type == "select" {
-			// One choice per line; a single line may separate them with commas.
-			raw := strings.TrimSpace(str(m, "options", ""))
-			if list, ok := m["options"].([]any); ok { // a YAML list
-				var parts []string
-				for _, o := range list {
-					parts = append(parts, fmt.Sprint(o))
-				}
-				raw = strings.Join(parts, "\n")
-			}
-			sep := "\n"
-			if !strings.Contains(raw, "\n") {
-				sep = ","
-			}
-			for _, o := range strings.Split(raw, sep) {
-				if o = strings.TrimSpace(o); o != "" {
-					ff.Options = append(ff.Options, o)
-				}
-			}
+			ff.Options = Choices(m["options"])
 		}
 		f.Fields = append(f.Fields, ff)
 	}
@@ -200,8 +208,8 @@ func (f Form) Check(values map[string]any) (domain.Item, map[string]string) {
 			}
 			item[ff.Name] = s
 		case "number":
-			n, err := strconv.ParseFloat(strings.ReplaceAll(s, ",", "."), 64)
-			if err != nil {
+			n, ok := sheet.ParseNumber(s)
+			if !ok {
 				problems[ff.Name] = "not a number"
 				continue
 			}

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/engine"
@@ -31,6 +32,8 @@ type Providers interface {
 // Store is what the agent persists and reads.
 type Store interface {
 	Workflow(ctx context.Context, workspaceID, id string) (domain.Workflow, error)
+	CreateWorkflow(ctx context.Context, w *domain.Workflow) error
+	DefaultProject(ctx context.Context, workspaceID string) (domain.Project, error)
 	SaveWorkflowGraph(ctx context.Context, id string, expectedRev int, g domain.Graph) (int, error)
 	UpdateWorkflowMeta(ctx context.Context, id, name, desc string) error
 	AddMessage(ctx context.Context, m *domain.Message) error
@@ -38,6 +41,7 @@ type Store interface {
 	TruncateConversation(ctx context.Context, conversationID, fromMessageID string) error
 	ListCredentials(ctx context.Context, workspaceID string) ([]domain.Credential, error)
 	ListWorkflows(ctx context.Context, workspaceID, projectID string) ([]store.WorkflowSummary, error)
+	WorkflowNames(ctx context.Context, workspaceID string) (domain.Names, error)
 	Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error)
 	Execution(ctx context.Context, workspaceID, id string) (domain.Execution, error)
 	ListExecutions(ctx context.Context, f store.ExecutionFilter) ([]store.ExecutionSummary, error)
@@ -65,6 +69,9 @@ type Options struct {
 	// Page is the screen the person talks from, for the workspace assistant
 	// (no workflow open): what "this app" or "this table" means.
 	Page *Page `json:"page,omitempty"`
+	// TimeZone is that of whoever writes (America/Sao_Paulo), so "at 8" is
+	// their 8 o'clock; empty or unknown: the server's clock is all there is.
+	TimeZone string `json:"timezone,omitempty"`
 
 	// Set by the server for a room's task, never read from a request.
 	// Topic receives the turn's agent.* events instead of the workflow's
@@ -169,20 +176,29 @@ type run struct {
 	ctx       context.Context
 	user      domain.User
 	wsID      string
-	wfID      string
+	wfID      string // the workflow the conversation is about; "" for the workspace assistant (see flow)
 	conv      domain.Conversation
 	opts      Options
 	topic     string
 	inspected map[string]bool
-	docsMu    sync.Mutex
-	docsRead  map[string]map[string]bool // product_docs pages read in this turn -> their sections
-	docsSite  *domain.App                // the app saved last in this turn
-	docsAsked map[string]bool            // documentation pages the turn was sent back for
-	guideRead atomic.Bool                // the app guide was given in this turn
-	asked     []string                   // what the person asked so far, while the workflow is unnamed
-	sub       *subState                  // set when this run is a subagent
-	subMu     sync.Mutex
-	subMeta   map[string]json.RawMessage // delegate_task call id -> subagent record
+	// Steps added without a name of their own in this turn (id -> the name
+	// they got from their type), and which operations of the last patch did.
+	unnamed    map[string]string
+	unnamedOps map[int]bool
+	pausedTest string    // a test run of this turn that waits for somebody
+	did        *turnWork // what the turn did, for the look over it before it ends
+	request    string    // what the person wrote to start the turn
+	docsMu     sync.Mutex
+	docsRead   map[string]map[string]bool // product_docs pages read in this turn -> their sections
+	docsSite   *domain.App                // the app saved last in this turn
+	docsAsked  map[string]bool            // documentation pages the turn was sent back for
+	guideRead  atomic.Bool                // the app guide was given in this turn
+	openMu     sync.Mutex
+	opened     string    // the workflow the workspace assistant has open
+	asked      []string  // what the person asked so far, while the workflow is unnamed
+	sub        *subState // set when this run is a subagent
+	subMu      sync.Mutex
+	subMeta    map[string]json.RawMessage // delegate_task call id -> subagent record
 }
 
 // Busy reports whether a conversation has an active turn.
@@ -273,7 +289,9 @@ func (a *Agent) SendFrom(user domain.User, wf domain.Workflow, conv domain.Conve
 		}
 		// The context note is stored with the message so history stays
 		// append-only (keeps the prompt cache and replayed thinking valid).
+		r.reopen()
 		parts := []llm.Part{{Type: "text", Text: text}, {Type: "text", Text: r.contextNote(), Hidden: true}}
+		r.request = text
 		// While nobody has named the workflow, each message the person sends
 		// tries to name it from what they asked so far (a first "hi" says
 		// nothing yet; the next message may).
@@ -337,7 +355,7 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 		topic = opts.Topic
 	}
 	r := &run{a: a, ctx: ctx, user: user, wsID: wf.WorkspaceID, wfID: wf.ID, conv: conv, opts: opts,
-		topic: topic, inspected: map[string]bool{}}
+		topic: topic, inspected: map[string]bool{}, did: &turnWork{}}
 	if prepare != nil {
 		if err := prepare(r); err != nil {
 			a.finishRun(conv.ID)
@@ -478,6 +496,13 @@ func (r *run) ask(kind string, payload map[string]any) (Answer, error) {
 	payload["id"] = id
 	payload["kind"] = kind
 	payload["conversationId"] = r.conv.ID
+	// The workspace assistant's conversation is about no workflow: a change
+	// or a run it asks to make says which one it is of.
+	if id := r.flow(); r.wfID == "" && id != "" && (kind == "patch" || kind == "run") {
+		if wf, err := r.a.store.Workflow(r.ctx, r.wsID, id); err == nil {
+			payload["workflow"] = map[string]any{"id": id, "name": wf.Name}
+		}
+	}
 	// A room's task is answered by the room's creator; the workspace
 	// assistant's conversation is the person's own, so are its questions.
 	approveBy := r.opts.ApproveBy
@@ -560,8 +585,8 @@ func (r *run) contextNote() string {
 	if r.a.publicURL != "" {
 		server = "; this server's address: " + r.a.publicURL
 	}
-	return fmt.Sprintf("[context: mode=%s; workflow %q, revision %d, %s; nodes: %s; user: %s; today: %s%s]",
-		r.opts.Mode, wf.Name, wf.Revision, published, nodesTxt, r.user.Name, time.Now().Format("2006-01-02"), server)
+	return fmt.Sprintf("[context: mode=%s; workflow %q, revision %d, %s; nodes: %s; user: %s; now: %s%s]",
+		r.opts.Mode, wf.Name, wf.Revision, published, nodesTxt, r.user.Name, r.clock(time.Now()), server)
 }
 
 // provider resolves a provider and model; an empty model is its default.
@@ -614,17 +639,6 @@ func (r *run) loop() error {
 	return runTurn(l)
 }
 
-// repeated notes on a tool result that the same call already gave it in this
-// message: doing it again changes nothing.
-func repeated(seen map[string]int, c llm.Part, out string) string {
-	key := c.Name + "\x00" + string(c.Input) + "\x00" + out
-	seen[key]++
-	if n := seen[key]; n > 1 {
-		return out + fmt.Sprintf("\n\n(Note: you have now made exactly this call and got exactly this result %d times in this message. Doing it again changes nothing: try something else, or stop and tell the user what blocks you.)", n)
-	}
-	return out
-}
-
 // call validates a tool call's input and dispatches it.
 func (r *run) call(c llm.Part) (string, bool) {
 	var input map[string]any
@@ -649,6 +663,9 @@ func (r *run) call(c llm.Part) (string, bool) {
 	out, err := h(input)
 	if err != nil {
 		return err.Error(), true
+	}
+	if text, ok := out.(string); ok { // plain text, without the quotes of JSON
+		return truncate(text, 30000), false
 	}
 	b, err := json.Marshal(out)
 	if err != nil {
@@ -702,15 +719,26 @@ func unwrapJSONText(tools []llm.Tool, name string, input map[string]any) string 
 
 func truncate(s string, n int) string {
 	if len(s) > n {
+		for n > 0 && !utf8.RuneStart(s[n]) {
+			n--
+		}
 		return s[:n] + "…[truncated]"
 	}
 	return s
 }
 
 // riskOf returns the highest risk among nodes that would really execute.
-func riskOf(reg *nodes.Registry, g domain.Graph) (nodes.Risk, []string) {
+// acting is a step that changes something when it runs.
+type acting struct {
+	Step string     `json:"step"`
+	Type string     `json:"type"`
+	Kind string     `json:"-"` // the name of the type, in English
+	Risk nodes.Risk `json:"risk"`
+}
+
+func riskOf(reg *nodes.Registry, g domain.Graph) (nodes.Risk, []acting) {
 	risk := nodes.RiskRead
-	var risky []string
+	var risky []acting
 	for _, n := range g.Nodes {
 		if n.Disabled || len(n.PinnedData) > 0 {
 			continue
@@ -725,7 +753,7 @@ func riskOf(reg *nodes.Registry, g domain.Graph) (nodes.Risk, []string) {
 			risk = r
 		}
 		if r.Level() > 0 {
-			risky = append(risky, fmt.Sprintf("%s (%s: %s)", n.Name, d.DisplayName, r))
+			risky = append(risky, acting{Step: n.Name, Type: n.Type, Kind: d.DisplayName, Risk: r})
 		}
 	}
 	return risk, risky

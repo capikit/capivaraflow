@@ -206,7 +206,7 @@ A run started with `check: true` changes nothing and answers with a plan, like
   compare what is asked with what exists and return the items they would return, with
   `changed` and `action`, without doing it (containers, images, jobs;
   HTTP calls send GET/HEAD/OPTIONS and only announce the others, without the query
-  string). Their step run is marked `planned`;
+  string; an e-mail comes back as it would go). Their step run is marked `planned`;
 - other steps with side effects (Code in a container, SSH, messages, tables, SQL
   writes, Docker) are not called: their input goes on unchanged and the step run is
   marked `skipped`, the way Ansible skips modules without check support. Steps after
@@ -240,17 +240,29 @@ Steps that steer the run itself reach the engine through the optional interface
   blocks the step until `Engine.Resume`, its timeout or the run's end. The run's time
   limit is a *budget* that stops counting while any of its steps is paused, so a run may
   wait for days (a step caps a pause at 30 days); the execution shows `waiting` meanwhile.
-  A paused run holds no execution slot: it takes one again when it goes on.
+  A paused run holds no execution slot: it takes one again when it goes on. A slot is
+  taken when there is a run for it, so even a single worker is never held by one that
+  has not come.
   Waits are answered through the API (`/waits`), the run's resume address
   (`/webhook-resume/<execution>/<token>`) or its approval page
   (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a
   per-process key: links and waits both end with the process, and a restart fails
   waiting runs like running ones. `$execution.resumeUrl` and `$execution.approvalUrl`
   give the links (absolute with `public_host`, else the listen address).
-- **Answering the request.** A webhook whose `respond` is `respondNode` registers its
+- **What a run did so far** (`engine/live.go`). The stored run gets its steps when it
+  ends; until then `Engine.Execution` adds the ones it finished and the ones it is at
+  (`running` or `waiting`), so a run that waits days for somebody shows what it did
+  before, in the panel, `capi` and MCP. A step that starts, pauses or goes on is also a
+  `node.status` event. `Engine.WaitOrPause` gives back a run as soon as all that is left
+  of it waits, which is how the assistant tests a workflow with an approval, and
+  `Engine.Decide` gives the answers of a test run's pauses beforehand.
+- **Answering the request.** `core.RespondOf` says how a webhook answers. Left on its own
+  (`respond: auto`, the default) it answers with the workflow's `core.respond` step when a
+  run can get to one, and 202 at once when none can; the trigger may also say
+  `immediately`, `lastNode` or `respondNode`. A call that waits for the step registers its
   execution (`Engine.ExpectResponse`) before queuing it; the first `core.respond` step
   hands the status, headers and body back (`Flow.Respond`). If the run ends without one,
-  the request gets the last step's output, like `lastNode`. Answers carry
+  the request gets the last step's output (`engine.LastAnswer`). Answers carry
   `Content-Security-Policy: sandbox`, so an HTML page a workflow serves cannot act on
   capivaraflow's origin.
 - **Error workflows.** When a run of a published version fails, the engine queues the
@@ -304,7 +316,13 @@ another workflow or workspace. Available helpers:
 - `$workflow`, `$execution` and `$vars`;
 - `$now` and `$today`;
 - `$env`, limited to allow-listed variables;
-- `$if` and the `$h` utility helpers.
+- `$if` and the `$h` utility helpers: `uuid`, `sha256`, `sha1`, `md5`, `base64`, `base64url` (and
+  `un…` to read them back), `form`, `hmacSha256`, `slug`, `isEmpty`, and for dates
+  `formatDate(date, "DD/MM/YYYY HH:mm")`, `addDays(date, n)`, `addHours(date, n)` and
+  `startOf(date, "day" | "week" | "month" | "year")`. `formatDate` and `startOf` take a time zone
+  as a last argument (`"America/Sao_Paulo"`); without one they use the server's. A date
+  with no time (`2026-12-10`, or its midnight in UTC, as tables keep it) is that day in
+  every time zone; asked for its hour, it is a moment like any other.
 
 ## Container engine
 
@@ -1057,7 +1075,8 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
 
 [`internal/scheduler`](../internal/scheduler) activates the triggers of every
 **published and active** workflow:
-- **cron** schedules, through robfig/cron;
+- **cron** schedules, through robfig/cron, on the clock of the trigger's time zone (the
+  run gets the moment on that clock too, so its day is the day it is there);
   an interval ("every N minutes", and the checks of feeds and mailboxes) counts from
   when it was first seen (`every.go`), not from the last reload, and a schedule's start
   is kept in `trigger_states`, so publishing another workflow or restarting the server
@@ -1069,7 +1088,8 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
   runs the draft while the editor listens;
 - **hosted forms** (`trigger.form`): the SPA page `/form/<path>` (`/form-test/<path>` for
   the draft) reads `GET /api/v1/forms/<path>` and posts the answers to it; the server
-  checks them (`core.Form.Check`: required, e-mail, number, date, choices) and starts
+  checks them (`core.Form.Check`: required, e-mail, number as people write it, date,
+  choices) and starts
   the run with one item of answers (mode `form`). Submissions are rate limited per
   address;
 - **module triggers that ask for news** (`poll` in [modules.md](modules.md#triggers-that-ask-for-news-poll),
@@ -1227,11 +1247,19 @@ database capivaraflow itself uses. The file holds its own table definitions
 - A table has typed columns (`text`, `number`, `boolean`, `date` as RFC 3339, `json`)
   plus `id`, `created_at` and `updated_at`. A date typed as a day with no time
   (`2026-12-10`) is kept as that day's midnight in UTC, and the panel and the apps show
-  it as that day in every time zone, with no time (`lib/data/days.ts`). Physical tables are `t_<name>`; names are
+  it as that day in every time zone, with no time (`lib/data/days.ts`). Conditions follow
+  the same rule: "from the 1st" finds what is dated the 1st wherever the person is.
+  Physical tables are `t_<name>`; names are
   checked (`^[a-z][a-z0-9_]{0,62}$`) and every value is a bound parameter.
 - Values are converted to the column type (`"5,41"` becomes 5.41); unknown columns are
   an error, so a typo does not vanish. Writing steps can create the table and add the
-  columns new fields need (`EnsureTable`).
+  columns new fields need (`EnsureTable`). Any field of an item can be kept: a name no
+  column can have is adapted (`submittedAt` is `submittedat`, "Valor total" is
+  `valor_total`; `ColumnFor`), two fields that would share a column are an error, and an
+  empty field with no column yet is left out until a row has a value for it.
+- `internal/sheet` reads CSV files as the country that wrote them does (separator,
+  decimals, dates), for the import (`userdata/import.go`), the CSV steps and the numbers
+  people type in forms ([cli.md](cli.md#spreadsheets-csv)).
 - A table can belong to a project and a folder of it, like a workflow: `project_id` and
   `folder_id` in `_capivaraflow_tables`, nullable (NULL is "no project"; older files get
   the columns when opened, and their tables stay in no project). The file does not know
@@ -1276,7 +1304,9 @@ address), served by the embedded UI.
 - A page can have **filters** (`AppFilter`: a period, a choice, a search). The page
   sends what the visitor picked as `?f.<filterId>=value` with each data request and
   the server (`pageFilters`) turns it into table filters, only for blocks whose table
-  has the filter's column and only with values the filter allows.
+  has the filter's column and only with values the filter allows. A period ("today",
+  "this month") begins at midnight on the visitor's clock, whose time zone the page
+  sends (`tz`).
   `GET /apps/{app}/filters/{filter}/options` lists a choice filter's values when they
   come from a table. `refresh` on the page says how often the data is read again.
 - A chart with a `series` column is grouped twice (`userdata.Store.AggregateSeries`,
@@ -1322,8 +1352,10 @@ address), served by the embedded UI.
   answers from the block's saved settings only, so a block shows just the table and
   columns its author chose (`api/app_handlers.go`).
 - A form (`…/submit`) keeps only the fields it declares, writes them as a row (the
-  table and columns are created when missing) and/or runs its workflow. A button
-  (`…/press`) runs its workflow. Both call `Engine.CallFromApp`, which runs the
+  table and columns are created when missing, in the app's project) and/or runs its
+  workflow. A `select` field offers its `options` and takes no other answer. A button
+  (`…/press`) runs its workflow. Both name the workflow by name or id (the id is what is
+  stored), and call `Engine.CallFromApp`, which runs the
   published version from its `trigger.called` step; a `message` field in the
   output is shown to the visitor.
 - Forms and buttons are limited to 20 requests a minute per app and address.

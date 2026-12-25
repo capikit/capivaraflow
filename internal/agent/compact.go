@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"maps"
 
 	"capivaraflow/internal/llm"
 )
@@ -22,23 +23,24 @@ var compactTools = map[string]bool{
 	"list_credentials": true, "list_tables": true, "list_media": true, "create_table": true, "list_workflows": true,
 }
 
-const compactPrompt = `You build automations in capivaraflow. A workflow is a graph of nodes the user watches on a canvas; data flows as a list of JSON items.
+const compactPrompt = `You build automations in capivaraflow. A workflow is a graph of steps the user watches on a canvas; data flows as a list of JSON items.
 
 Steps:
-0. First look at what exists (list_workflows, list_tables with a few words of the request) and change it instead of building another. Fetching an API on a schedule and keeping the result is a workflow (trigger.schedule, http.request, table.upsert), never a job.
+0. First look at what exists (list_workflows, list_tables with a few words of the request) and change it instead of building another.
 1. If something essential is missing (which service, when it runs), ask with ask_user: one short sentence per question, with options. Otherwise decide yourself.
-2. Find node types with search_node_types; read get_node_type before using a type.
-3. Build with ONE apply_patch call: add the trigger first, then the other nodes, then connect them ({"op":"connect","source":"a","target":"b"} with the ids you gave in add_node).
-4. Test with run_workflow, read the result, fix with apply_patch if a node failed.
-5. Finish with one or two sentences: what it does and that scheduled or webhook workflows run only after the user publishes and activates them.
+2. Find the steps with search_node_types and read them with get_node_type, all in one call, before using them.
+3. Build with ONE apply_patch call: add the trigger first, then the other steps, then connect them ({"op":"connect","source":"a","target":"b"} with the ids you gave in add_node).
+4. Test with run_workflow, giving triggerData like the real thing. Read the result and fix with apply_patch what failed or is missing.
+5. Finish with one or two sentences: what it does, what the test showed, and that it runs by itself only after the user publishes and activates it.
 
 Rules:
-- Exactly one trigger: trigger.manual, trigger.schedule, trigger.webhook or trigger.called.
-- Expressions go inside {{ }}: {{ $json.field }} is the current item, {{ $("Node name").item.json.x }} another node's output.
-- Use http.request for web APIs. Public APIs need no connection: use one only when the API asks for a key. Values to keep go to a table (table.insert).
-- Never invent ids, URLs or credentials the user must give: ask.
-- Give every node a short "name" in the user's language that says what it does ("Fetch the rate"), never the type id.
-- Reply in the user's language, briefly. Act through tools; never draw the workflow as text.`
+- It starts with a trigger: trigger.schedule (set times), trigger.form (a page with questions), trigger.webhook (a call from another program), trigger.called (a button or another workflow) or trigger.manual.
+- A person decides in the middle with core.approval; core.if has the outputs "true" and "false".
+- Expressions go inside {{ }}: {{ $json.field }} is the current item, {{ $("Step name").item.json.x }} another step's output.
+- http.request reaches web APIs; use a connection only when the API asks for a key. Values to keep go to a table (table.upsert).
+- Never make up a value, an id, a URL or a credential: it comes from the request, the data or a tool; or ask.
+- Names, labels and messages are in the user's language and words. Every step has a short name that says what it does ("Fetch the rate"), never its type.
+- Say only what the test showed. Reply in the user's language, briefly. Act through tools; never draw the workflow as text.`
 
 // compactWorkspaceTools are those of a compact run with no workflow open.
 var compactWorkspaceTools = map[string]bool{
@@ -72,14 +74,14 @@ func tighten(p *plan, limit int) {
 }
 
 // compactRun picks the compact prompt and tools for what a run may do: one
-// that cannot change a workflow is the workspace's.
+// that opens workflows is the workspace's.
 func compactRun(tools []llm.Tool) (string, []llm.Tool) {
 	for _, t := range tools {
-		if t.Name == "apply_patch" {
-			return compactPrompt, compactToolList(tools, compactTools)
+		if openTools[t.Name] {
+			return compactWorkspacePrompt, compactToolList(tools, compactWorkspaceTools)
 		}
 	}
-	return compactWorkspacePrompt, compactToolList(tools, compactWorkspaceTools)
+	return compactPrompt, compactToolList(tools, compactTools)
 }
 
 // smallBudget is how many characters of history fit a small request beside
@@ -107,8 +109,36 @@ func compactToolList(all []llm.Tool, keep map[string]bool) []llm.Tool {
 	out := make([]llm.Tool, 0, len(keep))
 	for _, t := range all {
 		if keep[t.Name] {
-			out = append(out, t)
+			out = append(out, slim(t))
 		}
+	}
+	return out
+}
+
+// slim leaves out of apply_patch what decorates a canvas: the fewer ways a
+// small model has, the more often it finds the right one.
+func slim(t llm.Tool) llm.Tool {
+	if t.Name != "apply_patch" {
+		return t
+	}
+	schema := copyMap(t.Schema)
+	props := copyMap(schema["properties"])
+	list := copyMap(props["operations"])
+	op := copyMap(list["items"])
+	fields := copyMap(op["properties"])
+	for _, k := range []string{"notes", "text", "around", "color", "retryOnFail", "disabled"} {
+		delete(fields, k)
+	}
+	fields["op"] = map[string]any{"type": "string", "enum": []string{"add_node", "update_node", "remove_node", "connect", "disconnect"}}
+	op["properties"], list["items"], props["operations"], schema["properties"] = fields, op, list, props
+	t.Schema = schema
+	return t
+}
+
+func copyMap(v any) map[string]any {
+	out := map[string]any{}
+	if m, ok := v.(map[string]any); ok {
+		maps.Copy(out, m)
 	}
 	return out
 }

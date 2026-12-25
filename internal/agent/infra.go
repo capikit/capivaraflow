@@ -166,11 +166,10 @@ func (r *run) approveSecrets(summary string, diff, secrets []string) error {
 // infraCtx is where what the assistant creates goes: the project of the
 // workflow being built, unless the file names another one.
 func (r *run) infraCtx() context.Context {
-	ctx := r.ctx
-	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID); err == nil && wf.ProjectID != "" {
-		ctx = infra.WithProject(ctx, wf.ProjectID)
+	if p := r.flowProject(); p != "" {
+		return infra.WithProject(r.ctx, p)
 	}
-	return ctx
+	return r.ctx
 }
 
 // infraWrite checks a change with a dry run, shows it to the user (who
@@ -234,6 +233,9 @@ func (r *run) infraWrite(touchesSecret bool, do func(ctx context.Context, opt in
 	for _, o := range out {
 		// A refused change comes back empty: there is nothing to record.
 		if o.Kind != "" && o.Action != infra.ActUnchanged {
+			if o.Action != infra.ActDeleted {
+				r.did.changedInfra(o.Kind, o.Name)
+			}
 			_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 				Action: "infra." + o.Kind + "." + o.Action, Target: o.Name, TargetName: o.Name, Via: "assistant"})
 		}

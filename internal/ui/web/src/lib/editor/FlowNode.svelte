@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
 	import { Handle, Position } from '@xyflow/svelte';
-	import { Check, X, Pin, Plus, Play, Ban, Loader, Zap } from '@lucide/svelte';
+	import { Check, X, Pin, Plus, Play, Ban, Loader, Zap, Hourglass } from '@lucide/svelte';
 	import StepIcon from '#lib/components/StepIcon.svelte';
 	import { stepColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
 	import { nodeType } from '#lib/session.svelte.js';
@@ -27,9 +27,7 @@
 
 	const live = $derived(ed.live[id]);
 	const run = $derived(ed.runs[id]);
-	const status = $derived<ExecStatus | undefined>(
-		live?.status ?? (ed.running ? undefined : run?.status)
-	);
+	const status = $derived<ExecStatus | undefined>(ed.statusOf(id));
 	const items = $derived(
 		live?.items ??
 			(run?.output
@@ -83,6 +81,7 @@
 				: 'border-border hover:border-foreground/30',
 			status === 'error' && 'border-destructive',
 			status === 'running' && 'border-agent',
+			status === 'waiting' && 'border-warning',
 			n.disabled && 'opacity-55',
 			touched && 'agent-touch'
 		)}
@@ -118,6 +117,13 @@
 							{...tip}
 						></span>{/snippet}
 				</Tip>
+			{:else if status === 'waiting'}
+				<Tip text={t('status.waiting')}>
+					{#snippet trigger(tip)}<span
+							class="size-2.5 rounded-full bg-warning shadow-[0_0_0_3px_color-mix(in_oklch,var(--warning)_22%,transparent)]"
+							{...tip}
+						></span>{/snippet}
+				</Tip>
 			{:else}
 				<span class="size-2.5 rounded-full border border-muted-foreground/40"></span>
 			{/if}
@@ -134,7 +140,7 @@
 				</span>
 			{/each}
 		</div>
-		{#if status === 'success' || status === 'error'}
+		{#if status === 'success' || status === 'error' || status === 'waiting'}
 			<div
 				class="flex items-center gap-2 border-t bg-background/50 px-3 py-1.5 text-[12px] text-muted-foreground tabular-nums"
 			>
@@ -142,6 +148,16 @@
 					<Check class="size-3.5 text-success" strokeWidth={2.5} />{t(items === 1 ? 'summary.item' : 'summary.items', {
 						n: items ?? 0
 					})}
+				{:else if status === 'waiting'}
+					<Hourglass class="size-3.5 text-warning" strokeWidth={2.5} />
+					<span>{t('status.waiting')}</span>
+					<button
+						class="nodrag -my-1 ml-auto rounded px-1.5 py-1 font-medium text-foreground underline-offset-2 hover:underline"
+						onclick={(e) => {
+							e.stopPropagation();
+							ed.openNode = id;
+						}}>{t('Answer')}</button
+					>
 				{:else}
 					<X class="size-3.5 text-destructive" strokeWidth={2.5} />{t('status.error')}
 				{/if}

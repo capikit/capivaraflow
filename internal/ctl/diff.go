@@ -156,11 +156,15 @@ func diffApp(ctx context.Context, c *Client, data []byte) (outcome, error) {
 	if err := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur); err != nil {
 		return o, unlessMissing(err)
 	}
-	before, err := manifest.ExportApp(cur)
+	names, err := c.workflowNames(ctx)
 	if err != nil {
 		return o, err
 	}
-	after, err := manifest.ExportApp(a)
+	before, err := manifest.ExportApp(cur, names.Name)
+	if err != nil {
+		return o, err
+	}
+	after, err := manifest.ExportApp(a, func(ref string) string { return names.Name(names.OrSame(ref)) })
 	if err != nil {
 		return o, err
 	}

@@ -65,3 +65,6 @@ export function dateFromInput(v: unknown): string {
 	const day = /^(\d{4}-\d\d-\d\d)(T00:00(:00)?)?$/.exec(String(v));
 	return day ? `${day[1]}T00:00:00Z` : new Date(String(v)).toISOString();
 }
+
+/** The reader's time zone, by its name ("America/Sao_Paulo"). */
+export const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;

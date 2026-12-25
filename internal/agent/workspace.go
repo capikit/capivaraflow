@@ -7,36 +7,45 @@ import (
 )
 
 // The workspace assistant is the same assistant opened from any screen but
-// a workflow's editor: its conversation belongs to no workflow, so the
-// tools that change "the current workflow" are left out and the screen the
-// person talks from (Options.Page) says what "this app" or "this table" is.
+// a workflow's editor: its conversation belongs to no workflow, it opens the
+// one it works on (openflow.go), and the screen the person talks from
+// (Options.Page) says what "this app" or "this table" is.
 
-// workflowTools act on the conversation's workflow.
+// workflowTools act on the workflow at hand.
 var workflowTools = map[string]bool{
 	"get_workflow": true, "apply_patch": true, "set_workflow_info": true, "pin_data": true, "run_workflow": true,
 }
 
+// openTools choose the workflow at hand: only the workspace assistant's, as a
+// workflow's own conversation is about that one.
+var openTools = map[string]bool{"open_workflow": true, "create_workflow": true}
+
 // allows says whether this run may use a tool: a subagent its role's, a
-// conversation without a workflow none of the workflow's.
+// workflow's conversation all but those that open another.
 func (r *run) allows(tool string) bool {
-	if r.wfID == "" && workflowTools[tool] {
-		return false
+	if r.sub != nil {
+		return r.sub.role.allows(tool)
 	}
-	return r.sub == nil || r.sub.role.allows(tool)
+	return r.wfID == "" || !openTools[tool]
 }
 
 // workspacePrompt is added to the system prompt when no workflow is open.
 const workspacePrompt = `
 
-## No workflow is open
-This conversation is the workspace assistant, opened from a screen of the panel that is not a workflow's editor: the tools that change a workflow (get_workflow, apply_patch, run_workflow…) are not here. The context note says which screen the person is on (an app, a table, the infrastructure…): "this app" or "this table" means that one. Help with what that screen holds: read and change apps with get_app/save_app, tables with list_tables/create_table/query_table, infrastructure with list_infra/get_infra/create_infra/edit_infra/apply_infra, projects with list_projects/create_project, past runs and why they failed with list_executions/get_execution, and explain anything about capivaraflow from product_docs. The screen shows the change as soon as it is saved; say what changed and where to look. To build or change a workflow, find it with list_workflows and give its address (/workflow/<id>): the assistant in its editor builds it there; for a new one the person starts it on the Automations page.`
+## Where you are
+This conversation is the workspace assistant, opened from a screen of the panel that is not a workflow's editor. The context note says which screen the person is on (an app, a table, the infrastructure…): "this app" or "this table" means that one, and the screen shows what you save at once.
+To build or change a workflow, first open it with open_workflow, or make it with create_workflow, named in the user's words. get_workflow, apply_patch and run_workflow then work on that one until you open another; the context note says which one is still open from before. When something needs two workflows (one that a button calls, one on a schedule), make each in turn. Finish with the address of each workflow, as the tools returned it: the user publishes it there.`
 
 // system is the system prompt of this run.
 func (r *run) system() string {
-	if r.wfID == "" {
-		return systemPrompt + workspacePrompt
+	base := systemPrompt
+	if r.a != nil && r.a.eng != nil {
+		base += stepIndex(r.a.eng.Registry())
 	}
-	return systemPrompt
+	if r.wfID == "" {
+		return base + workspacePrompt
+	}
+	return base
 }
 
 // workspaceNote is the hidden context note of a message to the workspace
@@ -55,12 +64,18 @@ func (r *run) workspaceNote() string {
 			where += " at " + clip(p.Path, 300)
 		}
 	}
+	open := "no workflow open"
+	if id := r.flow(); id != "" {
+		if wf, err := r.a.store.Workflow(r.ctx, r.wsID, id); err == nil {
+			open = fmt.Sprintf("workflow still open: %q (id %s, %d steps)", clip(wf.Name, 200), wf.ID, len(wf.Graph.Nodes))
+		}
+	}
 	server := ""
 	if r.a.publicURL != "" {
 		server = "; this server's address: " + r.a.publicURL
 	}
-	return fmt.Sprintf("[context: mode=%s; workspace assistant, no workflow open; screen: %s; user: %s; today: %s%s]",
-		r.opts.Mode, where, r.user.Name, time.Now().Format("2006-01-02"), server)
+	return fmt.Sprintf("[context: mode=%s; workspace assistant, %s; screen: %s; user: %s; now: %s%s]",
+		r.opts.Mode, open, where, r.user.Name, r.clock(time.Now()), server)
 }
 
 // clip keeps a value from the browser short and on one line.

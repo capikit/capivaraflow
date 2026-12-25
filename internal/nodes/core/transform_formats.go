@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -21,6 +22,7 @@ import (
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/sheet"
 )
 
 // sourceParam is the field holding the text a format node reads.
@@ -715,7 +717,7 @@ func htmlToMarkdownNode(n *xhtml.Node) (string, error) {
 
 // ---- CSV ----
 
-var csvDelimiterHelp = `One character; "\t" or "tab" for tab.`
+var csvDelimiterHelp = `One character; "\t" or "tab" for tab. Empty: found by itself when reading, a comma when writing.`
 
 func csvNode() nodes.Node {
 	return define(nodes.Descriptor{
@@ -727,17 +729,21 @@ func csvNode() nodes.Node {
 			{Name: "field", Label: "Text field", Type: nodes.TString, Default: "data", NoExpr: true, ShowIf: map[string][]string{"operation": {"parse"}}},
 			{Name: "columns", Label: "Columns", Type: nodes.TString, NoExpr: true, Placeholder: "name, email, address.city",
 				ShowIf: map[string][]string{"operation": {"build"}}, Description: "Separated by commas, in order. Empty: every field, sorted by name."},
-			{Name: "delimiter", Advanced: true, Label: "Separator", Type: nodes.TString, Default: ",", NoExpr: true, Description: csvDelimiterHelp},
+			{Name: "delimiter", Advanced: true, Label: "Separator", Type: nodes.TString, NoExpr: true, Description: csvDelimiterHelp},
 			{Name: "header", Advanced: true, Label: "First row has column names", Type: nodes.TBoolean, Default: true, NoExpr: true},
 			{Name: "parseNumbers", Advanced: true, Label: "Turn numbers into numbers", Type: nodes.TBoolean, Default: false, NoExpr: true, ShowIf: map[string][]string{"operation": {"parse"}}},
 			{Name: "relaxed", Advanced: true, Label: "Accept loose quotes", Type: nodes.TBoolean, Default: false, NoExpr: true, ShowIf: map[string][]string{"operation": {"parse"}},
 				Description: "Reads files with stray quote marks instead of failing."},
 			{Name: "output", Advanced: true, Label: "Result field", Type: nodes.TString, Default: "csv", NoExpr: true, ShowIf: map[string][]string{"operation": {"build"}}},
 		},
-		AgentHints: `parse: {"operation":"parse","field":"data","delimiter":";"} gives one item per row with the header names as fields (no header: column1, column2…). ` +
+		AgentHints: `parse: {"operation":"parse","field":"data","parseNumbers":true} gives one item per row with the header names as fields (no header: column1, column2…). The separator (comma, semicolon or tab) is found by itself, and parseNumbers reads 1234.50 as well as 1.234,50. ` +
 			`build: one item out with {"csv":"...", "count": n} from all input items; {"operation":"build","columns":"name,email"}. Nested values are written as JSON. To save as a file, follow with Make a file.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
-		delim, err := csvDelimiter(rawString(c, "delimiter"))
+		text := ""
+		if in := c.Input(); len(in) > 0 && rawString(c, "operation") != "build" {
+			text = stringValue(GetPath(in[0], rawString(c, "field")))
+		}
+		delim, err := csvDelimiter(rawString(c, "delimiter"), text)
 		if err != nil {
 			return nil, err
 		}
@@ -773,10 +779,11 @@ func csvNode() nodes.Node {
 	})
 }
 
-func csvDelimiter(s string) (rune, error) {
+// csvDelimiter is the separator set, or the one the text to read uses.
+func csvDelimiter(s, text string) (rune, error) {
 	switch s {
 	case "":
-		return ',', nil
+		return sheet.Separator(text), nil
 	case `\t`, "tab", "\t":
 		return '\t', nil
 	}
@@ -808,8 +815,12 @@ func parseCSV(s string, delim rune, header, nums, relaxed bool) ([]domain.Item, 
 		}
 		recs = recs[1:]
 	}
+	var read []func(row int, v string) any // by column, when numbers are wanted
+	if nums {
+		read = numberColumns(recs, delim)
+	}
 	out := make([]domain.Item, 0, len(recs))
-	for _, rec := range recs {
+	for row, rec := range recs {
 		m := domain.Item{}
 		for i, v := range rec {
 			name := "column" + strconv.Itoa(i+1)
@@ -818,9 +829,7 @@ func parseCSV(s string, delim rune, header, nums, relaxed bool) ([]domain.Item, 
 			}
 			var val any = v
 			if nums {
-				if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && strings.TrimSpace(v) != "" {
-					val = f
-				}
+				val = read[i](row, v)
 			}
 			m[name] = val
 		}
@@ -830,6 +839,40 @@ func parseCSV(s string, delim rune, header, nums, relaxed bool) ([]domain.Item, 
 		out = append(out, m)
 	}
 	return out, nil
+}
+
+// numberColumns turns the numbers of each column into numbers. A column that
+// holds nothing else is read as its country writes them ("1.234,50"); in a
+// column with words too, only plain numbers are.
+func numberColumns(recs [][]string, delim rune) []func(row int, v string) any {
+	var cells [][]string
+	for row, rec := range recs {
+		for i, v := range rec {
+			if i == len(cells) {
+				cells = append(cells, make([]string, len(recs)))
+			}
+			cells[i][row] = v
+		}
+	}
+	out := make([]func(int, string) any, len(cells))
+	for i, column := range cells {
+		if vals, ok := (sheet.Reader{DecimalComma: delim == ';'}).Numbers(column); ok {
+			out[i] = func(row int, v string) any {
+				if vals[row] == nil {
+					return v // an empty cell
+				}
+				return vals[row]
+			}
+			continue
+		}
+		out[i] = func(_ int, v string) any {
+			if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && !math.IsInf(f, 0) && !math.IsNaN(f) {
+				return f
+			}
+			return v
+		}
+	}
+	return out
 }
 
 func buildCSV(items []domain.Item, cols []string, delim rune, header bool) (string, error) {

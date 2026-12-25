@@ -239,7 +239,11 @@ func TestCtlParity(t *testing.T) {
 
 	// Data tables.
 	csv := write("quotes.csv", "coin,price\nUSD,5.4\nEUR,6.1\n")
-	has(t, ctlOK(t, "table", "import", "quotes", csv, "--create"), "Imported 2")
+	has(t, ctlOK(t, "table", "import", "quotes", csv, "--create"), "Imported 2", "New columns: coin (text), price (number)")
+	ctlFails(t, "--column takes NAME:TYPE", "table", "import", "codes", csv, "--create", "--column", "price")
+	ctlFails(t, "no column \"cost\"", "table", "import", "codes", csv, "--create", "--column", "cost:text")
+	has(t, ctlOK(t, "table", "import", "codes", csv, "--create", "--column", "price:text"), "coin (text), price (text)")
+	ctlOK(t, "table", "rm", "codes", "--yes")
 	has(t, ctlOK(t, "table", "row", "create", "quotes", "--set", "coin=GBP", "--set", "price=7"), "Created 1")
 	has(t, ctlIn(t, `[{"coin":"JPY"},{"coin":"CHF"}]`, "table", "row", "create", "quotes", "-f", "-"), "Created 2")
 	has(t, ctlOK(t, "table", "row", "edit", "quotes", "1", "--set", "price=5.5"), "Updated row 1")

@@ -1,8 +1,6 @@
 package ctl
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -10,12 +8,10 @@ import (
 
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
-
-	"capivaraflow/internal/domain"
 )
 
 // A scenario is one request a person would really make to the assistant,
-// with what the workflow it builds must have. `capi workflow assistant
+// with what must be there and work afterwards. `capi workflow assistant
 // check` runs scenarios against a server and its model: the measure of how
 // dependable the assistant is, taken before each release.
 type scenario struct {
@@ -25,15 +21,62 @@ type scenario struct {
 	Then    []string      `yaml:"then"`
 	Mode    string        `yaml:"mode"`
 	Timeout time.Duration `yaml:"timeout"`
-	Expect  struct {
-		// Steps: step types the workflow must hold; "a|b" accepts either.
-		Steps []string `yaml:"steps"`
-		// MinSteps and MaxSteps bound the workflow's size (0: no bound).
-		MinSteps int `yaml:"min_steps"`
-		MaxSteps int `yaml:"max_steps"`
-		// CheckRun: a check run of the draft (nothing is changed) succeeds.
-		CheckRun bool `yaml:"check_run"`
-	} `yaml:"expect"`
+	// Given are the tables there before the request, each as the text of a
+	// CSV file; withDays writes its dates.
+	Given  map[string]string `yaml:"given"`
+	Expect expectation       `yaml:"expect"`
+}
+
+// expectation is what the assistant must leave: first what it is made of,
+// then what it does when somebody uses it.
+type expectation struct {
+	// Steps: step types its workflows must hold; "a|b" accepts either, and
+	// app.form is a block of an app.
+	Steps []string `yaml:"steps"`
+	// MinSteps and MaxSteps bound the workflow's size (0: no bound).
+	MinSteps int `yaml:"min_steps"`
+	MaxSteps int `yaml:"max_steps"`
+	// Mentions are words the settings of its steps or apps must hold.
+	Mentions []any `yaml:"mentions"`
+	// Public: something is open to everybody (true) or nothing is (false).
+	Public *bool `yaml:"public"`
+
+	// CheckRun: a check run of the draft (nothing is changed) succeeds. Plans
+	// are words what it would do must hold.
+	CheckRun bool  `yaml:"check_run"`
+	Plans    []any `yaml:"plans"`
+
+	// Requests, Forms and Runs use the draft for real, in this order.
+	Requests []tryRequest `yaml:"requests"`
+	Forms    []tryForm    `yaml:"forms"`
+	Runs     int          `yaml:"runs"`
+
+	// Rows: each is in a table it made, whatever the columns are called.
+	Rows [][]any `yaml:"rows"`
+	// MinRows is how many rows the tables it made hold, together.
+	MinRows int `yaml:"min_rows"`
+	// Unique names a column that never holds a value twice ("link|url").
+	Unique string `yaml:"unique"`
+	// Filled: every block of its apps that reads a table shows something.
+	Filled bool `yaml:"filled"`
+}
+
+// tryRequest calls the workflow's webhook.
+type tryRequest struct {
+	Send map[string]any `yaml:"send"`
+	// Approve answers the approval the run stops at.
+	Approve *bool `yaml:"approve"`
+	Status  int   `yaml:"status"`
+	Says    []any `yaml:"says"`
+}
+
+// tryForm fills in the form people see, by words of its labels
+// ("telefone|celular": 11 5555-0100).
+type tryForm struct {
+	Fill    map[string]any `yaml:"fill"`
+	Approve *bool          `yaml:"approve"`
+	// Refused: what was sent is not accepted, and nothing is kept.
+	Refused bool `yaml:"refused"`
 }
 
 func loadScenario(file string) (scenario, error) {
@@ -62,36 +105,6 @@ func loadScenario(file string) (scenario, error) {
 	return s, nil
 }
 
-// judge compares the workflow the assistant left with what the scenario
-// expects and returns what is missing, in words.
-func (s scenario) judge(g domain.Graph) []string {
-	var missing []string
-	has := map[string]bool{}
-	steps := 0
-	for _, n := range g.Nodes {
-		if !n.Disabled {
-			has[n.Type] = true
-			steps++
-		}
-	}
-	for _, want := range s.Expect.Steps {
-		found := false
-		for _, t := range strings.Split(want, "|") {
-			found = found || has[strings.TrimSpace(t)]
-		}
-		if !found {
-			missing = append(missing, "no "+strings.ReplaceAll(want, "|", " or ")+" step")
-		}
-	}
-	if s.Expect.MinSteps > 0 && steps < s.Expect.MinSteps {
-		missing = append(missing, fmt.Sprintf("%d steps, at least %d expected", steps, s.Expect.MinSteps))
-	}
-	if s.Expect.MaxSteps > 0 && steps > s.Expect.MaxSteps {
-		missing = append(missing, fmt.Sprintf("%d steps, at most %d expected", steps, s.Expect.MaxSteps))
-	}
-	return missing
-}
-
 // scenarioResult is one scenario's outcome.
 type scenarioResult struct {
 	Name     string   `json:"scenario"`
@@ -100,101 +113,14 @@ type scenarioResult struct {
 	Seconds  int      `json:"seconds"`
 	Messages int      `json:"messages"`
 	Steps    int      `json:"steps"`
-	Workflow string   `json:"workflow,omitempty"`
-}
-
-// runScenario makes a workflow, has the assistant build it and judges the
-// result. The workflow is deleted afterwards unless keep is set.
-func (c *Client) runScenario(ctx context.Context, cmd *cobra.Command, s scenario, provider, model string, keep bool) scenarioResult {
-	res := scenarioResult{Name: s.Name}
-	start := time.Now()
-	fail := func(err error) scenarioResult {
-		res.Problems = append(res.Problems, err.Error())
-		res.Seconds = int(time.Since(start).Seconds())
-		return res
-	}
-	var wf workflowSummary
-	name := fmt.Sprintf("scenario: %s (%s)", s.Name, start.Format("01-02 15:04:05"))
-	if err := c.Do(ctx, "POST", c.ws("/workflows"), map[string]any{"name": name}, &wf); err != nil {
-		return fail(err)
-	}
-	path := "/workflows/" + wf.ID
-	if keep {
-		res.Workflow = wf.ID
-	} else {
-		defer func() { _ = c.Do(context.WithoutCancel(ctx), "DELETE", c.ws(path), nil, nil) }()
-	}
-	deadline := start.Add(s.Timeout)
-	for _, text := range append([]string{s.Ask}, s.Then...) {
-		body := map[string]any{"text": text, "mode": s.Mode, "model": model}
-		if provider != "" {
-			body["providerId"] = provider
-		}
-		if err := c.Do(ctx, "POST", c.ws(path+"/conversation/messages"), body, nil); err != nil {
-			return fail(err)
-		}
-		conv, err := c.waitAssistant(ctx, cmd, path, deadline)
-		res.Messages = len(conv.Messages)
-		if err != nil {
-			_ = c.Do(context.WithoutCancel(ctx), "POST", c.ws(path+"/conversation/stop"), nil, nil)
-			return fail(err)
-		}
-	}
-	var built domain.Workflow
-	if err := c.Do(ctx, "GET", c.ws(path), nil, &built); err != nil {
-		return fail(err)
-	}
-	res.Steps = len(built.Graph.Nodes)
-	res.Problems = s.judge(built.Graph)
-	if s.Expect.CheckRun && len(res.Problems) == 0 {
-		var started struct {
-			ExecutionID string `json:"executionId"`
-		}
-		if err := c.Do(ctx, "POST", c.ws(path+"/run"), map[string]any{"check": true}, &started); err != nil {
-			return fail(fmt.Errorf("the check run did not start: %w", err))
-		}
-		ex, err := c.follow(ctx, started.ExecutionID, 5*time.Minute, false)
-		switch {
-		case err != nil:
-			return fail(fmt.Errorf("the check run: %w", err))
-		case ex.Status != "success":
-			res.Problems = append(res.Problems, "the check run ended in "+ex.Status+": "+ex.Error)
-		}
-	}
-	res.Passed = len(res.Problems) == 0
-	res.Seconds = int(time.Since(start).Seconds())
-	return res
-}
-
-// scenarioPoll is how often a scenario looks at the conversation.
-var scenarioPoll = time.Second
-
-// waitAssistant waits for the assistant to finish its turn. A question or
-// an approval it stops at counts as a failure: nobody is there to answer.
-func (c *Client) waitAssistant(ctx context.Context, cmd *cobra.Command, path string, deadline time.Time) (conversation, error) {
-	for {
-		select {
-		case <-ctx.Done():
-			return conversation{}, ctx.Err()
-		case <-time.After(scenarioPoll):
-		}
-		conv, err := c.conversation(cmd, path)
-		if err != nil {
-			return conv, err
-		}
-		if len(conv.Pending) > 0 {
-			return conv, fmt.Errorf("the assistant stopped to ask (%v): %s", conv.Pending[0]["kind"], interactionSummary(conv.Pending[0]))
-		}
-		if !conv.Busy {
-			if conv.LastError != "" {
-				return conv, fmt.Errorf("the assistant stopped: %s", conv.LastError)
-			}
-			return conv, nil
-		}
-		if time.Now().After(deadline) {
-			return conv, errors.New("the assistant was still working when the scenario's time ended")
-		}
-	}
+	// TokensIn and TokensOut are what the model read and wrote.
+	TokensIn  int `json:"tokensIn"`
+	TokensOut int `json:"tokensOut"`
+	// Said is the assistant's last message: what it told the person.
+	Said string `json:"said,omitempty"`
+	// Project and Workflow are where everything was left, with --keep.
+	Project  string `json:"project,omitempty"`
+	Workflow string `json:"workflow,omitempty"`
 }
 
 func assistantCheckCmd() *cobra.Command {
@@ -204,22 +130,32 @@ func assistantCheckCmd() *cobra.Command {
 		Use:   "check FILE...",
 		Short: "Measure the assistant: have it build the workflow of each scenario file and judge the result",
 		Long: `Runs scenarios against this server's assistant. A scenario is a YAML file with
-a request a person would make and what the workflow must have afterwards:
+a request a person would make and what must be there and work afterwards:
 
   scenario: Daily exchange rates
   ask: Every day at 9, get the dollar and euro rates and keep them in a table.
-  then: ["Also send me the rates by e-mail."]   # follow-ups, optional
+  then: ["Also make a page that shows them."]     # follow-ups, optional
   timeout: 10m
   expect:
-    steps: [trigger.schedule, http.request, "table.insert|table.upsert"]
-    min_steps: 3
-    check_run: true        # a check run of the result succeeds
+    steps: [trigger.schedule, http.request, "table.insert|table.upsert", app.table]
+    public: false          # nobody asked for a page open to everybody
+    runs: 1                # the draft really runs, once
+    min_rows: 2            # and the tables it made hold the two rates
+    filled: true           # and every block of its page shows something
 
-For each one a workflow is made, the assistant builds it in auto mode, the
-result is compared with expect, and the workflow is deleted (--keep leaves it).
-A question or approval the assistant stops at fails the scenario. The command
+It can also call the webhook and read its answer (requests), fill in the form
+(forms), answer approvals, start from tables with data (given), look for rows
+(rows, unique) and for what a check run would do (check_run, plans).
+docs/agent.md has every field.
+
+Each scenario works in a project of its own, made for it. The assistant builds
+in auto mode, what it built is used and judged, and the project goes away with
+the workflows, tables, apps and infrastructure in it (--keep leaves it). A
+question or an approval the assistant stops at fails the scenario. The command
 ends with an error when a scenario fails, so a release can depend on it.
-Each scenario spends the model's tokens.`,
+
+Run it on a test server: the workflows really run, and each scenario spends
+the model's tokens.`,
 		Example: `  capi workflow assistant check scenarios/*.yaml
   capi workflow assistant check rates.yaml --provider "My provider" --model some-model --keep`,
 		Args: cobra.MinimumNArgs(1),
@@ -248,23 +184,33 @@ Each scenario spends the model's tokens.`,
 			passed := 0
 			for _, s := range list {
 				fmt.Fprintf(os.Stderr, "Scenario %q...\n", s.Name)
-				r := c.runScenario(cmd.Context(), cmd, s, providerID, model, keep)
+				r := c.runScenario(cmd, s, providerID, model, keep)
 				if r.Passed {
 					passed++
 				}
 				results = append(results, r)
 			}
 			if err := render(output, results, func(t *table) {
-				t.head("SCENARIO", "RESULT", "TIME", "STEPS", "MESSAGES", "PROBLEMS")
+				t.head("SCENARIO", "RESULT", "TIME", "STEPS", "MESSAGES", "TOKENS")
 				for _, r := range results {
 					verdict := "failed"
 					if r.Passed {
 						verdict = "passed"
 					}
-					t.row(r.Name, verdict, fmt.Sprintf("%ds", r.Seconds), fmt.Sprint(r.Steps), fmt.Sprint(r.Messages), strings.Join(r.Problems, "; "))
+					t.row(r.Name, verdict, fmt.Sprintf("%ds", r.Seconds), fmt.Sprint(r.Steps), fmt.Sprint(r.Messages), fmt.Sprintf("%d in, %d out", r.TokensIn, r.TokensOut))
 				}
 			}); err != nil {
 				return err
+			}
+			if output == "" || output == "table" {
+				for _, r := range results {
+					if len(r.Problems) > 0 {
+						fmt.Printf("\n%s:\n  - %s\n", r.Name, strings.Join(r.Problems, "\n  - "))
+					}
+					if r.Project != "" {
+						fmt.Printf("\n%s: left in the project %q\n", r.Name, r.Project)
+					}
+				}
 			}
 			if passed != len(results) {
 				return fmt.Errorf("%d of %d scenarios passed", passed, len(results))
@@ -275,7 +221,7 @@ Each scenario spends the model's tokens.`,
 	}
 	cmd.Flags().StringVar(&provider, "provider", "", "model provider (name or id); default: the workspace's")
 	cmd.Flags().StringVar(&model, "model", "", "model; default: the provider's")
-	cmd.Flags().BoolVar(&keep, "keep", false, "leave the workflows the scenarios made, to look at them")
+	cmd.Flags().BoolVar(&keep, "keep", false, "leave the projects the scenarios made, to look at them")
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
 	return cmd
 }

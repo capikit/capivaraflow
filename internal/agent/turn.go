@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"capivaraflow/internal/llm"
@@ -34,11 +35,23 @@ type host interface {
 	// Call runs a tool and returns its result; cutOff marks a call the
 	// model's answer was cut before completing.
 	Call(c llm.Part, cutOff bool) llm.Part
-	// Left is what the turn still owes when the model says it is done: the
-	// next thing to do, or "" to let it end.
-	Left() (string, error)
+	// Left is what the turn still owes when the model says it is done.
+	Left() (owed, error)
 	// Warn logs something that went wrong without ending the turn.
 	Warn(msg string, args ...any)
+}
+
+// owed is what the model is asked, without the person seeing it, when it
+// says it is done. The zero value lets the turn end.
+type owed struct {
+	Ask string `json:"ask,omitempty"`
+	// Look: it is to look over what it did. When all is well it says so and
+	// the turn ends with the message it had already written; the person sees
+	// nothing of it.
+	Look bool `json:"look,omitempty"`
+	// Wrong: something is known to be wrong, so words alone count too: they
+	// tell the person what the first message left out.
+	Wrong bool `json:"wrong,omitempty"`
 }
 
 // plan is what a turn runs with.
@@ -66,7 +79,8 @@ type local struct {
 	provider llm.Provider
 	info     llm.Info
 	model    string
-	window   int // the model's context window
+	window   int  // the model's context window
+	small    bool // it runs compact
 }
 
 func (l *local) Ctx() context.Context { return l.r.ctx }
@@ -80,6 +94,7 @@ func (l *local) Plan() (plan, error) {
 	}
 	if n := r.compactFor(l.provider, l.model); n > 0 {
 		tighten(&p, n)
+		l.small = true
 	}
 	l.window = r.contextWindow(l.provider, l.info.Kind, l.model)
 	return p, nil
@@ -121,7 +136,12 @@ func (l *local) Call(c llm.Part, cutOff bool) llm.Part {
 	return llm.Part{Type: "tool_result", ID: c.ID, Name: c.Name, Content: out, IsError: isErr, Meta: r.takeSubMeta(c.ID)}
 }
 
-func (l *local) Left() (string, error) { return l.r.docsNext(), nil }
+func (l *local) Left() (owed, error) {
+	if next := l.r.docsNext(); next != "" {
+		return owed{Ask: next}, nil
+	}
+	return l.r.lookOver(l.small), nil
+}
 
 func (l *local) Warn(msg string, args ...any) {
 	l.r.a.log.Warn(msg, append([]any{"conversation", l.r.conv.ID}, args...)...)
@@ -155,10 +175,9 @@ func runTurn(h host) error {
 	if n := llm.RequestLimit(p.Provider, p.Model); n > 0 && (p.Small == 0 || n < p.Small) {
 		tighten(&p, n)
 	}
-	// The same call with the same result, counted in this message: a model
-	// that repeats one is told so instead of going round to the step limit.
-	repeats := map[string]int{}
-	var mu sync.Mutex
+	same := &repeats{}
+	stuck := 0
+	var look owed // what this step was asked beside the conversation, not kept unless it leads to something
 	for it := 0; it < p.MaxIts; it++ {
 		// Summarise older turns when the conversation nears the window.
 		if !p.Sub {
@@ -170,6 +189,10 @@ func runTurn(h host) error {
 		if err != nil {
 			return err
 		}
+		if look.Ask != "" {
+			hist = append(hist, llm.Message{Role: "user", Parts: hidden(look.Ask)})
+			h.Emit("agent.checking", map[string]any{})
+		}
 		if p.Small > 0 {
 			hist = fitHistory(hist, smallBudget(p))
 		}
@@ -178,13 +201,23 @@ func runTurn(h host) error {
 		text, thinking := newCoalescer(h.Emit, "agent.delta"), newCoalescer(h.Emit, "agent.thinking")
 		req := llm.Request{Model: p.Model, System: p.System, Messages: hist, Tools: p.Tools,
 			MaxTokens: p.MaxOut, Effort: p.Effort, Reasoning: p.Reasoning}
-		resp, err := streamRetrying(h, p.Provider, req, func(ev llm.Event) {
+		// What a look says is shown once it is known to say something, and a
+		// busy provider is waited for once: the person has the message.
+		quiet, tries := look.Ask != "", retries
+		if quiet && !look.Wrong {
+			tries = 2
+		}
+		resp, err := streamRetrying(h, p.Provider, req, tries, func(ev llm.Event) {
 			switch ev.Type {
 			case "text_delta":
 				thinking.flush()
-				text.add(ev.Text)
+				if !quiet {
+					text.add(ev.Text)
+				}
 			case "thinking_delta":
-				thinking.add(ev.Text)
+				if !quiet {
+					thinking.add(ev.Text)
+				}
 			case "tool_start":
 				thinking.flush()
 				text.flush()
@@ -193,6 +226,12 @@ func runTurn(h host) error {
 		})
 		thinking.flush()
 		text.flush()
+		// A look at work with nothing known to be wrong is not worth a failed
+		// turn.
+		if err != nil && quiet && !look.Wrong && ctx.Err() == nil {
+			h.Warn("looking over the work failed; the turn ends with what it has", "error", err)
+			return nil
+		}
 		// Longer than the model takes (our estimate was off, or the server's
 		// window is smaller than it said): summarise everything once and
 		// send again.
@@ -245,6 +284,15 @@ func runTurn(h host) error {
 		// Some models now and then answer with nothing (no text, no tool
 		// call): the turn would end in silence with the work half done.
 		// Ask again; if it stays empty, say so.
+		if look.Ask != "" {
+			if nothingToAdd(resp, look) {
+				return nil
+			}
+			if err := h.Save("user", hidden(look.Ask), "", "", llm.Usage{}); err != nil {
+				return err
+			}
+			look = owed{}
+		}
 		if emptyAnswer(resp) {
 			if empty++; empty > 2 {
 				return errors.New("the model answered with nothing, three times in a row; send the message again or choose another model")
@@ -272,10 +320,14 @@ func runTurn(h host) error {
 		}
 		if len(calls) == 0 {
 			next, err := h.Left()
-			if err != nil || next == "" {
+			if err != nil || next.Ask == "" {
 				return err
 			}
-			if err := h.Save("user", []llm.Part{{Type: "text", Text: next, Hidden: true}}, "", "", llm.Usage{}); err != nil {
+			if next.Look {
+				look = next
+				continue
+			}
+			if err := h.Save("user", hidden(next.Ask), "", "", llm.Usage{}); err != nil {
 				return err
 			}
 			continue
@@ -283,13 +335,21 @@ func runTurn(h host) error {
 		cutOff := resp.StopReason == "max_tokens"
 		results := make([]llm.Part, len(calls))
 		var wg sync.WaitGroup
+		var refused atomic.Int32
 		exec := func(i int, c llm.Part) {
-			res := h.Call(c, cutOff)
-			if !cutOff {
-				mu.Lock()
-				res.Content = repeated(repeats, c, res.Content)
-				mu.Unlock()
+			if cutOff {
+				results[i] = h.Call(c, true)
+				return
 			}
+			wait, no := same.before(c)
+			if no != "" {
+				refused.Add(1)
+				results[i] = llm.Part{Type: "tool_result", ID: c.ID, Name: c.Name, Content: no, IsError: true}
+				return
+			}
+			pause(ctx, wait)
+			res := h.Call(c, false)
+			res.Content = same.note(c, res)
 			results[i] = res
 		}
 		// Delegated tasks run in parallel; everything else in order.
@@ -314,20 +374,46 @@ func runTurn(h host) error {
 		if err := h.Save("user", results, "", "", llm.Usage{}); err != nil {
 			return err
 		}
+		if int(refused.Load()) < len(calls) {
+			stuck = 0
+		} else if stuck++; stuck == maxStuck {
+			wrapUp(h, p, "You keep making calls that were already answered")
+			return errors.New("the agent kept repeating the same calls, so this message ends here; say it in other words or choose another model")
+		}
 	}
-	wrapUp(h, p)
+	wrapUp(h, p, "You reached the step limit for this message")
 	return errors.New("the agent reached its step limit for this message; send another message to continue")
 }
 
-// wrapUp leaves the person a message when the step limit ends a turn: what
+// hidden is text for the model that the person is not shown.
+func hidden(text string) []llm.Part { return []llm.Part{{Type: "text", Text: text, Hidden: true}} }
+
+// nothingToAdd reports whether a model asked to look over its work found it
+// well: it said so, or said something that is only the message the person
+// already has.
+func nothingToAdd(resp *llm.Response, look owed) bool {
+	var said strings.Builder
+	for _, p := range resp.Message.Parts {
+		switch p.Type {
+		case "tool_call":
+			return false
+		case "text":
+			said.WriteString(p.Text)
+		}
+	}
+	text := strings.ToLower(strings.Trim(strings.TrimSpace(said.String()), "*_`.!\"' "))
+	return !look.Wrong || text == "" || strings.HasPrefix(text, "ok") && len(text) < 40
+}
+
+// wrapUp leaves the person a message when a turn is ended for the model: what
 // was done, what works, what is left. Without it the turn ends on a tool
 // result and the conversation looks abandoned (the error itself is kept
 // with the turn, not in the conversation).
-func wrapUp(h host, p plan) {
+func wrapUp(h host, p plan, why string) {
 	if p.Sub || h.Ctx().Err() != nil {
 		return
 	}
-	note := "You reached the step limit for this message: no more tool calls. Write the user a short summary in their language: what you built or changed, what works, what failed and why, and what is left (what they can do, or what to ask you next)."
+	note := why + ": no more tool calls. Write the user a short summary in their language: what you built or changed, what works, what failed and why, and what is left (what they can do, or what to ask you next)."
 	text := ""
 	if hist, err := h.History(); err == nil {
 		// The last turn holds the tool results: the note goes with them
@@ -339,7 +425,7 @@ func wrapUp(h host, p plan) {
 			hist = append(hist, llm.Message{Role: "user", Parts: []llm.Part{ask}})
 		}
 		req := llm.Request{Model: p.Model, System: p.System, Messages: hist, Tools: p.Tools, MaxTokens: min(p.MaxOut, 4000), Effort: p.Effort, Reasoning: p.Reasoning}
-		if resp, err := streamRetrying(h, p.Provider, req, func(llm.Event) {}); err == nil {
+		if resp, err := streamRetrying(h, p.Provider, req, retries, func(llm.Event) {}); err == nil {
 			for _, part := range resp.Message.Parts {
 				if part.Type == "text" {
 					text += part.Text
@@ -348,7 +434,7 @@ func wrapUp(h host, p plan) {
 		}
 	}
 	if strings.TrimSpace(text) == "" {
-		text = "I stopped here: I reached the step limit for one message before finishing. What I built so far stays as it is. Send another message to go on, or tell me what to change."
+		text = "I stopped here before finishing (I reached the step limit for one message, or went round in circles). What I built so far stays as it is. Send another message to go on, or tell me what to change."
 	}
 	h.Save("assistant", []llm.Part{{Type: "text", Text: strings.TrimSpace(text)}}, "", p.Model, llm.Usage{})
 }
@@ -356,9 +442,9 @@ func wrapUp(h host, p plan) {
 // streamRetrying calls the model, trying again with growing waits when the
 // provider is rate limited, overloaded or briefly unreachable, and tells
 // the user about each wait (agent.retry). A call that already produced
-// output is never repeated.
-func streamRetrying(h host, p llm.Provider, req llm.Request, onEvent func(llm.Event)) (*llm.Response, error) {
-	return llm.Retry(h.Ctx(), retries, func() (*llm.Response, bool, error) {
+// output is never repeated. tries is how many times it is sent at most.
+func streamRetrying(h host, p llm.Provider, req llm.Request, tries int, onEvent func(llm.Event)) (*llm.Response, error) {
+	return llm.Retry(h.Ctx(), tries, func() (*llm.Response, bool, error) {
 		started := false
 		resp, err := llm.StreamModels(h.Ctx(), p, req, func(ev llm.Event) {
 			started = true
@@ -367,7 +453,7 @@ func streamRetrying(h host, p llm.Provider, req llm.Request, onEvent func(llm.Ev
 		return resp, started, err
 	}, func(n int, wait time.Duration, err error) {
 		h.Warn("model call failed; trying again", "attempt", n, "wait", wait, "error", err)
-		h.Emit("agent.retry", map[string]any{"reason": retryReason(err), "attempt": n, "max": retries - 1,
+		h.Emit("agent.retry", map[string]any{"reason": retryReason(err), "attempt": n, "max": tries - 1,
 			"seconds": int(wait.Round(time.Second) / time.Second)})
 	})
 }

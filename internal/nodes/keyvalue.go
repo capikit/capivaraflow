@@ -12,9 +12,9 @@ import (
 // a tool call; such an object becomes the list, ordered by name. Anything
 // else is returned as it is.
 //
-// A list whose pairs use "key" instead of "name" ({key: amount, value: 21})
-// is read as the same list with "name", since that is the other common way
-// of writing a pair.
+// A list whose pairs name the first half otherwise ({key: amount, value: 21},
+// or {column: amount, value: 21} for a table's columns) is read as the same
+// list with "name", since those are the other common ways of writing a pair.
 func KeyValueList(v any) any {
 	if list, ok := v.([]any); ok {
 		return keyToName(list)
@@ -35,6 +35,9 @@ func KeyValueList(v any) any {
 	return list
 }
 
+// pairNames are the words a pair's name also comes under.
+var pairNames = []string{"key", "column", "field"}
+
 // keyToName returns list with every {key, value} pair written as {name,
 // value}; a list that has none is returned as it is.
 func keyToName(list []any) []any {
@@ -44,8 +47,8 @@ func keyToName(list []any) []any {
 		if !ok {
 			continue
 		}
-		k, hasKey := m["key"]
-		if _, hasName := m["name"]; !hasKey || hasName {
+		word := pairWord(m)
+		if word == "" {
 			continue
 		}
 		if out == nil {
@@ -53,17 +56,31 @@ func keyToName(list []any) []any {
 		}
 		p := make(map[string]any, len(m))
 		for f, v := range m {
-			if f != "key" {
+			if f != word {
 				p[f] = v
 			}
 		}
-		p["name"] = k
+		p["name"] = m[word]
 		out[i] = p
 	}
 	if out == nil {
 		return list
 	}
 	return out
+}
+
+// pairWord is the word a pair has its name under when that is not "name"
+// ("" when it is, or when the entry is no such pair).
+func pairWord(m map[string]any) string {
+	if _, ok := m["name"]; ok {
+		return ""
+	}
+	for _, w := range pairNames {
+		if _, ok := m[w]; ok {
+			return w
+		}
+	}
+	return ""
 }
 
 // Pair is one entry of a name/value setting, its expression worked out.

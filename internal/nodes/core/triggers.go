@@ -1,6 +1,8 @@
 package core
 
 import (
+	"time"
+
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/nodes"
 )
@@ -9,6 +11,27 @@ func passTrigger(c nodes.Context) (nodes.Result, error) {
 	in := c.Input()
 	if len(in) == 0 {
 		in = []domain.Item{{}}
+	}
+	return nodes.Main(in), nil
+}
+
+// ScheduleItem is what a schedule hands to its run: the moment, on the clock
+// of the schedule's own time zone, so that its day is the day it is there.
+func ScheduleItem(now time.Time, timezone string) domain.Item {
+	if timezone != "" {
+		if loc, err := time.LoadLocation(timezone); err == nil {
+			now = now.In(loc)
+		}
+	}
+	return domain.Item{"timestamp": now.Format(time.RFC3339), "scheduledFor": now.Truncate(time.Minute).Format(time.RFC3339)}
+}
+
+// passSchedule hands on what the schedule wrote. A test, which no schedule
+// started, gets the same fields.
+func passSchedule(c nodes.Context) (nodes.Result, error) {
+	in := c.Input()
+	if len(in) == 0 || len(in[0]) == 0 {
+		return nodes.Main([]domain.Item{ScheduleItem(time.Now(), rawString(c, "timezone"))}), nil
 	}
 	return nodes.Main(in), nil
 }
@@ -32,7 +55,7 @@ func triggers() []nodes.Node {
 				{Name: "timezone", Label: "Timezone", Type: nodes.TString, Placeholder: "America/Sao_Paulo", NoExpr: true},
 			},
 			AgentHints: `Fires only for the published + active version. Output item: {"timestamp": ISO, "scheduledFor": ISO}. Example params: {"mode":"cron","cron":"0 8 * * *","timezone":"America/Sao_Paulo"}. After 3 failed runs in a row it waits longer between tries (5 minutes, doubling up to 1 hour) until a run works.`,
-		}, passTrigger),
+		}, passSchedule),
 		define(nodes.Descriptor{
 			Type: "trigger.webhook", DisplayName: "On webhook", Category: "trigger", Icon: "webhook", Kind: nodes.KindTrigger,
 			Description: "Starts the workflow when an HTTP request hits /webhook/<path>.",
@@ -40,15 +63,18 @@ func triggers() []nodes.Node {
 				{Name: "path", Label: "Path", Type: nodes.TString, Required: true, Placeholder: "new-order", NoExpr: true},
 				{Name: "method", Label: "HTTP method", Type: nodes.TOptions, Default: "POST", NoExpr: true, Options: []nodes.Option{
 					{Value: "POST", Label: "POST"}, {Value: "GET", Label: "GET"}, {Value: "PUT", Label: "PUT"}, {Value: "ANY", Label: "Any"}}},
-				{Name: "respond", Advanced: true, Label: "Respond", Type: nodes.TOptions, Default: "immediately", NoExpr: true, Options: []nodes.Option{
-					{Value: "immediately", Label: "Immediately (202)"}, {Value: "lastNode", Label: "When the last step finishes, with its output"},
-					{Value: "respondNode", Label: "With an \"Answer the request\" step"}}},
+				{Name: "respond", Advanced: true, Label: "Respond", Type: nodes.TOptions, Default: RespondAuto, NoExpr: true,
+					Description: "On its own, the call gets what an \"Answer the request\" step chooses, or 202 at once when the workflow has none.",
+					Options: []nodes.Option{
+						{Value: RespondAuto, Label: "On its own"},
+						{Value: RespondNow, Label: "Immediately (202)"}, {Value: RespondLast, Label: "When the last step finishes, with its output"},
+						{Value: RespondStep, Label: "With an \"Answer the request\" step"}}},
 				{Name: "secret", Label: "Secret header value", Type: nodes.TString, NoExpr: true, Secret: true,
 					Description: "When set, requests must send it in the X-Webhook-Secret header."},
 			},
 			AgentHints: `Production URL: /webhook/<path> (published + active). Test URL: /webhook-test/<path> (draft). Output item: {"body":..., "query":{...}, "headers":{...}, "method":"POST"}. Reference fields with {{ $json.body.field }}. ` +
-				`respond: "immediately" answers 202 {"executionId"}; "lastNode" waits (up to 2 minutes) and answers with the last step's items; ` +
-				`"respondNode" waits for a core.respond step (status, headers, JSON/text/HTML body or redirect) and falls back to "lastNode" when the run ends without one.`,
+				`To choose the answer, add a core.respond step (status, headers, JSON/text/HTML body or redirect): with respond "auto" (the default) the call waits for it, up to 2 minutes, and gets the last step's items when the run ends without one. ` +
+				`With no such step the call gets 202 {"executionId"} at once. respond "lastNode" answers with the last step's items; "immediately" answers 202 even with a core.respond step, which then does nothing.`,
 		}, passTrigger),
 		define(nodes.Descriptor{
 			Type: "trigger.git", DisplayName: "When the code changes", Category: "trigger", Icon: "git-branch", Kind: nodes.KindTrigger,

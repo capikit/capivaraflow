@@ -14,7 +14,8 @@
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { session } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { dock } from './dock.svelte.js';
+	import { refreshProjects } from '#lib/workspace/scope.svelte.js';
+	import { dock, onAssistantChange } from './dock.svelte.js';
 
 	// lift: room to leave under the button on a phone, for a bar at the bottom.
 	let { children, lift = '1rem' }: { children: Snippet; lift?: string } = $props();
@@ -39,6 +40,8 @@
 	$effect(() => {
 		if (session.loaded && session.wsId) dock.connect(session.wsId);
 	});
+	// The panel's project selector, on every screen.
+	onAssistantChange(() => void refreshProjects());
 
 	function drag(e: PointerEvent) {
 		const handle = e.currentTarget as HTMLElement;

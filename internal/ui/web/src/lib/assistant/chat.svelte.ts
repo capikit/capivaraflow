@@ -10,6 +10,8 @@ import { t } from '#lib/i18n/index.svelte.js';
 import type {
 	AgentEffort, AgentMode, ChatMessage, ContextInfo, Interaction, Part, SubagentRecord
 } from '#lib/types.js';
+import { timezone } from '#lib/data/days.js';
+import { inOrder } from './order.js';
 
 export interface ToolActivity { id: string; name: string; status: 'preparing' | 'running' | 'done' | 'error' }
 
@@ -43,6 +45,8 @@ export class Chat {
 	retry = $state<{ reason: string; attempt: number; max: number; until: number } | null>(null);
 	// Older messages are being summarised for the model.
 	compacting = $state(false);
+	// The message is written; the assistant looks over its work before it ends.
+	checking = $state(false);
 	// The model of each subagent role; empty uses the assistant's.
 	subagentModels = $state<Record<string, { providerId: string; model: string }>>(
 		JSON.parse(localStorage.getItem('capivaraflow.subagents') || '{}')
@@ -87,6 +91,7 @@ export class Chat {
 			this.busy = false;
 			this.retry = null;
 			this.compacting = false;
+			this.checking = false;
 			this.streamText = '';
 			this.thinking = '';
 			this.tools = [];
@@ -123,16 +128,17 @@ export class Chat {
 		// agent.finished before this answer arrives, and setting busy after
 		// it would leave the panel working forever.
 		this.busy = true;
+		// What leaves the conversation is what it had until now: the new
+		// answer may begin to arrive before the reply to this request.
+		const from = replaceFrom ? this.messages.findIndex((m) => m.id === replaceFrom) : -1;
+		const gone = new Set(from < 0 ? [] : this.messages.slice(from).map((m) => m.id));
 		try {
 			const page = this.hooks.page?.();
 			const msg = await api.post<ChatMessage>(this.path('/conversation/messages'), {
 				text, mode: this.mode, providerId: this.providerId, model: this.model, effort: this.effort,
-				subagents: this.subagentModels, ...(replaceFrom ? { replaceFrom } : {}), ...(page ? { page } : {})
+				subagents: this.subagentModels, timezone: timezone(), ...(replaceFrom ? { replaceFrom } : {}), ...(page ? { page } : {})
 			});
-			if (replaceFrom) {
-				const i = this.messages.findIndex((m) => m.id === replaceFrom);
-				if (i >= 0) this.messages = this.messages.slice(0, i);
-			}
+			if (gone.size) this.messages = this.messages.filter((m) => !gone.has(m.id));
 			this.addMessage(normalize(msg));
 		} catch (e) {
 			this.busy = false;
@@ -216,7 +222,7 @@ export class Chat {
 
 	private addMessage(m: ChatMessage) {
 		if (this.messages.some((x) => x.id === m.id)) return;
-		this.messages = [...this.messages, m];
+		this.messages = inOrder(this.messages, m);
 	}
 
 	/** Applies a live event; false when it is not the assistant's. */
@@ -243,10 +249,14 @@ export class Chat {
 			case 'agent.started':
 				this.streamShown = 0;
 				this.subagents = {};
+				this.checking = false;
 				this.busy = true;
 				this.streamText = '';
 				this.thinking = '';
 				this.tools = [];
+				return true;
+			case 'agent.checking':
+				this.checking = true;
 				return true;
 			case 'agent.compacting':
 				this.compacting = true;
@@ -269,6 +279,7 @@ export class Chat {
 				this.thinking += d.text;
 				return true;
 			case 'agent.tool': {
+				this.checking = false;
 				const list = [...this.tools];
 				const i = list.findIndex((x) => (d.id && x.id === d.id) || (!x.id && x.name === d.name));
 				const item = { id: d.id ?? '', name: d.name, status: d.status };
@@ -284,6 +295,7 @@ export class Chat {
 				this.addMessage(m);
 				if (m.parts.some((p) => p.type === 'summary')) this.compacting = false;
 				if (d.role === 'assistant') {
+					this.checking = false;
 					this.streamShown = 0;
 					this.streamText = '';
 					this.thinking = '';
@@ -300,6 +312,7 @@ export class Chat {
 				this.retry = null;
 				this.busy = false;
 				this.compacting = false;
+				this.checking = false;
 				this.streamText = '';
 				this.thinking = '';
 				this.tools = [];

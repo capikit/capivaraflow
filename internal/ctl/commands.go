@@ -523,6 +523,17 @@ func projectNameOf(ps []project, id string) string {
 	return "-"
 }
 
+// workflowNames are the names of the workspace's workflows.
+func (c *Client) workflowNames(ctx context.Context) (domain.Names, error) {
+	names := domain.Names{What: "workflow"}
+	var list []workflowSummary
+	err := c.Do(ctx, "GET", c.ws("/workflows"), nil, &list)
+	for _, w := range list {
+		names.Add(w.ID, w.Name)
+	}
+	return names, err
+}
+
 // findWorkflow finds a workflow by id or name (any project).
 func (c *Client) findWorkflow(ctx context.Context, ref string) (workflowSummary, error) {
 	var list []workflowSummary
@@ -897,13 +908,14 @@ func logsCmd() *cobra.Command {
 	return cmd
 }
 
-// follow polls an execution until it ends, printing each step as it finishes.
+// follow polls an execution until it ends, printing each step as it finishes
+// and, when one waits for somebody, how it is answered.
 func (c *Client) follow(ctx context.Context, id string, timeout time.Duration, show bool) (execution, error) {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	printed := map[int]bool{}
+	printed := map[string]int{} // step -> how many of its runs were printed: a loop runs one many times
 	for {
 		ex, err := c.execution(ctx, id)
 		if err != nil {
@@ -913,10 +925,16 @@ func (c *Client) follow(ctx context.Context, id string, timeout time.Duration, s
 			return ex, err
 		}
 		if show {
-			for i, r := range ex.NodeRuns {
-				if !printed[i] && (finished(r.Status) || r.Status == "skipped") {
-					printed[i] = true
-					printStep(r)
+			ended := map[string]int{}
+			for _, r := range ex.NodeRuns {
+				if finished(r.Status) || r.Status == "skipped" {
+					if ended[r.NodeName]++; ended[r.NodeName] > printed[r.NodeName] {
+						printed[r.NodeName]++
+						printStep(r)
+					}
+				} else if at := fmt.Sprintf("%s\x00%d", r.NodeName, ended[r.NodeName]); r.Status == "waiting" && printed[at] == 0 {
+					printed[at]++
+					fmt.Fprintf(os.Stderr, "  %s %-32s %s\n", mark(r.Status), r.NodeName, c.waitsFor(ctx, id, r.NodeName))
 				}
 			}
 		}
@@ -941,6 +959,8 @@ func mark(status string) string {
 		return "skip"
 	case "canceled":
 		return "stop"
+	case "waiting":
+		return "wait"
 	}
 	return "... "
 }
@@ -1046,7 +1066,8 @@ func exportCmd() *cobra.Command {
 		Use:   "export WORKFLOW | export --kind app|table|KIND [NAME]",
 		Short: "Print a workflow, an app, a table or an infrastructure resource as a YAML file",
 		Long: `Prints the workflow's draft as a simple YAML file, to keep in git, review and
-apply elsewhere. Secrets are never included: connections appear by name.
+apply elsewhere. Secrets are never included: connections, and the workflows a
+step or an app calls, appear by name.
 See the format with: capi explain workflow`,
 		Example: `  capi export "Daily report" > daily-report.yaml
   capi export "Daily report" -o daily-report.yaml
@@ -1088,7 +1109,11 @@ See the format with: capi explain workflow`,
 				if err := c.Do(cmd.Context(), "GET", c.ws("/apps/"+url.PathEscape(args[0])), nil, &a); err != nil {
 					return err
 				}
-				if data, err = manifest.ExportApp(a); err != nil {
+				names, err := c.workflowNames(cmd.Context())
+				if err != nil {
+					return err
+				}
+				if data, err = manifest.ExportApp(a, names.Name); err != nil {
 					return err
 				}
 				if a.ProjectID != "" {

@@ -1,0 +1,124 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"capivaraflow/internal/auth"
+	"capivaraflow/internal/domain"
+)
+
+// tool calls a tool of the MCP endpoint as an external agent does.
+func (f *ctlFixture) tool(t *testing.T, name string, args map[string]any) string {
+	t.Helper()
+	token, hash, err := auth.NewToken("lf_")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.st.CreateAPIKey(context.Background(), f.admin.ID, "agent", token[:10], hash, []string{"mcp"}, false); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})
+	req, _ := http.NewRequest("POST", f.server+"/mcp", strings.NewReader(string(b)))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	out, _ := io.ReadAll(res.Body)
+	var got struct {
+		Result struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+			IsError bool `json:"isError"`
+		} `json:"result"`
+	}
+	text := string(out)
+	if _, data, sse := strings.Cut(text, "data: "); sse {
+		text = data
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(text)), &got); err != nil || len(got.Result.Content) == 0 || got.Result.IsError {
+		t.Fatalf("%s: %d %s", name, res.StatusCode, out)
+	}
+	return got.Result.Content[0].Text
+}
+
+// A run that waits for a person shows what it did and what it waits for,
+// before it ends: over the API, in the terminal and to an external agent.
+func TestPausedRunShowsItsSteps(t *testing.T) {
+	f := ctlServer(t)
+	f.api.MCP = true
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	f.api.Engine.Start(ctx)
+	wf := &domain.Workflow{WorkspaceID: f.ws, Name: "Buy", Graph: domain.Graph{
+		Nodes: []domain.Node{{ID: "t", Type: "trigger.manual", Name: "Start"},
+			{ID: "p", Type: "core.set", Name: "Prepare", Params: map[string]any{"fields": []any{map[string]any{"name": "total", "value": "900"}}}},
+			{ID: "a", Type: "core.approval", Name: "Ask the boss", Params: map[string]any{"message": "Buy it?"}},
+			{ID: "d", Type: "core.noop", Name: "Done"}},
+		Edges: []domain.Edge{{ID: "1", Source: "t", SourcePort: "main", Target: "p", TargetPort: "main"},
+			{ID: "2", Source: "p", SourcePort: "main", Target: "a", TargetPort: "main"},
+			{ID: "3", Source: "a", SourcePort: "approved", Target: "d", TargetPort: "main"}},
+	}}
+	if err := f.st.CreateWorkflow(ctx, wf); err != nil {
+		t.Fatal(err)
+	}
+	// Whoever answers, once the run waits: what it shows meanwhile.
+	answered := make(chan string, 1)
+	answer := func() {
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			ws := f.api.Engine.Waits(f.ws, "")
+			if len(ws) == 0 {
+				continue
+			}
+			time.Sleep(700 * time.Millisecond) // the terminal has looked once more
+			var ex struct {
+				Status   string `json:"status"`
+				NodeRuns []struct {
+					NodeName string           `json:"nodeName"`
+					Status   string           `json:"status"`
+					Output   map[string][]any `json:"output"`
+				} `json:"nodeRuns"`
+			}
+			f.get(t, "/executions/"+ws[0].ExecutionID, &ex)
+			var steps []string
+			for _, n := range ex.NodeRuns {
+				steps = append(steps, n.NodeName+" "+n.Status)
+			}
+			if code := f.post(t, "/waits/"+ws[0].ID, map[string]any{"decision": "approved"}); code != http.StatusOK && code != http.StatusNoContent {
+				t.Errorf("the answer: %d", code)
+			}
+			answered <- strings.Join(steps, ", ")
+			return
+		}
+		answered <- "never paused"
+	}
+
+	go answer()
+	out := ctlOK(t, "workflow", "run", "Buy")
+	if got := <-answered; got != "Start success, Prepare success, Ask the boss waiting" {
+		t.Errorf("over the API: %s", got)
+	}
+	has(t, out, "wait Ask the boss", "waits for a person: capi workflow execution wait approve ", "ok   Prepare", "ok   Done")
+	if strings.Count(out, "ok   Prepare") != 1 || strings.Count(out, "wait Ask the boss") != 1 {
+		t.Errorf("a step was told twice:\n%s", out)
+	}
+
+	began := time.Now()
+	told := f.tool(t, "run_workflow", map[string]any{"workflow": "Buy"})
+	has(t, told, `"step": "Prepare"`, `"status": "waiting"`, `"for": "a person to approve or reject"`, `"asks": "Buy it?"`, "/approval/")
+	if time.Since(began) > 20*time.Second {
+		t.Errorf("the agent was left waiting %s", time.Since(began))
+	}
+	go answer()
+	<-answered
+}

@@ -272,6 +272,16 @@ func (r *run) projectID(in map[string]any) (string, error) {
 	return "", fmt.Errorf("no project %q in this workspace: see list_projects, or make it with create_project", ref)
 }
 
+// flowProject is the project of the workflow being built: what is made for it
+// goes there too. "" in a conversation with no workflow open.
+func (r *run) flowProject() string {
+	wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.flow())
+	if err != nil {
+		return ""
+	}
+	return wf.ProjectID
+}
+
 // How much of what was read a page should hold: a sixth (the documentation
 // says a lot that a reader of a site does not need), and never asked for
 // more than fullPage characters.

@@ -143,7 +143,7 @@ export CAPIVARAFLOW_MASTER_KEY=$(./dist/capi local keygen)  # throwaway key: fin
 
 ### An example
 
-Ask the assistant for it in plain words, draw it on the canvas, or keep it as a file in git. The assistant opens from the round button in the corner of every screen and knows what is open there: in an app, "this app" is that one.
+Ask the assistant for it in plain words, draw it on the canvas, or keep it as a file in git. The assistant opens from the round button in the corner of every screen and knows what is open there: in an app, "this app" is that one. From any screen it builds workflows, tables and apps, tests them, and says what the tests showed and what is left for you.
 
 The example as a file:
 
@@ -340,7 +340,7 @@ export CAPIVARAFLOW_MASTER_KEY=$(./dist/capi local keygen)  # throwaway key: fin
 
 ### Um exemplo
 
-Peça ao assistente com palavras simples, desenhe no canvas, ou guarde como arquivo no git. O assistente abre pelo botão redondo no canto de toda tela e sabe o que está aberto ali: num app, "este app" é aquele.
+Peça ao assistente com palavras simples, desenhe no canvas, ou guarde como arquivo no git. O assistente abre pelo botão redondo no canto de toda tela e sabe o que está aberto ali: num app, "este app" é aquele. De qualquer tela ele monta fluxos, tabelas e apps, testa, e diz o que os testes mostraram e o que falta você fazer.
 
 O exemplo como arquivo:
 
@@ -539,7 +539,7 @@ export CAPIVARAFLOW_MASTER_KEY=$(./dist/capi local keygen)  # throwaway key: fin
 
 ### Un ejemplo
 
-Pídeselo al asistente con palabras sencillas, dibújalo en el lienzo, o guárdalo como archivo en git. El asistente se abre con el botón redondo en la esquina de cada pantalla y sabe qué está abierto allí: en una app, "esta app" es esa.
+Pídeselo al asistente con palabras sencillas, dibújalo en el lienzo, o guárdalo como archivo en git. El asistente se abre con el botón redondo en la esquina de cada pantalla y sabe qué está abierto allí: en una app, "esta app" es esa. Desde cualquier pantalla crea flujos, tablas y apps, los prueba, y dice qué mostraron las pruebas y qué te queda por hacer.
 
 El ejemplo como archivo:
 
