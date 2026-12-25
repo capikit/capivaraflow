@@ -12,6 +12,7 @@ cd "$(git rev-parse --show-toplevel)"
 root="$PWD"
 work="$(mktemp -d)"
 trap 'cd "$root"; git worktree remove --force "$work/src" 2>/dev/null || true; rm -rf "$work"' EXIT
+trap 'exit 130' INT TERM # so that Ctrl+C cleans up too
 git fetch -q origin main
 git worktree add -q --detach "$work/src" origin/main
 cd "$work/src"

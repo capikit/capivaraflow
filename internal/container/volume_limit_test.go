@@ -63,6 +63,7 @@ func TestVolumeLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = n.Remove(context.Background(), info.ID, true) })
+	waitReady(t, n, info.ID) // it takes the signal only from then on
 	if err := os.WriteFile(filepath.Join(dir, "big"), make([]byte, 4<<20), 0o600); err != nil {
 		t.Fatal(err)
 	}
