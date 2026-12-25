@@ -489,10 +489,10 @@ Servers that worked before may need one of these settings:
 ([architecture.md](architecture.md#public-listeners-and-automatic-https-routingpublicgo-routingacmego)).
 The choices that matter for safety:
 
-- **Only configured names.** The host policy allows exactly the domains with
-  `tls: auto` and `public_host`. A TLS handshake or an HTTP-01 request for any other
-  name is refused before the CA is contacted, so nobody can make the server request
-  certificates (and burn its rate limits) by sending arbitrary SNI. A domain is
+- **Only configured names.** Certificates are requested for exactly the domains with
+  `tls: auto` and `public_host`, by a background loop: a TLS handshake never contacts
+  the CA, whatever its SNI, so visitors cannot make the server request certificates (and
+  burn its rate limits). A deleted domain is not renewed any more. A domain is
   set by workspace editors and is unique on the server.
 - **Keys at rest.** The CA account key and certificate private keys live in
   `data_dir/acme` (0700/0600), each file sealed by the vault with its own data key

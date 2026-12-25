@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"golang.org/x/crypto/acme"
+	"github.com/mholt/acmez/v3"
 
 	"capivaraflow/internal/domain"
 )
@@ -319,6 +319,6 @@ func (r *Router) PublicTLSConfig() *tls.Config {
 	return &tls.Config{
 		MinVersion:     tls.VersionTLS12,
 		GetCertificate: r.GetCertificate,
-		NextProtos:     []string{"h2", "http/1.1", acme.ALPNProto},
+		NextProtos:     []string{"h2", "http/1.1", acmez.ACMETLS1Protocol},
 	}
 }

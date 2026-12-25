@@ -754,31 +754,42 @@ and :443 in front of its Ingress rules:
   HTTPS with 308 (method and body kept) when the HTTPS listener can present a
   certificate for them, and serves `tls: off` domains in plain HTTP.
 
-`acme.enabled` turns on `routing.Certs`, a thin layer over
-`golang.org/x/crypto/acme/autocert` (BSD):
+`acme.enabled` turns on `routing.Certs`, a layer over
+[certmagic](https://github.com/caddyserver/certmagic) (Apache-2.0), the part of Caddy
+that talks to the CA, keeps certificates and renews them. Caddy itself was measured on
+2026-12-24 and left out: half again the size of the program for no less code of ours.
 
-- **HostPolicy** allows exactly the domains with `tls: auto` and `public_host`
-  (minus those capivaraflow's own certificate covers). It is rebuilt on every router reload
-  and checked before autocert even for cached certificates, so a deleted domain stops
-  getting its certificate. Arbitrary SNI never reaches the CA (Caddy's on-demand TLS
-  without an `ask` endpoint is the anti-pattern avoided here).
+- **Only known names**: exactly the domains with `tls: auto` and `public_host`
+  (minus those capivaraflow's own certificate covers). The list is rebuilt on every
+  router reload and checked before certmagic even for kept certificates, so a deleted
+  domain stops getting its certificate, is renewed no more, and a renewal already
+  waiting for its next try stops too. A handshake never makes a request to the CA.
 - **Issuance ahead of time**: a background loop requests certificates for new hosts
-  right away (like Caddy), instead of on the first visitor's handshake.
-- **Renewal**: autocert renews 30 days before expiry by itself; the loop re-checks each
-  host every 12 h.
-- **Rate limits**: a failure is remembered and retried after 5 min, doubling up to
-  12 h; handshakes in between fail fast without contacting the CA. Let's Encrypt allows
-  only a few failed validations per domain per hour; try a new setup with
+  right away, four at a time, instead of on the first visitor's handshake; until then a
+  handshake is refused.
+- **Proof**: the CA asks on `http_addr` (HTTP-01) or `https_addr` (TLS-ALPN-01), on the
+  listeners that are already open. With the two on different addresses of the machine,
+  only HTTP-01 is used. Except on the machine or a private name, `acme.directory` is
+  `https://`.
+- **Renewal**: certmagic renews with a third of the certificate's life left, or when
+  the CA asks for it (ARI), and repeats what failed; the certificate in service stays
+  until it expires. The first failure is an event of the domain.
+- **Rate limits**: a first request that failed is remembered and repeated after 5 min,
+  doubling up to 12 h; handshakes in between fail fast without contacting the CA. Let's
+  Encrypt allows only a few failed validations per domain per hour; try a new setup with
   `acme.directory` set to the staging CA first.
-- **Storage**: `data_dir/acme` (`autocert.DirCache`: folder 0700, files 0600), each file
-  sealed by the vault under its own data key (scope `system:acme`). The account key and
-  every certificate's private key are thus as safe as the other secrets: a copy of the
-  data directory is useless without the master key, and `rotate-master-key` re-wraps
-  that key like any other. An entry that no longer opens counts as missing and is
-  requested again.
+- **Storage**: `data_dir/acme/certmagic` (certmagic's file storage: folders 0700, files
+  0600), each file sealed by the vault under its own data key (scope `system:acme`). The
+  account key and every certificate's private key are thus as safe as the other secrets:
+  a copy of the data directory is useless without the master key, and
+  `rotate-master-key` re-wraps that key like any other. An entry that no longer opens
+  counts as missing and is requested again.
+- **From versions up to 0.1.74**, which kept one file per domain in `data_dir/acme`: a
+  certificate still valid is taken over the first time it is needed, so an update
+  requests nothing. The old files stay, for going back; the CA account is a new one.
 - **Status**: a domain's status carries the certificate's state under `details.tls` (`off`, `manual`,
   `disabled` when ACME is off, `pending`, `issued` with issuer and dates, or `error` with
-  the CA's message and the next try; an error makes the domain *failed*, reason
+  the CA's message and the next try, also once a certificate that could not be renewed expires; an error makes the domain *failed*, reason
   `CertificateError`). `GET /infra/domain`, `capi domain show` and the MCP
   `list_infra` tool pass it on.
 - **HSTS** is not added: a wrong HSTS header locks browsers out of a domain for its
@@ -787,7 +798,8 @@ and :443 in front of its Ingress rules:
 #### HTTPS on a private network (`internal/dnscert`, `app/dnscert.go`)
 
 `dnscert.Manager` keeps one wildcard certificate for a name at a DNS service, proved
-with ACME DNS-01 through `golang.org/x/crypto/acme` (no extra dependency). A `Provider`
+with ACME DNS-01 through `golang.org/x/crypto/acme`. certmagic is not used here: it makes
+one certificate per name and writes both TXT records at once, and DuckDNS holds one. A `Provider`
 (DuckDNS, deSEC) writes the address and the `_acme-challenge` TXT record; the name and
 its wildcard are authorized one after the other because DuckDNS holds a single TXT value.
 Before telling the CA, the manager asks the zone's own name servers for the record. The
