@@ -577,8 +577,8 @@ list of sums against the keys of runc's maintainers, run the engine's tests and 
 `VERSION` and `SHA256SUMS`. A security fix of runc is released at once.
 
 Signing a release (its owner, on their own machine): after GitHub publishes it,
-`make sign-release VERSION=v1.2.3` builds the same version again, goes on only when the
-files are byte for byte the published ones (the build is reproducible: `-trimpath`,
+`make sign-release VERSION=v1.2.3` asks for the key's password first and needs nothing more
+from you. It then builds the same version again (under a minute, once the tools are cached), goes on only when the files are byte for byte the published ones (the build is reproducible: `-trimpath`,
 `-buildvcs=false`, the compiler named in `go.mod`, and a web build named after its files), signs `SHA256SUMS`
 and uploads `SHA256SUMS.minisig`. Until then the release is a pre-release on GitHub; signing
 makes it the latest one, which servers are offered and `deploy/install.sh` takes. The key is

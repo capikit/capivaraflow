@@ -115,15 +115,58 @@ func TestWhatGoesWrong(t *testing.T) {
 	if err := newKey(filepath.Join(file, "sub", "release.key"), file, pass); err == nil {
 		t.Error("a key inside a file")
 	}
-	if err := sign(file, "v1.2.3", filepath.Join(dir, "missing"), pass); err == nil {
+	if err := sign(file, "v1.2.3", filepath.Join(dir, "missing"), nil, pass); err == nil {
 		t.Error("signed sums that are not there")
 	}
-	if err := sign(file, "v1.2.3", file, noAnswer); !errors.Is(err, gone) {
+	if err := sign(file, "v1.2.3", file, nil, noAnswer); !errors.Is(err, gone) {
 		t.Errorf("no password to sign: %v", err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("HOME", "")
 	if err := run([]string{"new"}, pass); err == nil {
 		t.Error("no home folder")
+	}
+}
+
+// The password comes first; then the check, which may write the sums, decides.
+func TestCheckBeforeSigning(t *testing.T) {
+	dir := t.TempDir()
+	key, pub, sums := filepath.Join(dir, "release.key"), filepath.Join(dir, "release.pub"), filepath.Join(dir, "SHA256SUMS")
+	pass := func(string) (string, error) { return "a long made-up one", nil }
+	if err := newKey(key, pub, pass); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CAPIVARAFLOW_RELEASE_KEY", key)
+	signature := filepath.Join(dir, update.SignatureFile)
+	check := func(script string) []string {
+		return []string{"sign", "v1.2.3", sums, "--", "sh", "-c", script, "sh", sums}
+	}
+	write := `echo "abc  capi_linux_amd64" > "$1"`
+	wrong := func(string) (string, error) { return "wrong password", nil }
+	if err := run(check(write), wrong); err == nil {
+		t.Error("signed with the wrong password")
+	}
+	if _, err := os.Stat(sums); err == nil {
+		t.Error("the check ran before the key was open")
+	}
+	if err := run(check(write+"; exit 1"), pass); err == nil {
+		t.Error("signed what the check refused")
+	}
+	if _, err := os.Stat(signature); err == nil {
+		t.Error("a refused release has a signature")
+	}
+	if err := run(check(write), pass); err != nil {
+		t.Fatal(err)
+	}
+	k, err := minisign.PublicKeyFromFile(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, _ := os.ReadFile(signature)
+	if err := update.VerifySums(k, "v1.2.3", []byte("abc  capi_linux_amd64\n"), sig); err != nil {
+		t.Error(err)
+	}
+	if err := run([]string{"sign", "v1.2.3", sums, "--"}, pass); err == nil {
+		t.Error("an empty check was taken")
 	}
 }

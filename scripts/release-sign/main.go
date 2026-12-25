@@ -3,8 +3,11 @@
 // is encrypted with a password and never goes to GitHub.
 //
 //	go run ./scripts/release-sign new              # once: the key pair
-//	go run ./scripts/release-sign sign VERSION SHA256SUMS
+//	go run ./scripts/release-sign sign VERSION SHA256SUMS [-- CHECK...]
 //	go run ./scripts/release-sign modules catalog.json   # the list of official modules
+//
+// CHECK is a command that runs once the key is open and before SHA256SUMS is
+// read; the release is signed only when it succeeds.
 package main
 
 import (
@@ -13,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 
 	"aead.dev/minisign"
@@ -45,11 +49,13 @@ func run(args []string, ask func(string) (string, error)) error {
 	case len(args) == 1 && args[0] == "new":
 		return newKey(path, publicKey, ask)
 	case len(args) == 3 && args[0] == "sign":
-		return sign(path, args[1], args[2], ask)
+		return sign(path, args[1], args[2], nil, ask)
+	case len(args) > 4 && args[0] == "sign" && args[3] == "--":
+		return sign(path, args[1], args[2], args[4:], ask)
 	case len(args) == 2 && args[0] == "modules":
 		return signModules(path, args[1], ask)
 	}
-	return errors.New("use: release-sign new | release-sign sign VERSION SHA256SUMS | release-sign modules catalog.json")
+	return errors.New("use: release-sign new | release-sign sign VERSION SHA256SUMS [-- CHECK...] | release-sign modules catalog.json")
 }
 
 func ask(label string) (string, error) {
@@ -100,15 +106,25 @@ func newKey(path, public string, ask func(string) (string, error)) error {
 	return nil
 }
 
-func sign(path, version, sumsFile string, ask func(string) (string, error)) error {
+// sign asks for the password first: the check takes a while, and whoever signs
+// need not wait for it. The check never sees the password or the key.
+func sign(path, version, sumsFile string, check []string, ask func(string) (string, error)) error {
 	if !update.Valid(version) {
 		return fmt.Errorf("%q is not a release version", version)
 	}
-	sums, err := os.ReadFile(sumsFile)
+	priv, err := open(path, ask)
 	if err != nil {
 		return err
 	}
-	priv, err := open(path, ask)
+	if len(check) > 0 {
+		fmt.Println("The key is open. Checking the release takes up to a minute; there is nothing else to type.")
+		cmd := exec.Command(check[0], check[1:]...)
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("not signed, the check failed: %w", err)
+		}
+	}
+	sums, err := os.ReadFile(sumsFile)
 	if err != nil {
 		return err
 	}
