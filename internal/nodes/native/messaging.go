@@ -1,13 +1,12 @@
 package native
 
 import (
-	"capivaraflow/internal/netguard"
 	"context"
 	"crypto/tls"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/smtp"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/netguard"
 	"capivaraflow/internal/nodes"
 )
 
@@ -22,6 +22,7 @@ func emailSend() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "email.send", DisplayName: "Send e-mail", Category: "communication", Icon: "mail", Risk: nodes.RiskWrite,
 		Description: "Sends an e-mail through SMTP.",
+		Check:       true,
 		Credentials: []string{"smtp"},
 		Params: []nodes.ParamSpec{
 			{Name: "to", Label: "To", Type: nodes.TString, Required: true, Description: "Comma-separated addresses."},
@@ -29,16 +30,20 @@ func emailSend() nodes.Node {
 			{Name: "text", Label: "Text body", Type: nodes.TString, Multiline: true},
 			{Name: "html", Label: "HTML body", Type: nodes.TString, Multiline: true},
 		},
+		AgentHints: `Sends one message per input item: join a list into one item first (core.aggregate, or table.query with output "list"). A check run sends nothing, needs no connection and returns the message as it would go. Example: {"to":"team@example.com","subject":"{{ $json.count }} new orders","text":"{{ $json.rows.map(r => r.customer + ": " + r.total).join(\"\\n\") }}"}. Outputs {"sent", "to", "subject"}, not the item it received: read earlier data with {{ $("Step").item.json.x }}.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		_, cred, err := c.Credential()
-		if err != nil || cred == nil {
+		if !c.Check() && (err != nil || cred == nil) {
 			return nil, errors.New("select an SMTP credential for this node")
 		}
 		out, err := perItem(c, 1, func(i int, _ domain.Item) ([]domain.Item, error) {
-			to, _ := c.String("to", i)
-			subject, _ := c.String("subject", i)
-			text, _ := c.String("text", i)
-			html, _ := c.String("html", i)
+			var say [4]string
+			for at, name := range []string{"to", "subject", "text", "html"} {
+				if say[at], err = c.String(name, i); err != nil {
+					return nil, err
+				}
+			}
+			to, subject, text, html := say[0], say[1], say[2], say[3]
 			var rcpt []string
 			for _, a := range strings.Split(to, ",") {
 				if a = strings.TrimSpace(a); a != "" {
@@ -47,6 +52,10 @@ func emailSend() nodes.Node {
 			}
 			if len(rcpt) == 0 {
 				return nil, errors.New("no recipients")
+			}
+			if c.Check() {
+				return []domain.Item{{"changed": true, "action": "send an e-mail", "name": strings.Join(rcpt, ", "), "detail": subject,
+					"sent": false, "to": rcpt, "subject": subject, "text": text, "html": html}}, nil
 			}
 			if err := sendMail(c.Ctx(), cred, rcpt, subject, text, html); err != nil {
 				return nil, err
@@ -110,8 +119,8 @@ func sendMail(ctx context.Context, cred map[string]any, to []string, subject, te
 	}
 	boundary := "capivaraflow-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	var b strings.Builder
-	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: =?UTF-8?B?%s?=\r\nMIME-Version: 1.0\r\n", from, strings.Join(to, ", "),
-		base64.StdEncoding.EncodeToString([]byte(subject)))
+	fmt.Fprintf(&b, "Date: %s\r\nFrom: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\n", time.Now().Format(time.RFC1123Z), from, strings.Join(to, ", "),
+		mime.BEncoding.Encode("UTF-8", subject))
 	fmt.Fprintf(&b, "Content-Type: multipart/alternative; boundary=%s\r\n\r\n", boundary)
 	if text != "" || html == "" {
 		fmt.Fprintf(&b, "--%s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n", boundary, text)

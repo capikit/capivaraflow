@@ -15,6 +15,7 @@ import (
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/nodes/core"
 	"capivaraflow/internal/store"
 )
 
@@ -217,7 +218,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					continue
 				}
 				hooks[path] = Webhook{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: aw.Version.ID,
-					NodeID: n.ID, Method: param(n.Params, "method", "POST"), Respond: param(n.Params, "respond", "immediately"),
+					NodeID: n.ID, Method: param(n.Params, "method", "POST"), Respond: core.RespondOf(aw.Version.Graph, n),
 					Secret: param(n.Params, "secret", ""), Graph: aw.Version.Graph}
 			case "trigger.git":
 				path := NormalizePath(fmt.Sprint(n.Params["path"]))
@@ -229,7 +230,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					continue
 				}
 				hooks[path] = Webhook{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: aw.Version.ID,
-					NodeID: n.ID, Method: "POST", Respond: "immediately", Secret: param(n.Params, "secret", ""),
+					NodeID: n.ID, Method: "POST", Respond: core.RespondNow, Secret: param(n.Params, "secret", ""),
 					Graph: aw.Version.Graph, Git: GitHookOf(n.Params)}
 			case "trigger.form":
 				path := NormalizePath(fmt.Sprint(n.Params["path"]))
@@ -327,10 +328,18 @@ func (s *Scheduler) fire(aw store.ActiveWorkflow, nodeID string) {
 	}
 	ex := &domain.Execution{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: &vid,
 		Mode: domain.ModeSchedule, Graph: aw.Version.Graph, StartNode: nodeID,
-		TriggerData: map[string]any{"timestamp": now.Format(time.RFC3339), "scheduledFor": now.Truncate(time.Minute).Format(time.RFC3339)}}
+		TriggerData: core.ScheduleItem(time.Now(), zoneOf(aw.Version.Graph, nodeID))}
 	if err := s.sub.Submit(context.Background(), ex); err != nil {
 		s.log.Error("scheduled execution failed to queue", "workflow", aw.Workflow.ID, "error", err)
 	}
+}
+
+// zoneOf is the time zone a schedule's trigger is set to ("" for none).
+func zoneOf(g domain.Graph, nodeID string) string {
+	if n := g.Node(nodeID); n != nil {
+		return param(n.Params, "timezone", "")
+	}
+	return ""
 }
 
 func param(p map[string]any, k, def string) string {
@@ -373,6 +382,28 @@ func cronSpec(p map[string]any) (string, error) {
 		minutes = 1
 	}
 	return fmt.Sprintf("@every %dm", int(minutes)), nil
+}
+
+// NextRuns are the next n times a schedule with these settings (those of a
+// trigger.schedule) comes after now, on the clock of its time zone; an
+// interval counts from now.
+func NextRuns(params map[string]any, now time.Time, n int) ([]time.Time, error) {
+	spec, err := cronSpec(params)
+	if err != nil {
+		return nil, err
+	}
+	when, err := cron.ParseStandard(spec)
+	if err != nil {
+		return nil, err
+	}
+	if loc, err := time.LoadLocation(param(params, "timezone", "Local")); err == nil {
+		now = now.In(loc)
+	}
+	var out []time.Time
+	for t := when.Next(now); len(out) < n && !t.IsZero(); t = when.Next(t) {
+		out = append(out, t.In(now.Location()))
+	}
+	return out, nil
 }
 
 // countWorkflows counts the workflows of the module trigger table (each

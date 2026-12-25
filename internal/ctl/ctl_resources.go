@@ -674,6 +674,13 @@ func (c *Client) conversation(cmd *cobra.Command, path string) (conversation, er
 
 // interactionSummary says in one line what the assistant waits for.
 func interactionSummary(p map[string]any) string {
+	if wf, _ := p["workflow"].(map[string]any); wf != nil { // the workspace assistant's: it says which one
+		return fmt.Sprintf("workflow %q: ", wf["name"]) + interactionAsks(p)
+	}
+	return interactionAsks(p)
+}
+
+func interactionAsks(p map[string]any) string {
 	str := func(k string) string { s, _ := p[k].(string); return s }
 	switch str("kind") {
 	case "question":
@@ -687,12 +694,52 @@ func interactionSummary(p map[string]any) string {
 	case "credential":
 		return fmt.Sprintf("needs a %s connection: %s", str("credentialType"), str("reason"))
 	case "run":
-		return fmt.Sprintf("wants to run risky steps (%s risk)", str("risk"))
+		asks := fmt.Sprintf("wants to run risky steps (%s risk): %s", str("risk"), listed(p["nodes"]))
+		if answers := toldAnswers(p["answers"]); answers != "" {
+			asks += "; in this test the assistant answers " + answers
+		}
+		return asks
 	}
+	parts := []string{}
 	if s := str("summary"); s != "" {
-		return s
+		parts = append(parts, s)
 	}
-	return "-"
+	steps, _ := p["steps"].(map[string]any)
+	for _, k := range []string{"added", "changed", "removed"} {
+		if names := listed(steps[k]); names != "" {
+			parts = append(parts, k+": "+names)
+		}
+	}
+	if len(parts) == 0 {
+		return "-"
+	}
+	return strings.Join(parts, "; ")
+}
+
+// toldAnswers says how the assistant ends the pauses of a test: nobody else is
+// asked at those steps.
+func toldAnswers(v any) string {
+	words := map[string]string{"call": "the call arrives", "timeout": "the time runs out"}
+	list, _ := v.([]any)
+	var out []string
+	for _, a := range list {
+		m, _ := a.(map[string]any)
+		answer, _ := m["answer"].(string)
+		if w := words[answer]; w != "" {
+			answer = w
+		}
+		out = append(out, fmt.Sprintf("%v (%s)", m["step"], answer))
+	}
+	return strings.Join(out, ", ")
+}
+
+func listed(v any) string {
+	list, _ := v.([]any)
+	names := make([]string, 0, len(list))
+	for _, n := range list {
+		names = append(names, fmt.Sprint(n))
+	}
+	return strings.Join(names, ", ")
 }
 
 func interactionsCmd() *cobra.Command {
@@ -1014,7 +1061,7 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 			if err != nil {
 				return err
 			}
-			body := map[string]any{"text": args[1], "mode": mode, "model": model, "effort": effort}
+			body := map[string]any{"text": args[1], "mode": mode, "model": model, "effort": effort, "timezone": localZone()}
 			sent := len(before.Messages)
 			if replaceLast {
 				last := -1

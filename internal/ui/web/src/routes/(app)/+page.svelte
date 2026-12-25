@@ -4,6 +4,7 @@
 	import { Plus, Search, ArrowUp, FolderKanban, ChevronRight, Sparkles, Workflow as WorkflowIcon } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
+	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { WorkflowSummary, Workflow, ProjectSummary, Project } from '#lib/types.js';
@@ -61,6 +62,7 @@
 		]);
 	}
 	onMount(load);
+	onAssistantChange(load);
 
 	async function create(withPrompt = '') {
 		creating = true;

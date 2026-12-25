@@ -10,7 +10,8 @@ import (
 type PatchOp struct {
 	Op string `json:"op"` // add_node | update_node | remove_node | connect | disconnect | move_node | add_note | update_note | remove_note | arrange
 
-	// add_node / update_node
+	// add_node / update_node (another Type makes the step one of that kind,
+	// with the connections it has)
 	ID       string         `json:"id,omitempty"`
 	Type     string         `json:"type,omitempty"`
 	Name     string         `json:"name,omitempty"`
@@ -70,6 +71,7 @@ func ApplyPatch(g Graph, ops []PatchOp, ports ...Ports) (Graph, PatchResult, err
 	if err := out.Validate(); err != nil {
 		return g, res, err
 	}
+	out.nameRefs()
 	arrange := false
 	for _, op := range ops {
 		arrange = arrange || op.Op == "arrange"
@@ -142,12 +144,18 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 		}
 		n := g.Node(op.ID)
 		if n == nil {
-			return fmt.Errorf("%w: node %q", ErrNotFound, op.ID)
+			return g.NoStep(op.ID)
+		}
+		if op.Type != "" && op.Type != n.Type {
+			// Another kind of step in the same place: its settings and its
+			// connection to a service were for the kind it was.
+			n.Type, n.Params, n.Credential, n.PinnedData = op.Type, map[string]any{}, "", nil
 		}
 		if op.Name != "" && op.Name != n.Name {
 			if other := g.Node(op.Name); other != nil && other.ID != n.ID {
 				return Invalid("name", "another node already uses this name")
 			}
+			g.renameRefs(n.Name, op.Name)
 			n.Name = op.Name
 		}
 		if op.Params != nil {
@@ -190,13 +198,13 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 	case "move_node":
 		n := g.Node(op.ID)
 		if n == nil || op.Position == nil {
-			return fmt.Errorf("%w: node %q", ErrNotFound, op.ID)
+			return g.NoStep(op.ID)
 		}
 		n.Position = *op.Position
 	case "remove_node":
 		n := g.Node(op.ID)
 		if n == nil {
-			return fmt.Errorf("%w: node %q", ErrNotFound, op.ID)
+			return g.NoStep(op.ID)
 		}
 		id := n.ID
 		nodes := g.Nodes[:0]
@@ -218,8 +226,11 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 		g.Edges = edges
 	case "connect":
 		src, dst := g.Node(op.Source), g.Node(op.Target)
-		if src == nil || dst == nil {
-			return fmt.Errorf("%w: source or target node", ErrNotFound)
+		if src == nil {
+			return g.NoStep(op.Source)
+		}
+		if dst == nil {
+			return g.NoStep(op.Target)
 		}
 		e := Edge{Source: src.ID, SourcePort: orDefault(op.SourcePort, "main"), Target: dst.ID, TargetPort: orDefault(op.TargetPort, "main")}
 		e.ID = edgeID(e)
@@ -235,8 +246,11 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 		res.links = append(res.links, made)
 	case "disconnect":
 		src, dst := g.Node(op.Source), g.Node(op.Target)
-		if src == nil || dst == nil {
-			return fmt.Errorf("%w: source or target node", ErrNotFound)
+		if src == nil {
+			return g.NoStep(op.Source)
+		}
+		if dst == nil {
+			return g.NoStep(op.Target)
 		}
 		edges := g.Edges[:0]
 		for _, e := range g.Edges {
@@ -302,6 +316,26 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 		return Invalid("op", "unknown operation")
 	}
 	return nil
+}
+
+// NoStep says that there is no step with a name or id, and which there are.
+func (g *Graph) NoStep(ref string) error {
+	if len(g.Nodes) == 0 {
+		return fmt.Errorf("%w: step %q (the workflow has no steps yet)", ErrNotFound, ref)
+	}
+	list := make([]string, 0, len(g.Nodes))
+	for i, n := range g.Nodes {
+		if i == 30 {
+			list = append(list, "…")
+			break
+		}
+		if n.ID == n.Name {
+			list = append(list, n.ID)
+		} else {
+			list = append(list, fmt.Sprintf("%s %q", n.ID, n.Name))
+		}
+	}
+	return fmt.Errorf("%w: step %q (the steps are: %s)", ErrNotFound, ref, strings.Join(list, ", "))
 }
 
 func setNote(n *Note, op PatchOp) error {

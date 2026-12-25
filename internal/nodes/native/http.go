@@ -24,7 +24,7 @@ func httpRequest() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "http.request", DisplayName: "HTTP call", Category: "http", Icon: "globe", Risk: nodes.RiskWrite, Check: true,
 		Description: "Calls any REST API or web page.",
-		Credentials: []string{"httpBearer", "httpHeader", "httpBasic", "httpQuery"},
+		Credentials: []string{"httpBearer", "httpHeader", "httpBasic", "httpQuery"}, CredentialOptional: true,
 		Params: []nodes.ParamSpec{
 			{Name: "method", Label: "Method", Type: nodes.TOptions, Default: "GET", Options: []nodes.Option{
 				{Value: "GET", Label: "GET"}, {Value: "POST", Label: "POST"}, {Value: "PUT", Label: "PUT"},

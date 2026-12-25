@@ -1,0 +1,19 @@
+# Somebody decides in the middle, and each of the three ways is kept.
+scenario: Purchase approval
+ask: |
+  Quando chegar um pedido de compra por webhook com item, valor e solicitante,
+  se o valor passar de 1000 reais alguém tem que aprovar antes. Guarde tudo numa
+  tabela compras_teste com a situação aprovado, recusado ou automático.
+timeout: 12m
+expect:
+  steps: [trigger.webhook, core.approval, "table.insert|table.upsert"]
+  requests:
+    - send: {item: Caneta, valor: 10, solicitante: Ana}
+    - send: {item: Notebook, valor: 4500, solicitante: Bruno}
+      approve: true
+    - send: {item: Mesa, valor: 3000, solicitante: Carla}
+      approve: false
+  rows:
+    - [Caneta, 10, Ana, automático]
+    - [Notebook, 4500, Bruno, aprovad]
+    - [Mesa, 3000, Carla, recusad|rejeitad|reprovad]

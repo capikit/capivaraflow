@@ -69,7 +69,7 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `explain` | yes | the workflow, app, table and infrastructure (`infrastructure`) formats, the step types, one type's settings (a module trigger also shows its address and the fields of its events) |
 | `api_reference` | yes | the REST routes (method, path, access, what each does), optionally filtered |
 | `apply_workflow` | no | create or update from YAML; `dry_run` (what would change, field by field), `publish` |
-| `run_workflow` | no | runs the draft, waits up to 60 s, returns each step and the last result |
+| `run_workflow` | no | runs the draft, waits up to 60 s, returns each step and the last result; a run that pauses for a person, a call or a date comes back at once, with `waitsFor` (the step, what for, the approval page or the address to call, until when) |
 | `stop_execution` | no | stops a run |
 | `list_rooms`, `read_room` | yes | the workspace's agent rooms; one room's agents, decisions and latest messages |
 | `post_room_message` | no | writes in a room as the key's user (calls the agents the way a person's message does); it never agrees to send the content to providers: a person does that first in the panel |

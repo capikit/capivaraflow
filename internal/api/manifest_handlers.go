@@ -43,12 +43,11 @@ func (s *Server) catalog(ctx context.Context, ws string) (manifest.Catalog, erro
 		}
 		return "", false
 	}
-	cat.WorkflowName = func(id string) string {
-		if wf, err := s.Store.Workflow(ctx, ws, id); err == nil {
-			return wf.Name
-		}
-		return id
+	names, err := s.Store.WorkflowNames(ctx, ws)
+	if err != nil {
+		return cat, err
 	}
+	cat.WorkflowName, cat.WorkflowID = names.Name, names.ID
 	cat.ConnectionName = func(id string) string {
 		for _, c := range creds {
 			if c.ID == id {
@@ -307,25 +306,24 @@ func (s *Server) workflowChanges(ctx context.Context, ws string, before, after d
 // resolveWorkflow finds a workflow of the workspace by id or name (names
 // must be unique in the workspace to be used).
 func (s *Server) resolveWorkflow(ctx context.Context, ws, ref string) (string, string) {
-	ref = strings.TrimSpace(ref)
-	wfs, err := s.Store.ListWorkflows(ctx, ws, "")
+	names, err := s.Store.WorkflowNames(ctx, ws)
 	if err != nil {
 		return "", err.Error()
 	}
-	var found []string
-	for _, w := range wfs {
-		if w.ID == ref {
-			return w.ID, ""
-		}
-		if strings.EqualFold(w.Name, ref) {
-			found = append(found, w.ID)
-		}
+	id, err := names.ID(strings.TrimSpace(ref))
+	if err != nil {
+		return "", err.Error()
 	}
-	switch len(found) {
-	case 1:
-		return found[0], ""
-	case 0:
-		return "", fmt.Sprintf("there is no workflow named %q", ref)
+	return id, ""
+}
+
+// workflowRef gives the id of a workflow named in a request.
+func (s *Server) workflowRef(ctx context.Context, ws string) func(ref string) string {
+	return func(ref string) string {
+		names, err := s.Store.WorkflowNames(ctx, ws)
+		if err != nil {
+			return ref
+		}
+		return names.OrSame(ref)
 	}
-	return "", fmt.Sprintf("%d workflows are named %q; use the id", len(found), ref)
 }

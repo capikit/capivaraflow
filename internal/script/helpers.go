@@ -88,11 +88,47 @@ func installHelpers(rt *goja.Runtime) {
 		}
 		return strings.TrimSuffix(b.String(), "-")
 	})
-	// formatDate(date|string|ms, layout) using tokens YYYY MM DD HH mm ss.
-	_ = h.Set("formatDate", func(v goja.Value, layout string) string {
+	// inZone puts a date on the clock of a time zone (none: the one it is
+	// written in). A day with no time is the same day in every zone.
+	inZone := func(v goja.Value, zone string, asDay bool) time.Time {
 		t := toTime(v)
-		r := strings.NewReplacer("YYYY", "2006", "MM", "01", "DD", "02", "HH", "15", "mm", "04", "ss", "05")
-		return t.Format(r.Replace(layout))
+		loc := t.Location()
+		if zone != "" {
+			l, err := time.LoadLocation(zone)
+			if err != nil {
+				panic(rt.NewTypeError("unknown time zone %q (use names like UTC or America/Sao_Paulo)", zone))
+			}
+			loc = l
+		}
+		if d, ok := wholeDay(v, t); ok && asDay {
+			return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc)
+		}
+		return t.In(loc)
+	}
+	// formatDate(date|string|ms, pattern, time zone) using tokens YYYY MM DD
+	// HH mm ss. Without a time zone it is the server's.
+	_ = h.Set("formatDate", func(v goja.Value, pattern, zone string) string {
+		// Asked for its hour, midnight in UTC is a moment, not a day.
+		hour := strings.Contains(pattern, "HH") || strings.Contains(pattern, "mm")
+		return formatDate(inZone(v, zone, !hour), pattern)
+	})
+	// startOf(date, "day" | "week" | "month" | "year", time zone) is when the
+	// period a date is in began, as an ISO string; weeks begin on Monday.
+	_ = h.Set("startOf", func(v goja.Value, period, zone string) string {
+		t := inZone(v, zone, true)
+		y, m, d := t.Date()
+		switch period {
+		case "day":
+		case "week":
+			d -= (int(t.Weekday()) + 6) % 7
+		case "month":
+			d = 1
+		case "year":
+			m, d = 1, 1
+		default:
+			panic(rt.NewTypeError("startOf takes day, week, month or year, not %q", period))
+		}
+		return time.Date(y, m, d, 0, 0, 0, 0, t.Location()).Format(time.RFC3339)
 	})
 	// addDays(date, n) returns an ISO string.
 	_ = h.Set("addDays", func(v goja.Value, n int) string { return toTime(v).AddDate(0, 0, n).UTC().Format(time.RFC3339) })
@@ -120,6 +156,35 @@ func installHelpers(rt *goja.Runtime) {
 		}
 		return b
 	})
+}
+
+// formatDate writes a date as a pattern says. What is not one of its tokens
+// stays as written, digits too: "YYYY-MM-01" is the first day of the month.
+func formatDate(t time.Time, pattern string) string {
+	return strings.NewReplacer("YYYY", t.Format("2006"), "MM", t.Format("01"), "DD", t.Format("02"),
+		"HH", t.Format("15"), "mm", t.Format("04"), "ss", t.Format("05")).Replace(pattern)
+}
+
+// wholeDay tells a day with no time of its own ("2026-12-01") from a moment:
+// tables, and most services, hand such a day over as its midnight in UTC. Read
+// as a moment it would be the evening before in every time zone west of
+// Greenwich, and a sale of the 1st would count in the month before.
+func wholeDay(v goja.Value, t time.Time) (time.Time, bool) {
+	if v == nil {
+		return t, false
+	}
+	switch v.Export().(type) {
+	case time.Time: // a JavaScript date has no time zone of its own
+		t = t.UTC()
+	case string:
+		if _, off := t.Zone(); off != 0 {
+			return t, false
+		}
+	default:
+		return t, false
+	}
+	h, m, s := t.Clock()
+	return t, h == 0 && m == 0 && s == 0 && t.Nanosecond() == 0
 }
 
 func toTime(v goja.Value) time.Time {

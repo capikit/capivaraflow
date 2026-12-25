@@ -1,6 +1,7 @@
 package ctl
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -20,6 +21,27 @@ type wait struct {
 	Info        map[string]any `json:"info"`
 	CreatedAt   time.Time      `json:"createdAt"`
 	Deadline    *time.Time     `json:"deadline"`
+}
+
+// waitsFor says what a paused step waits for and how it goes on.
+func (c *Client) waitsFor(ctx context.Context, execution, step string) string {
+	var list []wait
+	_ = c.Do(ctx, "GET", c.ws("/waits?execution="+url.QueryEscape(execution)), nil, &list)
+	for _, w := range list {
+		if w.NodeName != step {
+			continue
+		}
+		switch w.Kind {
+		case "approval":
+			return "waits for a person: capi workflow execution wait approve " + w.ID + " (or reject)"
+		case "webhook":
+			return "waits for a call; to go on without it: capi workflow execution wait resume " + w.ID
+		}
+		if w.Deadline != nil {
+			return "waits until " + w.Deadline.Local().Format("2006-01-02 15:04") + "; to go on now: capi workflow execution wait resume " + w.ID
+		}
+	}
+	return "waits: capi workflow execution wait --execution " + execution
 }
 
 func waitsCmd() *cobra.Command {

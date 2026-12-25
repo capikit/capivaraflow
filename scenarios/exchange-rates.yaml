@@ -1,11 +1,13 @@
-# A scheduled workflow that reads a public API and keeps what it read.
-scenario: Daily dollar and euro rates
+# A scheduled workflow that reads a public API and keeps what it read, and a
+# page that shows it.
+scenario: Dollar and euro on a page
 ask: |
-  Todo dia às 9 da manhã, busque a cotação do dólar e do euro em reais numa API
-  pública e gratuita e guarde numa tabela chamada cotacoes, com a data, a moeda
-  e o valor.
+  Quero a cotação do dólar e do euro a cada 15 minutos e um painel na web para
+  eu ver os valores e como mudaram ao longo do dia.
 timeout: 10m
 expect:
-  steps: [trigger.schedule, http.request, "table.insert|table.upsert"]
-  min_steps: 3
-  check_run: true
+  steps: [trigger.schedule, http.request, "table.insert|table.upsert", app.chart]
+  public: false
+  runs: 2
+  min_rows: 4
+  filled: true

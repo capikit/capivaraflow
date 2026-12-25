@@ -13,9 +13,9 @@ import (
 )
 
 // The workspace assistant (opened from any screen but a workflow's editor)
-// talks about no workflow: the workflow's tools are not offered and a call
-// to one fails, the prompt says so, the note names the screen, its events
-// go to the conversation's own topic, and its questions are the person's.
+// belongs to no workflow: until it opens one a call to a workflow's tool fails
+// and says how, the note names the screen, its events go to the
+// conversation's own topic, and its questions are the person's.
 func TestWorkspaceAssistant(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
@@ -85,13 +85,15 @@ func TestWorkspaceAssistant(t *testing.T) {
 	}
 
 	req := model.seen[0]
-	if !strings.Contains(req.System, "No workflow is open") {
-		t.Error("the prompt does not say that no workflow is open")
+	if !strings.Contains(req.System, "This conversation is the workspace assistant") {
+		t.Error("the prompt does not say where the assistant is")
 	}
+	offered := map[string]bool{}
 	for _, tl := range req.Tools {
-		if tl.Name == "apply_patch" || tl.Name == "run_workflow" || tl.Name == "get_workflow" {
-			t.Errorf("tool %s offered without a workflow", tl.Name)
-		}
+		offered[tl.Name] = true
+	}
+	if !offered["open_workflow"] || !offered["create_workflow"] || !offered["apply_patch"] {
+		t.Errorf("tools offered: %v", offered)
 	}
 	note := req.Messages[0].Parts[1].Text
 	if !strings.Contains(note, `screen: app "Sales report" (id app-1) at /apps/app-1/edit`) || !strings.Contains(note, "no workflow open") ||
@@ -101,7 +103,7 @@ func TestWorkspaceAssistant(t *testing.T) {
 	msgs, _ := f.st.Messages(ctx, conv.ID)
 	refused := false
 	for _, m := range msgs {
-		if strings.Contains(string(m.Parts), `"apply_patch"`) && strings.Contains(string(m.Parts), `"isError":true`) {
+		if strings.Contains(string(m.Parts), "no workflow is open: call open_workflow") && strings.Contains(string(m.Parts), `"isError":true`) {
 			refused = true
 		}
 	}

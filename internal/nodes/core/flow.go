@@ -149,7 +149,7 @@ func respondNode() nodes.Node {
 				Description: "200 by default; a redirect uses 302 unless you choose another 3xx code."},
 			{Name: "headers", Advanced: true, Label: "Headers", Type: nodes.TKeyValue},
 		},
-		AgentHints: `Use in workflows started by trigger.webhook whose "respond" is "respondNode". Expressions use the first item. ` +
+		AgentHints: `Use in workflows started by trigger.webhook: the call waits for it (leave the trigger's "respond" on "auto"). Expressions use the first item. ` +
 			`The step passes its items on unchanged, so the workflow may continue after answering. ` +
 			`Examples: {"respondWith":"json","json":"{\"id\": \"{{ $json.body.id }}\", \"ok\": true}","status":201}; ` +
 			`{"respondWith":"redirect","redirectUrl":"https://example.com/thanks"}; {"respondWith":"text","text":"pong"}.`,

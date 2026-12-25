@@ -428,7 +428,7 @@ pages:
 	if a.Slug != "quotes" || a.Access != "public" || a.Pages[0].AllBlocks()[0].Props["column"] != "price" {
 		t.Fatalf("parsed %+v", a)
 	}
-	out, err := ExportApp(a)
+	out, err := ExportApp(a, asIs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -441,6 +441,50 @@ pages:
 	}
 	if _, err := ParseApp([]byte("app: X\npages: [{title: A, blocks: [{type: html}]}]")); err == nil {
 		t.Fatal("unknown block type accepted")
+	}
+}
+
+func asIs(id string) string { return id }
+
+// A file names the workflow a step or a button runs: ids are of one server.
+func TestFilesNameWorkflows(t *testing.T) {
+	cat := catalog(t)
+	cat.WorkflowID = func(name string) (string, error) {
+		if name == "Bill the client" || name == "w9" {
+			return "w9", nil
+		}
+		return "", fmt.Errorf("there is no workflow named %q", name)
+	}
+	cat.WorkflowName = func(id string) string { return map[string]string{"w9": "Bill the client"}[id] }
+	src := "workflow: Orders\nsteps:\n  - {name: Start, type: trigger.manual}\n  - name: Bill\n    type: flow.call\n    with: {workflowId: Bill the client}\n"
+	build := func(src string) (domain.Graph, []Problem) {
+		m, probs := Parse([]byte(src))
+		if m == nil {
+			t.Fatal(probs)
+		}
+		return Build(m, cat, nil)
+	}
+	g, probs := build(src)
+	if len(probs) > 0 || g.Nodes[1].Params["workflowId"] != "w9" {
+		t.Fatalf("%v %v", g.Nodes, probs)
+	}
+	out, err := Export(domain.Workflow{Name: "Orders", Graph: g}, "", cat)
+	if err != nil || !strings.Contains(string(out), "workflowId: Bill the client") || g.Nodes[1].Params["workflowId"] != "w9" {
+		t.Errorf("%v %v\n%s", err, g.Nodes[1].Params, out)
+	}
+	// One that is not there yet may be in the next file: a warning.
+	if g, probs = build(strings.Replace(src, "Bill the client", "Bill nobody", 1)); len(probs) != 1 || !probs[0].Warning ||
+		!strings.Contains(probs[0].Message, `there is no workflow named "Bill nobody"`) || g.Nodes[1].Params["workflowId"] != "Bill nobody" {
+		t.Errorf("%v %v", g.Nodes, probs)
+	}
+
+	a := domain.App{Name: "Desk", Pages: []domain.AppPage{{Title: "Home", Sections: []domain.AppSection{{Blocks: []domain.AppBlock{
+		{Type: "button", W: 2, H: 1, Props: map[string]any{"label": "Bill", "workflow": "w9"}}}}}}}}
+	if out, err = ExportApp(a, cat.WorkflowName); err != nil || !strings.Contains(string(out), "workflow: Bill the client") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if a.Pages[0].Sections[0].Blocks[0].Props["workflow"] != "w9" {
+		t.Error("writing the file changed the app")
 	}
 }
 
@@ -478,7 +522,7 @@ pages:
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := ExportApp(a)
+	out, err := ExportApp(a, asIs)
 	if err != nil {
 		t.Fatal(err)
 	}

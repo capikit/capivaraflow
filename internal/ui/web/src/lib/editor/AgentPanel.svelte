@@ -56,6 +56,7 @@
 	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import type { Chat } from '#lib/assistant/chat.svelte.js';
 	import { setChat } from '#lib/assistant/context.js';
+	import { subjectOf } from '#lib/assistant/toolline.js';
 	import DockRooms from '#lib/assistant/DockRooms.svelte';
 	import { markdown, mdActions } from './markdown';
 	import StreamingText from './StreamingText.svelte';
@@ -194,14 +195,11 @@
 	function toolLabel(p: Part): string {
 		const input = (p.input ?? {}) as Record<string, any>;
 		if (p.name === 'apply_patch' && input.summary) return input.summary;
-		if (p.name === 'get_node_type' && input.type)
-			return `${t('tool.get_node_type')}: ${input.type}`;
-		if (p.name === 'search_node_types' && input.query)
-			return `${t('tool.search_node_types')}: “${input.query}”`;
-		if (p.name === 'fetch_url' && input.url) return `${t('tool.fetch_url')}: ${input.url}`;
-		// Tools without a label of their own (new ones, or from a coding tool) get a plain one.
+		// Tools without a label of their own (from a coding tool) get a plain one.
 		const label = t('tool.' + p.name);
-		return label === 'tool.' + p.name ? t('tool.other') : label;
+		if (label === 'tool.' + p.name) return t('tool.other');
+		const about = subjectOf(p.name ?? '', input, p.id ? results.get(p.id)?.content : '');
+		return about ? `${label}: ${about}` : label;
 	}
 	// What the person answered to the assistant's questions, for the history.
 	function asked(p: Part): { q: string; a: string }[] | 'skipped' | null {
@@ -809,9 +807,11 @@
 								<div class="flex items-center gap-2 text-[12.5px] text-agent-foreground">
 									<span class="agent-breathe size-2 rounded-full bg-agent"></span>{conv.compacting
 										? t('chat.compacting')
-										: conv.thinking && !conv.streamText
-											? t('Thinking')
-											: t('Working')}…
+										: conv.checking
+											? t('chat.checking')
+											: conv.thinking && !conv.streamText
+												? t('Thinking')
+												: t('Working')}…
 								</div>
 							{/if}
 						</div>

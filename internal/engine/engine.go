@@ -82,6 +82,7 @@ type Engine struct {
 	mu     sync.Mutex
 	cancel map[string]context.CancelFunc
 	wait   map[string][]chan struct{}
+	live   map[string]*liveRun // the runs under way (live.go)
 	flow   flowState
 	wg     sync.WaitGroup
 	// draining: start no more executions (see Drain); drainWait is how long
@@ -118,7 +119,7 @@ func New(reg *nodes.Registry, js *script.Engine, store Store, bus *eventbus.Bus,
 		opts.Timeout = 30 * time.Minute
 	}
 	return &Engine{reg: reg, js: js, store: store, bus: bus, vault: vault, llm: llm, opts: opts, log: log,
-		queue: make(chan string, 4096), slots: newSlots(opts.Workers), cancel: map[string]context.CancelFunc{}, wait: map[string][]chan struct{}{}}
+		queue: make(chan string, 4096), slots: newSlots(opts.Workers), cancel: map[string]context.CancelFunc{}, wait: map[string][]chan struct{}{}, live: map[string]*liveRun{}}
 }
 
 // Registry exposes the node registry.
@@ -145,27 +146,29 @@ func (e *Engine) Start(ctx context.Context) {
 	go func() {
 		defer e.wg.Done()
 		for {
-			if !e.slots.acquire(ctx) {
-				return
-			}
+			// The slot is taken when there is a run for it: one held while
+			// nothing waits to start would be missing for a paused run that
+			// goes on (for good, with a single worker).
+			var id string
 			select {
 			case <-ctx.Done():
-				e.slots.release()
 				return
-			case id := <-e.queue:
-				if e.Draining() {
-					// It stays queued in the database for the next start.
-					e.slots.release()
-					continue
-				}
-				e.slots.begin(id)
-				e.wg.Add(1)
-				go func() {
-					defer e.wg.Done()
-					defer e.slots.end(id)
-					e.execute(ctx, id)
-				}()
+			case id = <-e.queue:
 			}
+			if !e.slots.acquire(ctx) {
+				return // it stays queued in the database for the next start
+			}
+			if e.Draining() {
+				e.slots.release() // so does this one
+				continue
+			}
+			e.slots.begin(id)
+			e.wg.Add(1)
+			go func() {
+				defer e.wg.Done()
+				defer e.slots.end(id)
+				e.execute(ctx, id)
+			}()
 		}
 	}()
 	e.log.Info("engine started", "workers", e.opts.Workers)
@@ -254,6 +257,8 @@ func (e *Engine) execute(parent context.Context, id string) {
 	b := newBudget(e.opts.Timeout, cancelCause)
 	defer b.stop()
 	ctx = context.WithValue(ctx, budgetKey{}, b)
+	ctx, forget := e.track(ctx, id)
+	defer forget()
 	e.mu.Lock()
 	e.cancel[id] = cancel
 	e.mu.Unlock()
@@ -283,6 +288,7 @@ func (e *Engine) execute(parent context.Context, id string) {
 		}
 	}
 	e.dropResponder(id)
+	e.dropDecisions(id)
 	saveCtx, cancelSave := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancelSave()
 	if err := e.store.SaveNodeRuns(saveCtx, runs); err != nil {
@@ -381,8 +387,10 @@ func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []st
 		}
 		if !isStart[id] && total == 0 {
 			now := time.Now()
-			runs = append(runs, domain.NodeRun{ExecutionID: ex.ID, NodeID: id, NodeName: node.Name, Status: domain.StatusSkipped,
-				StartedAt: now, FinishedAt: &now, Input: []domain.Item{}, Output: map[string][]domain.Item{}})
+			skipped := domain.NodeRun{ExecutionID: ex.ID, NodeID: id, NodeName: node.Name, Status: domain.StatusSkipped,
+				StartedAt: now, FinishedAt: &now, Input: []domain.Item{}, Output: map[string][]domain.Item{}}
+			runs = append(runs, skipped)
+			liveOf(ctx).passed(skipped)
 			e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "node.finished", map[string]any{
 				"executionId": ex.ID, "nodeId": id, "status": domain.StatusSkipped})
 			// Propagate an empty result so downstream nodes are not blocked.
@@ -477,6 +485,14 @@ func (e *Engine) outputsOf(n domain.Node) []string {
 	return []string{"main"}
 }
 
+// StartOf is the first step a run would begin with (nil when it has none).
+func (e *Engine) StartOf(ex *domain.Execution) *domain.Node {
+	if starts := e.startNodes(ex); len(starts) > 0 {
+		return ex.Graph.Node(starts[0])
+	}
+	return nil
+}
+
 // startNodes picks where an execution begins.
 func (e *Engine) startNodes(ex *domain.Execution) []string {
 	g := ex.Graph
@@ -538,6 +554,7 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 	logs := &logBuffer{}
 	var branch []domain.NodeRun
 	run.Check = e.checkPart(ex, node)
+	ended := liveOf(ctx).begin(run)
 	out, err := e.callNode(ctx, ex, node, in, outputs, logs, &branch)
 	end := time.Now()
 	run.Logs = logs.lines()
@@ -554,6 +571,7 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 			counts[port] = len(items)
 		}
 	}
+	ended(run)
 	e.bus.Publish(topic, "node.finished", map[string]any{"executionId": ex.ID, "nodeId": node.ID, "status": run.Status,
 		"error": run.Error, "durationMs": run.DurationMs, "items": counts})
 	if err != nil {
@@ -571,8 +589,11 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 	ports := nodes.OutputsFor(desc, node)
 	// Pinned data is sample data for building and testing: it stands in for
 	// the step in runs of the draft only. A published version runs for real,
-	// or a pin left from a test would answer every run with the sample.
-	if len(node.PinnedData) > 0 && ex.VersionID == nil {
+	// or a pin left from a test would answer every run with the sample. So
+	// does a trigger that something really reached: a request to the test
+	// address, or data given with the run, is answered for what it brought.
+	reached := desc.Kind == nodes.KindTrigger && (len(ex.TriggerData) > 0 || ex.Input != nil)
+	if len(node.PinnedData) > 0 && ex.VersionID == nil && !reached {
 		return nodes.Result{firstOr(ports, "main"): node.PinnedData}, nil
 	}
 	if node.Disabled {

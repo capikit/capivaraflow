@@ -1,0 +1,20 @@
+# Counts what came in the week, not everything the table holds. There is no
+# e-mail connection: the check run says what would be sent.
+scenario: Weekly summary by e-mail
+ask: |
+  Toda segunda às 8h me manda por e-mail um resumo de quantos pedidos entraram
+  na semana, contando da tabela pedidos_teste.
+given:
+  # Five orders a day: 35 in a week, 40 when both Mondays count.
+  pedidos_teste: |
+    data,cliente,valor
+    today-0..24,Ana,120.5
+    today-0..24,Bruno,80
+    today-0..24,Carla,42.9
+    today-0..24,Davi,15
+    today-0..24,Elisa,230
+timeout: 10m
+expect:
+  steps: [trigger.schedule, email.send]
+  check_run: true
+  plans: ["35|40"]

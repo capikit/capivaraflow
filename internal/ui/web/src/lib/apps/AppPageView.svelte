@@ -3,6 +3,7 @@
 	import { cn } from '#lib/utils.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { AppBlock, AppDevice, AppPage, AppSection } from '#lib/types.js';
+	import { timezone } from '#lib/data/days.js';
 	import AppGrid from './AppGrid.svelte';
 	import FilterBar from './FilterBar.svelte';
 	import { deviceOf, hiddenOn, sectionStyle, widthClass } from './style.js';
@@ -42,10 +43,13 @@
 
 	let values = $state<Record<string, string>>({});
 	const query = $derived(
-		Object.entries(values)
-			.filter(([, v]) => v !== '')
-			.map(([k, v]) => `f.${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
-			.join('&')
+		[
+			...Object.entries(values)
+				.filter(([, v]) => v !== '')
+				.map(([k, v]) => `f.${encodeURIComponent(k)}=${encodeURIComponent(v)}`),
+			// "Today" begins at the visitor's midnight, not the server's.
+			...(page.filters?.some((f) => f.kind === 'period') ? [`tz=${encodeURIComponent(timezone())}`] : [])
+		].join('&')
 	);
 
 	function setBlocks(sec: AppSection, blocks: AppBlock[]) {

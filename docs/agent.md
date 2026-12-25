@@ -13,19 +13,21 @@ The round button in the corner of every screen (the dock, see
 - **Anywhere else** it is the **workspace assistant** (`/assistant/conversation…`), one
   conversation per person and workspace (`Store.ConversationForWorkspace`: a
   conversation whose `workflow_id` is empty, so no schema change). It belongs to no
-  workflow, so the tools that change "the current workflow" (`get_workflow`,
-  `apply_patch`, `set_workflow_info`, `pin_data`, `run_workflow`) are left out of the
-  list and refused if called (`run.allows`); `workspacePrompt` tells the model so and
-  points it at apps, tables and infrastructure, and at a workflow's address for
-  workflow work. Each message carries `page {kind, id, name, path}`, the screen it was
+  workflow: it opens the one it is to work on (`open_workflow`, by id, name or words of
+  the name) or makes a new one (`create_workflow`), and the tools that read, change and
+  test a workflow then work on that one until it opens another
+  (`internal/agent/openflow.go`). The one it had open is opened again at the next
+  message, so "now make it run at 9" needs no search. Its approvals and questions say
+  which workflow they are about. Each message carries `page {kind, id, name, path}`, the screen it was
   written from (the browser takes it from the address and the page title); the hidden
   context note says `screen: app "Sales" (id sales) at /apps/sales/edit`, so "this app"
   means the open one. Its events go to the conversation's own topic
   (`eventbus.ConversationTopic`, streamed at `/assistant/events` to that person only),
   and its questions and approvals can be answered only by that person or a workspace
-  administrator (as a room's are by the room's creator). When it saves an app, a table
-  or infrastructure, the screen showing it loads again (`onAssistantChange`). From the
-  CLI the workspace assistant is `-`: `capi workflow assistant ask - "…"`.
+  administrator (as a room's are by the room's creator). When it saves a workflow, an
+  app, a table or infrastructure, the screen showing it loads again
+  (`onAssistantChange`). From the CLI the workspace assistant is `-`:
+  `capi workflow assistant ask - "…"`.
 
 ## Turn loop
 
@@ -54,8 +56,14 @@ The round button in the corner of every screen (the dock, see
 3. Every step (text, thinking, tool call, tool result) is persisted as `llm.Part`s and
    published on the event bus, so the UI renders it live and after a reload.
 
-The system prompt (`prompt.go`) is stable so providers can cache it. Per-turn facts
-(mode, graph revision) travel in a hidden context note.
+The system prompt (`prompt.go`) is stable so providers can cache it. It says what a good
+result is, how workflows work, where things belong and how to go about it, and ends with
+one line for each step type there is (`stepIndex`), so the model never has to guess that
+a step exists. What only one tool needs is in that tool's description, in `app_guide` or
+in `infra_kinds`. Per-turn facts travel in a hidden context note: the mode, the graph's
+revision and the moment **on the clock of whoever writes** (`clock.go`): the browser and
+`capi` send their time zone with each message (`timezone`), so "every Monday at 8" is
+their 8 o'clock, not the server's.
 
 **A process of its own (optional).** The model loop of a turn (`runTurn` in `turn.go`)
 needs the server only through the small `host` interface: the plan, the history, saving
@@ -67,28 +75,56 @@ turn that finds no such process runs in the server. Subagents, external coding a
 and summaries always run in the server. See
 [architecture.md](architecture.md#the-assistant-role-agentturngo-agentremotego-approlesgo).
 
+## The look at the end of a turn
+
+A model ends a turn on its own story of it: "tested and working" of steps no test ran,
+"every Monday" of a schedule that fires each hour. So a turn that changed something does
+not end on that story (`internal/agent/lookover.go`). The turn first gets the facts the
+platform is sure of, next to the person's last message:
+
+- when each workflow starts, in words ("every Monday at 08:00, America/Sao_Paulo"), what
+  a caller gets, and that a draft does nothing until somebody publishes it;
+- which steps the tests of this turn ran **as they are now** (a step changed after its
+  test counts as not tested; one a check run only planned is told apart), and where the
+  last test failed;
+- what `unfinished` lists: settings left empty, steps nothing leads to, tables and columns
+  that do not exist, pauses nobody can end, steps still named after their type;
+- steps without a connection: a mistake, unless the person was asked for it and closed
+  the form;
+- who opens each app it saved, blocks that show nothing, and infrastructure that is not
+  ready.
+
+The model mends what does not match and writes its final message again, or answers just
+`OK` when all is there. A turn looks once against the request, and once more only when
+something is known to be wrong still (`maxLooks`). The person sees "Checking the work
+against what you asked" meanwhile (`agent.checking`) and only what comes of it; when the look itself fails (a
+provider that stops), the turn ends with the message it already had. A model that runs
+compact is asked only about what is known to be wrong. Plan mode, subagents and external
+agents (they run their own loop, below) have no such look.
+
 ## Tools
 
 | Tool | Purpose |
 |---|---|
-| `get_workflow` | current graph, compact, with `unfinished`: required settings left empty, steps nothing leads to, connections no run follows and inputs nothing arrives at |
-| `search_node_types`, `get_node_type` | discover nodes and read their parameter schema and `AgentHints` |
-| `apply_patch` | change the graph through domain patch operations, validated server-side (unknown parameters are refused with the list of real ones, retry and continue-on-error written as parameters are moved to the step, and a new `table.update` without conditions needs `all`; a connection to a port the step does not have is refused with the ones it has, and one that names no port gets the free one; a list or object a model sends as JSON text in quotes is read as the value, for every tool whose schema asks for an array or an object); also adds canvas notes (`add_note` with `around` frames a part of the workflow, which the prompt asks for in workflows of more than about six steps) |
-| `set_workflow_info` | rename, describe |
+| `open_workflow`, `create_workflow` | only in the workspace assistant: choose the workflow the next tools work on, or make a new one |
+| `get_workflow` | current graph, compact, with `unfinished`: required settings left empty, steps nothing leads to, connections no run follows, inputs nothing arrives at, expressions that read a step that is not there, pauses nobody can end, and tables or columns that do not exist |
+| `search_node_types`, `get_node_type` | find a step for a product or a service, installed or not, best match first; read how steps are set: every setting with its choices, defaults and an example, for all the types it needs in one call |
+| `apply_patch` | change the graph through domain patch operations, validated server-side. What a model writes in a way that can only mean one thing is read as that (other names of operations and fields, `connect` by the names of steps, lists sent as JSON text, a `cron` without its mode, a workflow by its name: `ops.go`, `params.go`); the rest is refused whole, saying what is wrong and how that step is set, so nothing is ignored without a word: unknown parameters, choices that do not exist, settings that do nothing under the choice made, ports a step does not have, a new `table.update` without conditions. The answer lists what is `unfinished`. It also adds canvas notes (`add_note` with `around` frames a part of the workflow, which the prompt asks for in workflows of more than about six steps) |
+| `set_workflow_info` | describe the workflow, or name one that has no name yet; a name a person gave stays, unless they ask for another |
 | `pin_data` | pin sample output on a node (for example, a webhook trigger) |
-| `run_workflow` | test the workflow |
-| `list_executions`, `get_execution` | past runs, of one workflow (by name or id) or of all, with the error of those that failed; then one run: each step's status and error, or the items one step received and produced |
+| `run_workflow` | test the workflow (`testrun.go`). `triggerData` gets the shape the trigger really receives (the body of a request, the fields of a form), and the answer says so. Each step tells every field it gave, with long texts and lists shortened, its error and its log; for a webhook, `answer` is what the caller gets. A run that waits for a person, a call or a date comes back at once with `paused`, saying what each pause waits for; `answers` (`{"Ask the boss": "rejected"}`) decides them beforehand, so each way a decision can go is tested. Nobody but the person answers a real approval. `notRun` names the steps it did not get to |
+| `list_executions`, `get_execution` | past runs, of one workflow (by name or id) or of all, with the error of those that failed; then one run, over or still going on: each step's status and error, or the items one step received and produced, and its log |
 | `list_workflows` | find existing workflows (and which are callable) to reuse with `flow.call`; the query matches any of its words, accents aside, best match first |
 | `list_media` | see the pictures uploaded for apps and get their addresses |
 | `list_tables`, `query_table` | see the workspace's data tables and check what a workflow stored |
-| `create_table` | create a data table in the project of the workflow being built (blocked in plan mode; audited); `table.insert`/`table.upsert` can also create it |
+| `create_table` | create a data table in the project of the workflow being built (blocked in plan mode; audited); columns come in any of the ways models write them, and a name no column can have is adapted ("Valor total" is `valor_total`, `columns.go`); `table.insert`/`table.upsert` can also create it |
 | `product_docs` | capivaraflow's own documentation, the pages of `docs/` that come inside the binary (`docs/embed.go`): the list of pages, each marked for people who use capivaraflow or for those who change its code; a short page whole; a long page as its sections, read one at a time (`section`) or in parts of about 16 000 characters (`internal/agent/docs.go`). The prompt tells the assistant to read it before explaining capivaraflow or writing about it, one subject at a time (read a section, save that page of the site with `save_app_page`, then the next), never everything first, and to give every subject a page of its own. While it writes from the documentation, the answer to each save (`documentationLeft`) counts the pages and sections for users not read yet in this turn, so a "complete" site does not stop after a few, and names the pages that hold much less than what was read for them (a sixth of it, up to 6000 characters). When the model says it is done and pages are still missing or only summarised, the turn goes on by itself, one page at a time and once for each (`docsNext`), if it read at least four pages of the documentation |
 | `list_projects`, `create_project` | see the workspace's projects and make one (nothing happens when the name exists); `save_app` and `create_table` take `project` (a name), infrastructure YAML takes `project: NAME` |
-| `list_apps`, `get_app`, `app_guide`, `save_app`, `save_app_page` | read and build low-code apps from blocks (`save_app` is blocked in plan mode). The block reference is `domain.AppGuide`, read with `app_guide` when an app is going to be written (it is long, so it does not travel with every request); a new app sent before reading it is answered with the guide and saved on the next call. `save_app_page` adds or replaces one page, so a site of many pages is written one page per call. What is saved is tidied first (`internal/agent/app_pages.go`: settings written beside a block's type instead of inside `props`, blocks without a place, line breaks escaped twice, empty rows of a page of words), a text block without text is refused, and the answer's `look` lists links that lead nowhere and empty pages; the prompt tells the assistant to keep data in tables and screens in apps, never HTML from a Code step |
+| `list_apps`, `get_app`, `app_guide`, `save_app`, `save_app_page` | read and build low-code apps from blocks (`save_app` is blocked in plan mode). The block reference is `domain.AppGuide`, read with `app_guide` when an app is going to be written (it is long, so it does not travel with every request); a new app sent before reading it is answered with the guide and saved on the next call. A new app goes in the project of the workflow being built. In an app that exists, what the call leaves out stays as it is. **An app opens to everybody only with the person's own words**: `access: public` needs `publicBecause`, words copied from their message; without them the app is saved for members only and the answer says so. `save_app_page` adds or replaces one page, so a site of many pages is written one page per call. What is saved is tidied first (`internal/agent/app_pages.go`: settings written beside a block's type instead of inside `props`, blocks without a place, line breaks escaped twice, empty rows of a page of words), a text block without text is refused, and the answer's `look` lists links that lead nowhere, empty pages, and blocks that show or do nothing (`app_trouble.go`: a table or a column that does not exist, a choice without answers, a button that does nothing, a workflow that cannot be called or is not published, a public page that shows what everybody sent); the prompt tells the assistant to keep data in tables and screens in apps, never HTML from a Code step |
 | `run_workflow` with `check: true` | a check run: nothing changes, no approval is asked, and the result carries `plan` (what each infrastructure step would do, which steps were skipped) |
 | `infra_overview`, `infra_events`, `list_containers`, `container_logs`, `container_action`, `get_quota` | the overview of the infrastructure (every kind by state, what failed and why), recent events, the containers with their CPU and memory, a container's logs, stopping, starting or removing one (approved like any change, blocked in plan mode, audited) and the quota (`internal/agent/infra_overview.go`) |
 | `infra_kinds`, `list_infra`, `get_infra`, `create_infra`, `edit_infra`, `delete_infra`, `apply_infra`, `diff_infra`, `infra_action` | see and change the workspace's infrastructure resources (containers, domains, jobs, volumes, secrets… see [infrastructure.md](infrastructure.md)) through `internal/infra.Manager`, the same path as the API and `capi` (`internal/agent/infra.go`). Every write is first checked with a dry run, does nothing when nothing changes, and otherwise asks the user to approve the field changes (an `infra` interaction) unless the conversation is in auto mode; a change that makes containers read a secret they did not read, or that writes a secret, is asked about in every mode and needs an owner's or admin's approval. Actions that change something (`restart`, `run`…) are approved the same way (with `dry_run` they only check, and need no approval); shell and port-forward are not offered (they need a terminal), `request` (an HTTP request from inside a container or service) is how the assistant tests what it built. Writes are blocked in plan mode. What it creates without a `project:` goes into the project of the workflow being built; `list_infra` shows each resource's project and takes `project` to list one, and marks what a workflow owns (`managedBy`) or let go (`noOwner`). Infrastructure that belongs to a workflow is built by placing steps in it (applied when the workflow is published) rather than created directly: `infra.container` (with a `template` when one fits, such as a database), `infra.domain` and `infra.job` steps; when something does not work it asks `why` first, which follows the path and names the cause; `infra_action` with `attach` hands an existing resource to a workflow |
-| `list_credentials`, `request_credential` | use existing connections, or ask the user for a new one through a secure form; the agent never sees secrets |
+| `list_credentials`, `request_credential` | use existing connections, or ask the user for a new one through a secure form; the agent never sees secrets. When the person closes the form, the step stays without its connection, the rest is finished, and the final message says what is missing |
 | `ask_user` | structured questions with options: one short sentence each (at most 200 characters, longer ones go back to the model), the explanation in the message before |
 | `fetch_url` | read documentation pages |
 | `delegate_task` | start a subagent |
@@ -119,7 +155,10 @@ button carries a question mark instead of the working dot, and `capi workflow as
 
 A message gets at most 40 steps (25 for a subagent). A tool call repeated with the same
 input and the same result gets a note telling the model that doing it again changes
-nothing. At the limit the model is asked, without more tool calls, for a short summary of
+nothing; after three times it is no longer made (`repeats.go`). What changes by itself
+(a container that is starting, a run going on) may be asked six times, each after a
+longer wait. Any change makes every call worth it again, and a turn that gets nothing but
+refused calls three times in a row ends. At the limit the model is asked, without more tool calls, for a short summary of
 what it did, what failed and what is left; that summary (or a plain message when it has
 none) closes the turn, so the conversation never ends on a tool result. The prompt asks
 the assistant to look at the existing workflows, tables and apps first, and says that
@@ -139,7 +178,12 @@ Running a workflow asks for approval based on node **risk** (`nodes.Risk`):
 - `read` nodes never do.
 
 Approvals, questions and connection requests are **interactions**, shown as cards in the
-chat. `Resolve` answers them. Publishing is always done by the user.
+chat. `Resolve` answers them. Each says what it is about, in the panel and in
+`capi workflow assistant interactions`: the workflow's name (`workflow`), the steps a
+change adds, changes and takes out (`steps`), the ones a test makes act (`acts`), and the
+pauses of that test the assistant ends itself (`answers`: "Ask the boss (approved)"),
+since nobody else is asked at them. The activity page keeps those answers too.
+Publishing is always done by the user.
 
 ## Subagents
 
@@ -187,13 +231,14 @@ only shortens the history.
   list and read executions, ask the user, list connections, tables, pictures and workflows,
   create a table); no infrastructure, apps or subagents;
 - in the workspace assistant, 20 tools (workflows and their runs, tables, apps,
-  projects, documentation, and infrastructure seen and applied as YAML);
+  projects, documentation, and infrastructure seen and applied as YAML); to build or
+  change a workflow it gives the address of its editor, where the tools for that are;
 - answers capped at 2048 tokens (a quarter of the window when smaller);
 - tool results cut (old ones hard) and the oldest turns dropped so the conversation fits,
   always restarting at a plain user message. The stored conversation is not changed.
 
-Prompt and tools take about 10,500 characters (some 2,600 tokens) instead of about
-30,000.
+Prompt and tools take about 11,300 characters (some 2,800 tokens; a test keeps them
+under 11,500) instead of about 40,000.
 
 ## Long conversations (summaries)
 
@@ -548,38 +593,73 @@ agents, decisions, the providers' agreement and each task step are audited.
 
 How dependable the assistant is gets measured, not guessed. A **scenario** is a YAML
 file in `scenarios/`: a request a person would really make, in their words, and what
-the workflow must have afterwards.
+must be there and **work** afterwards.
 
 ```yaml
-scenario: Daily dollar and euro rates
-ask: Every day at 9, get the dollar and euro rates and keep them in a table.
-then: ["Also keep the pound."]     # follow-ups, sent one by one (optional)
-timeout: 10m
+scenario: Purchase approval
+ask: |
+  When a purchase order comes by webhook with item, value and who asked, somebody has to
+  approve it when the value is over 1000. Keep them all in a table with the status
+  approved, refused or automatic.
 expect:
-  steps: [trigger.schedule, http.request, "table.insert|table.upsert"]  # a|b: either
-  min_steps: 3
-  max_steps: 12
-  check_run: true                  # a check run of the result succeeds
+  steps: [trigger.webhook, core.approval, "table.insert|table.upsert"]   # a|b: either
+  requests:
+    - send: {item: Pen, value: 10, who: Ana}
+    - send: {item: Desk, value: 3000, who: Carla}
+      approve: false
+  rows:
+    - [Pen, 10, Ana, automatic]
+    - [Desk, 3000, Carla, refused]
 ```
 
 `capi workflow assistant check scenarios/*.yaml` runs them against the server of the
-current context and its model (`internal/ctl/scenarios.go`; only the REST API is used).
-For each one it makes a workflow, sends the messages in `auto` mode (`mode: plan` in
-the file asks for plan mode instead), waits for the
-assistant, compares the workflow with `expect`, optionally starts a check run (nothing
-is changed), prints a line (result, time, steps, messages, what is missing) and deletes
-the workflow (`--keep` leaves it to look at). `--provider` and `--model` choose the
-model; the command ends with an error when a scenario fails. A question or approval the assistant stops
-at fails the scenario, as does a turn that ends in an error or outlasts `timeout`.
+current context and its model (`internal/ctl/scenario*.go`; only the REST API is used).
+For each one it:
+
+1. makes a project for it, with the tables in `given`, and an unnamed workflow there;
+2. sends the messages in `auto` mode, each once the assistant finished with the one before
+   (`mode: plan` in the file asks for plan mode instead);
+3. compares what is in the project with `expect`, and then uses it as people would;
+4. prints a line (result, time, steps, messages, tokens) and what is wrong, and deletes
+   the project with all that is in it (`--keep` leaves it to look at).
+
+A question or an approval the assistant itself stops at fails the scenario, as does a turn
+that ends in an error or outlasts `timeout` (10 minutes unless it says so). `--provider`
+and `--model` choose the model, `-o json` has the assistant's last words too, and the
+command ends with an error when a scenario fails.
+
+| Field | Meaning |
+|---|---|
+| `ask`, `then` | the first message, and follow-ups sent one by one |
+| `given` | tables that are there before: the name and the text of a CSV file. Dates are written by their distance from today: `today`, `today-3`, `month` (the first day of this month), `month-1`; `today-0..6` repeats its line for each of those days. A scenario does not run when the workspace already has a table of that name |
+| `expect.steps` | types of steps its workflows must have, and blocks of its apps (`app.form`); `a\|b` accepts either |
+| `expect.min_steps`, `max_steps` | the size of the workflow |
+| `expect.mentions` | words the settings of its steps or apps must hold |
+| `expect.public` | `true`: something of it opens without signing in; `false`: nothing does |
+| `expect.check_run`, `plans` | a check run (nothing is changed) succeeds, and says these words in what it would do: how an e-mail that cannot be sent is judged |
+| `expect.requests` | calls to its webhook, in order: `send` (the body, or the query of a GET), `approve` (answers the approval the run stops at), `status` and `says` (what the caller gets) |
+| `expect.forms` | its form, filled in by words of the labels: `fill: {"phone\|mobile": 555-0100}`, `approve`, or `refused: true` when it must not be taken |
+| `expect.runs` | how many times the draft runs for real, by hand |
+| `expect.rows` | rows that must be in the tables it made, whatever the columns are called: `[Ana, 15000, 850]` |
+| `expect.min_rows`, `unique` | how many rows there are, and a column that never holds a value twice (`link\|url`: the first of these a table has) |
+| `expect.filled` | every number, chart, table and list of its apps shows something |
+
+Numbers are compared by value, however they are written (`R$ 1.234,50` is 1234.5), and
+words without capitals or accents. A webhook or a hosted form is called at an address of
+its own, set on the draft, so another workflow with the same path is never called instead.
 
 Rules for scenarios:
 
 - They are requests somebody made, not showcases: when the assistant gets something
   wrong for a person, that request becomes a scenario.
-- `expect` names what any right answer has (the trigger, the kind of step that does the
-  work), never one exact workflow.
+- `expect` names what any right answer has and does, never one exact workflow. Steps alone
+  prove nothing: a scenario uses what was built, in the good case and in the bad one (a
+  test keeps this true of the files in `scenarios/`).
+- What the person did not ask for is judged too: `public: false`, no invented rows.
 - Run them on a test server, with the model people use, before a release that changes
-  the assistant (prompt, tools, loop). They spend tokens, so CI does not run them.
+  the assistant (prompt, tools, loop). The workflows really run and the model's tokens are
+  spent, so CI does not run them; a test with a scripted model keeps the command itself
+  working (`internal/api/scenario_check_test.go`).
 
 ## Adding a tool
 

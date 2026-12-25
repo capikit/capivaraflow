@@ -22,10 +22,10 @@ type Node interface {
 | `Kind` | `trigger`, `action` or `logic` |
 | `Risk` | `read`, `write` or `destructive`. Drives approvals (see [agent.md](agent.md)). Be honest: anything that changes external state is at least `write` |
 | `RiskBy` | refines `Risk` by a parameter value (`operation`: list is read, remove destructive). `Risk` stays the highest level; `nodes.RiskFor` gives one node's level |
-| `Params` | `ParamSpec` list. Code parameters set `Language`, or `LanguageFrom` (a sibling parameter that chooses the language) plus `LanguageDefaults` (starter code per language). Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`, `workflow` (a picker of the workspace's workflows). `ShowIf` hides fields conditionally, `Advanced` keeps a field under the closed **Advanced** section of the panel (mark what most people never touch: limits, output names, parallelism; `nodes.CheckAdvanced` refuses one a person must see), and `Secret` marks a parameter that holds a secret (see below) |
+| `Params` | `ParamSpec` list. Code parameters set `Language`, or `LanguageFrom` (a sibling parameter that chooses the language) plus `LanguageDefaults` (starter code per language). Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`, `workflow` (a picker of the workspace's workflows; whoever writes it, a file or a model, may give the name, and the id is what is stored: `nodes.Workflows`). `ShowIf` says under which choice of another setting this one counts: the panel hides it otherwise, and written on its own it **makes** that choice (`cron` alone sets `mode: cron`; `nodes.Implied`), or is told to do nothing when it is written beside another choice. `Advanced` keeps a field under the closed **Advanced** section of the panel (mark what most people never touch: limits, output names, parallelism; `nodes.CheckAdvanced` refuses one a person must see), and `Secret` marks a parameter that holds a secret (see below) |
 | `Inputs`, `Outputs`, `DynamicOutputs` | port names; `main` is the default. A connection joins ports the two steps have (`domain/ports.go`): one that names another is refused with the names there are, and one that names none gets the only output and the first input nothing arrives at |
 | `BranchOutputs` | outputs whose steps run *inside* the step, through `nodes.Flow.RunBranch` (a loop's body), instead of after it |
-| `Credentials` | accepted connection types |
+| `Credentials`, `CredentialOptional` | accepted connection types; `CredentialOptional` when the step also works without one (an HTTP call to an open address). A step that needs one and has none is told to whoever builds the workflow |
 | `AgentHints` | usage notes and examples **for the model only**; write them carefully, since small models depend on them |
 
 ### Secret parameters
@@ -54,7 +54,9 @@ must change nothing and return the items it would return, each with `changed` (b
 and `action` (what it would do: `created`, `removed`...); the plan shows them with the
 item's `name`, `image`, `table`, `job` or `url` as the target and `detail` as a note.
 A step with side effects that does not set `Check` is simply not called in a check run.
-Steps that only read need nothing: they run as usual.
+Steps that only read need nothing: they run as usual. A step that sends something (an
+e-mail) returns the message as it would go, and asks for no connection to do so, so what
+it says can be checked before anybody gives one.
 
 ## Native node or module?
 
@@ -167,16 +169,16 @@ noted, keeps the item's other fields, and writes its result to a field it names 
 | `core.rename` | Rename fields | From → to with dot paths (moves fields in and out of objects), plus an optional regular-expression rename, top level or nested |
 | `core.text` | Change text | Removes a prefix or a suffix (left as it is when absent), replaces every occurrence, trims or changes case, with or without case sensitivity; the result goes to `field` (default `text`). `core.if` has a matching compare mode (equals, contains, starts/ends with, empty, greater/less than) so text decisions need no code |
 | `core.compare` | Compare lists | Inputs `a` and `b` matched by key fields; outputs `onlyA`, `onlyB`, `same`, `different` (with the changed dot paths) |
-| `core.datetime` | Date and time | Now, read, format (presets or `DD/MM/YYYY`-style patterns), add/subtract, difference in a unit, start/end of minute…year, change time zone, extract a part. Time zones are embedded (`time/tzdata`) |
+| `core.datetime` | Date and time | Now, read, format (presets or `DD/MM/YYYY`-style patterns), add/subtract, difference in a unit, start/end of minute…year, change time zone, extract a part. A date with no time is that day whatever the time zone; asked for its hour, it is a moment. Time zones are embedded (`time/tzdata`) |
 | `core.crypto` | Encode and hash | MD5/SHA-1/SHA-256/384/512 hashes and HMAC (hex or Base64), random strings, UUIDs, Base64, URL and hex encode/decode |
 | `core.jwt` | Signed token (JWT) | Create, check or read HS256/384/512 tokens; failed checks go to the `invalid` output |
 | `core.html` | Read HTML | CSS selectors (text, attribute, inner or outer HTML, first or all matches) to fields, or a page to plain text |
 | `core.xml` | XML | XML text ↔ object (`@attr` attributes, `#text` text, repeated elements as lists) |
 | `core.markdown` | Markdown | Markdown → HTML (GitHub-style tables, task lists; raw HTML dropped unless allowed) and HTML → Markdown |
-| `core.csv` | CSV | CSV text → one item per row (separator, header row, numbers, loose quotes) and items → CSV text |
+| `core.csv` | CSV | CSV text → one item per row (header row, loose quotes; the separator is found by itself unless set, and numbers are read as the file writes them, `1.234,50` too) and items → CSV text |
 | `core.json` | JSON text | JSON text → object (into a field, onto the item, or one item per list element) and back |
 | `core.fileMake` | Make a file | Text, JSON, CSV, HTML, XML or Markdown into a file object, per item or one for all items |
-| `core.fileRead` | Read a file | A file object as text, JSON, or CSV rows |
+| `core.fileRead` | Read a file | A file object as text, JSON, or CSV rows (read as `core.csv` does) |
 
 HMAC and JWT read their secret from a **Secret key** connection (`secretKey`, field
 `secret`) or, less safely, from the Secret parameter. Selectors use
@@ -209,7 +211,7 @@ later) and `Links` (the run's resume and approval addresses).
 |---|---|
 | `core.loop` | Loop in batches: runs the steps after `batch` once per N items, then continues from `done` with what they returned (or the input). Pause between batches, stop or go on after a failing batch |
 | `core.stop` | Stop with error: fails the run with a message and an optional code (expressions allowed); the error workflow receives both |
-| `core.respond` | Answer the request: status, headers and a JSON, text or HTML body, the incoming items, a redirect or no body, for webhooks with `respond: respondNode` |
+| `core.respond` | Answer the request: status, headers and a JSON, text or HTML body, the incoming items, a redirect or no body. A webhook left on its own (`respond: auto`, the default) waits for it whenever a run can get to one, and answers 202 at once when there is none (`core.RespondOf`) |
 | `core.wait` | Wait for an amount of time (seconds to days), until a date and time (timezone), or until `$execution.resumeUrl` is called (timeout, then continue or fail) |
 | `core.approval` | Ask for approval: title, message, button labels, written answer (none, optional, required), show the item's data, timeout; outputs `approved`, `rejected`, `timeout` |
 | `trigger.error` | When a workflow fails: starts error workflows (the setting `errorWorkflowId` of the failing workflow) |

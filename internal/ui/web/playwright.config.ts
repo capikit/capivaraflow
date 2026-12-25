@@ -48,6 +48,8 @@ export default defineConfig({
 		url: `http://127.0.0.1:${port}/api/v1/health`,
 		reuseExistingServer: false,
 		timeout: 60_000,
+		// Asked to stop, not killed: serve.sh takes its folders away.
+		gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
 		env: {
 			E2E_PORT: String(port),
 			E2E_EMAIL: email,

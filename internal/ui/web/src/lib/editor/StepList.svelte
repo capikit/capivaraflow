@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Plus, Zap, CornerDownRight } from '@lucide/svelte';
+	import { Plus, Zap, CornerDownRight, Hourglass, Loader } from '@lucide/svelte';
 	import StepIcon from '#lib/components/StepIcon.svelte';
 	import { stepColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
 	import { nodeType } from '#lib/session.svelte.js';
@@ -48,7 +48,7 @@
 		{#each ordered as n, i (n.id)}
 			{@const nt = nodeType(n.type)}
 			{@const color = stepColor(nt)}
-			{@const run = ed.live[n.id]?.status ?? ed.runs[n.id]?.status}
+			{@const run = ed.statusOf(n.id)}
 			{@const outs = outputsOf(nt, n)}
 			<li class="min-w-0">
 				{#if nt?.kind === 'trigger'}
@@ -58,6 +58,7 @@
 					class={cn(
 						'relative w-full overflow-hidden rounded-[var(--radius)] border bg-card text-left shadow-[var(--node-shadow)] active:bg-accent',
 						run === 'error' && 'border-destructive',
+						run === 'waiting' && 'border-warning',
 						n.disabled && 'opacity-55'
 					)}
 					onclick={() => (ed.openNode = n.id)}
@@ -67,7 +68,7 @@
 						<span class="w-5 text-[12px] text-muted-foreground tabular-nums">{i + 1}</span>
 						<StepIcon type={nt} node={n} class="size-4 shrink-0" style="color: {color}" />
 						<span class="min-w-0 flex-1 truncate text-[12.5px] font-medium text-muted-foreground">{nt?.displayName ?? n.type}</span>
-						{#if run === 'success'}<span class="size-2.5 rounded-full bg-success"></span>{:else if run === 'error'}<span class="size-2.5 rounded-full bg-destructive"></span>{/if}
+						{#if run === 'success'}<span class="size-2.5 rounded-full bg-success"></span>{:else if run === 'error'}<span class="size-2.5 rounded-full bg-destructive"></span>{:else if run === 'running'}<Loader class="size-3.5 animate-spin text-agent" aria-label={t('status.running')} />{/if}
 					</span>
 					<span class="block px-3 pt-1 pl-10 text-[16px] leading-snug font-semibold">{n.name}</span>
 					<span class="block px-3 pt-0.5 pb-3 pl-10">
@@ -75,6 +76,13 @@
 							<span class="block truncate text-[13.5px] text-muted-foreground">{line}</span>
 						{/each}
 					</span>
+					{#if run === 'waiting'}
+						<span class="flex items-center gap-1.5 border-t bg-warning/10 px-3 py-2 pl-10 text-[13px]">
+							<Hourglass class="size-3.5 shrink-0 text-warning" />
+							<span>{t('status.waiting')}</span>
+							<span class="ml-auto font-medium">{t('Answer')}</span>
+						</span>
+					{/if}
 					{#each outs as port}
 						{@const targets = ed.graph.edges.filter((e) => e.source === n.id && (e.sourcePort || 'main') === port)}
 						{@const label = portLabel(nt, n, port)}

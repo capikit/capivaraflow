@@ -303,7 +303,7 @@ expõe esses eventos via **SSE**, filtrados por workspace e permissão.
 
 | Ferramenta | Função | Risco |
 |---|---|---|
-| `search_node_types` / `get_node_type` | Busca no catálogo, para não pôr centenas de nós no prompt | leitura |
+| `search_node_types` / `get_node_type` | Acha o nó de um produto e lê como os nós são configurados (o prompt traz só uma linha de cada um dos embutidos) | leitura |
 | `get_workflow` | Estado atual do rascunho | leitura |
 | `apply_patch` | Adicionar, remover ou alterar nós e conexões (operações em lote) | edição |
 | `ask_user` | Perguntas estruturadas (múltipla escolha, texto, formulário) renderizadas como card | — |

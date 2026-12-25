@@ -14,6 +14,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
+	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
@@ -29,6 +30,7 @@
 	import { Download } from '@lucide/svelte';
 	import { cn } from '#lib/utils.js';
 	import { anchorOf, useLinks } from './links.js';
+	import { choicesOf } from './choices.js';
 
 	// Draws one block of an app page. Blocks bound to a table ask the server
 	// for their data; it reads only what the block was set up to show.
@@ -154,8 +156,16 @@
 	let values = $state<Record<string, any>>({});
 	let sending = $state(false);
 	let sent = $state('');
+	let missing = $state(''); // the required choice nobody made
 	async function send(e: Event) {
 		e.preventDefault();
+		// The browser itself asks for the other required fields.
+		const f = (p.fields ?? []).find((f: any) => f.type === 'select' && f.required && !values[f.column]);
+		missing = f?.column ?? '';
+		if (f) {
+			document.getElementById(`${block.id}-${f.column}`)?.focus();
+			return;
+		}
 		sending = true;
 		try {
 			const r = await submitForm(slug, block.id, $state.snapshot(values));
@@ -330,7 +340,7 @@
 					<Field.FieldGroup>
 						{#each p.fields ?? [] as f, i (i)}
 							{@const id = `${block.id}-${f.column}`}
-							<Field.Field orientation={f.type === 'boolean' ? 'horizontal' : 'vertical'}>
+							<Field.Field orientation={f.type === 'boolean' ? 'horizontal' : 'vertical'} data-invalid={missing === f.column || undefined}>
 								<Field.FieldLabel for={id}>
 									{f.label || f.column}{#if f.required}<span class="text-destructive">*</span>{/if}
 								</Field.FieldLabel>
@@ -342,6 +352,19 @@
 										checked={!!values[f.column]}
 										onCheckedChange={(v) => (values[f.column] = v)}
 									/>
+								{:else if f.type === 'select'}
+									<OptionSelect
+										{id}
+										value={values[f.column] ?? ''}
+										onValueChange={(v) => {
+											values[f.column] = v;
+											missing = '';
+										}}
+										placeholder={t('form.choose')}
+										aria-invalid={missing === f.column || undefined}
+										options={choicesOf(f.options).map((o) => ({ value: o, label: o }))}
+									/>
+									{#if missing === f.column}<Field.FieldError>{t('form.missing')}</Field.FieldError>{/if}
 								{:else}
 									<Input
 										{id}

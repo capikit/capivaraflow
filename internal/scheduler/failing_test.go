@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,9 +23,16 @@ func (m *failStore) FailureStreak(context.Context, string, string, string) (stor
 	return m.f, m.err
 }
 
-type countRuns struct{ n int }
+type countRuns struct {
+	n    int
+	last *domain.Execution
+}
 
-func (c *countRuns) Submit(context.Context, *domain.Execution) error { c.n++; return nil }
+func (c *countRuns) Submit(_ context.Context, ex *domain.Execution) error {
+	c.n++
+	c.last = ex
+	return nil
+}
 
 func TestPauseAfter(t *testing.T) {
 	for n, want := range map[int]time.Duration{0: 0, 2: 0, 3: 5 * time.Minute, 4: 10 * time.Minute, 6: 40 * time.Minute, 7: time.Hour, 5000: time.Hour} {
@@ -53,7 +61,11 @@ func TestFailingScheduleWaits(t *testing.T) {
 		}
 	}
 	now := time.Now()
+	active[0].Version.Graph.Nodes[0].Params["timezone"] = "Asia/Tokyo"
 	fires("nothing failed", true)
+	if at, _ := runs.last.TriggerData["scheduledFor"].(string); !strings.HasSuffix(at, ":00+09:00") {
+		t.Errorf("the run got %v, not the time on the schedule's clock", runs.last.TriggerData)
+	}
 	m.f = store.Failing{Runs: 2, LastAt: now}
 	fires("two failures", true)
 	if s.NextTry(ctx, "wf") != nil {

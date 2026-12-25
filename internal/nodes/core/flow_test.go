@@ -91,6 +91,16 @@ func TestFormCheck(t *testing.T) {
 	if len(probs) != 0 || item["age"] != 31.5 || item["terms"] != true || item["topic"] != "Support" {
 		t.Fatalf("valid answers: %#v %#v", item, probs)
 	}
+	for typed, want := range map[string]any{"1.234,50": 1234.5, "1,234.50": 1234.5, "12": 12.0, "-3,5": -3.5, "": nil} {
+		if item, probs := f.Check(map[string]any{"your_name": "Ana", "terms": "on", "age": typed}); len(probs) != 0 || item["age"] != want {
+			t.Errorf("%q was read as %v %v", typed, item["age"], probs)
+		}
+	}
+	for _, typed := range []string{"inf", "NaN", "1e400", "12 apples"} { // nothing could keep them
+		if _, probs := f.Check(map[string]any{"your_name": "Ana", "terms": "on", "age": typed}); probs["age"] == "" {
+			t.Errorf("%q passed for a number", typed)
+		}
+	}
 	_, probs = f.Check(map[string]any{"email": "nope", "age": "x", "topic": "Other", "day": "14/12"})
 	for _, k := range []string{"your_name", "email", "age", "topic", "terms", "day"} {
 		if probs[k] == "" {

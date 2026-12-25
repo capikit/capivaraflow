@@ -5,6 +5,7 @@
 	import { Plus, Folder as FolderIcon, FolderOpen, FolderPlus, FolderKanban, MoreHorizontal, Pencil, Trash2, Search, Workflow as WorkflowIcon } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
+	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { ProjectView, Folder, Workflow, WorkflowSummary } from '#lib/types.js';
@@ -51,6 +52,7 @@
 		id;
 		load();
 	});
+	onAssistantChange(load);
 
 	const folders = $derived(view?.folders ?? []);
 	const path = $derived(folderPath(folders, folderId));

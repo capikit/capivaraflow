@@ -82,7 +82,7 @@ const globals: Record<string, { label: string; detail: string }[]> = {
 		{ label: '$node', detail: 'output of another step' },
 		{ label: '$vars', detail: 'workspace variables' },
 		{ label: '$now', detail: 'current time' },
-		{ label: '$h', detail: 'helpers: uuid, sha256, base64, slug, formatDate, addDays' },
+		{ label: '$h', detail: 'helpers: uuid, sha256, base64, slug, formatDate, addDays, startOf' },
 		{ label: 'console.log', detail: 'write to the execution log' }
 	],
 	python: [

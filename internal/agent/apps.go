@@ -8,9 +8,15 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// AppGuide teaches a model how to describe an app; the MCP endpoint uses
-// it too.
-const AppGuide = domain.AppGuide
+// AppGuide teaches a model how to describe an app and how to write a site
+// with it; the MCP endpoint uses it too.
+const AppGuide = domain.AppGuide + `
+
+Writing a site (documentation, a guide, a help centre, a landing page):
+- Write every page, title and menu entry in the language the user writes in, unless they ask for another; the language of the source does not matter.
+- A site with a lot to say has several pages, one per subject, never one page of summaries. Decide the list of pages first. Save the app with its home page: what it is, and a link to every page. Then take one subject at a time: read its source, section by section, and add its page written in full, with the explanations, steps, tables, commands and examples of the source (code goes in fenced blocks). Read only what the next page needs.
+- Write for who reads it: someone who uses the product wants to know what it does and how to do it, not source files, function names or how the code works.
+- "Complete" means that every subject of the source has its page, written from all of its sections. Finish only when every page of the list is saved; then fix what "look" in the last answer points at.`
 
 func (r *run) listApps(map[string]any) (any, error) {
 	list, err := r.a.store.ListApps(r.ctx, r.wsID)
@@ -37,6 +43,8 @@ func (r *run) getApp(in map[string]any) (any, error) {
 	return a, nil
 }
 
+// saveApp creates an app, or changes one: what is left out of an app that
+// exists stays as it is.
 func (r *run) saveApp(in map[string]any) (any, error) {
 	if err := r.blockedInPlan(); err != nil {
 		return nil, err
@@ -47,8 +55,7 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 	if err := json.Unmarshal(b, &a); err != nil {
 		return nil, fmt.Errorf("app: %w (app_guide says how an app is written)", err)
 	}
-	// Replace the app with this id or slug, if there is one.
-	a.WorkspaceID = r.wsID
+	// The app with this id or slug, if there is one.
 	key := a.ID
 	if key == "" {
 		key = a.Slug
@@ -60,15 +67,20 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	a.ProjectID = project
 	r.a.appMu.Lock()
 	defer r.a.appMu.Unlock()
-	action := "app.create"
+	action, was := "app.create", ""
 	if cur, err := r.a.store.App(r.ctx, r.wsID, key); err == nil {
-		a.ID, action = cur.ID, "app.update"
-		if project == "" {
-			a.ProjectID = cur.ProjectID
+		action, was = "app.update", cur.Access
+		id := cur.ID
+		if given, _ := in["app"].(map[string]any); given["pages"] != nil {
+			cur.Pages = nil // a page written now is not mixed with the one there was
 		}
+		if err := json.Unmarshal(b, &cur); err != nil {
+			return nil, fmt.Errorf("app: %w (app_guide says how an app is written)", err)
+		}
+		a = cur
+		a.ID = id
 	} else {
 		// A new app is written by the guide, not from a guess: whoever did
 		// not read it gets it now, once.
@@ -76,10 +88,28 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 			return nil, errors.New("nothing was saved yet: this is how apps are written. Read it, then call save_app again with the app written this way.\n\n" + AppGuide)
 		}
 		a.ID, a.CreatedBy = "", r.user.ID
+		if project == "" { // next to the workflow that fills it
+			project = r.flowProject()
+		}
+	}
+	a.WorkspaceID = r.wsID
+	if project != "" {
+		a.ProjectID = project
+	}
+	closed := false
+	if a.Access == domain.AppPublic && was != domain.AppPublic && !askedPublic(s(in, "publicBecause"), r.personSaid()) {
+		if a.Access, closed = was, true; was == "" {
+			a.Access = domain.AppInternal
+		}
 	}
 	if err := wordless(a.Pages); err != nil {
 		return nil, err
 	}
 	tidyApp(&a)
-	return r.storeApp(a, action)
+	out, err := r.storeApp(a, action)
+	if res, ok := out.(map[string]any); ok && closed {
+		res["note"] = "Saved, but it opens for " + whoOpens(a.Access) + `: opening it to everybody takes the user's own words. If they did ask for that, call save_app again with only {"app": {"slug": "` + s(res, "saved") +
+			`", "access": "public"}, "publicBecause": "their words, copied from their message"}; if not, leave it and tell them who can open it.`
+	}
+	return out, err
 }

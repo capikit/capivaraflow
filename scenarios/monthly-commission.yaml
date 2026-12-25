@@ -1,0 +1,29 @@
+# A sum by period, with a rule that changes in the middle of the conversation.
+scenario: Monthly commission
+ask: |
+  Tenho uma tabela vendas_teste com data, vendedor e valor. Quero todo fim de mês
+  o total de cada vendedor em outra tabela, do maior para o menor, com 5% de
+  comissão calculada.
+then:
+  - "Mudei de ideia: a comissão é 5% até 10 mil e 7% no que passar disso."
+given:
+  # This month and the last one add up to the same: which of them a run closes
+  # is the assistant's choice, adding other months is not. The first day of a
+  # month is the one that gets lost.
+  vendas_teste: |
+    data;vendedor;valor
+    month;Ana;12.000,00
+    month;Ana;3.000,00
+    month;Bruno;980,00
+    month-1;Ana;9.000,00
+    month-1;Ana;6.000,00
+    month-1;Bruno;980,00
+    month-2;Ana;700,00
+    month-2;Bruno;5.400,00
+timeout: 12m
+expect:
+  steps: [trigger.schedule, "table.insert|table.upsert"]
+  runs: 1
+  rows:
+    - [Ana, 15000, 850]
+    - [Bruno, 980, 49]

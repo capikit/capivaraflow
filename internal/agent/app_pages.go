@@ -80,9 +80,10 @@ func (r *run) storeApp(a domain.App, action string) (any, error) {
 	r.docsMu.Lock()
 	r.docsSite = &out
 	r.docsMu.Unlock()
+	r.did.savedApp(out.ID)
 	res := map[string]any{"saved": out.Slug, "id": out.ID, "address": r.a.link("/apps/" + out.ID), "editor": r.a.link("/apps/" + out.ID + "/edit"),
-		"access": out.Access, "pages": pages, "blocks": blocks}
-	if n := appNotes(out); len(n) > 0 {
+		"access": out.Access, "opensFor": whoOpens(out.Access), "pages": pages, "blocks": blocks}
+	if n := append(appNotes(out), r.appTrouble(out)...); len(n) > 0 {
 		res["look"] = n
 	}
 	var left []string

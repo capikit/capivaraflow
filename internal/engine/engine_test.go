@@ -22,6 +22,11 @@ import (
 
 func setup(t *testing.T) (*engine.Engine, *store.Store) {
 	t.Helper()
+	return setupWorkers(t, 2)
+}
+
+func setupWorkers(t *testing.T, workers int) (*engine.Engine, *store.Store) {
+	t.Helper()
 	dir := t.TempDir()
 	st, err := store.Open("sqlite", "file:"+filepath.Join(dir, "t.db")+"?_pragma=journal_mode(WAL)")
 	if err != nil {
@@ -34,7 +39,7 @@ func setup(t *testing.T) (*engine.Engine, *store.Store) {
 	vault := crypto.TestVault()
 	reg := nodes.NewRegistry()
 	reg.Register(core.All()...)
-	eng := engine.New(reg, script.New(time.Second), st, eventbus.New(), vault, nil, engine.Options{Workers: 2},
+	eng := engine.New(reg, script.New(time.Second), st, eventbus.New(), vault, nil, engine.Options{Workers: workers},
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); eng.Stop() })

@@ -42,6 +42,7 @@
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import RowEditor from '#lib/data/RowEditor.svelte';
 	import { show } from '#lib/data/format.js';
+	import { timezone } from '#lib/data/days.js';
 	import type { ColumnType, DataColumn, DataRow, DataTable, Folder, ProjectSummary, ProjectView } from '#lib/types.js';
 	import PlacePicker from '#lib/workspace/PlacePicker.svelte';
 	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
@@ -386,17 +387,17 @@
 
 	// CSV
 	let fileInput = $state<HTMLInputElement>();
-	async function importCSV(e: Event) {
-		const f = (e.currentTarget as HTMLInputElement).files?.[0];
+	async function importCSV() {
+		const f = fileInput?.files?.[0];
 		if (!f || !current) return;
-		const res = await fetch('/api/v1' + wsPath(`/tables/${current.name}/import`), {
+		const res = await fetch('/api/v1' + wsPath(`/tables/${current.name}/import?tz=${encodeURIComponent(timezone())}`), {
 			method: 'POST',
 			credentials: 'same-origin',
 			headers: { 'Content-Type': 'text/csv', 'X-Requested-With': 'capivaraflow' },
 			body: f
 		});
 		const data = await res.json().catch(() => ({}));
-		(e.currentTarget as HTMLInputElement).value = '';
+		if (fileInput) fileInput.value = ''; // the same file may be chosen again
 		if (!res.ok) return toast.error(data?.error?.message ?? res.statusText);
 		toast.success(t('{n} rows imported', { n: data.imported }));
 		await reload();

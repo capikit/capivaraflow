@@ -72,6 +72,7 @@ type fixture struct {
 	ws   domain.Workspace
 	wf   *domain.Workflow
 	conv domain.Conversation
+	mode domain.AgentMode // of the messages converse sends; "" is auto
 }
 
 func setup(t *testing.T) *fixture {
@@ -129,7 +130,7 @@ func TestAgentBuildsAndTestsWorkflow(t *testing.T) {
 					"params": map[string]any{"fields": []any{map[string]any{"name": "msg", "value": "hi {{ 1 + 1 }}"}}}},
 				map[string]any{"op": "connect", "source": "start", "target": "set"},
 			}}),
-			call("c3", "set_workflow_info", map[string]any{"name": "Greeter"}),
+			call("c3", "set_workflow_info", map[string]any{"name": "Greeter", "renameAsked": true}),
 		}},
 		{Role: "assistant", Parts: []llm.Part{call("c4", "run_workflow", map[string]any{})}},
 		{Role: "assistant", Parts: []llm.Part{call("c5", "apply_patch", map[string]any{"summary": "bad", "operations": []any{

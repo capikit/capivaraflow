@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -303,6 +304,17 @@ func TestDatetime(t *testing.T) {
 		{"convert", map[string]any{"operation": "convert", "value": "2026-07-01T12:00:00Z", "toTimezone": "Europe/Lisbon", "format": "iso"}, "date", "2026-07-01T13:00:00+01:00"},
 		{"extract weekday", map[string]any{"operation": "extract", "value": "2026-03-01", "part": "weekday"}, "weekday", 7},
 		{"extract month name to field", map[string]any{"operation": "extract", "value": "2026-03-01", "part": "monthName", "output": "m"}, "m", "March"},
+		// A day with no time, as a table hands it over, is that day on every
+		// clock; asked for its hour it is a moment.
+		{"day in a time zone", map[string]any{"operation": "format", "value": "2026-12-01T00:00:00Z", "timezone": "America/Sao_Paulo", "format": "date"}, "date", "2026-12-01"},
+		{"day in a pattern", map[string]any{"operation": "format", "value": "2026-12-01T00:00:00Z", "timezone": "America/Sao_Paulo", "format": "custom", "pattern": "DD/MM/YYYY"}, "date", "01/12/2026"},
+		{"its month", map[string]any{"operation": "extract", "value": "2026-12-01T00:00:00Z", "timezone": "America/Sao_Paulo", "part": "month"}, "month", 12},
+		{"days after it", map[string]any{"operation": "add", "value": "2026-12-01T00:00:00Z", "amount": 30, "unit": "days", "timezone": "America/Sao_Paulo", "format": "date"}, "date", "2026-12-31"},
+		{"where its month begins", map[string]any{"operation": "startOf", "value": "2026-12-01T00:00:00Z", "period": "month", "timezone": "America/Sao_Paulo"}, "date", "2026-12-01T00:00:00-03:00"},
+		{"its hour", map[string]any{"operation": "extract", "value": "2026-12-01T00:00:00Z", "timezone": "America/Sao_Paulo", "part": "hour"}, "hour", 21},
+		{"with a time", map[string]any{"operation": "format", "value": "2026-12-01T00:00:00Z", "timezone": "America/Sao_Paulo", "format": "datetime"}, "date", "2026-11-30 21:00:00"},
+		{"an hour in a pattern", map[string]any{"operation": "format", "value": "2026-12-01T00:00:00Z", "timezone": "America/Sao_Paulo", "format": "custom", "pattern": "DD/MM HH:mm"}, "date", "30/11 21:00"},
+		{"moved to another clock", map[string]any{"operation": "convert", "value": "2026-12-01T00:00:00Z", "toTimezone": "America/Sao_Paulo"}, "date", "2026-11-30T21:00:00-03:00"},
 		{"rfc1123 input", map[string]any{"operation": "format", "value": "Sun, 01 Mar 2026 14:30:00 +0000", "format": "date"}, "date", "2026-03-01"},
 	}
 	for _, tc := range cases {
@@ -326,6 +338,45 @@ func TestDatetime(t *testing.T) {
 			t.Errorf("%v: expected an error", p)
 		}
 	}
+}
+
+// A schedule hands over the moment on its own clock, and a test of the
+// workflow gets the same fields a real run gets.
+func TestScheduleItem(t *testing.T) {
+	at := time.Date(2026, 12, 2, 0, 0, 30, 0, time.UTC) // 9 in the evening of the 1st in São Paulo
+	eq(t, "on its clock", ScheduleItem(at, "America/Sao_Paulo")["scheduledFor"], "2026-12-01T21:00:00-03:00")
+	eq(t, "its second", ScheduleItem(at, "America/Sao_Paulo")["timestamp"], "2026-12-01T21:00:30-03:00")
+	eq(t, "no time zone", ScheduleItem(at, "")["scheduledFor"], "2026-12-02T00:00:00Z")
+	eq(t, "a time zone nobody knows", ScheduleItem(at, "Mars/Base")["scheduledFor"], "2026-12-02T00:00:00Z")
+	got := run(t, "trigger.schedule", map[string]any{"timezone": "Asia/Tokyo"}, domain.Item{})["main"][0]
+	if s, _ := got["scheduledFor"].(string); !strings.HasSuffix(s, ":00+09:00") || got["timestamp"] == nil {
+		t.Errorf("a test got %v", got)
+	}
+	given := run(t, "trigger.schedule", nil, domain.Item{"scheduledFor": "2026-12-01T21:00:00-03:00"})["main"][0]
+	eq(t, "what the schedule wrote", given["scheduledFor"], "2026-12-01T21:00:00-03:00")
+}
+
+// A spreadsheet of any country is read without a word about how it is
+// written, in text and in a file.
+func TestCSVFindsItsSeparator(t *testing.T) {
+	brazil := "\ufeffvendedor;valor;nota\nAna;1.234,50;7\nBruno;980;sem nota\n;;NaN\n"
+	want := []domain.Item{
+		{"vendedor": "Ana", "valor": 1234.5, "nota": 7.0},
+		{"vendedor": "Bruno", "valor": 980.0, "nota": "sem nota"},
+		{"vendedor": "", "valor": "", "nota": "NaN"},
+	}
+	got := run(t, "core.csv", map[string]any{"parseNumbers": true}, domain.Item{"data": brazil})["main"]
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("text: %v", got)
+	}
+	file := domain.Item{"file": map[string]any{"fileName": "v.csv", "mimeType": "text/csv", "data": base64.StdEncoding.EncodeToString([]byte(brazil))}}
+	if got = run(t, "core.fileRead", map[string]any{"as": "csv", "parseNumbers": true}, file)["main"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("file: %v", got)
+	}
+	// Set by hand it is that one, and what is not asked for stays text.
+	got = run(t, "core.csv", map[string]any{"delimiter": ","}, domain.Item{"data": "a;b\n1,5;2\n"})["main"]
+	eq(t, "by hand", got[0], domain.Item{"a;b": "1", "column2": "5;2"})
+	eq(t, "written with commas", run(t, "core.csv", map[string]any{"operation": "build"}, domain.Item{"a": 1, "b": "x"})["main"][0]["csv"], "a,b\n1,x\n")
 }
 
 func TestCrypto(t *testing.T) {
@@ -535,6 +586,15 @@ func TestFiles(t *testing.T) {
 
 func TestHelpers(t *testing.T) {
 	eq(t, "layout", goLayout("DD/MM/YYYY HH:mm:ss.SSS [at] Z"), "02/01/2006 15:04:05.000 at -07:00")
+	when := time.Date(2026, 12, 25, 21, 7, 5, 42e6, time.UTC)
+	for pattern, want := range map[string]string{
+		"YYYY-MM-01":                    "2026-12-01", // the first day of the month: digits are not tokens
+		"[Day 2 of] MMMM":               "Day 2 of December",
+		"dddd, D MMM YY, h:mm a (Z)":    "Friday, 25 Dec 26, 9:07 pm (+00:00)",
+		"HH:mm:ss.SSS [and] SSS, DDDD.": "21:07:05.042 and 042, 359.",
+	} {
+		eq(t, pattern, formatPattern(when, pattern), want)
+	}
 	m := map[string]any{"a": map[string]any{"b": 1}}
 	if !DeletePath(m, "a.b") || DeletePath(m, "a.b") || DeletePath(m, "x.y") {
 		t.Error("DeletePath")

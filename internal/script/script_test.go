@@ -2,6 +2,7 @@ package script
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -28,6 +29,46 @@ func TestTemplate(t *testing.T) {
 		if got != want {
 			t.Errorf("%s = %#v (%T), want %#v", tpl, got, got, want)
 		}
+	}
+}
+
+// What is not a token of a date pattern stays as written, and a date can be
+// told on the clock of a time zone: at night "today" is not the same day
+// everywhere.
+func TestFormatDate(t *testing.T) {
+	env := &Env{JSON: map[string]any{"at": "2026-12-26T01:30:00Z"}}
+	for expr, want := range map[string]string{
+		`{{ $h.formatDate($json.at, "YYYY-MM-01") }}`:                                      "2026-12-01",
+		`{{ $h.formatDate($json.at, "DD/MM/YYYY HH:mm:ss") }}`:                             "26/12/2026 01:30:00",
+		`{{ $h.formatDate($json.at, "DD/MM 1 Jan HH:mm", "America/Sao_Paulo") }}`:          "25/12 1 Jan 22:30",
+		`{{ $h.formatDate($h.addDays($json.at, -7), "YYYY-MM-DD", "America/Sao_Paulo") }}`: "2026-12-18",
+		`{{ $h.startOf($json.at, "day", "America/Sao_Paulo") }}`:                           "2026-12-25T00:00:00-03:00",
+		`{{ $h.startOf($json.at, "week") }}`:                                               "2026-12-21T00:00:00Z",
+		`{{ $h.startOf("2026-12-27", "week") }}`:                                           "2026-12-21T00:00:00Z",
+		`{{ $h.startOf($json.at, "month", "UTC") }}`:                                       "2026-12-01T00:00:00Z",
+		`{{ $h.startOf($json.at, "year") }}`:                                               "2026-01-01T00:00:00Z",
+		// A day with no time, as people type it or as a table hands it over,
+		// is that day in every time zone.
+		`{{ $h.formatDate("2026-12-01", "DD/MM/YYYY", "America/Sao_Paulo") }}`:        "01/12/2026",
+		`{{ $h.formatDate("2026-12-01T00:00:00Z", "YYYY-MM", "America/Sao_Paulo") }}`: "2026-12",
+		`{{ $h.formatDate(new Date("2026-12-01"), "DD/MM", "America/Sao_Paulo") }}`:   "01/12",
+		`{{ $h.startOf("2026-12-01T00:00:00Z", "month", "America/Sao_Paulo") }}`:      "2026-12-01T00:00:00-03:00",
+		`{{ $h.startOf("2026-12-01T00:00:00Z", "day", "Asia/Tokyo") }}`:               "2026-12-01T00:00:00+09:00",
+		// Asked for its hour, or written with another offset or as a number, it
+		// is a moment.
+		`{{ $h.formatDate("2026-12-01T00:00:00Z", "DD/MM HH:mm", "America/Sao_Paulo") }}`: "30/11 21:00",
+		`{{ $h.formatDate("2026-12-01T21:00:00-03:00", "DD/MM", "America/Sao_Paulo") }}`:  "01/12",
+		`{{ $h.formatDate(Date.UTC(2026, 11, 1), "DD/MM", "America/Sao_Paulo") }}`:        "30/11",
+	} {
+		if got, err := New(time.Second).Template(context.Background(), expr, env); err != nil || got != want {
+			t.Errorf("%s = %v %v, want %s", expr, got, err, want)
+		}
+	}
+	if _, err := New(time.Second).Template(context.Background(), `{{ $h.formatDate($now, "DD", "Nowhere") }}`, env); err == nil || !strings.Contains(err.Error(), "America/Sao_Paulo") {
+		t.Errorf("err = %v", err)
+	}
+	if _, err := New(time.Second).Template(context.Background(), `{{ $h.startOf($now, "quarter") }}`, env); err == nil || !strings.Contains(err.Error(), "day, week, month or year") {
+		t.Errorf("err = %v", err)
 	}
 }
 

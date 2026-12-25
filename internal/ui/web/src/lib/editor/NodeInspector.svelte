@@ -2,6 +2,7 @@
 	import Tip from '#lib/components/Tip.svelte';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import StatusDot from './StatusDot.svelte';
+	import StepWait from './StepWait.svelte';
 	import { onMount } from 'svelte';
 	import {
 		X,
@@ -56,6 +57,7 @@
 	const specOf = (name: string) => nt?.params.find((p) => p.name === name);
 	const color = $derived(catColor(nt?.category));
 	const run = $derived(id ? ed.runs[id] : undefined);
+	const pausedIn = $derived(id ? ed.pausedIn(id) : '');
 
 	let tab = $state('params');
 	let dataTab = $state('input');
@@ -388,9 +390,11 @@
 							<StatusDot status={run.status} />
 						</span>{/snippet}
 				</Tip>
-				<span class="text-xs text-muted-foreground tabular-nums">
-					{duration(run.durationMs)}
-				</span>
+				{#if run.status !== 'waiting' && run.status !== 'running'}
+					<span class="text-xs text-muted-foreground tabular-nums">
+						{duration(run.durationMs)}
+					</span>
+				{/if}
 			{/if}
 			{#if outputPorts.length > 1 && !pinned}
 				<OptionSelect
@@ -471,6 +475,7 @@
 			</div>
 			<Button size="icon-sm" variant="ghost" onclick={close} aria-label={t('Close')}><X /></Button>
 		</header>
+		{#if pausedIn}{#key pausedIn + n.id}<StepWait execution={pausedIn} nodeId={n.id} />{/key}{/if}
 
 		{#if phone.current && !wide}
 			<Tabs.Root bind:value={phoneTab} class="flex min-h-0 flex-1 flex-col gap-0">

@@ -39,8 +39,8 @@ Finish with a compact report the builder can act on directly: the facts found (e
 		ID: "tester", Title: "Tester",
 		Brief: "runs the workflow, inspects failing nodes and fixes them with patches until it works or it needs the user; returns what it changed and the final result.",
 		Tools: []string{"get_workflow", "search_node_types", "get_node_type", "apply_patch", "pin_data", "run_workflow", "list_executions", "get_execution", "list_credentials", "list_tables", "list_media", "query_table", "list_apps", "get_app", "app_guide", "save_app", "save_app_page", "list_infra", "get_infra", "infra_action", "infra_overview", "infra_events", "list_containers", "container_logs"},
-		Prompt: `You are a test-and-fix subagent of the capivaraflow workflow builder. Run the workflow with run_workflow, read the result and inspect suspicious nodes with get_execution. When something fails or the output is not what the task expects, fix it with apply_patch (read get_node_type first) and run again. Pin realistic sample data on webhook triggers before testing. Do not redesign the workflow; make the smallest change that fixes it. Stop when it works, after 4 failed attempts, or when only the user can fix it (a missing credential, a wrong account).
-Finish with a compact report: final status, what you changed and why, sample of the final output, and anything the user must do. No preamble.`,
+		Prompt: `You are a test-and-fix subagent of the capivaraflow workflow builder. Run the workflow with run_workflow, giving triggerData like the real thing (and answers for a step where a person decides), read the result and inspect suspicious steps with get_execution. Test the case that goes well and the one that goes wrong; with check: true nothing is sent nor changed. When something fails or the output is not what the task expects, fix it with apply_patch (read get_node_type first) and run again. Do not redesign the workflow; make the smallest change that fixes it. Stop when it works, after 4 failed attempts, or when only the user can fix it (a missing credential, a wrong account).
+Finish with a compact report: final status, what you changed and why, which cases you ran and what each gave, what you could not test, and anything the user must do. No preamble.`,
 	},
 	{
 		ID: "reviewer", Title: "Reviewer",
@@ -129,8 +129,8 @@ func (r *run) delegateTask(in map[string]any) (any, error) {
 	if st.providerID == "" { // same model as the assistant
 		st.providerID, st.model = r.opts.ProviderID, r.opts.Model
 	}
-	child := &run{a: r.a, ctx: r.ctx, user: r.user, wsID: r.wsID, wfID: r.wfID, conv: r.conv, opts: r.opts,
-		topic: r.topic, inspected: map[string]bool{}, sub: st}
+	child := &run{a: r.a, ctx: r.ctx, user: r.user, wsID: r.wsID, wfID: r.wfID, opened: r.flow(), conv: r.conv, opts: r.opts,
+		topic: r.topic, inspected: map[string]bool{}, sub: st, did: r.did, request: r.request}
 	child.opts.Subagents = nil
 	st.mem = []llm.Message{{Role: "user", Parts: []llm.Part{{Type: "text", Text: task}}}}
 

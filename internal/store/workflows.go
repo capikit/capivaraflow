@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -103,6 +105,21 @@ func (s *Store) Workflow(ctx context.Context, workspaceID, id string) (domain.Wo
 	return r.toDomain(), notFound(err)
 }
 
+// WorkflowNames are the names of a workspace's workflows.
+func (s *Store) WorkflowNames(ctx context.Context, workspaceID string) (domain.Names, error) {
+	return workflowNames(ctx, s.rd, workspaceID)
+}
+
+func workflowNames(ctx context.Context, db bun.IDB, workspaceID string) (domain.Names, error) {
+	var rows []workflowRow
+	names := domain.Names{What: "workflow"}
+	err := db.NewSelect().Model(&rows).Column("id", "name").Where("workspace_id = ?", workspaceID).Scan(ctx)
+	for _, r := range rows {
+		names.Add(r.ID, r.Name)
+	}
+	return names, err
+}
+
 // ListWorkflows returns workflows of a workspace with their last run.
 // A non-empty projectID limits the list to that project.
 func (s *Store) ListWorkflows(ctx context.Context, workspaceID, projectID string) ([]WorkflowSummary, error) {
@@ -118,13 +135,18 @@ func (s *Store) ListWorkflows(ctx context.Context, workspaceID, projectID string
 	for _, r := range rows {
 		sum := WorkflowSummary{ID: r.ID, ProjectID: r.ProjectID, FolderID: r.FolderID, Name: r.Name, Description: r.Description, Active: r.Active,
 			PublishedVersionID: r.PublishedVersionID, NodeCount: len(r.Graph.Nodes), UpdatedAt: r.UpdatedAt, NodeTypes: []string{}}
-		seen := map[string]bool{}
+		// What starts it comes first: that says what may call it.
+		triggers, steps := []string{}, []string{}
 		for _, n := range r.Graph.Nodes {
-			if !seen[n.Type] && len(sum.NodeTypes) < 6 {
-				seen[n.Type] = true
-				sum.NodeTypes = append(sum.NodeTypes, n.Type)
+			if list := &steps; !slices.Contains(append(triggers, steps...), n.Type) {
+				if strings.HasPrefix(n.Type, "trigger.") {
+					list = &triggers
+				}
+				*list = append(*list, n.Type)
 			}
 		}
+		sum.NodeTypes = append(triggers, steps...)
+		sum.NodeTypes = sum.NodeTypes[:min(len(sum.NodeTypes), 6)]
 		var last executionRow
 		if err := s.rd.NewSelect().Model(&last).Column("status", "created_at").Where("workflow_id = ?", r.ID).
 			Order("created_at DESC").Limit(1).Scan(ctx); err == nil {

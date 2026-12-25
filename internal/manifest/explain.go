@@ -3,6 +3,8 @@ package manifest
 import (
 	"bytes"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -194,7 +196,11 @@ func ExplainType(d nodes.Descriptor) string {
 		fmt.Fprintf(&b, "Inputs: %s\n", strings.Join(d.Inputs, ", "))
 	}
 	if len(d.Credentials) > 0 {
-		fmt.Fprintf(&b, "Connection: %s\n", strings.Join(d.Credentials, " or "))
+		how := ""
+		if d.CredentialOptional {
+			how = " (optional)"
+		}
+		fmt.Fprintf(&b, "Connection%s: %s\n", how, strings.Join(d.Credentials, " or "))
 	}
 	if d.Risk != "" {
 		fmt.Fprintf(&b, "Risk: %s\n", d.Risk)
@@ -313,8 +319,13 @@ func writeParams(b *strings.Builder, ps []nodes.ParamSpec, indent string) {
 		if p.Type == nodes.TKeyValue {
 			fmt.Fprintf(b, "%s    pairs: a map {name: value}, or a list of {name, value}\n", indent)
 		}
-		for k, vs := range p.ShowIf {
-			fmt.Fprintf(b, "%s    only when %s is %s\n", indent, k, strings.Join(vs, " or "))
+		for _, k := range slices.Sorted(maps.Keys(p.ShowIf)) {
+			vs := p.ShowIf[k]
+			line := fmt.Sprintf("only when %s is %s", k, strings.Join(vs, " or "))
+			if len(vs) == 1 && p.Default == nil {
+				line += " (writing it makes that choice)"
+			}
+			b.WriteString(wrap(line, 76-len(indent), indent+"    ") + "\n")
 		}
 		if len(p.Fields) > 0 {
 			fmt.Fprintf(b, "%s    a list of entries with:\n", indent)

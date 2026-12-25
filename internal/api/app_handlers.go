@@ -14,6 +14,7 @@ import (
 
 	"capivaraflow/internal/auth"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes/core"
 	"capivaraflow/internal/userdata"
 )
 
@@ -343,8 +344,8 @@ func pageFilters(r *http.Request, st *userdata.Store, ws string, page domain.App
 		}
 		switch f.Kind {
 		case "period":
-			if from, ok := periodStart(v, time.Now()); ok && typ == userdata.Date {
-				out = append(out, userdata.Filter{Column: f.Column, Op: "gte", Value: from.UTC().Format(time.RFC3339)})
+			if from, ok := periodStart(v, visitorNow(r)); ok && typ == userdata.Date {
+				out = append(out, userdata.Filter{Column: f.Column, Op: "gte", Value: from.Format(time.RFC3339)})
 			}
 		case "select":
 			if len(f.Options) > 0 && !slices.Contains(f.Options, v) {
@@ -359,6 +360,19 @@ func pageFilters(r *http.Request, st *userdata.Store, ws string, page domain.App
 		}
 	}
 	return out
+}
+
+// visitorNow is the time on the clock of whoever looks at the page, whose
+// browser says its time zone (?tz=): their day may have begun hours before or
+// after the server's. Without one it is the server's clock.
+func visitorNow(r *http.Request) time.Time {
+	now := time.Now()
+	if tz := r.URL.Query().Get("tz"); tz != "" && len(tz) <= 64 {
+		if loc, err := time.LoadLocation(tz); err == nil {
+			return now.In(loc)
+		}
+	}
+	return now
 }
 
 // periodStart is where a period filter's value begins ("all" has no start).
@@ -618,6 +632,10 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid", fmt.Sprintf("fill in %s", f.Label))
 			return
 		}
+		if !empty && f.Type == "select" && !slices.Contains(f.Options, fmt.Sprint(v)) {
+			writeError(w, http.StatusBadRequest, "invalid", fmt.Sprintf("choose one of the answers of %s", f.Label))
+			return
+		}
 		if !empty {
 			values[f.Column] = v
 		}
@@ -637,7 +655,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rows := []map[string]any{values}
-		if _, err := st.EnsureTable(r.Context(), a.WorkspaceID, table, rows, true, true); err != nil {
+		if _, err := st.EnsureTableAt(r.Context(), a.WorkspaceID, table, rows, true, true, userdata.Place{ProjectID: a.ProjectID}); err != nil {
 			s.tableFail(w, r, err)
 			return
 		}
@@ -726,6 +744,10 @@ type formField struct {
 	Label    string `json:"label"`
 	Type     string `json:"type"`
 	Required bool   `json:"required"`
+	// Choices are the answers of a "select" field: a list, or text with one
+	// per line. Options are those answers, read.
+	Choices any      `json:"options"`
+	Options []string `json:"-"`
 }
 
 func formFields(p map[string]any) []formField {
@@ -735,6 +757,7 @@ func formFields(p map[string]any) []formField {
 	out := fs[:0]
 	for _, f := range fs {
 		if userdata.ValidName(f.Column) == nil {
+			f.Options = core.Choices(f.Choices)
 			if f.Label == "" {
 				f.Label = f.Column
 			}

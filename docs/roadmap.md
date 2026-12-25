@@ -59,10 +59,12 @@ to match it are not.
    as a container of the `system` workspace on the built-in engine, and subagents and
    summaries on the role's side.
 3. *(Done 2026-12-22: `routes.own_port`.)* The two planes: the management port apart from the domains.
-4. A dependable assistant, measured on three real scenarios of the owner's on every
-   release. *Done so far (2026-12-22):* the measure itself (`scenarios/`, `capi workflow
-   assistant check`). *Left:* the first measurement with the model the owner uses (it
-   needs a provider on a test server), then fixing what it shows.
+4. A dependable assistant, measured on real requests on every release. *Done so far
+   (2026-12-25):* the measure (`scenarios/`, `capi workflow assistant check`), which uses
+   what was built instead of only looking at it; seven requests measured with a hosted
+   model, and what they showed fixed: the assistant looks over its work before it ends,
+   tests each way a run can go, and builds workflows from any screen. *Left:* the same
+   round on every release, with the model people use.
 5. Workers as their own role. *Done so far (2026-12-22):* `roles.worker: process`, the
    steps that only compute in a process the server starts. *Left:* steps of modules,
    and the role as a container of the `system` workspace.

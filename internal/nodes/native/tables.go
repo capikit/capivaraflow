@@ -2,6 +2,9 @@ package native
 
 import (
 	"errors"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"capivaraflow/internal/domain"
@@ -17,6 +20,7 @@ var filterOps = []nodes.Option{
 	{Value: "gt", Label: "greater than"}, {Value: "gte", Label: "at least"},
 	{Value: "lt", Label: "less than"}, {Value: "lte", Label: "at most"},
 	{Value: "contains", Label: "contains"}, {Value: "startsWith", Label: "starts with"},
+	{Value: "in", Label: "is one of"},
 	{Value: "empty", Label: "is empty"}, {Value: "notEmpty", Label: "is not empty"},
 }
 
@@ -50,6 +54,20 @@ func tablesOf(c nodes.Context) (*userdata.Store, string, error) {
 	return s, name, nil
 }
 
+// rowOf is a row of these fields, under names columns can have. Two fields
+// that would share a column are an error: one of them would be lost.
+func rowOf(fields map[string]any) (map[string]any, error) {
+	r, from := make(map[string]any, len(fields)), map[string]string{}
+	for _, k := range slices.Sorted(maps.Keys(fields)) {
+		col := userdata.ColumnFor(k)
+		if other, taken := from[col]; taken {
+			return nil, fmt.Errorf("the fields %q and %q would both be the column %q: choose the columns in \"values\"", other, k, col)
+		}
+		from[col], r[col] = k, fields[k]
+	}
+	return r, nil
+}
+
 // rowsFrom builds one row per input item: the mapped columns, or the whole item.
 func rowsFrom(c nodes.Context) ([]map[string]any, error) {
 	in := c.Input()
@@ -62,28 +80,39 @@ func rowsFrom(c nodes.Context) ([]map[string]any, error) {
 	}
 	out := make([]map[string]any, 0, len(in))
 	for i, it := range in {
-		if !mapped {
-			r := map[string]any{}
-			for k, v := range it {
-				r[k] = v
+		fields := map[string]any(it)
+		if mapped {
+			var err error
+			if fields, err = valuesOf(c, i); err != nil {
+				return nil, err
 			}
-			out = append(out, r)
-			continue
 		}
-		list, err := collection(c, "values", i)
+		r, err := rowOf(fields)
 		if err != nil {
 			return nil, err
-		}
-		r := map[string]any{}
-		for _, kv := range list {
-			if k := strings.TrimSpace(str(kv["name"])); k != "" {
-				r[k] = kv["value"]
-			}
 		}
 		out = append(out, r)
 	}
 	return out, nil
 }
+
+// valuesOf are the columns the step sets and their values for an item.
+func valuesOf(c nodes.Context, i int) (map[string]any, error) {
+	list, err := collection(c, "values", i)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{}
+	for _, kv := range list {
+		if k := strings.TrimSpace(str(kv["name"])); k != "" {
+			out[k] = kv["value"]
+		}
+	}
+	return out, nil
+}
+
+// columnParam is the column a setting names.
+func columnParam(c nodes.Context, name string) string { return userdata.ColumnFor(str(c.Raw(name))) }
 
 func filtersFrom(c nodes.Context, i int) ([]userdata.Filter, error) {
 	list, err := collection(c, "filters", i)
@@ -100,7 +129,17 @@ func filtersFrom(c nodes.Context, i int) ([]userdata.Filter, error) {
 		if op == "" {
 			op = "eq"
 		}
-		out = append(out, userdata.Filter{Column: col, Op: op, Value: f["value"]})
+		v := f["value"]
+		if s, ok := v.(string); ok && op == "in" { // typed as "new, paid"
+			list := []any{}
+			for _, x := range strings.Split(s, ",") {
+				if x = strings.TrimSpace(x); x != "" {
+					list = append(list, x)
+				}
+			}
+			v = list
+		}
+		out = append(out, userdata.Filter{Column: userdata.ColumnFor(col), Op: op, Value: v})
 	}
 	return out, nil
 }
@@ -122,7 +161,7 @@ func tableInsert() nodes.Node {
 			{Name: "addColumns", Advanced: true, Label: "Add missing columns", Type: nodes.TBoolean, Default: true, NoExpr: true,
 				Description: "New fields become columns, typed from their values."},
 		},
-		AgentHints: `Stores data between runs, for apps and later steps. Each input item becomes a row; with "values" empty the item's fields are the columns. Outputs the stored rows (with id, created_at, updated_at). Use table.upsert to keep one row per key instead of adding a row every run. Example: {"table":"rates","values":[{"name":"dolar","value":"{{ $json.USDBRL.bid }}"}]} (values are expressions inside {{ }}; without the braces the text is stored as is).`,
+		AgentHints: `Stores data between runs, for apps and later steps. Each input item becomes a row; with "values" empty the item's fields are the columns (a name a column cannot have is adapted: submittedAt is submittedat). Outputs the stored rows (with id, created_at, updated_at). Use table.upsert to keep one row per key instead of adding a row every run. Example: {"table":"rates","values":[{"name":"dolar","value":"{{ $json.USDBRL.bid }}"}]} (values are expressions inside {{ }}; without the braces the text is stored as is).`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		s, name, err := tablesOf(c)
 		if err != nil {
@@ -165,12 +204,15 @@ func tableUpsert() nodes.Node {
 		}
 		var key []string
 		for _, k := range strings.Split(str(c.Raw("key")), ",") {
-			if k = strings.TrimSpace(k); k != "" {
+			if k = userdata.ColumnFor(k); k != "" {
 				key = append(key, k)
 			}
 		}
 		rows, err := rowsFrom(c)
 		if err != nil {
+			return nil, err
+		}
+		if err := userdata.CheckKey(key, rows); err != nil {
 			return nil, err
 		}
 		create, _ := c.Bool("createTable", 0)
@@ -213,7 +255,7 @@ func tableQuery() nodes.Node {
 				Options:     []nodes.Option{{Value: "items", Label: "One item per row"}, {Value: "list", Label: "One item with the list"}},
 				Description: "With one item per row, the steps after this one do not run when no row is found. The list always gives one item, also when it is empty."},
 		},
-		AgentHints: `With output "list" the step always gives ONE item {"rows":[...],"count":n}, also when nothing matches: use it when the next steps must run even with no row (a chat history that may be empty: {{ $json.rows.map(r => r.role + ": " + r.content).join("\n") }}). Otherwise: Outputs one item per row (operation rows), and with no row the steps after it do not run; or {"value"} / one {"group","value"} per group for count/sum/avg/min/max. Filter values may use expressions. Runs once (perItem off, the default) or once per input item (perItem on, e.g. a lookup per item).`,
+		AgentHints: `With output "list" the step always gives ONE item {"rows":[...],"count":n}, also when nothing matches: use it when the next steps must run even with no row (a chat history that may be empty: {{ $json.rows.map(r => r.role + ": " + r.content).join("\n") }}). Otherwise: Outputs one item per row (operation rows), and with no row the steps after it do not run; or {"value"} / one {"group","value"} per group for count/sum/avg/min/max. Filter values may use expressions. For a period, filter the date: the last 7 days {"column":"created_at","op":"gte","value":"{{ $h.addDays($now, -7) }}"}; today, this week or this month {"column":"created_at","op":"gte","value":"{{ $h.startOf($now, \"month\", \"America/Sao_Paulo\") }}"} (day | week | month | year, the user's time zone). Runs once (perItem off, the default) or once per input item (perItem on, e.g. a lookup per item).`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		s, name, err := tablesOf(c)
 		if err != nil {
@@ -230,7 +272,7 @@ func tableQuery() nodes.Node {
 				return nil, err
 			}
 			if op != "rows" {
-				res, err := s.Aggregate(c.Ctx(), c.WorkspaceID(), name, op, str(c.Raw("column")), str(c.Raw("groupBy")), where)
+				res, err := s.Aggregate(c.Ctx(), c.WorkspaceID(), name, op, columnParam(c, "column"), columnParam(c, "groupBy"), where)
 				if err != nil {
 					return nil, err
 				}
@@ -241,7 +283,7 @@ func tableQuery() nodes.Node {
 				return items, nil
 			}
 			q := userdata.Query{Where: where, Limit: intParam(c, "limit", 100)}
-			if col := str(c.Raw("sort")); col != "" {
+			if col := columnParam(c, "sort"); col != "" {
 				desc, _ := c.Bool("desc", i)
 				q.Sort = []userdata.Sort{{Column: col, Desc: desc}}
 			}
@@ -290,15 +332,13 @@ func tableUpdate() nodes.Node {
 			if err != nil {
 				return nil, err
 			}
-			list, err := collection(c, "values", i)
+			fields, err := valuesOf(c, i)
 			if err != nil {
 				return nil, err
 			}
-			vals := map[string]any{}
-			for _, kv := range list {
-				if k := strings.TrimSpace(str(kv["name"])); k != "" {
-					vals[k] = kv["value"]
-				}
+			vals, err := rowOf(fields)
+			if err != nil {
+				return nil, err
 			}
 			n, err := s.UpdateWhere(c.Ctx(), c.WorkspaceID(), name, where, vals)
 			if err != nil {

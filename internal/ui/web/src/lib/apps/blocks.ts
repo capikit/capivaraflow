@@ -321,9 +321,11 @@ export const BLOCKS: BlockKind[] = [
 							{ value: 'email', label: 'Email' },
 							{ value: 'number', label: 'Number' },
 							{ value: 'date', label: 'Date' },
-							{ value: 'boolean', label: 'Yes or no' }
+							{ value: 'boolean', label: 'Yes or no' },
+							{ value: 'select', label: 'Choice' }
 						]
 					},
+					{ name: 'options', label: 'Choices (one per line)', type: 'string', multiline: true, showIf: { type: ['select'] } },
 					{ name: 'required', label: 'Required', type: 'boolean' }
 				]
 			},

@@ -59,8 +59,8 @@ class Dock {
 	editor = $state<{ chat: Chat; workflowId: string } | null>(null);
 	// The workspace assistant's conversation, made the first time it is shown.
 	workspace = $state<{ ws: string; chat: Chat } | null>(null);
-	// Counts the changes the workspace assistant saved (an app, a table,
-	// infrastructure): screens that show them load again (onAssistantChange).
+	// Counts the changes the workspace assistant saved (a workflow, an app, a
+	// table, infrastructure): screens that show them load again (onAssistantChange).
 	changes = $state(0);
 	// The tour's step about the dock lights the button up.
 	spotlight = $state(false);
@@ -131,7 +131,11 @@ class Dock {
 export const dock = new Dock();
 
 // The workspace assistant's tools that save something a screen shows.
-const SAVES = new Set(['save_app', 'save_app_page', 'create_table', 'apply_infra', 'run_job']);
+const SAVES = new Set([
+	'save_app', 'save_app_page', 'create_table', 'create_project',
+	'create_workflow', 'apply_patch', 'set_workflow_info', 'run_workflow',
+	'create_infra', 'edit_infra', 'delete_infra', 'apply_infra', 'infra_action', 'container_action'
+]);
 
 /** Calls fn each time the workspace assistant saves a change, so a screen
  *  shows it at once. Call it while a component starts. */

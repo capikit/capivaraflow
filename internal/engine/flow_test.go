@@ -256,6 +256,52 @@ func TestRespondStep(t *testing.T) {
 	}
 }
 
+// What a webhook's call gets when the run ends without an answer step.
+func TestLastAnswer(t *testing.T) {
+	ex := domain.Execution{ID: "e1", Status: domain.StatusSuccess}
+	if status, body := engine.LastAnswer(ex); status != 200 || body.(map[string]any)["status"] != "success" {
+		t.Fatalf("nothing came out: %d %#v", status, body)
+	}
+	ex.NodeRuns = []domain.NodeRun{{Output: map[string][]domain.Item{"main": {{"n": 0}}}}, {Output: map[string][]domain.Item{"main": {{"n": 1}}}}}
+	if status, body := engine.LastAnswer(ex); status != 200 || body.(domain.Item)["n"] != 1 {
+		t.Fatalf("one item: %d %#v", status, body)
+	}
+	ex.NodeRuns[1].Output["main"] = []domain.Item{{"n": 1}, {"n": 2}}
+	if status, body := engine.LastAnswer(ex); status != 200 || len(body.([]domain.Item)) != 2 {
+		t.Fatalf("two items: %d %#v", status, body)
+	}
+	ex.Status, ex.Error = domain.StatusError, "no paper"
+	if status, body := engine.LastAnswer(ex); status != 500 || body.(map[string]any)["error"] != "no paper" {
+		t.Fatalf("a failure: %d %#v", status, body)
+	}
+}
+
+// Sample data pinned on a trigger is for runs nothing started: a request to
+// the test address, and data given with a run, are worked on as they came.
+func TestWhatStartedARunWinsOverThePinnedSample(t *testing.T) {
+	eng, _ := setup(t)
+	g := graph(t, []domain.PatchOp{
+		{Op: "add_node", ID: "t", Type: "trigger.webhook", Name: "Hook", Params: map[string]any{"path": "x"},
+			PinnedData: []map[string]any{{"body": map[string]any{"name": "Sample"}}}},
+		{Op: "add_node", ID: "s", Type: "core.set", Name: "Who", Params: map[string]any{
+			"fields": []any{map[string]any{"name": "who", "value": "{{ $json.body.name }}"}}}},
+		{Op: "connect", Source: "t", Target: "s"},
+	})
+	who := func(data map[string]any) any {
+		res := run(t, eng, &domain.Execution{WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: g, TriggerData: data})
+		if res.Status != domain.StatusSuccess {
+			t.Fatalf("status %s: %s", res.Status, res.Error)
+		}
+		return runsOf(res, "s")[0].Output["main"][0]["who"]
+	}
+	if got := who(nil); got != "Sample" {
+		t.Fatalf("a run nothing started got %v, not the sample", got)
+	}
+	if got := who(map[string]any{"body": map[string]any{"name": "Ana"}}); got != "Ana" {
+		t.Fatalf("the request of Ana was answered with %v", got)
+	}
+}
+
 // Stopping a run while a step set to continue on failure is working ends the
 // run as stopped: the stop is not turned into an "error" item for the next step.
 func TestStopIsNotAFailureToContinueFrom(t *testing.T) {
@@ -329,5 +375,33 @@ func TestPausedRunsDoNotHoldTheOthers(t *testing.T) {
 		if err != nil || res.Status != domain.StatusSuccess {
 			t.Fatalf("paused run %s: %v %s", id, err, res.Status)
 		}
+	}
+}
+
+// With a single worker, a paused run goes on when it is answered, with
+// nothing else to run: a place is held by runs only, never while waiting for
+// the next one.
+func TestAPausedRunGoesOnWithASingleWorker(t *testing.T) {
+	eng, _ := setupWorkers(t, 1)
+	g := graph(t, []domain.PatchOp{
+		{Op: "add_node", ID: "t", Type: "trigger.manual", Name: "Start"},
+		{Op: "add_node", ID: "a", Type: "core.approval", Name: "Approve", Params: map[string]any{"message": "ok?"}},
+		{Op: "add_node", ID: "d", Type: "core.noop", Name: "Done"},
+		{Op: "connect", Source: "t", Target: "a"},
+		{Op: "connect", Source: "a", SourcePort: "approved", Target: "d"},
+	})
+	ex := &domain.Execution{ID: domain.NewID(), WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: g}
+	_, waits := untilItRests(t, eng, ex, 0)
+	if len(waits) != 1 {
+		t.Fatalf("waits: %+v", waits)
+	}
+	time.Sleep(50 * time.Millisecond) // whoever hands out the runs is back to waiting for one
+	if _, err := eng.Resume(waits[0].ID, map[string]any{"decision": "approved"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if res, err := eng.Wait(ctx, "", ex.ID); err != nil || res.Status != domain.StatusSuccess || len(runsOf(res, "d")) != 1 {
+		t.Fatalf("after the answer: %v, %s", err, res.Status)
 	}
 }

@@ -1,0 +1,13 @@
+# The caller gets the answer, also when there is nothing to answer.
+scenario: Address by postal code
+ask: |
+  Quero um webhook que recebe um CEP e devolve o endereço completo. Se o CEP não
+  existir, responde dizendo que não achou.
+timeout: 10m
+expect:
+  steps: [trigger.webhook, http.request, core.respond]
+  requests:
+    - send: {cep: "01001000"}
+      says: [Praça da Sé, São Paulo]
+    - send: {cep: "99999999"}
+      says: ["não|not found|inválid|inexist"]

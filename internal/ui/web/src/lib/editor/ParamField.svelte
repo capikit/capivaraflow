@@ -50,14 +50,21 @@
 		else onchange(v);
 	}
 
+	// A list in a text field (the assistant and the files write one) shows as
+	// people type it: one per line, or apart by commas.
+	const listed = $derived(
+		spec.type === 'string' && Array.isArray(value) && value.every((v) => typeof v !== 'object')
+	);
 	const str = $derived(
 		value === undefined || value === null
 			? ''
-			: typeof value === 'string'
-				? value
-				: typeof value === 'object'
-					? JSON.stringify(value, null, 2)
-					: String(value)
+			: listed
+				? (value as unknown[]).join(spec.multiline ? '\n' : ', ')
+				: typeof value === 'string'
+					? value
+					: typeof value === 'object'
+						? JSON.stringify(value, null, 2)
+						: String(value)
 	);
 	// A secret that is saved comes as the mark: it shows as set, and only a
 	// new value (or clearing it) is sent back; the mark itself keeps it.

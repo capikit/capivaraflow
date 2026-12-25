@@ -60,7 +60,7 @@ const (
 	TCode       ParamType = "code"
 	TCollection ParamType = "collection" // list of objects described by Fields
 	TKeyValue   ParamType = "keyvalue"   // list of {name, value}
-	TWorkflow   ParamType = "workflow"   // id of another workflow in the workspace
+	TWorkflow   ParamType = "workflow"   // id of another workflow in the workspace; its name is taken too (Workflows)
 	TTable      ParamType = "table"      // name of a table of the workspace's data
 )
 
@@ -169,6 +169,9 @@ type Descriptor struct {
 	// per call of Flow.RunBranch (a loop's body), not after it.
 	BranchOutputs []string `json:"branchOutputs,omitempty"`
 	Credentials   []string `json:"credentials,omitempty"`
+	// CredentialOptional: the step also works without a connection (an HTTP
+	// call to an open address).
+	CredentialOptional bool `json:"credentialOptional,omitempty"`
 	// AgentHints are usage notes and examples shown to the agent only.
 	AgentHints string `json:"agentHints,omitempty"`
 	// Check says the step honours check runs: it is called with
@@ -186,6 +189,12 @@ type Descriptor struct {
 	Sample   map[string]any `json:"sample,omitempty"`
 	Source   string         `json:"source"` // core | native | manifest | script | mcp
 	Disabled bool           `json:"disabled,omitempty"`
+}
+
+// LacksConnection reports whether a step cannot work yet because no
+// connection was chosen for it.
+func (d Descriptor) LacksConnection(n domain.Node) bool {
+	return len(d.Credentials) > 0 && !d.CredentialOptional && n.Credential == ""
 }
 
 // Result maps output port names to items.
@@ -469,44 +478,6 @@ func (r *Registry) Credentials() []CredentialType {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].DisplayName < out[j].DisplayName })
 	return out
-}
-
-// Search finds node types whose name, description, type or category match
-// any word of the query.
-func (r *Registry) Search(query string) []Descriptor {
-	words := strings.Fields(strings.ToLower(query))
-	var out []Descriptor
-	for _, d := range r.List() {
-		if len(words) == 0 || d.mentions(words) {
-			out = append(out, d)
-		}
-	}
-	return out
-}
-
-// SearchShelved finds steps of official modules that are not installed.
-func (r *Registry) SearchShelved(query string) []Shelved {
-	words := strings.Fields(strings.ToLower(query))
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	var out []Shelved
-	for _, s := range r.shelf {
-		if s.mentions(words) {
-			out = append(out, s)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Type < out[j].Type })
-	return out
-}
-
-func (d Descriptor) mentions(words []string) bool {
-	hay := strings.ToLower(d.Type + " " + d.DisplayName + " " + d.Description + " " + d.Category)
-	for _, w := range words {
-		if strings.Contains(hay, w) {
-			return true
-		}
-	}
-	return false
 }
 
 // OutputsFor returns the concrete output ports of a node instance.

@@ -625,13 +625,21 @@ func tableRowsDeleteCmd() *cobra.Command {
 
 func tableImportCmd() *cobra.Command {
 	var create bool
+	var columns []string
 	cmd := &cobra.Command{
 		Use:   "import TABLE FILE.csv",
 		Short: "Add the rows of a CSV file (first line: column names)",
-		Long: `Adds every line of a CSV file as a row. The first line names the columns;
-columns the table lacks are added as text. With --create a missing table is
-made. FILE "-" reads standard input. Up to 20 MiB.`,
+		Long: `Adds every line of a CSV file as a row. The first line names the columns.
+With --create a missing table is made. FILE "-" reads standard input. Up to 20 MB.
+
+The values may be apart by commas, semicolons or tabs. A column the table
+lacks is added with the type all its values have: number (1234.50, 1.234,50,
+R$ 10,00), date (2026-03-01, 01/03/2026 14:30), boolean (true, false), or text.
+Codes stay text (007, a phone number); --column says another type. A time
+without a time zone is read on this machine's clock. When a line does not fit,
+nothing is imported and the message names the line.`,
 		Example: `  capi table import quotes quotes.csv --create
+  capi table import customers customers.csv --create --column code:text
   cat export.csv | capi table import quotes -`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -648,26 +656,44 @@ made. FILE "-" reads standard input. Up to 20 MiB.`,
 			if err != nil {
 				return err
 			}
-			path := c.ws(tablePath(args[0]) + "/import")
+			q := url.Values{}
 			if create {
-				path += "?create=1"
+				q.Set("create", "1")
 			}
-			resp, err := c.Stream(cmd.Context(), "POST", path, in, "text/csv")
+			if tz := localZone(); tz != "" {
+				q.Set("tz", tz)
+			}
+			for _, col := range columns {
+				if !strings.Contains(col, ":") {
+					return fmt.Errorf("--column takes NAME:TYPE, not %q", col)
+				}
+				q.Add("type", col)
+			}
+			resp, err := c.Stream(cmd.Context(), "POST", c.ws(tablePath(args[0])+"/import")+"?"+q.Encode(), in, "text/csv")
 			if err != nil {
 				return err
 			}
 			defer resp.Body.Close()
 			var out struct {
-				Imported int `json:"imported"`
+				Imported int                    `json:"imported"`
+				Columns  []manifest.TableColumn `json:"columns"`
 			}
 			if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 				return fmt.Errorf("unexpected answer from the server: %w", err)
 			}
 			fmt.Printf("Imported %d row(s) into %q.\n", out.Imported, args[0])
+			if len(out.Columns) > 0 {
+				said := make([]string, len(out.Columns))
+				for i, col := range out.Columns {
+					said[i] = fmt.Sprintf("%s (%s)", col.Name, col.Type)
+				}
+				fmt.Println("New columns: " + strings.Join(said, ", "))
+			}
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&create, "create", false, "create the table when it does not exist")
+	cmd.Flags().StringArrayVar(&columns, "column", nil, "NAME:TYPE of a new column whose values would tell another type (repeat)")
 	return cmd
 }
 

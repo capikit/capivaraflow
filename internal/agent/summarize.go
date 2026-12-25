@@ -405,7 +405,7 @@ const retries = 5
 // stream calls the model for work the server does itself (summaries),
 // with the same waits and retries as a turn.
 func (r *run) stream(p llm.Provider, req llm.Request, onEvent func(llm.Event)) (*llm.Response, error) {
-	return streamRetrying(&local{r: r}, p, req, onEvent)
+	return streamRetrying(&local{r: r}, p, req, retries, onEvent)
 }
 
 // retryReason names why a call is sent again, for the user.

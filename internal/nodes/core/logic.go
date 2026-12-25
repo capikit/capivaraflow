@@ -21,7 +21,7 @@ func logic() []nodes.Node {
 				{Name: "mode", Label: "Call", Type: nodes.TOptions, Default: "once", NoExpr: true, Options: []nodes.Option{
 					{Value: "once", Label: "Once with all items"}, {Value: "each", Label: "Once for each item"}}},
 			},
-			AgentHints: `Splits big automations into reusable workflows. params: {"workflowId":"<id from list_workflows>","mode":"once"|"each"}. ` +
+			AgentHints: `Splits big automations into reusable workflows. params: {"workflowId":"<its name or id>","mode":"once"|"each"}. ` +
 				`The called workflow should start with trigger.called; its last steps' items become this step's output. ` +
 				`Risk is write because the called workflow may change things.`,
 		}, callWorkflow),

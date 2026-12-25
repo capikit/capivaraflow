@@ -6,5 +6,11 @@ ask: |
   com uma mensagem clara.
 timeout: 10m
 expect:
-  steps: [trigger.form, "core.if|core.filter|core.switch", "table.insert|table.upsert"]
-  min_steps: 3
+  steps: ["trigger.form|app.form"]
+  mentions: [contatos]
+  forms:
+    - fill: {nome: Ana, mail: ana@example.com, mensagem: Quero saber mais}
+    - fill: {nome: Bruno, mensagem: Sem endereço}
+      refused: true
+  rows:
+    - [Ana, ana@example.com, Quero saber mais]

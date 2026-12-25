@@ -2,8 +2,10 @@ package agent_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -128,6 +130,41 @@ func TestTurnRunsInTheAssistantProcess(t *testing.T) {
 	}
 	if !strings.Contains(string(msgs[3].Parts), "all done") || msgs[3].Provider != "openai_compat" {
 		t.Fatalf("the answer: %s (%s)", msgs[3].Parts, msgs[3].Provider)
+	}
+}
+
+// The look at the end of a turn crosses the link too: the process gets the
+// facts from the server, and the person sees one message.
+func TestALookCrossesTheLink(t *testing.T) {
+	f := setup(t)
+	t.Cleanup(netguard.Swap(netguard.Config{Allow: []string{"127.0.0.0/8"}}))
+	ops, _ := json.Marshal(map[string]any{"summary": "s", "operations": weekly})
+	call, _ := json.Marshal(string(ops))
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		asked = append(asked, string(b))
+		w.Header().Set("Content-Type", "text/event-stream")
+		switch len(asked) {
+		case 1:
+			fmt.Fprintf(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"apply_patch","arguments":%s}}]}}]}`+"\n\n", call)
+			fmt.Fprint(w, `data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`+"\n\n")
+		default:
+			fmt.Fprintf(w, `data: {"choices":[{"delta":{"content":%q}}]}`+"\n\n", []string{"Built.", "OK"}[min(len(asked)-2, 1)])
+			fmt.Fprint(w, `data: {"choices":[{"delta":{},"finish_reason":"stop"}]}`+"\n\n")
+		}
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	model := &elsewhere{spec: llm.Spec{Kind: "openai_compat", BaseURL: srv.URL, APIKey: "k", Model: "m"}}
+	ag := agent.New(f.st, f.eng, model, f.bus, f.log)
+	link(t, f, ag)
+	converseWith(t, f, ag, &model.scripted, "Every Monday at 8")
+	if len(asked) != 3 || !strings.Contains(asked[2], "it starts every 60 minutes") || !strings.Contains(asked[2], "nothing was tested in this turn") {
+		t.Fatalf("asked %d times, the last: %s", len(asked), asked[len(asked)-1])
+	}
+	if seen, _ := kept(t, f); len(seen) != 2 || seen[1] != "assistant: Built." {
+		t.Errorf("the person sees %q", seen)
 	}
 }
 

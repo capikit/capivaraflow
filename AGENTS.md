@@ -208,7 +208,7 @@ is an integration reached through a Docker host connection. The vision and how e
 | Frontend only | `make web` |
 | Tests | `go test ./...` (`go test -race ./internal/agent` for concurrency) |
 | Coverage rule | `make cover` (85% of what the branch changes, total not below `.coverage-baseline`) |
-| Measure the assistant | `capi workflow assistant check scenarios/*.yaml` (on a test server with a model; spends tokens; see docs/agent.md) |
+| Measure the assistant | `capi workflow assistant check scenarios/*.yaml` (on a test server with a model; the workflows really run and tokens are spent; see docs/agent.md) |
 | Limits of containers | `make limits` (memory, CPU and processes, on real cgroups) |
 | Browser tests | `make e2e` (Playwright on a throwaway server; first time: `cd internal/ui/web && bunx playwright install chromium`) |
 | Full check | `make check` (tests, `go vet`, `svelte-check`) |
@@ -233,7 +233,7 @@ internal/config         viper config (flags > env CAPIVARAFLOW_* > YAML > defaul
 internal/app            composition root (wires everything), vault bootstrap; roles.go (starts and restarts the processes of the roles that run apart)
 internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence: one file per resource (row type + queries); migrations/: the schema, one migration per file
-internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows; drain.go: finishing running work before a stop; remote.go: the worker role, steps that only compute in a process of their own)
+internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows; live.go: what a run that has not ended did so far and waits for; drain.go: finishing running work before a stop; remote.go: the worker role, steps that only compute in a process of their own)
 internal/rolelink       the wire between the server and the roles that run in their own process (JSON lines over a local socket)
 internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files; flow.go, form.go, feed.go: loops, stop, answers, forms, feeds, approvals), native/ (integrations; infra_steps.go: the infra.<kind> steps that declare a workflow's infrastructure and infra.action; intent_steps.go: the run.* steps (an API, a site, a database, a scheduled task) that declare the resources each needs)
 internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps, and triggers: webhook calls at /hooks/m/<workflow id> with a declared handshake and signature, a JS events script, filters and deduplication; trigger.go), the official ones (modules/) downloaded from a signed list (catalog.go, source.go, choice.go), the folder watched for modules put by hand (watch.go) and the community ones installed at run time from GitHub, GitLab or a .zip after a preview (manager.go), each with its own logo and translations (face.go); the check of a folder without a server behind `capi module check` (check.go), and errors that name the line and the step (lines.go)
@@ -244,6 +244,7 @@ internal/gitevent       events of git hosts (GitHub, GitLab, Gitea/Forgejo): sig
 internal/mailbox        reads a mailbox over IMAP (go-imap, go-message): newest, unread or after a known message; for email.read and trigger.email
 internal/media          the workspaces' pictures for apps: uploads checked by their bytes (PNG, JPEG, GIF, WebP), files under data_dir/media, served by id
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from capivaraflow's database
+internal/sheet          reads spreadsheets saved as text (CSV) and typed numbers as each country writes them: separator, decimals, dates, the type of a column
 internal/runc           the official runc binary inside capivaraflow's: version, sums, unpacking into the data folder; upstream/: a go.mod of its own that only names the version, for Dependabot
 internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks, isolation by runc; no Docker) and Docker; runc_linux.go: how a copy's init calls runc; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection; default_memory.go: the memory limit of containers that set none; pod_linux.go: helper containers started by the copy's init; native_control_linux.go: signal, pause/resume (cgroup freezer), limits changed while running
 internal/oci            image pulls (through go-containerregistry) and layered image store (import, unpack, commit); access.go: which workspaces may use each stored image
@@ -259,7 +260,7 @@ internal/infra          the one place that changes infrastructure (API, CLI, YAM
 internal/infra/{supply,workload,gateway,access}   the four parts behind Manager (docs/architecture.md, "The four parts"); infra/desk is what they share
 internal/parts          the test that keeps the parts apart: a part that reaches another it may not use fails it
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
-internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents; compact.go (small models), summarize.go (conversation summaries, reasoning level); turn.go (the model loop of a turn and the host interface it needs from the server), remote.go (the assistant role: that loop in a process of its own, over a local socket)
+internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents; openflow.go (the workflow the workspace assistant has open), ops.go/params.go (reading what models write), unfinished.go (what keeps a workflow from working), testrun.go (test runs), lookover.go (the look at the end of a turn); compact.go (small models), summarize.go (conversation summaries, reasoning level); turn.go (the model loop of a turn and the host interface it needs from the server), remote.go (the assistant role: that loop in a process of its own, over a local socket)
 internal/room           agent rooms: several agents (provider, model, instruction) and people in one discussion; who answers, each agent's context (context.go), rounds, approved tasks through the assistant (tasks.go)
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI, Claude Code CLI, Antigravity CLI and OpenCode adapters)
 internal/crypto         envelope-encryption vault
@@ -271,7 +272,7 @@ internal/ui/web         SvelteKit SPA (embedded via internal/ui)
 internal/autodeploy     the manifests folder: YAML files applied through the API (ctl.Apply in process) when they change: tables, then infrastructure (`kind:`) in one apply, then workflows and apps
 internal/backup         backups of the whole server (tar.gz: SQLite database, users' tables, volumes, certificates, modules) on a schedule, and the offline restore
 internal/update         release checks and verified updates (GitHub releases, SHA256SUMS); releases.go: the list of releases; machine.go: whether this machine runs a server
-scenarios/              requests people make to the assistant and what the result must have; `capi workflow assistant check` runs them (docs/agent.md)
+scenarios/              requests people make to the assistant and what must work afterwards; `capi workflow assistant check` builds them and uses what was built (docs/agent.md)
 brand/                  the mascot: masters of every pose (mascot/), the reference sheet, the rules (README.md) and tools/ that cut new art and make every icon and picture the product shows
 modules/                official node modules, not in the binary: packed by scripts/modules, published by make sign-modules, recorded in versions.json (one folder per module with module.yaml, scripts, icon.svg, locales/ and testdata/samples.json; see docs/modules.md)
 deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi local install` (also `capi local install`)

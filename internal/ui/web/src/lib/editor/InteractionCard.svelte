@@ -11,6 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { Interaction } from '#lib/types.js';
+	import { nodeType } from '#lib/session.svelte.js';
 	import { getChat } from '#lib/assistant/context.js';
 	import CredentialForm from './CredentialForm.svelte';
 
@@ -52,6 +53,30 @@
 		return out;
 	});
 	const opsCount = $derived(Array.isArray(it.operations) ? it.operations.length : 0);
+	// What there is to know before saying yes, a line for each: the steps a
+	// change adds, changes and takes out; the ones a test makes act, and those
+	// where the assistant answers for whoever would be asked.
+	const facts = $derived.by(() => {
+		const out = (['added', 'changed', 'removed'] as const).map((kind) => ({
+			label: t('ask.steps.' + kind),
+			names: it.steps?.[kind] ?? []
+		}));
+		for (const risk of ['destructive', 'write'] as const)
+			out.push({
+				label: t('risk.' + risk),
+				names: (it.acts ?? [])
+					.filter((a) => a.risk === risk)
+					.map((a) => {
+						const kind = nodeType(a.type)?.displayName;
+						return kind && kind !== a.step ? `${a.step} (${kind})` : a.step;
+					})
+			});
+		out.push({
+			label: t('ask.answers'),
+			names: (it.answers ?? []).map((a) => `${a.step} (${t('ask.answers.' + a.answer)})`)
+		});
+		return out.filter((f) => f.names.length);
+	});
 
 	function toggle(q: string, opt: string, multi?: boolean) {
 		if (!multi) {
@@ -76,17 +101,30 @@
 	<div class="flex items-start gap-2.5 px-3.5 pt-3">
 		<Icon class="mt-0.5 size-4 shrink-0 text-agent" />
 		<div class="min-w-0 text-[13px]">
-			<div class="font-medium">{t('ask.' + it.kind)}</div>
+			<div class="font-medium [overflow-wrap:anywhere]">
+				{it.workflow
+					? t(`ask.${it.kind}.of`, { name: it.workflow.name })
+					: t('ask.' + it.kind)}
+			</div>
 			{#if it.kind === 'patch'}
-				<div class="mt-1 text-muted-foreground">
-					{it.summary} <span class="text-xs">({opsCount} {t('changes')})</span>
+				<div class="mt-1 text-muted-foreground [overflow-wrap:anywhere]">
+					{it.summary}
+					{#if !facts.length}<span class="text-xs">({opsCount} {t('changes')})</span>{/if}
 				</div>
-			{:else if it.kind === 'run'}
-				<div class="mt-1 text-muted-foreground">{(it.nodes ?? []).join(', ')}</div>
 			{:else if it.kind === 'credential'}
 				<div class="mt-1 text-muted-foreground">{it.reason}</div>
 			{:else if it.kind === 'infra'}
 				<div class="mt-1 text-muted-foreground">{it.summary}</div>
+			{/if}
+			{#if facts.length}
+				<dl class="mt-1.5 grid gap-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+					{#each facts as f (f.label)}
+						<div>
+							<dt class="inline">{f.label}:</dt>
+							<dd class="inline text-foreground">{f.names.join(', ')}</dd>
+						</div>
+					{/each}
+				</dl>
 			{/if}
 		</div>
 	</div>
@@ -120,7 +158,7 @@
 										variant="outline"
 										pressed={on}
 										onPressedChange={() => toggle(q.id, o, q.multiSelect)}
-										class="h-auto min-h-7 max-w-full rounded-full px-2.5 py-1 text-left text-xs whitespace-normal data-[state=on]:border-agent data-[state=on]:bg-agent-soft data-[state=on]:text-agent-foreground"
+										class="h-auto min-h-7 max-w-full rounded-full max-sm:min-h-10 max-sm:px-3.5 px-2.5 py-1 text-left text-xs whitespace-normal data-[state=on]:border-agent data-[state=on]:bg-agent-soft data-[state=on]:text-agent-foreground"
 									>
 										{o}
 									</Toggle>
@@ -145,11 +183,12 @@
 					</div>
 				{/each}
 				<div class="flex justify-end gap-2">
-					<Button size="sm" variant="ghost" onclick={() => resolve(it, { approved: false })}>
+					<Button size="sm" variant="ghost" class="max-sm:h-10" onclick={() => resolve(it, { approved: false })}>
 						{t('Skip')}
 					</Button>
 					<Button
 						size="sm"
+						class="max-sm:h-10"
 						disabled={!complete}
 						onclick={() => resolve(it, { approved: true, answers: $state.snapshot(answers) })}
 					>
@@ -174,11 +213,12 @@
 				<Button
 					size="sm"
 					variant="ghost"
+					class="max-sm:h-10"
 					onclick={() => resolve(it, { approved: false, message: feedback })}
 				>
 					{t('Reject')}
 				</Button>
-				<Button size="sm" onclick={() => resolve(it, { approved: true, message: feedback })}>
+				<Button size="sm" class="max-sm:h-10" onclick={() => resolve(it, { approved: true, message: feedback })}>
 					{it.kind === 'run' ? t('Allow run') : t('Approve')}
 				</Button>
 			</div>

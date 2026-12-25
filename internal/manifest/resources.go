@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -211,13 +212,17 @@ func ParseApp(data []byte) (domain.App, error) {
 	return a, nil
 }
 
-// ExportApp writes an app as a file.
-func ExportApp(a domain.App) ([]byte, error) {
+// ExportApp writes an app as a file. workflowName gives the name of the
+// workflow a form or a button runs: an id means nothing on another server.
+func ExportApp(a domain.App, workflowName func(id string) string) ([]byte, error) {
 	f := App{App: a.Name, Slug: a.Slug, Access: a.Access, Description: a.Description, Theme: tight(a.Theme)}
 	blocks := func(in []domain.AppBlock) []AppBlock {
 		out := []AppBlock{}
 		for _, b := range in {
-			with := b.Props
+			with := maps.Clone(b.Props)
+			if id, ok := with["workflow"].(string); ok && id != "" {
+				with["workflow"] = workflowName(id)
+			}
 			if len(with) == 0 {
 				with = nil
 			}

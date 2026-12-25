@@ -187,7 +187,7 @@ func gitFetch() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "git.fetch", DisplayName: "Get the code", Category: "infra", Icon: "git-branch", Risk: nodes.RiskWrite, Check: true,
 		Description: "Downloads a repository's files at a commit, branch or tag into a folder of a volume, for an image build or a job to use.",
-		Credentials: []string{"httpBearer"},
+		Credentials: []string{"httpBearer"}, CredentialOptional: true,
 		Params: []nodes.ParamSpec{
 			{Name: "repository", Label: "Repository", Type: nodes.TString, Required: true, Default: "{{ $json.url }}", Placeholder: "https://github.com/owner/name"},
 			{Name: "ref", Label: "Commit, branch or tag", Type: nodes.TString, Required: true, Default: "{{ $json.commit }}", Placeholder: "main"},

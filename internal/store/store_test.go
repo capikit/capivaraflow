@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -218,6 +219,21 @@ func TestSettingsProvidersAndWorkflowBits(t *testing.T) {
 	must(t, st.SetErrorWorkflow(ctx, wf.ID, "handler"))
 	if got, _ := st.Workflow(ctx, ws.ID, wf.ID); got.ErrorWorkflowID != "handler" {
 		t.Fatalf("error workflow: %q", got.ErrorWorkflowID)
+	}
+
+	// A list of workflows says what starts each before what it does.
+	step := func(id, typ string) domain.Node { return domain.Node{ID: id, Name: id, Type: typ} }
+	busy := &domain.Workflow{WorkspaceID: ws.ID, Name: "Busy", CreatedBy: u.ID, Graph: domain.Graph{Nodes: []domain.Node{step("a", "http.request"), step("b", "core.set"),
+		step("c", "core.if"), step("d", "core.set"), step("e", "table.insert"), step("f", "core.text"), step("g", "core.html"), step("h", "trigger.called"), step("i", "trigger.schedule")}}}
+	must(t, st.CreateWorkflow(ctx, busy))
+	flows, err := st.ListWorkflows(ctx, ws.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range flows {
+		if want := []string{"trigger.called", "trigger.schedule", "http.request", "core.set", "core.if", "table.insert"}; w.Name == "Busy" && !slices.Equal(w.NodeTypes, want) {
+			t.Errorf("the steps listed: %v", w.NodeTypes)
+		}
 	}
 
 	applied, pending, err := st.MigrationStatus(ctx)

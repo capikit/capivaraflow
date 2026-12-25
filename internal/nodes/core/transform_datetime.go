@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -134,7 +135,11 @@ func dateOp(c nodes.Context, op string, i int) (any, string, error) {
 		if emptyIsNow && isEmptyValue(raw) {
 			return time.Now().In(loc), nil
 		}
-		return parseDate(raw, rawString(c, "inputFormat"), rawString(c, "inputPattern"), loc)
+		t, err := parseDate(raw, rawString(c, "inputFormat"), rawString(c, "inputPattern"), loc)
+		if err == nil && readsAsDay(op, rawString(c, "part"), rawString(c, "format"), rawString(c, "pattern")) && isDay(raw, t) {
+			t = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
+		}
+		return t, err
 	}
 	output := func(t time.Time) (any, error) {
 		return formatDate(t.In(loc), rawString(c, "format"), rawString(c, "pattern"))
@@ -206,6 +211,40 @@ func dateOp(c nodes.Context, op string, i int) (any, string, error) {
 		return v, part, err
 	}
 	return nil, "", fmt.Errorf("unknown operation %q", op)
+}
+
+// isDay tells a day with no time of its own from a moment: tables, and most
+// services, hand "2026-12-01" over as its midnight in UTC, which on the clock
+// of America/Sao_Paulo would be the evening of November 30.
+func isDay(raw any, t time.Time) bool {
+	if _, text := raw.(string); !text {
+		return false
+	}
+	_, off := t.Zone()
+	h, m, s := t.Clock()
+	return off == 0 && h == 0 && m == 0 && s == 0 && t.Nanosecond() == 0
+}
+
+// readsAsDay reports whether what is asked of a date is about its day. When
+// it is about the hour, midnight in UTC is a moment like any other.
+func readsAsDay(op, part, format, pattern string) bool {
+	switch op {
+	case "startOf", "endOf", "diff":
+		return true
+	case "extract":
+		return !slices.Contains([]string{"hour", "minute", "second", "unix"}, part)
+	case "parse", "format", "add", "subtract":
+		if format != "custom" {
+			return format == "date"
+		}
+		hour := false
+		eachToken(pattern, func(layout string) string {
+			hour = hour || slices.Contains([]string{"15", "03", "3", "04", "4", "05", "5", "000", "PM", "pm"}, layout)
+			return ""
+		})
+		return !hour
+	}
+	return false // now, convert
 }
 
 func loadZone(name string) (*time.Location, error) {
@@ -316,7 +355,7 @@ func formatDate(t time.Time, format, pattern string) (any, error) {
 		if pattern == "" {
 			return nil, fmt.Errorf("output pattern is empty")
 		}
-		return t.Format(goLayout(pattern)), nil
+		return formatPattern(t, pattern), nil
 	}
 	if t.Nanosecond() != 0 {
 		return t.Format("2006-01-02T15:04:05.000Z07:00"), nil
@@ -332,8 +371,24 @@ var dateTokens = []struct{ tok, layout string }{
 	{"SSS", "000"}, {"A", "PM"}, {"a", "pm"}, {"ZZ", "-0700"}, {"Z", "-07:00"}, {"z", "MST"},
 }
 
-// goLayout translates a pattern like "DD/MM/YYYY HH:mm" into Go's layout.
-func goLayout(p string) string {
+// goLayout translates a pattern like "DD/MM/YYYY HH:mm" into Go's layout, to
+// read a date with it.
+func goLayout(p string) string { return eachToken(p, func(layout string) string { return layout }) }
+
+// formatPattern writes a date with a pattern. What is not a token stays as
+// written, digits too: "YYYY-MM-01" is the first day of the month.
+func formatPattern(t time.Time, p string) string {
+	return eachToken(p, func(layout string) string {
+		if layout == "000" { // Go knows it only after a dot
+			return fmt.Sprintf("%03d", t.Nanosecond()/int(time.Millisecond))
+		}
+		return t.Format(layout)
+	})
+}
+
+// eachToken puts something in the place of each token of a pattern and keeps
+// the rest, and what is in [brackets], as it is.
+func eachToken(p string, put func(layout string) string) string {
 	var b strings.Builder
 	for i := 0; i < len(p); {
 		if p[i] == '[' {
@@ -346,7 +401,7 @@ func goLayout(p string) string {
 		matched := false
 		for _, t := range dateTokens {
 			if strings.HasPrefix(p[i:], t.tok) {
-				b.WriteString(t.layout)
+				b.WriteString(put(t.layout))
 				i += len(t.tok)
 				matched = true
 				break
