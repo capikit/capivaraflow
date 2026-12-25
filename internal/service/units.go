@@ -54,7 +54,7 @@ type unitData struct {
 
 var unitTmpl = template.Must(template.New("unit").Parse(`[Unit]
 Description=capivaraflow automation platform
-Documentation=https://github.com/iagobragadasilva/capivaraflow
+Documentation=https://github.com/capikit/capivaraflow
 After=network-online.target capivaraflow.socket
 Wants=network-online.target capivaraflow.socket
 

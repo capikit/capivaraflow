@@ -106,3 +106,19 @@ func TestReleaseKey(t *testing.T) {
 		t.Errorf("another repository: %v %v", k, err)
 	}
 }
+
+// The official repository asks for signatures however it is written, at the
+// address it had before too; another one only with a key of its own.
+func TestOfficialRepository(t *testing.T) {
+	for repo, official := range map[string]bool{"": true, DefaultRepository: true, "CapiKit/Capivaraflow": true,
+		earlierRepository: true, "ana/capivaraflow": false} {
+		c := &Client{Repository: repo}
+		k, err := c.key()
+		if err != nil || (k != nil) != official {
+			t.Errorf("%q: key %v, %v", repo, k != nil, err)
+		}
+		if want := map[bool]string{true: DefaultRepository, false: repo}[official]; c.repo() != want {
+			t.Errorf("%q: goes to %q", repo, c.repo())
+		}
+	}
+}

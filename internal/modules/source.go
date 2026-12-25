@@ -56,6 +56,13 @@ func (s Folder) Get(_ context.Context, name string) ([]byte, error) {
 	return b, err
 }
 
+// The official modules moved with the repository on 2026-12-25; a
+// configuration may still name the earlier address.
+const (
+	officialSource = "https://github.com/capikit/capivaraflow/releases/download/modules"
+	earlierSource  = "https://github.com/iagobragadasilva/capivaraflow/releases/download/modules"
+)
+
 // NewSource reads modules.source: an https address, a folder, or nothing
 // (this server has no official modules).
 func NewSource(where string) (Source, error) {
@@ -64,7 +71,11 @@ func NewSource(where string) (Source, error) {
 	case where == "":
 		return nil, nil
 	case strings.HasPrefix(where, "https://"):
-		return webSource(strings.TrimRight(where, "/")), nil
+		where = strings.TrimRight(where, "/")
+		if strings.EqualFold(where, earlierSource) {
+			where = officialSource
+		}
+		return webSource(where), nil
 	case filepath.IsAbs(where):
 		return Folder(where), nil
 	}

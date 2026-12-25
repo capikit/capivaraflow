@@ -2,7 +2,7 @@
 # Installs the capivaraflow binary, and with --server sets it up as a system service.
 # Safe to run again (it upgrades).
 #
-#   curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/capikit/capivaraflow/main/deploy/install.sh | sh
 #   curl -fsSL .../install.sh | sudo sh                    # for every user of the machine
 #   curl -fsSL .../install.sh | sudo sh -s -- --server     # a server: binary + systemd service
 #   curl -fsSL .../install.sh | sudo sh -s -- --server --address 0.0.0.0 --port 8000
@@ -24,7 +24,7 @@
 # "curl | sh" never runs half a script.
 set -eu
 
-REPO="${CAPIVARAFLOW_REPO:-iagobragadasilva/capivaraflow}"
+REPO="${CAPIVARAFLOW_REPO:-capikit/capivaraflow}"
 # Releases come from GitHub; a mirror serving the same paths can stand in.
 DOWNLOAD_URL="${CAPIVARAFLOW_DOWNLOAD_URL:-https://github.com}"
 # The minisign key the releases are signed with (internal/update/release.pub). A
@@ -45,7 +45,7 @@ usage() {
 Install or upgrade capivaraflow. Without options only the binary is installed
 (enough for capi); --server also runs it as a systemd service.
 
-  curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
+  curl -fsSL https://raw.githubusercontent.com/capikit/capivaraflow/main/deploy/install.sh | sh
   curl -fsSL .../install.sh | sudo sh -s -- --server [service options]
 
   --version VERSION   release to install (default: the latest)

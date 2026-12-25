@@ -329,7 +329,7 @@ Installing is two separate things:
 
 ```bash
 # three separate cases; run only the one you need
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh  # only capi, on a laptop
+curl -fsSL https://raw.githubusercontent.com/capikit/capivaraflow/main/deploy/install.sh | sh  # only capi, on a laptop
 curl -fsSL .../install.sh | sudo sh -s -- --server --port 8000 --address 0.0.0.0                        # a server
 sudo capi local install --public-ports                                                                  # a server, from a binary already here
 ```
@@ -436,7 +436,8 @@ server side.
 
 The server looks up the latest GitHub release a minute after start and then twice a
 day (`update.check`, on by default; `update.repository`, `update.api_url`,
-`update.download_url` for forks and mirrors). Instance administrators see a banner and
+`update.download_url` for forks and mirrors; the address the project had until
+2026-12-25 still counts as the official one). Instance administrators see a banner and
 the Updates section in Settings, with the release notes. Nothing installs until an
 administrator approves it (or chose automatic updates, below):
 

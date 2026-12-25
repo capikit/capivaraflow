@@ -172,7 +172,7 @@ outbound:
 # Official modules (steps for one tool each), downloaded when they are used; the list of them is signed, and nothing that is not in it is installed as official
 modules:
   # where official modules are downloaded from: an https address, or the full path of a folder of this server with the same files (a server without internet). Empty: this server has no official modules
-  source: https://github.com/iagobragadasilva/capivaraflow/releases/download/modules
+  source: https://github.com/capikit/capivaraflow/releases/download/modules
   # the minisign public key the list of modules must be signed with, for a source of your own. Empty: capivaraflow's, which comes in the binary
   public_key: ""
 
@@ -181,7 +181,7 @@ update:
   # look up new releases
   check: true
   # GitHub repository releases come from
-  repository: iagobragadasilva/capivaraflow
+  repository: capikit/capivaraflow
   # the minisign public key releases must be signed with, when update.repository is not the official one (whose key comes in the binary). Empty: that repository's releases are not signed
   public_key: ""
   # set by the installer: where the app asks the root updater for a version

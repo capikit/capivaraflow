@@ -37,7 +37,11 @@ import (
 )
 
 // DefaultRepository is where official releases are published.
-const DefaultRepository = "iagobragadasilva/capivaraflow"
+const DefaultRepository = "capikit/capivaraflow"
+
+// earlierRepository is where they were until 2026-12-25. A configuration may
+// still name it: it is the official one, signatures included.
+const earlierRepository = "iagobragadasilva/capivaraflow"
 
 var versionRE = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$`)
 
@@ -189,10 +193,11 @@ func (c *Client) http() *http.Client {
 }
 
 func (c *Client) repo() string {
-	if c.Repository != "" {
-		return c.Repository
+	// GitHub takes names in any case.
+	if c.Repository == "" || strings.EqualFold(c.Repository, DefaultRepository) || strings.EqualFold(c.Repository, earlierRepository) {
+		return DefaultRepository
 	}
-	return DefaultRepository
+	return c.Repository
 }
 
 // Latest returns the newest published release (pre-releases excluded).
