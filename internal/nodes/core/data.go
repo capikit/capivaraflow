@@ -21,11 +21,14 @@ func data() []nodes.Node {
 			},
 			AgentHints: `Example: {"fields":[{"name":"fullName","value":"{{ $json.first + ' ' + $json.last }}"},{"name":"total","value":"{{ $json.price * $json.qty }}"}]}. A value that is a single {{ }} keeps its type (number, object...).`,
 		}, func(c nodes.Context) (nodes.Result, error) {
-			fields := listParam(c, "fields")
 			only, _ := c.Bool("keepOnlySet", 0)
 			in := c.Input()
 			out := make([]domain.Item, 0, len(in))
 			for i, it := range in {
+				fields, err := nodes.Pairs(c, "fields", i)
+				if err != nil {
+					return nil, fmt.Errorf("field %w", err)
+				}
 				var m domain.Item
 				if only {
 					m = domain.Item{}
@@ -33,19 +36,7 @@ func data() []nodes.Node {
 					m = copyItem(it)
 				}
 				for _, f := range fields {
-					name, _ := f["name"].(string)
-					if name == "" {
-						continue
-					}
-					v := f["value"]
-					if s, ok := v.(string); ok {
-						ev, err := evalValue(c, s, i)
-						if err != nil {
-							return nil, fmt.Errorf("field %s: %w", name, err)
-						}
-						v = ev
-					}
-					SetPath(m, name, v)
+					SetPath(m, f.Name, f.Value)
 				}
 				out = append(out, m)
 			}
@@ -166,11 +157,6 @@ Container languages have no network access and only the language's standard libr
 			return nodes.Main([]domain.Item{{name: list, "count": len(list)}}), nil
 		}),
 	}
-}
-
-// evalValue evaluates a template string for item i (non-templates pass).
-func evalValue(c nodes.Context, s string, i int) (any, error) {
-	return c.Template(s, i)
 }
 
 // codeDefaults is the starter program of the Code node per language.

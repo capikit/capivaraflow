@@ -19,7 +19,8 @@ person to maintain.
 
 - it shortens the way from asking the assistant to having something running;
 - it lowers the upkeep of a server instead of adding to it;
-- the owner will use it or learn from it now.
+- it makes capivaraflow more useful, or safer, for other people to run (2026-12-24, in
+  place of what the owner would use or learn from).
 
 Ideas from Kubernetes are welcome when they pass this; kinds and options added only
 to match it are not.
@@ -75,8 +76,9 @@ to match it are not.
    kind `container` in place of pod and deployment, the domain says where it leads in
    place of the route, templates outside the binary, and `show` with the path, the cause and
    what solves it.
-8. A measured proof of an embedded Caddy as the front door (HTTPS and proxying), kept or
-   not by what it shows.
+8. *(Done 2026-12-24.)* A measured proof of an embedded Caddy as the front door: not kept.
+   The proxy stays capivaraflow's own, and certmagic gets and renews the certificates.
+9. Ready for v1: see [Before v1](#before-v1).
 
 **On hold until asked for:** more than one machine, more kinds copied from Kubernetes,
 local models, more multi-user work (workspaces, roles and invites stay as they are),
@@ -245,6 +247,10 @@ Not planned now (2026-12-14): capivaraflow runs on one server for one team.
 
 - End-to-end scenarios built by the assistant (a video factory with a results panel).
 - Running in production.
+- A firm module format (2026-12-24): what a module can do is defined and does not break
+  afterwards, so a new step rarely needs a change in the program. Near v1 the official
+  modules move to one repository, `capikit/capivaraflow-modules`, and come out at their own
+  pace. The interface stays in this one.
 - Then v1 (the 0.x releases are betas); maybe a Docker image and Helm chart of capivaraflow.
 
 ## Done, by area

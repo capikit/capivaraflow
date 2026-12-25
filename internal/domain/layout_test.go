@@ -245,6 +245,56 @@ func TestLayoutKeepsNotesAcrossEdits(t *testing.T) {
 	}
 }
 
+// A step put between two others makes room for itself, wherever the canvas
+// starts, unless somebody placed steps or notes by hand.
+func TestLayoutMakesRoomForAStepBetweenTwo(t *testing.T) {
+	g, _, err := ApplyPatch(Graph{}, append(chain(4), PatchOp{Op: "add_note", Text: ptr("## Work"), Around: []string{"S2", "S3"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	moveAll(&g, 500, 90)
+	g.Notes = append(g.Notes, Note{ID: "free", Text: "free", Position: Position{X: 3000, Y: 3000}, Width: 200, Height: 100})
+	between := []PatchOp{
+		{Op: "disconnect", Source: "S1", Target: "S2"},
+		{Op: "add_node", Type: "core.set", Name: "New"},
+		{Op: "connect", Source: "S1", Target: "New"},
+		{Op: "connect", Source: "New", Target: "S2"},
+	}
+	out, _, err := ApplyPatch(g, between)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := g.Node("S0").Position
+	for i, name := range []string{"S0", "S1", "New", "S2", "S3"} {
+		if p := out.Node(name).Position; p != (Position{X: at.X + float64(i)*LayoutColumn, Y: at.Y}) {
+			t.Errorf("%s is at %+v, the line starts at %+v", name, p, at)
+		}
+	}
+	assertNotesFrame(t, Graph{Nodes: out.Nodes, Edges: out.Edges, Notes: out.Notes[:1]})
+	if out.Notes[1].Position != (Position{X: 3000, Y: 3000}) {
+		t.Errorf("a note that frames nothing moved: %+v", out.Notes[1])
+	}
+
+	for name, byHand := range map[string]PatchOp{
+		"a step": {Op: "move_node", ID: "S3", Position: &Position{X: 1900, Y: 400}},
+		"a note": {Op: "update_note", ID: g.Notes[0].ID, Position: &Position{X: 0, Y: -400}},
+	} {
+		moved, _, err := ApplyPatch(g, []PatchOp{byHand})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _, err := ApplyPatch(moved, between)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range moved.Nodes {
+			if p := out.Node(n.ID).Position; p != n.Position {
+				t.Errorf("%s was placed by hand, and %s went from %+v to %+v", name, n.Name, n.Position, p)
+			}
+		}
+	}
+}
+
 func TestLayoutOlderNotes(t *testing.T) {
 	g, _, err := ApplyPatch(Graph{}, chain(3))
 	if err != nil {

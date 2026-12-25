@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"capivaraflow/internal/infra/resource"
@@ -59,12 +60,12 @@ func (r *run) baseTools() []llm.Tool {
 			"credential":     str("credential id from list_credentials; or container/NAME: a database running in this workspace, opened with its own login"),
 			"disabled":       map[string]any{"type": "boolean"},
 			"retryOnFail":    map[string]any{"type": "integer", "description": "add_node/update_node: times to try the step again when it fails (0 to 4, a little longer wait each time); for calls to services that fail now and then"},
-			"continueOnFail": map[string]any{"type": "boolean", "description": "add_node/update_node: when the step fails the run goes on, and the step outputs one item {error} instead of stopping the workflow"},
+			"continueOnFail": map[string]any{"type": "boolean", "description": "add_node/update_node: when the step fails the run goes on, and the step outputs its input plus error instead of stopping the workflow. There is no separate output for failures: to do something else then (another source, a warning), put a core.if on {{ $json.error }} right after it"},
 			"notes":          str("short note shown on the node"),
 			"source":         str("connect/disconnect: source node id or name"),
-			"sourcePort":     str("output port, default main (If: true/false, Switch: 0,1,...,fallback)"),
+			"sourcePort":     str("output port; may be left out when the source has only one (If: true/false, Switch: 0,1,...,fallback; most others: main only)"),
 			"target":         str("connect/disconnect: target node id or name"),
-			"targetPort":     str("input port, default main (Merge: input1/input2)"),
+			"targetPort":     str("input port; left out, the target's first input with nothing connected (Merge: input1/input2, Compare: a/b; most others: main only)"),
 			"text":           str("add_note/update_note: Markdown shown on a canvas note (a title line such as '## Fetch data', then a sentence or two)"),
 			"around":         map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "add_note/update_note: node ids or names the note should frame; it is sized and placed behind them"},
 			"color":          map[string]any{"type": "string", "enum": []string{"yellow", "blue", "green", "pink", "purple", "gray"}},
@@ -440,6 +441,9 @@ func (r *run) getWorkflow(map[string]any) (any, error) {
 	}
 	out := compactGraph(r.a.eng.Registry().RedactGraph(wf.Graph))
 	out["name"], out["description"], out["revision"] = wf.Name, wf.Description, wf.Revision
+	if todo := r.unfinished(wf.Graph); len(todo) > 0 {
+		out["unfinished"] = todo
+	}
 	return out, nil
 }
 
@@ -532,7 +536,7 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		next, res, err := domain.ApplyPatch(wf.Graph, ops)
+		next, res, err := domain.ApplyPatch(wf.Graph, ops, r.a.eng.Registry().Ports)
 		if err == nil {
 			err = r.a.eng.Registry().KeepSecrets(&next, &wf.Graph)
 		}
@@ -633,7 +637,7 @@ func (r *run) applyPatchDirect(ops []domain.PatchOp, summary string) (any, error
 		if err != nil {
 			return nil, err
 		}
-		next, _, err := domain.ApplyPatch(wf.Graph, ops)
+		next, _, err := domain.ApplyPatch(wf.Graph, ops, r.a.eng.Registry().Ports)
 		if err == nil {
 			err = r.a.eng.Registry().KeepSecrets(&next, &wf.Graph)
 		}
@@ -977,9 +981,6 @@ func (r *run) fetchURL(in map[string]any) (any, error) {
 
 var _ = eventbus.WorkflowTopic
 
-// unfinished lists what keeps a graph from running as it stands: required
-// parameters left empty and steps nothing leads to. It goes back with every
-// patch, so a model that adds bare nodes sees at once what is missing.
 // shown reports whether a setting is visible for these values (its showIf
 // holds): a hidden required setting is not missing.
 func shown(p nodes.ParamSpec, specs []nodes.ParamSpec, params map[string]any) bool {
@@ -1007,14 +1008,27 @@ func shown(p nodes.ParamSpec, specs []nodes.ParamSpec, params map[string]any) bo
 	return true
 }
 
+// unfinished lists what keeps a graph from running as it stands: required
+// parameters left empty, steps nothing leads to and connections no run
+// follows. It goes back with every patch, so a model that adds bare nodes
+// sees at once what is missing.
 func (r *run) unfinished(g domain.Graph) []string {
+	reg := r.a.eng.Registry()
 	var out []string
-	reached := map[string]bool{}
+	loose := map[string]bool{}
+	for _, l := range g.Loose(reg.Ports) {
+		loose[l.ID] = true
+		out = append(out, fmt.Sprintf("the connection from %q to %q is never followed, because %s: disconnect it and connect the right ports",
+			g.Node(l.Source).Name, g.Node(l.Target).Name, l.Why))
+	}
+	arrives := map[string][]string{} // step -> the inputs its connections arrive at
 	for _, c := range g.Edges {
-		reached[c.Target] = true
+		if !loose[c.ID] {
+			arrives[c.Target] = append(arrives[c.Target], c.TargetPort)
+		}
 	}
 	for _, n := range g.Nodes {
-		node, ok := r.a.eng.Registry().Get(n.Type)
+		node, ok := reg.Get(n.Type)
 		if !ok {
 			continue
 		}
@@ -1031,8 +1045,18 @@ func (r *run) unfinished(g domain.Graph) []string {
 		if len(missing) > 0 {
 			out = append(out, fmt.Sprintf("%q (%s): required params not set: %s", n.Name, n.Type, strings.Join(missing, ", ")))
 		}
-		if d.Kind != nodes.KindTrigger && !n.Disabled && !reached[n.ID] {
+		if d.Kind == nodes.KindTrigger || n.Disabled {
+			continue
+		}
+		in := arrives[n.ID]
+		if len(in) == 0 {
 			out = append(out, fmt.Sprintf("%q (%s): nothing is connected to it, so it never runs", n.Name, n.Type))
+		} else if len(in) < len(d.Inputs) { // a Merge with one side only
+			for _, p := range d.Inputs {
+				if !slices.Contains(in, p) {
+					out = append(out, fmt.Sprintf("%q (%s): nothing arrives at its input %s", n.Name, n.Type, p))
+				}
+			}
 		}
 	}
 	return out

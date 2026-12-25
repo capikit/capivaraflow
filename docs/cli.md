@@ -617,9 +617,15 @@ Rules:
 - Steps run in the order written: a step without `next:` passes its result to the step
   below. `next:` is only for branches (one entry per output), jumps, fan-out (a list)
   and `next: end`. A step with several inputs takes `{ step: Merge, input: input2 }`.
-- Positions are laid out automatically; on update, steps keep their position, id and
-  test data by name, and unchanged links keep their ids, so applying the same file again
-  changes nothing (no new revision).
+- A step has no output for failures: `continue_on_error: true` on it and a condition on
+  `{{ $json.error }}` right after it say what to do then
+  ([nodes.md](nodes.md#when-a-step-fails)).
+- An older workflow may have a connection no run follows (its step has no such output or
+  input). Export leaves it out and says so in a comment at the top of the file.
+- Positions are laid out automatically; on update, steps keep their position (unless
+  nobody placed anything by hand: then a step put between two others makes room for
+  itself), id and test data by name, and unchanged links keep their ids, so applying the
+  same file again changes nothing (no new revision).
 - Connections are referred to by name. A secret setting (a webhook's `secret`, for
   example) is exported as `••••••••` when it is set, never as its value. On apply, that
   mark (or the setting left out) keeps the saved value, a new value replaces it and `""`

@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -199,13 +201,13 @@ func (n *node) do(ctx context.Context, req map[string]any) (map[string]any, erro
 	if err := n.check(ctx, u); err != nil {
 		return nil, err
 	}
-	if q, ok := req["query"].(map[string]any); ok && len(q) > 0 {
-		vals := u.Query()
-		for k, v := range q {
-			vals.Set(k, script.Stringify(v))
+	query := nodes.QueryOf(u)
+	if q, ok := req["query"].(map[string]any); ok {
+		for _, k := range slices.Sorted(maps.Keys(q)) {
+			query.Set(k, script.Stringify(q[k]))
 		}
-		u.RawQuery = vals.Encode()
 	}
+	u.RawQuery = query.Encode()
 	method := strings.ToUpper(fmt.Sprint(req["method"]))
 	if method == "" || method == "<NIL>" {
 		method = http.MethodGet

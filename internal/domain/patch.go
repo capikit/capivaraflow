@@ -35,7 +35,9 @@ type PatchOp struct {
 	// the note remembers them, and the automatic layout keeps them together.
 	Around []string `json:"around,omitempty"`
 
-	// connect / disconnect
+	// connect / disconnect. With no port, connect leaves from the main output
+	// (or the only one the step has) and arrives at the first input with
+	// nothing connected.
 	Source     string `json:"source,omitempty"`
 	SourcePort string `json:"sourcePort,omitempty"`
 	Target     string `json:"target,omitempty"`
@@ -45,16 +47,24 @@ type PatchOp struct {
 // PatchResult reports what an applied patch created, keyed by op index.
 type PatchResult struct {
 	CreatedNodeIDs map[int]string `json:"createdNodeIds,omitempty"`
+
+	links []link // the connections it asked for
 }
 
 // ApplyPatch applies ops to a copy of g and returns it. Nodes and edges may be
-// referenced by id or by name. The result is validated as a whole.
-func ApplyPatch(g Graph, ops []PatchOp) (Graph, PatchResult, error) {
+// referenced by id or by name. The result is validated as a whole. With ports
+// (nodes.Registry.Ports) a connection is refused when no run would follow it.
+func ApplyPatch(g Graph, ops []PatchOp, ports ...Ports) (Graph, PatchResult, error) {
 	out := g.Clone()
 	res := PatchResult{CreatedNodeIDs: map[int]string{}}
 	for i, op := range ops {
 		if err := applyOp(&out, op, i, &res); err != nil {
 			return g, res, fmt.Errorf("op %d (%s): %w", i, op.Op, err)
+		}
+	}
+	for _, p := range ports {
+		if err := out.settle(res.links, p); err != nil {
+			return g, res, err
 		}
 	}
 	if err := out.Validate(); err != nil {
@@ -67,7 +77,7 @@ func ApplyPatch(g Graph, ops []PatchOp) (Graph, PatchResult, error) {
 	if arrange {
 		Arrange(&out)
 	} else {
-		AutoLayout(&out)
+		AutoLayout(&out, &g)
 	}
 	// Notes framing steps added in the same patch: frame them now that the
 	// steps have a place.
@@ -211,15 +221,18 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 		if src == nil || dst == nil {
 			return fmt.Errorf("%w: source or target node", ErrNotFound)
 		}
-		sp, tp := orDefault(op.SourcePort, "main"), orDefault(op.TargetPort, "main")
-		for _, e := range g.Edges {
-			if e.Source == src.ID && e.Target == dst.ID && e.SourcePort == sp && e.TargetPort == tp {
-				return nil // idempotent
+		e := Edge{Source: src.ID, SourcePort: orDefault(op.SourcePort, "main"), Target: dst.ID, TargetPort: orDefault(op.TargetPort, "main")}
+		e.ID = edgeID(e)
+		made := link{op: idx, edge: e.ID, anyOut: op.SourcePort == "", anyInp: op.TargetPort == ""}
+		for _, x := range g.Edges {
+			if edgeID(x) == e.ID { // idempotent
+				made.edge = x.ID
+				res.links = append(res.links, made)
+				return nil
 			}
 		}
-		g.Edges = append(g.Edges, Edge{
-			ID: src.ID + ":" + sp + "->" + dst.ID + ":" + tp, Source: src.ID, SourcePort: sp, Target: dst.ID, TargetPort: tp,
-		})
+		g.Edges = append(g.Edges, e)
+		res.links = append(res.links, made)
 	case "disconnect":
 		src, dst := g.Node(op.Source), g.Node(op.Target)
 		if src == nil || dst == nil {

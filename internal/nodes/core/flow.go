@@ -186,16 +186,12 @@ func buildResponse(c nodes.Context) (nodes.HTTPResponse, error) {
 	if r.Status < 100 || r.Status > 599 {
 		r.Status = 200
 	}
-	for _, h := range listParam(c, "headers") {
-		name := strings.TrimSpace(fmt.Sprint(h["name"]))
-		if name == "" || name == "<nil>" {
-			continue
-		}
-		v, err := c.Template(fmt.Sprint(h["value"]), 0)
-		if err != nil {
-			return r, fmt.Errorf("header %s: %w", name, err)
-		}
-		r.Headers[name] = script.Stringify(v)
+	headers, err := nodes.Pairs(c, "headers", 0)
+	if err != nil {
+		return r, fmt.Errorf("header %w", err)
+	}
+	for _, h := range headers {
+		r.Headers[strings.TrimSpace(h.Name)] = script.Stringify(h.Value)
 	}
 	with, _ := c.Raw("respondWith").(string)
 	setType := func(ct string) {

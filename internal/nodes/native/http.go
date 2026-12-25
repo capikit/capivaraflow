@@ -17,6 +17,7 @@ import (
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/nodes/core"
+	"capivaraflow/internal/script"
 )
 
 func httpRequest() nodes.Node {
@@ -69,9 +70,17 @@ func httpRequest() nodes.Node {
 			if err != nil || u.Scheme == "" || u.Host == "" {
 				return nil, fmt.Errorf("invalid URL %q", rawURL)
 			}
-			q := u.Query()
-			for _, kv := range kvList(c, "query", i) {
+			q := nodes.QueryOf(u)
+			query, err := textPairs(c, "query", i)
+			if err != nil {
+				return nil, err
+			}
+			for _, kv := range query {
 				q.Add(kv[0], kv[1])
+			}
+			headers, err := textPairs(c, "headers", i)
+			if err != nil {
+				return nil, err
 			}
 			var body io.Reader
 			contentType := ""
@@ -93,8 +102,12 @@ func httpRequest() nodes.Node {
 				}
 				body, contentType = bytes.NewReader(b), "application/json"
 			case "form":
+				form, err := textPairs(c, "form", i)
+				if err != nil {
+					return nil, err
+				}
 				f := url.Values{}
-				for _, kv := range kvList(c, "form", i) {
+				for _, kv := range form {
 					f.Add(kv[0], kv[1])
 				}
 				body, contentType = strings.NewReader(f.Encode()), "application/x-www-form-urlencoded"
@@ -122,7 +135,7 @@ func httpRequest() nodes.Node {
 				req.Header.Set("Content-Type", contentType)
 			}
 			req.Header.Set("User-Agent", "capivaraflow")
-			for _, kv := range kvList(c, "headers", i) {
+			for _, kv := range headers {
 				req.Header.Set(kv[0], kv[1])
 			}
 			switch credType {
@@ -198,42 +211,17 @@ func httpRequest() nodes.Node {
 	})
 }
 
-// kvList evaluates a keyvalue parameter ([{name, value}]) for item i.
-func kvList(c nodes.Context, param string, i int) [][2]string {
-	raw, _ := c.Raw(param).([]any)
-	var out [][2]string
-	for _, r := range raw {
-		m, ok := r.(map[string]any)
-		if !ok {
-			continue
-		}
-		name, _ := m["name"].(string)
-		if name == "" {
-			continue
-		}
-		val := fmt.Sprint(m["value"])
-		if s, ok := m["value"].(string); ok {
-			v, err := c.Template(s, i)
-			if err == nil {
-				val = stringify(v)
-			}
-		}
-		out = append(out, [2]string{name, val})
+// textPairs reads a name/value setting of a request for item i.
+func textPairs(c nodes.Context, setting string, i int) ([][2]string, error) {
+	ps, err := nodes.Pairs(c, setting, i)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", setting, err)
 	}
-	return out
-}
-
-func stringify(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return ""
-	case string:
-		return x
-	case map[string]any, []any:
-		b, _ := json.Marshal(x)
-		return string(b)
+	out := make([][2]string, len(ps))
+	for n, p := range ps {
+		out[n] = [2]string{p.Name, script.Stringify(p.Value)}
 	}
-	return fmt.Sprint(v)
+	return out, nil
 }
 
 func truncate(s string, n int) string {

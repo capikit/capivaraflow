@@ -402,7 +402,7 @@
 				<CircleAlert class={cn('size-3.5', errors && 'text-destructive')} />{errors}
 				<TriangleAlert class="ml-1 size-3.5" />{listed.length - errors}
 			</button>
-			<span class="hidden px-1.5 sm:inline">{t('{n} lines', { n: cursor.lines })}</span>
+			<span class="hidden px-1.5 sm:inline">{t(cursor.lines === 1 ? '1 line' : '{n} lines', { n: cursor.lines })}</span>
 			<span class="ml-auto hidden px-1.5 sm:inline">{readonly ? t('Read only') : t('Saved as you type')}</span>
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger class="rounded px-1.5 py-0.5 hover:bg-accent hover:text-accent-foreground">

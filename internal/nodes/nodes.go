@@ -526,6 +526,17 @@ func OutputsFor(d Descriptor, n domain.Node) []string {
 	return ports
 }
 
+// Ports tells the inputs and outputs of a step (a domain.Ports): known is
+// false when nothing here brings its type now.
+func (r *Registry) Ports(n domain.Node) (inputs, outputs []string, known bool) {
+	t, ok := r.Get(n.Type)
+	if !ok {
+		return nil, nil, false
+	}
+	d := t.Descriptor()
+	return d.Inputs, OutputsFor(d, n), true
+}
+
 // LayerOf is the layer of a step category.
 func LayerOf(category string) string {
 	if category == "infra" {

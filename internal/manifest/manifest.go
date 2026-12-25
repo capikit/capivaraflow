@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -114,6 +115,15 @@ func (n *Next) UnmarshalYAML(v *yaml.Node) error {
 		n.order = []string{""}
 		return nil
 	case yaml.MappingNode:
+		if isTarget(v) {
+			t, err := targets(v)
+			if err != nil {
+				return err
+			}
+			n.Ports[""] = t
+			n.order = []string{""}
+			return nil
+		}
 		for i := 0; i+1 < len(v.Content); i += 2 {
 			port := v.Content[i].Value
 			t, err := targets(v.Content[i+1])
@@ -128,6 +138,17 @@ func (n *Next) UnmarshalYAML(v *yaml.Node) error {
 	return fmt.Errorf("line %d: next must be a step name, a list of names, or outputs mapped to names", v.Line)
 }
 
+// isTarget tells { step: Merge, input: input2 } from outputs mapped to steps:
+// no step has an output named "step".
+func isTarget(v *yaml.Node) bool {
+	for i := 0; i+1 < len(v.Content); i += 2 {
+		if v.Content[i].Value == "step" {
+			return true
+		}
+	}
+	return false
+}
+
 func targets(v *yaml.Node) ([]Target, error) {
 	switch v.Kind {
 	case yaml.ScalarNode:
@@ -136,9 +157,17 @@ func targets(v *yaml.Node) ([]Target, error) {
 		}
 		return []Target{{Step: v.Value}}, nil
 	case yaml.MappingNode:
+		for i := 0; i+1 < len(v.Content); i += 2 {
+			if k := v.Content[i]; k.Value != "step" && k.Value != "input" {
+				return nil, fmt.Errorf("line %d: %q is not part of a next: write { step: Step name, input: input2 }", k.Line, k.Value)
+			}
+		}
 		var t Target
 		if err := v.Decode(&t); err != nil {
 			return nil, err
+		}
+		if t.Step == "" {
+			return nil, fmt.Errorf("line %d: this next has an input and no step: write { step: Step name, input: input2 }", v.Line)
 		}
 		return []Target{t}, nil
 	case yaml.SequenceNode:
@@ -564,7 +593,7 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 		}
 		g.Notes = append(g.Notes, note)
 	}
-	domain.AutoLayout(&g)
+	domain.AutoLayout(&g, old)
 	for i := range g.Notes {
 		if len(g.Notes[i].Around) > 0 {
 			domain.FrameNote(&g, &g.Notes[i], g.Notes[i].Around)
@@ -638,9 +667,21 @@ func normalize(v any) any {
 
 // Export writes a workflow as a manifest: steps in running order, next: only
 // where the flow is not simply "the step below", parameters left at their
-// default and secret parameters shown as nodes.SecretPlaceholder.
+// default and secret parameters shown as nodes.SecretPlaceholder. A
+// connection no run follows has no way to be written (a file with it would be
+// refused): it is left out, and a comment at the top of the file says so.
 func Export(wf domain.Workflow, project string, cat Catalog) ([]byte, error) {
 	g := wf.Graph
+	var buf bytes.Buffer
+	loose := map[string]bool{}
+	for _, l := range g.Loose(cat.ports) {
+		loose[l.ID] = true
+		fmt.Fprintf(&buf, "# Left out, because no run follows it: the connection from %q to %q (%s).\n",
+			g.Node(l.Source).Name, g.Node(l.Target).Name, l.Why)
+	}
+	if len(loose) > 0 {
+		g.Edges = slices.DeleteFunc(slices.Clone(g.Edges), func(e domain.Edge) bool { return loose[e.ID] })
+	}
 	order := runningOrder(g)
 	pos := map[string]int{}
 	for i, id := range order {
@@ -706,13 +747,18 @@ func Export(wf domain.Workflow, project string, cat Catalog) ([]byte, error) {
 		}
 		m.Notes = append(m.Notes, note)
 	}
-	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(m); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// ports tells the inputs and outputs of a step (a domain.Ports).
+func (c Catalog) ports(n domain.Node) (inputs, outputs []string, known bool) {
+	d, ok := c.Types[n.Type]
+	return d.Inputs, nodes.OutputsFor(d, n), ok
 }
 
 func nextOf(g domain.Graph, cat Catalog, edges []domain.Edge, outs []string) *Next {

@@ -6,7 +6,7 @@
   "answers": [{"data": [{"id": "1890000000000000001", "text": "Vi uma capivara", "author_id": "7001", "created_at": "2027-01-05T12:00:00.000Z", "lang": "pt",
       "public_metrics": {"retweet_count": 2, "reply_count": 1, "like_count": 9, "quote_count": 0}}, {"id": "1890000000000000000", "text": "Outra", "author_id": "7002"}],
     "includes": {"users": [{"id": "7001", "username": "ana_example", "name": "Ana"}]}, "meta": {"result_count": 2}}],
-  "sent": ["GET https://api.x.com/2/tweets/search/recent?", "query=capivara+lang%3Apt+-is%3Aretweet", "max_results=10", "post.fields=created_at%2Cauthor_id%2Cpublic_metrics%2Clang", "expansions=author_id", "user.fields=username%2Cname"],
+  "sent": ["GET https://api.x.com/2/tweets/search/recent?", "query=capivara%20lang%3Apt%20-is%3Aretweet", "max_results=10", "post.fields=created_at%2Cauthor_id%2Cpublic_metrics%2Clang", "expansions=author_id", "user.fields=username%2Cname"],
   "expect": [{"id": "1890000000000000001", "text": "Vi uma capivara", "author": "ana_example", "authorName": "Ana", "writtenAt": "2027-01-05T12:00:00.000Z", "language": "pt",
     "likes": 9, "reposts": 2, "replies": 1, "quotes": 0, "url": "https://x.com/ana_example/status/1890000000000000001"}]},
  "userPosts": {"params": {"user": "https://x.com/ana_example", "limit": 2, "replies": true},

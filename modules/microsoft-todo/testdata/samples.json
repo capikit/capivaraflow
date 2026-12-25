@@ -6,7 +6,7 @@
   "answers": [{"value": [{"id": "L1", "displayName": "Tasks", "wellknownListName": "defaultList"}, {"id": "L2=", "displayName": "Shopping", "wellknownListName": "none"}]},
    {"value": [{"id": "T1", "title": "Buy milk", "status": "notStarted", "importance": "high", "body": {"content": "2 litres", "contentType": "text"},
      "dueDateTime": {"dateTime": "2027-01-05T00:00:00.0000000", "timeZone": "UTC"}, "createdDateTime": "2027-01-01T10:00:00Z", "lastModifiedDateTime": "2027-01-02T10:00:00Z"}]}],
-  "sent": ["/v1.0/me/todo/lists/L2%3D/tasks?", "status+ne+%27completed%27"],
+  "sent": ["/v1.0/me/todo/lists/L2%3D/tasks?", "status%20ne%20%27completed%27"],
   "expect": [{"id": "T1", "list": "L2=", "title": "Buy milk", "notes": "2 litres", "done": false, "important": true, "due": "2027-01-05",
     "createdAt": "2027-01-01T10:00:00Z", "changedAt": "2027-01-02T10:00:00Z", "completedAt": ""}]},
  "createTask": {"params": {"title": "Call Ana", "notes": "About the order", "due": "2027-01-05T15:00:00-03:00", "important": true},

@@ -1,4 +1,6 @@
-import { test, expect, createWorkflow, noSidewaysScroll } from './fixtures';
+import { test, expect, createWorkflow, noSidewaysScroll, theme, workspace } from './fixtures';
+
+const shots = process.env.SHOTS;
 
 const codeStep = {
 	id: 'code',
@@ -130,3 +132,36 @@ test('the assistant-at-work notice covers no canvas button', async ({ page, isMo
 	}
 	expect(n.x + n.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
+
+// Before 0.1.76 a step with two inputs added with "+" got a connection to an
+// input it does not have: no line on the canvas, and nothing arrived.
+for (const mode of ['dark', 'light'] as const) {
+	test(`a step with two inputs added after another is connected (${mode})`, async ({ page, isMobile }) => {
+		await theme(page, mode);
+		const id = await createWorkflow(page, 'Two inputs', [codeStep]);
+		await page.goto(`/workflow/${id}`);
+		if (isMobile) await page.getByRole('button', { name: 'Canvas' }).click();
+		const step = page.locator('.svelte-flow__node').filter({ hasText: 'Join quotes' });
+		await expect(step.getByText('JavaScript · 1 line', { exact: true })).toBeVisible();
+		await step.getByRole('button', { name: 'Add step' }).click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByRole('combobox').fill('Join branches');
+		await dialog.getByRole('option', { name: 'Join branches' }).first().click();
+		// The new step opens for its settings.
+		const settings = page.getByRole('complementary', { name: 'Join branches' }).filter({ visible: true });
+		await expect(settings).toBeVisible();
+		await settings.getByRole('button', { name: 'Close' }).click();
+		await expect(page.locator('.svelte-flow__edge')).toHaveCount(1);
+		if (shots) {
+			await page.getByRole('button', { name: 'Arrange', exact: true }).filter({ visible: true }).first().click();
+			await page.waitForTimeout(600);
+			await page.screenshot({ path: `${shots}/two-inputs-${mode}-${isMobile ? 390 : 1280}.png` });
+		}
+		const ws = await workspace(page);
+		const wf = await (
+			await page.request.get(`/api/v1/workspaces/${ws}/workflows/${id}`, { headers: { 'X-Requested-With': 'capivaraflow' } })
+		).json();
+		expect(wf.graph.edges).toHaveLength(1);
+		expect(wf.graph.edges[0].targetPort).toBe('input1');
+	});
+}
