@@ -7,8 +7,8 @@
 **Automations, small apps and infrastructure in one self-hosted binary, built with an AI assistant on a visual canvas.**
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/iagobragadasilva/capivaraflow)](https://github.com/iagobragadasilva/capivaraflow/releases)
-[![CI](https://github.com/iagobragadasilva/capivaraflow/actions/workflows/ci.yml/badge.svg)](https://github.com/iagobragadasilva/capivaraflow/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/capikit/capivaraflow)](https://github.com/capikit/capivaraflow/releases)
+[![CI](https://github.com/capikit/capivaraflow/actions/workflows/ci.yml/badge.svg)](https://github.com/capikit/capivaraflow/actions/workflows/ci.yml)
 [![Go](https://img.shields.io/badge/Go-single%20binary-00ADD8.svg)](https://go.dev/)
 [![Platform](https://img.shields.io/badge/Platform-Linux-lightgrey.svg)](https://kernel.org/)
 
@@ -77,13 +77,13 @@ You need a Linux server (amd64 or arm64). Pick **one** of the two commands below
 **On the server** (with systemd): installs the binary and runs capivaraflow as a service.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
+curl -fsSL https://raw.githubusercontent.com/capikit/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
 ```
 
 **Only the command line**, on your own machine: installs `capi` to manage servers from there. Nothing runs in the background, no service is created.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/capikit/capivaraflow/main/deploy/install.sh | sh
 ```
 
 On the server, everything lives in `/opt/capivaraflow`: the binary, `config.yaml`, the secrets file and the
@@ -100,7 +100,7 @@ internet, directly or behind a proxy such as a CDN, it has to answer on 80 (HTTP
 used to get certificates) and 443 (HTTPS). Install it with `--public-ports`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server --public-ports
+curl -fsSL https://raw.githubusercontent.com/capikit/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server --public-ports
 ```
 
 `--public-ports` grants the service only the right to open those low ports
@@ -274,13 +274,13 @@ Você precisa de um servidor Linux (amd64 ou arm64). Escolha **um** dos dois com
 **No servidor** (com systemd): instala o binário e deixa o capivaraflow rodando como serviço.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
+curl -fsSL https://raw.githubusercontent.com/capikit/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
 ```
 
 **Só a linha de comando**, na sua máquina: instala o `capi` para gerenciar servidores de lá. Nada fica rodando em segundo plano e nenhum serviço é criado.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/capikit/capivaraflow/main/deploy/install.sh | sh
 ```
 
 No servidor, tudo fica em `/opt/capivaraflow`: o binário, o `config.yaml`, o arquivo de segredos e os
@@ -297,7 +297,7 @@ internet, direto ou atrás de um proxy como uma CDN, ele precisa responder na 80
 usada também para obter certificados) e na 443 (HTTPS). Instale com `--public-ports`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server --public-ports
+curl -fsSL https://raw.githubusercontent.com/capikit/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server --public-ports
 ```
 
 O `--public-ports` dá ao serviço só o direito de abrir essas portas baixas
@@ -472,13 +472,13 @@ Necesitas un servidor Linux (amd64 o arm64). Elige **uno** de los dos comandos d
 **En el servidor** (con systemd): instala el binario y deja capivaraflow corriendo como servicio.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
+curl -fsSL https://raw.githubusercontent.com/capikit/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
 ```
 
 **Solo la línea de comandos**, en tu máquina: instala `capi` para gestionar servidores desde ahí. No queda nada corriendo en segundo plano ni se crea ningún servicio.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/capikit/capivaraflow/main/deploy/install.sh | sh
 ```
 
 En el servidor, todo queda en `/opt/capivaraflow`: el binario, `config.yaml`, el archivo de secretos y los
@@ -496,7 +496,7 @@ el 80 (HTTP, usado también para obtener certificados) y el 443 (HTTPS). Instál
 `--public-ports`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server --public-ports
+curl -fsSL https://raw.githubusercontent.com/capikit/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server --public-ports
 ```
 
 `--public-ports` da al servicio solo el derecho de abrir esos puertos bajos

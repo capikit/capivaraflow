@@ -271,3 +271,9 @@ func TestSourceOfModules(t *testing.T) {
 		t.Error("installed from nowhere")
 	}
 }
+
+func TestEarlierOfficialSource(t *testing.T) {
+	if s, err := NewSource(earlierSource + "/"); err != nil || s != webSource(officialSource) {
+		t.Fatalf("%v, %v", s, err)
+	}
+}

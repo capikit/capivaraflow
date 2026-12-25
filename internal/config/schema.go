@@ -118,11 +118,11 @@ var Keys = []Key{
 	{Name: "outbound.allow_private", Default: false, Help: "let outbound connections reach private ranges (10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10): servers on the LAN"},
 	{Name: "outbound.allow", Default: []string{}, Help: "CIDR ranges, addresses or host names always allowed, even loopback, e.g. [127.0.0.1/32] for a model server on this machine or [192.168.1.20] for a LAN Jenkins", Kind: "netlist"},
 
-	{Name: "modules.source", Default: "https://github.com/iagobragadasilva/capivaraflow/releases/download/modules", Help: "where official modules are downloaded from: an https address, or the full path of a folder of this server with the same files (a server without internet). Empty: this server has no official modules"},
+	{Name: "modules.source", Default: "https://github.com/capikit/capivaraflow/releases/download/modules", Help: "where official modules are downloaded from: an https address, or the full path of a folder of this server with the same files (a server without internet). Empty: this server has no official modules"},
 	{Name: "modules.public_key", Default: "", Help: "the minisign public key the list of modules must be signed with, for a source of your own. Empty: capivaraflow's, which comes in the binary"},
 
 	{Name: "update.check", Default: true, Help: "look up new releases"},
-	{Name: "update.repository", Default: "iagobragadasilva/capivaraflow", Help: "GitHub repository releases come from"},
+	{Name: "update.repository", Default: "capikit/capivaraflow", Help: "GitHub repository releases come from"},
 	{Name: "update.public_key", Default: "", Help: "the minisign public key releases must be signed with, when update.repository is not the official one (whose key comes in the binary). Empty: that repository's releases are not signed"},
 	{Name: "update.request_file", Default: "", Help: "set by the installer: where the app asks the root updater for a version"},
 	{Name: "update.api_url", Default: "https://api.github.com", Help: "a mirror or GitHub Enterprise serving the same paths can stand in"},

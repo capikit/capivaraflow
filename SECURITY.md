@@ -2,7 +2,7 @@
 
 ## Reporting a problem
 
-Please do not open a public issue. Use [Report a vulnerability](https://github.com/iagobragadasilva/capivaraflow/security/advisories/new): only the maintainer sees it.
+Please do not open a public issue. Use [Report a vulnerability](https://github.com/capikit/capivaraflow/security/advisories/new): only the maintainer sees it.
 
 Tell us the version (`capi version`), what happens and how to repeat it. Use made-up data, never real passwords or keys.
 

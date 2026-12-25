@@ -56,7 +56,7 @@ arrive, only the workflows that use them fail, and the list says why. The choice
 in the backup.
 
 **A server without internet.** Copy the files of the
-[`modules` release](https://github.com/iagobragadasilva/capivaraflow/releases/tag/modules)
+[`modules` release](https://github.com/capikit/capivaraflow/releases/tag/modules)
 to a folder of the server and name it in the configuration; the signature is checked the
 same way:
 

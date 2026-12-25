@@ -14,7 +14,7 @@
 
 ## Security review
 
-See [docs/security-review.md](https://github.com/iagobragadasilva/capivaraflow/blob/main/docs/security-review.md). Say what applies and what you checked; "n/a" needs a reason.
+See [docs/security-review.md](https://github.com/capikit/capivaraflow/blob/main/docs/security-review.md). Say what applies and what you checked; "n/a" needs a reason.
 
 - [ ] No secrets, personal data or details of real servers in the diff, commit messages, comments, docs, test data or error messages
 - [ ] New routes: `reference.go` entry, workspace-scoped loads, read-only keys and MCP limited
