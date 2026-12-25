@@ -77,10 +77,14 @@ management port, `planes.go`) and the public listeners of the domains. The CLI c
   `Edges` (source and port, target and port). Edits go through **patches**
   (`domain/patch.go`: `add_node`, `update_node`, `move_node`, `remove_node`, `connect`,
   `disconnect`, `arrange`). The UI and the agent use the same patch API, so every change is
-  validated in one place. The automatic layout lives once, in `domain/layout.go`:
+  validated in one place; `connect` is checked against the ports the steps have
+  (`domain/ports.go`), since the engine follows no other and the canvas has nowhere to draw
+  it. The automatic layout lives once, in `domain/layout.go`:
   `Arrange` (the `arrange` op, the editor's Arrange button) lays the whole graph out, and
   `AutoLayout` (after every patch and YAML apply) arranges a graph whose steps all lack a
-  position, or places only the new steps next to what feeds them. `Arrange` is a layered
+  position, or whose canvas was as `Arrange` leaves it (nobody placed anything by hand), so
+  a step put between two others makes room for itself; otherwise it places only the new
+  steps next to what feeds them. `Arrange` is a layered
   left-to-right layout (`LayoutColumn` 380 px per layer, `LayoutRow` 150 px per step):
   loops are broken by a depth-first search and each step's layer is its longest path from
   a trigger; long edges get placeholder slots and the layers are ordered by barycenter

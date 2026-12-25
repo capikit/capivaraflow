@@ -66,8 +66,9 @@ is an integration reached through a Docker host connection. The vision and how e
   every release is one more version for people to follow, so pull requests are merged into
   `main` **without** raising `VERSION`, and the work piles up there, tested. A release is
   its own small pull request that only raises `VERSION`, made when a batch is worth it:
-  about **once a week at most**, or when the owner asks for one. The only exception is an
-  urgent security fix, which may be released alone at once. Say in each pull request that
+  before v1 as often as that is, from v1.0.0 on about **once a week**. An urgent security
+  fix may be released alone at once. The owner signs by hand each release that goes to
+  servers, so leave no more of them to sign than needed. Say in each pull request that
   it is "unreleased"; say in the release pull request what the batch brings, in plain words.
 
 - **Every change is reviewed for security before its pull request**, following
@@ -216,7 +217,7 @@ is an integration reached through a Docker host connection. The vision and how e
 | Run | `CAPIVARAFLOW_MASTER_KEY=$(./dist/capi local keygen) ./dist/capi local run` (throwaway key: only for a scratch data dir) |
 | Frontend hot reload | `make dev-web` (Vite proxies the API on :7731) |
 | Release binaries | `make web && make release` (Linux amd64 and arm64 + SHA256SUMS in `dist/release`) |
-| Publish a release | a pull request that only raises `VERSION` (about once a week, or a security fix), merged into `main`; `.github/workflows/release.yml` builds and publishes it |
+| Publish a release | a pull request that only raises `VERSION` (when a batch is worth it; from v1.0.0 on about once a week), merged into `main`; `.github/workflows/release.yml` builds and publishes it |
 
 The frontend uses **bun**. Before committing, run at least `make cover`, and
 `bun run check` and `make e2e` when the UI changed.

@@ -83,6 +83,23 @@ A step with several outputs (a condition, a switch) says where each goes:
     false: [Step B, Step C]
   next: { step: Merge, input: input2 }   a step with several inputs
 
+WHEN A STEP FAILS
+
+The run stops there, and no step has an output of its own for failures. To do
+something else, let the step go on and put a condition on the error after it:
+
+    - name: Get the rate
+      type: http.request
+      continue_on_error: true
+      with: { url: https://api.example.com/usd }
+
+    - name: Failed?
+      type: core.if
+      with: { condition: "{{ $json.error }}" }
+      next:
+        true: Get it elsewhere
+        false: Save it
+
 NOTES ON THE CANVAS
 
   notes:

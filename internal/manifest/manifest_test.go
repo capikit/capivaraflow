@@ -3,6 +3,7 @@ package manifest
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,6 +95,149 @@ func TestBuildFollowsTheOrderAndBranches(t *testing.T) {
 	}
 	if len(g.Notes) != 1 || g.Notes[0].Width < 300 {
 		t.Errorf("note not framed: %+v", g.Notes)
+	}
+}
+
+// A connection no run follows cannot be written in a file: it is left out,
+// the file says so, and what is left can be applied.
+func TestExportLeavesOutWhatNoRunFollows(t *testing.T) {
+	cat := catalog(t)
+	g := domain.Graph{
+		Nodes: []domain.Node{
+			{ID: "t", Name: "Start", Type: "trigger.manual"},
+			{ID: "f", Name: "Fetch", Type: "http.request", Params: map[string]any{"url": "https://example.com"}},
+			{ID: "p", Name: "Plan B", Type: "core.set"},
+			{ID: "m", Name: "Join", Type: "core.merge"},
+			{ID: "x", Name: "Other", Type: "module.gone"},
+		},
+		Edges: []domain.Edge{
+			{ID: "1", Source: "t", SourcePort: "main", Target: "f", TargetPort: "main"},
+			{ID: "2", Source: "f", SourcePort: "fallback", Target: "p", TargetPort: "main"},
+			{ID: "3", Source: "f", SourcePort: "main", Target: "m", TargetPort: "main"},
+			{ID: "4", Source: "f", SourcePort: "main", Target: "m", TargetPort: "input2"},
+			{ID: "5", Source: "m", SourcePort: "main", Target: "x", TargetPort: "main"},
+		},
+	}
+	out, err := Export(domain.Workflow{Name: "Rates", Graph: g}, "General", cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, want := range []string{
+		`# Left out, because no run follows it: the connection from "Fetch" to "Plan B" ("Fetch" has no output "fallback").`,
+		`# Left out, because no run follows it: the connection from "Fetch" to "Join" ("Join" has no input "main").`,
+		"\nworkflow: Rates\n",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q in\n%s", want, s)
+		}
+	}
+	if strings.Count(s, "# Left out") != 2 || len(g.Edges) != 5 || g.Edges[1].ID != "2" {
+		t.Errorf("a connection that works was left out, or the workflow was changed:\n%s", s)
+	}
+	m, probs := Parse(out)
+	if len(probs) > 0 {
+		t.Fatal(probs)
+	}
+	m.Steps = slices.DeleteFunc(m.Steps, func(s Step) bool { return s.Name == "Other" }) // its module is not here
+	for i := range m.Steps {
+		if m.Steps[i].Name == "Join" {
+			m.Steps[i].Next = &Next{End: true}
+		}
+	}
+	back, probs := Build(m, cat, nil)
+	if len(Errors(probs)) > 0 {
+		t.Fatalf("%v\n%s", probs, s)
+	}
+	var links []string
+	for _, e := range back.Edges {
+		links = append(links, back.Node(e.Source).Name+"."+e.SourcePort+">"+back.Node(e.Target).Name+"."+e.TargetPort)
+	}
+	slices.Sort(links)
+	if got := strings.Join(links, " "); got != "Fetch.main>Join.input2 Start.main>Fetch.main" {
+		t.Errorf("read back: %s\n%s", got, s)
+	}
+}
+
+// A step written between two others in the file goes between them on the
+// canvas too.
+func TestApplyPlacesAStepBetweenTwo(t *testing.T) {
+	cat := catalog(t)
+	build := func(text string, old *domain.Graph) domain.Graph {
+		t.Helper()
+		m, probs := Parse([]byte(text))
+		if len(probs) > 0 {
+			t.Fatal(probs)
+		}
+		g, probs := Build(m, cat, old)
+		if len(Errors(probs)) > 0 {
+			t.Fatal(probs)
+		}
+		return g
+	}
+	const before = "workflow: Line\nsteps:\n  - { name: Start, type: trigger.manual }\n  - { name: One, type: core.set }\n  - { name: Two, type: core.set }\n"
+	g := build(before, nil)
+	g = build(strings.Replace(before, "  - { name: Two", "  - { name: New, type: core.set }\n  - { name: Two", 1), &g)
+	for i, name := range []string{"Start", "One", "New", "Two"} {
+		if p := g.Node(name).Position; p != (domain.Position{X: float64(i) * domain.LayoutColumn}) {
+			t.Errorf("%s is at %+v", name, p)
+		}
+	}
+}
+
+// The input a step's result goes to is written the same way with one output,
+// in a list and for each output.
+func TestNextNamesAnInput(t *testing.T) {
+	file := func(next string) string {
+		return `workflow: Join
+steps:
+  - name: Start
+    type: trigger.manual
+    next: ` + next + `
+  - name: Big?
+    type: core.if
+    with: { condition: "{{ $json.n > 1 }}" }
+    next:
+      true: { step: Join, input: input2 }
+      false: [{ step: Join }, Other]
+  - name: Join
+    type: core.merge
+    next: end
+  - name: Other
+    type: core.set
+`
+	}
+	for next, want := range map[string]string{
+		"{ step: Join, input: input2 }":             "Start.main>Join.input2",
+		"{ step: Join }":                            "Start.main>Join.input1",
+		"[\"Big?\", { step: Join, input: input2 }]": "Start.main>Big?.main Start.main>Join.input2",
+		"{ main: { step: Join, input: input2 }}":    "Start.main>Join.input2",
+	} {
+		m, probs := Parse([]byte(file(next)))
+		if len(probs) > 0 {
+			t.Fatalf("%s: %v", next, probs)
+		}
+		g, probs := Build(m, catalog(t), nil)
+		if len(Errors(probs)) > 0 {
+			t.Fatalf("%s: %v", next, probs)
+		}
+		var links []string
+		for _, e := range g.Edges {
+			links = append(links, g.Node(e.Source).Name+"."+e.SourcePort+">"+g.Node(e.Target).Name+"."+e.TargetPort)
+		}
+		slices.Sort(links)
+		if got := strings.Join(links, " "); got != "Big?.false>Join.input1 Big?.false>Other.main Big?.true>Join.input2 "+want {
+			t.Errorf("%s: %s", next, got)
+		}
+	}
+	for next, want := range map[string]string{
+		"{ step: Join, port: input2 }":             `line 5: "port" is not part of a next`,
+		"{ main: { input: input2 } }":              "line 5: this next has an input and no step",
+		"[{ step: Join, input: input2, to: end }]": `line 5: "to" is not part of a next`,
+	} {
+		if _, probs := Parse([]byte(file(next))); len(probs) != 1 || !strings.Contains(probs[0].Message, want) {
+			t.Errorf("%s: %v, want %s", next, probs, want)
+		}
 	}
 }
 

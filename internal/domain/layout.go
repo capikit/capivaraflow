@@ -915,11 +915,13 @@ func placeNew(g *Graph) map[string]bool {
 	return placed
 }
 
-// AutoLayout places the steps that have no position. When none has one (a
-// new workflow from the assistant or a YAML file) the whole graph is
-// arranged; otherwise the new steps go next to what feeds them and the rest
-// of the canvas stays. Notes framing a placed step are re-fitted.
-func AutoLayout(g *Graph) {
+// AutoLayout places the steps of g that have no position. When none has one
+// (a new workflow from the assistant or a YAML file) the whole graph is
+// arranged, and so it is when nobody had placed anything by hand on the
+// canvas before the change: a step put between two others makes room for
+// itself. Otherwise the new steps go next to what feeds them and the rest of
+// the canvas stays. Notes framing a placed step are re-fitted.
+func AutoLayout(g, before *Graph) {
 	auto := 0
 	for _, n := range g.Nodes {
 		if n.Position.Auto() {
@@ -933,6 +935,13 @@ func AutoLayout(g *Graph) {
 		Arrange(g)
 		return
 	}
+	if arranged(before) {
+		from := corner(g)
+		Arrange(g)
+		to := corner(g)
+		moveAll(g, from.X-to.X, from.Y-to.Y)
+		return
+	}
 	placed := placeNew(g)
 	for i := range g.Notes {
 		for _, id := range g.Notes[i].Around {
@@ -940,6 +949,56 @@ func AutoLayout(g *Graph) {
 				frameNodes(g, &g.Notes[i], g.Notes[i].Around)
 				break
 			}
+		}
+	}
+}
+
+// arranged reports whether a canvas is as Arrange leaves it, wherever it
+// starts: nobody moved a step, nor a note that frames steps.
+func arranged(g *Graph) bool {
+	if g == nil || len(g.Nodes) == 0 {
+		return false
+	}
+	c := g.Clone()
+	Arrange(&c)
+	at, want := corner(g), corner(&c)
+	moveAll(&c, at.X-want.X, at.Y-want.Y)
+	near := func(a, b float64) bool { return math.Abs(a-b) <= 1 }
+	for i, n := range g.Nodes {
+		if p := c.Nodes[i].Position; !near(n.Position.X, p.X) || !near(n.Position.Y, p.Y) {
+			return false
+		}
+	}
+	for i, n := range g.Notes {
+		m := c.Notes[i]
+		if !near(n.Position.X, m.Position.X) || !near(n.Position.Y, m.Position.Y) || !near(n.Width, m.Width) || !near(n.Height, m.Height) {
+			return false
+		}
+	}
+	return true
+}
+
+// corner is the top left of the steps that have a place.
+func corner(g *Graph) Position {
+	c := Position{X: math.Inf(1), Y: math.Inf(1)}
+	for _, n := range g.Nodes {
+		if !n.Position.Auto() {
+			c.X, c.Y = min(c.X, n.Position.X), min(c.Y, n.Position.Y)
+		}
+	}
+	return c
+}
+
+// moveAll moves the steps and the notes that frame them.
+func moveAll(g *Graph, dx, dy float64) {
+	for i := range g.Nodes {
+		g.Nodes[i].Position.X += dx
+		g.Nodes[i].Position.Y += dy
+	}
+	for i := range g.Notes {
+		if len(g.Notes[i].Around) > 0 {
+			g.Notes[i].Position.X += dx
+			g.Notes[i].Position.Y += dy
 		}
 	}
 }

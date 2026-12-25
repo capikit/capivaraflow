@@ -277,7 +277,7 @@ func (s *Server) patchGraph(w http.ResponseWriter, r *http.Request) {
 		if in.Graph != nil {
 			base = in.Graph.Clone()
 		}
-		next, res, err := domain.ApplyPatch(base, in.Operations)
+		next, res, err := domain.ApplyPatch(base, in.Operations, s.Engine.Registry().Ports)
 		if err != nil {
 			s.fail(w, r, err)
 			return
@@ -297,7 +297,7 @@ func (s *Server) patchGraph(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		next, res, err := domain.ApplyPatch(wf.Graph, in.Operations)
+		next, res, err := domain.ApplyPatch(wf.Graph, in.Operations, s.Engine.Registry().Ports)
 		if err == nil {
 			err = s.keepSecrets(&next, &wf.Graph)
 		}

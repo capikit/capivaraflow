@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -281,38 +283,53 @@ func agentHTTP(c nodes.Context, t agentTool, args map[string]any) (any, error) {
 	for k, v := range args {
 		rest[k] = v
 	}
+	// Each argument fills only its own place: one piece of the path or one
+	// value of the query.
 	var missing []string
-	target := urlArgRe.ReplaceAllStringFunc(t.url, func(m string) string {
-		name := m[1 : len(m)-1]
-		v, ok := args[name]
-		if !ok {
-			missing = append(missing, name)
-			return m
+	var wrong error
+	fill := func(part string, escape func(string) string) string {
+		return urlArgRe.ReplaceAllStringFunc(part, func(m string) string {
+			name := m[1 : len(m)-1]
+			v, ok := args[name]
+			if !ok {
+				missing = append(missing, name)
+				return m
+			}
+			delete(rest, name)
+			return escape(str(v))
+		})
+	}
+	path, query, _ := strings.Cut(t.url, "?")
+	target := fill(path, func(v string) string {
+		if v == "." || v == ".." {
+			wrong = fmt.Errorf("%q cannot be part of the address", v)
 		}
-		delete(rest, name)
-		return url.PathEscape(str(v))
+		return url.PathEscape(v)
 	})
+	if query != "" {
+		target += "?" + fill(query, nodes.QueryEscape)
+	}
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("missing argument(s): %s", strings.Join(missing, ", "))
 	}
+	if wrong != nil {
+		return nil, wrong
+	}
+	u, err := url.Parse(target)
+	if err != nil {
+		return nil, err
+	}
+	q := nodes.QueryOf(u)
 	var body any
 	if t.method == http.MethodGet || t.method == http.MethodDelete {
-		if len(rest) > 0 {
-			u, err := url.Parse(target)
-			if err != nil {
-				return nil, err
-			}
-			q := u.Query()
-			for k, v := range rest {
-				q.Set(k, str(v))
-			}
-			u.RawQuery = q.Encode()
-			target = u.String()
+		for _, k := range slices.Sorted(maps.Keys(rest)) {
+			q.Set(k, str(rest[k]))
 		}
 	} else {
 		body = rest
 	}
-	code, out, _, err := doJSON(c.Ctx(), nil, t.method, target, nil, body)
+	u.RawQuery = q.Encode()
+	code, out, _, err := doJSON(c.Ctx(), nil, t.method, u.String(), nil, body)
 	if err != nil {
 		return nil, err
 	}

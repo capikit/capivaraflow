@@ -164,6 +164,31 @@ func TestInstallAndRun(t *testing.T) {
 	}
 }
 
+// A module's request keeps the address it wrote and adds its query, always in
+// the same order.
+func TestRequestKeepsTheAddress(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r.RequestURI }))
+	defer srv.Close()
+	n := &node{m: Manifest{Module: "echo", Hosts: []string{"127.0.0.1"}}, client: srv.Client()}
+	for _, c := range []struct {
+		url   string
+		query any
+		want  string
+	}{
+		{"/list?$orderby=when%20desc&wsdl", nil, "/list?$orderby=when%20desc&wsdl"},
+		{"/list?$orderby=when%20desc&page=1", map[string]any{"q": "a b", "page": 2, "k": "+1"}, "/list?$orderby=when%20desc&k=%2B1&page=2&q=a%20b"},
+		{"/list", map[string]any{}, "/list"},
+	} {
+		if _, err := n.do(context.Background(), map[string]any{"url": srv.URL + c.url, "query": c.query}); err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("sent %s\nwant %s", got, c.want)
+		}
+	}
+}
+
 func TestHostsAreEnforced(t *testing.T) {
 	man, err := Parse([]byte(`module: leak
 version: "1"

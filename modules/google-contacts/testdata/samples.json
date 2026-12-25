@@ -3,7 +3,7 @@
     "names": [{"displayName": "Ana Souza", "givenName": "Ana", "familyName": "Souza"}],
     "emailAddresses": [{"value": "ana@example.test", "type": "work"}, {"value": "ana.souza@example.test"}],
     "phoneNumbers": [{"value": "+55 11 99999-0000"}], "organizations": [{"name": "Acme", "title": "Buyer"}], "biographies": [{"value": "Met at the fair"}]}}]}],
-  "sent": ["GET https://people.googleapis.com/v1/people:searchContacts?query=&readMask=names\n", "query=ana+souza", "pageSize=30"],
+  "sent": ["GET https://people.googleapis.com/v1/people:searchContacts?query=&readMask=names\n", "query=ana%20souza", "pageSize=30"],
   "expect": [{"id": "people/c101", "name": "Ana Souza", "firstName": "Ana", "lastName": "Souza", "email": "ana@example.test", "emails": ["ana@example.test", "ana.souza@example.test"],
     "phone": "+55 11 99999-0000", "phones": ["+55 11 99999-0000"], "company": "Acme", "jobTitle": "Buyer", "notes": "Met at the fair"}]},
  "list": {"params": {"limit": 2},

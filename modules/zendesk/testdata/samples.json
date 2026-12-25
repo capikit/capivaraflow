@@ -1,7 +1,7 @@
 {"search": {"params": {"query": "status:open", "limit": 10}, "credential": {"subdomain": "https://acme.zendesk.com/agent", "email": "ana@example.test"},
   "answers": [{"results": [{"id": 35, "subject": "Order did not arrive", "description": "It has been two weeks.", "status": "open", "priority": "high", "type": "problem", "tags": ["vip"],
     "requester_id": 7001, "assignee_id": null, "created_at": "2027-01-01T10:00:00Z", "updated_at": "2027-01-02T10:00:00Z", "result_type": "ticket"}], "next_page": null, "count": 1}],
-  "sent": ["GET https://ana%40example.test%2Ftoken:SECRET-token@acme.zendesk.com/api/v2/search.json?", "query=type%3Aticket+status%3Aopen", "per_page=10",
+  "sent": ["GET https://ana%40example.test%2Ftoken:SECRET-token", "@acme.zendesk.com/api/v2/search.json?", "query=type%3Aticket%20status%3Aopen", "per_page=10",
     "Authorization: Basic YW5hQGV4YW1wbGUudGVzdC90b2tlbjpTRUNSRVQtdG9rZW4="],
   "expect": [{"id": 35, "subject": "Order did not arrive", "description": "It has been two weeks.", "status": "open", "priority": "high", "type": "problem", "tags": ["vip"], "requester": 7001, "assignee": null,
     "url": "https://acme.zendesk.com/agent/tickets/35", "createdAt": "2027-01-01T10:00:00Z", "updatedAt": "2027-01-02T10:00:00Z"}]},

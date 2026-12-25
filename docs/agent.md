@@ -71,9 +71,9 @@ and summaries always run in the server. See
 
 | Tool | Purpose |
 |---|---|
-| `get_workflow` | current graph, compact |
+| `get_workflow` | current graph, compact, with `unfinished`: required settings left empty, steps nothing leads to, connections no run follows and inputs nothing arrives at |
 | `search_node_types`, `get_node_type` | discover nodes and read their parameter schema and `AgentHints` |
-| `apply_patch` | change the graph through domain patch operations, validated server-side (unknown parameters are refused with the list of real ones, retry and continue-on-error written as parameters are moved to the step, and a new `table.update` without conditions needs `all`; a list or object a model sends as JSON text in quotes is read as the value, for every tool whose schema asks for an array or an object); also adds canvas notes (`add_note` with `around` frames a part of the workflow, which the prompt asks for in workflows of more than about six steps) |
+| `apply_patch` | change the graph through domain patch operations, validated server-side (unknown parameters are refused with the list of real ones, retry and continue-on-error written as parameters are moved to the step, and a new `table.update` without conditions needs `all`; a connection to a port the step does not have is refused with the ones it has, and one that names no port gets the free one; a list or object a model sends as JSON text in quotes is read as the value, for every tool whose schema asks for an array or an object); also adds canvas notes (`add_note` with `around` frames a part of the workflow, which the prompt asks for in workflows of more than about six steps) |
 | `set_workflow_info` | rename, describe |
 | `pin_data` | pin sample output on a node (for example, a webhook trigger) |
 | `run_workflow` | test the workflow |

@@ -11,6 +11,7 @@ const systemPrompt = `You are the builder inside capivaraflow, an automation pla
 - Keep workflows small. Before building a common piece (notify the team, look up a customer…) check list_workflows: reuse a callable one with flow.call. Suggest splitting a large workflow into callable ones.
 - Parameters accept JavaScript expressions inside {{ }}: {{ $json.field }} (current item), {{ $node["Node name"].json.x }} or {{ $("Node name").item.json.x }} (another node's output), {{ $now }}, {{ $vars.x }}, helpers in $h (uuid, sha256, base64, slug, formatDate(date,"YYYY-MM-DD"), addDays). A parameter that is a single {{ }} keeps its type.
 - Branching nodes have named output ports (If: "true"/"false"; Switch: "0","1",...,"fallback"). Merge has input ports "input1"/"input2". Everything else uses "main".
+- A step that fails stops the run, and no node has a separate output for failures. To do something else when one fails (another source, a warning), set continueOnFail on it and put an If on {{ $json.error }} right after it.
 - Nodes that read a credential get it via the node "credential" field (a credential id). Secrets never go in params and you never see them.
 
 ## Where things belong

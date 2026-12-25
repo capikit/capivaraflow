@@ -548,9 +548,10 @@ Nobody commits to `main`. The path of a change:
 4. A merge into `main` when the block is done, **without** raising `VERSION`: nothing is
    published, and the work waits in `main` for the next release.
 5. A release: a small pull request that only raises `VERSION` and says, in plain words,
-   what the batch brings. About once a week at most, or when the owner asks: every update
-   restarts the servers that install it, and every version is one more to follow. An urgent
-   security fix, or a fix for something broken in production, is released at once.
+   what the batch brings. Before v1 as often as a batch is worth it, from v1.0.0 on about
+   once a week: every update restarts the servers that install it, and every version is one
+   more to follow. An urgent security fix, or a fix for something broken in production, is
+   released at once.
 6. Servers install the published release (Settings > Server > Updates, automatically at the time
    chosen there, or `capi admin update`).
 

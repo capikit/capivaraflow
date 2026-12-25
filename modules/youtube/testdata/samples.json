@@ -1,7 +1,7 @@
 {"search": {"params": {"query": "capybara facts", "order": "date", "since": "2027-01-01", "limit": 2},
   "answers": [{"items": [{"id": {"kind": "youtube#video", "videoId": "abcdefghijk"}, "snippet": {"title": "Capybaras", "description": "About them", "channelTitle": "Nature", "channelId": "UC0123456789abcdefghijkl",
     "publishedAt": "2027-01-03T10:00:00Z", "thumbnails": {"default": {"url": "https://example.test/d.jpg"}, "high": {"url": "https://example.test/h.jpg"}}}}]}],
-  "sent": ["GET https://www.googleapis.com/youtube/v3/search?", "q=capybara+facts", "order=date", "type=video", "publishedAfter=2027-01-01T00%3A00%3A00.000Z", "maxResults=2"],
+  "sent": ["GET https://www.googleapis.com/youtube/v3/search?", "q=capybara%20facts", "order=date", "type=video", "publishedAfter=2027-01-01T00%3A00%3A00.000Z", "maxResults=2"],
   "expect": [{"id": "abcdefghijk", "title": "Capybaras", "description": "About them", "channel": "Nature", "channelId": "UC0123456789abcdefghijkl", "publishedAt": "2027-01-03T10:00:00Z",
     "thumbnail": "https://example.test/h.jpg", "url": "https://www.youtube.com/watch?v=abcdefghijk"}]},
  "channelVideos": {"params": {"channel": "https://www.youtube.com/@nature", "limit": 5},

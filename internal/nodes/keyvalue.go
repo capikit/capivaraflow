@@ -1,6 +1,10 @@
 package nodes
 
-import "sort"
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
 
 // KeyValueList returns a key/value parameter in the form the steps read: a
 // list of {name, value} pairs. People and models often write one as an
@@ -60,4 +64,51 @@ func keyToName(list []any) []any {
 		return list
 	}
 	return out
+}
+
+// Pair is one entry of a name/value setting, its expression worked out.
+type Pair struct {
+	Name  string
+	Value any
+}
+
+// Pairs reads a name/value setting for an item, in the order it was written;
+// rows left blank in the editor are skipped. The whole setting may also be
+// one expression that yields the pairs, as an object or as a list. The error
+// names the pair whose expression failed.
+func Pairs(c Context, setting string, item int) ([]Pair, error) {
+	raw := c.Raw(setting)
+	_, whole := raw.(string)
+	if whole {
+		v, err := c.Param(setting, item)
+		if err != nil {
+			return nil, err
+		}
+		raw = v
+	}
+	raw = KeyValueList(raw)
+	if raw == nil || raw == "" {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("expected pairs, got %s; %s", kindOf(raw), keyValueShape)
+	}
+	var out []Pair
+	for _, r := range list {
+		m, _ := r.(map[string]any)
+		name, _ := m["name"].(string)
+		if strings.TrimSpace(name) == "" {
+			continue
+		}
+		v := m["value"]
+		if s, ok := v.(string); ok && !whole { // what an expression yields is data, not another expression
+			var err error
+			if v, err = c.Template(s, item); err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
+		}
+		out = append(out, Pair{Name: name, Value: v})
+	}
+	return out, nil
 }

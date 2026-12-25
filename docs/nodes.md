@@ -23,7 +23,7 @@ type Node interface {
 | `Risk` | `read`, `write` or `destructive`. Drives approvals (see [agent.md](agent.md)). Be honest: anything that changes external state is at least `write` |
 | `RiskBy` | refines `Risk` by a parameter value (`operation`: list is read, remove destructive). `Risk` stays the highest level; `nodes.RiskFor` gives one node's level |
 | `Params` | `ParamSpec` list. Code parameters set `Language`, or `LanguageFrom` (a sibling parameter that chooses the language) plus `LanguageDefaults` (starter code per language). Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`, `workflow` (a picker of the workspace's workflows). `ShowIf` hides fields conditionally, `Advanced` keeps a field under the closed **Advanced** section of the panel (mark what most people never touch: limits, output names, parallelism; `nodes.CheckAdvanced` refuses one a person must see), and `Secret` marks a parameter that holds a secret (see below) |
-| `Inputs`, `Outputs`, `DynamicOutputs` | port names; `main` is the default |
+| `Inputs`, `Outputs`, `DynamicOutputs` | port names; `main` is the default. A connection joins ports the two steps have (`domain/ports.go`): one that names another is refused with the names there are, and one that names none gets the only output and the first input nothing arrives at |
 | `BranchOutputs` | outputs whose steps run *inside* the step, through `nodes.Flow.RunBranch` (a loop's body), instead of after it |
 | `Credentials` | accepted connection types |
 | `AgentHints` | usage notes and examples **for the model only**; write them carefully, since small models depend on them |
@@ -101,7 +101,11 @@ func dockerRun() nodes.Node {
 
 To finish a node:
 1. Register it in `All()` and any connection types in `Credentials()`.
-2. Use `c.Ctx()` for every network call, so timeouts and stop work.
+2. Use `c.Ctx()` for every network call, so timeouts and stop work. Read a name/value
+   setting (`keyvalue`: headers, fields…) with `nodes.Pairs`, which works out the
+   expressions and returns an error when one fails, and add to an address with
+   `nodes.QueryOf`: what the person wrote in it stays letter by letter, and only what an
+   address cannot hold is escaped (a space becomes `%20`).
 3. Return clear errors that tell the user what to fix; the agent reads them too.
 4. Add the icon to `internal/ui/web/src/lib/node-meta.ts` if it is new. An integration
    also sets `Brand`, the product's logo as a [simple-icons](https://simpleicons.org) slug,
@@ -282,6 +286,22 @@ a stopped run still stops the step. Without `continue_on_error` the first failin
 fails the whole step (`item N: …`), and the engine retries the whole step. A failure
 before the items start (a missing connection, a bad setting) is still the whole step's,
 so every item carries it.
+
+No step has an output of its own for failures. To do something else when one fails (another
+source, a warning), let it go on and put a condition on the error right after it:
+
+```yaml
+- name: Get the rate
+  type: http.request
+  continue_on_error: true
+  with: { url: https://api.example.com/usd }
+- name: Failed?
+  type: core.if
+  with: { condition: "{{ $json.error }}" }
+  next:
+    true: Get it elsewhere
+    false: Save it
+```
 
 The infrastructure steps are different. `infra.<kind>` (one per kind a workflow can own:
 container, domain, job, volume, secret, config, network, service) does nothing when

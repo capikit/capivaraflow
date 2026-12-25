@@ -33,7 +33,7 @@ func define(d nodes.Descriptor, exec func(c nodes.Context) (nodes.Result, error)
 	if d.Kind == "" {
 		d.Kind = nodes.KindAction
 	}
-	if d.Inputs == nil {
+	if d.Inputs == nil && d.Kind != nodes.KindTrigger {
 		d.Inputs = []string{"main"}
 	}
 	if d.Outputs == nil {

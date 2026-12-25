@@ -75,13 +75,16 @@ const short = (v: unknown, n = 60) => {
 	return one.length > n ? one.slice(0, n - 1) + '…' : one;
 };
 const isExpr = (v: unknown) => typeof v === 'string' && v.includes('{{');
+type Tr = (k: string, v?: Record<string, string | number>) => string;
+/** A count, whose key has a ".one" row for a single thing ("1 line"). */
+const count = (tr: Tr, key: string, n: number, vars: Record<string, string> = {}) => tr(n === 1 ? key + '.one' : key, { ...vars, n });
 
 /**
  * What a step does, in up to two short lines built from its settings, so the
  * canvas reads without opening each step. Known types get a tailored
  * sentence; others list their first filled-in settings ("Label: value").
  */
-export function summary(t: NodeType | undefined, n: GraphNode, tr: (k: string, v?: Record<string, string | number>) => string): string[] {
+export function summary(t: NodeType | undefined, n: GraphNode, tr: Tr): string[] {
 	const p = n.params ?? {};
 	switch (n.type) {
 		case 'trigger.schedule':
@@ -106,22 +109,22 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: (k: string, v
 		case 'ai.sentiment': {
 			const list = (p[n.type === 'ai.classify' ? 'categories' : 'sentiments'] ?? []) as { name?: string }[];
 			const names = Array.isArray(list) ? list.map((c) => c?.name).filter(Boolean) : [];
-			return [tr('summary.aiSort', { n: names.length }), short(names.join(', '), 60)];
+			return [count(tr, 'summary.aiSort', names.length), short(names.join(', '), 60)];
 		}
 		case 'ai.extract': {
 			const fields = Array.isArray(p.fields) ? (p.fields as { name?: string }[]) : [];
-			return [tr('summary.aiFields', { n: fields.length }), short(fields.map((f) => f?.name).filter(Boolean).join(', '), 60)];
+			return [count(tr, 'summary.aiFields', fields.length), short(fields.map((f) => f?.name).filter(Boolean).join(', '), 60)];
 		}
 		case 'ai.summarize':
 			return [p.scope === 'all' ? tr('summary.aiSummaryAll') : tr('summary.aiSummaryEach')];
 		case 'ai.translate':
 			return [tr('summary.aiTranslate', { lang: isExpr(p.target) ? '{{…}}' : String(p.target ?? '') })];
 		case 'ai.agent':
-			return [short(p.prompt, 60), tr('summary.aiTools', { n: Array.isArray(p.tools) ? p.tools.length : 0 })];
+			return [short(p.prompt, 60), count(tr, 'summary.aiTools', Array.isArray(p.tools) ? p.tools.length : 0)];
 		case 'core.code': {
 			const lines = String(p.code ?? '').split('\n').filter((l) => l.trim()).length;
 			const lang = String(p.language ?? 'javascript');
-			return [tr('summary.code', { lang: tr('lang.' + lang), n: lines }), p.mode === 'each' ? tr('summary.perItem') : tr('summary.allItems')];
+			return [count(tr, 'summary.code', lines, { lang: tr('lang.' + lang) }), p.mode === 'each' ? tr('summary.perItem') : tr('summary.allItems')];
 		}
 		case 'core.if':
 		case 'core.filter':
@@ -132,15 +135,15 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: (k: string, v
 			// The condition is one expression; show it without its braces.
 			if (typeof p.condition === 'string' && p.condition.trim())
 				return [short(p.condition.replace(/^\s*\{\{\s*|\s*\}\}\s*$/g, ''), 60)];
-			return Array.isArray(p.conditions) ? [tr('summary.conditions', { n: p.conditions.length })] : [];
+			return Array.isArray(p.conditions) ? [count(tr, 'summary.conditions', p.conditions.length)] : [];
 		case 'core.switch':
-			return [tr('summary.rules', { n: Array.isArray(p.rules) ? p.rules.length : 0 })];
+			return [count(tr, 'summary.rules', Array.isArray(p.rules) ? p.rules.length : 0)];
 		case 'core.wait':
 			if (p.mode === 'until') return [tr('summary.until', { at: isExpr(p.until) ? '{{…}}' : short(p.until, 30) })];
 			if (p.mode === 'webhook') return [tr('summary.waitCall')];
 			return [tr('summary.wait', { n: `${p.amount ?? p.seconds ?? 5} ${tr('unit.' + String(p.amount === undefined && p.seconds !== undefined ? 'seconds' : (p.unit ?? 'seconds')))}` })];
 		case 'core.loop':
-			return [tr('summary.loop', { n: String(p.batchSize ?? 10) })];
+			return [String(p.batchSize) === '1' ? tr('summary.loop.one') : tr('summary.loop', { n: String(p.batchSize ?? 10) })];
 		case 'core.approval':
 		case 'core.stop':
 			return [short(p.message, 90)];
