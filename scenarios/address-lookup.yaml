@@ -9,5 +9,5 @@ expect:
   requests:
     - send: {cep: "01001000"}
       says: [Praça da Sé, São Paulo]
-    - send: {cep: "99999999"}
+    - send: {cep: "00000000"}
       says: ["não|not found|inválid|inexist"]

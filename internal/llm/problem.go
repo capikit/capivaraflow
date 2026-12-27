@@ -34,9 +34,13 @@ func (e *SilentError) Error() string {
 type StallError struct {
 	Provider string
 	After    time.Duration
+	Cut      bool // it ended in the middle instead: the connection closed, or the server gave up
 }
 
 func (e *StallError) Error() string {
+	if e.Cut {
+		return fmt.Sprintf("%s: the answer ended in the middle", e.Provider)
+	}
 	return fmt.Sprintf("%s: the answer stopped coming for %s", e.Provider, e.After.Round(time.Second))
 }
 

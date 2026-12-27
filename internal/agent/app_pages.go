@@ -45,6 +45,7 @@ func (r *run) saveAppPage(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("app %q not found; save_app creates it with its first page", s(in, "app"))
 	}
+	filled := tablesOfForms(a)
 	path := strings.Trim(strings.ToLower(strings.TrimSpace(p.Path)), "/")
 	at := -1
 	for i, q := range a.Pages {
@@ -58,6 +59,9 @@ func (r *run) saveAppPage(in map[string]any) (any, error) {
 		a.Pages[at] = p
 	} else {
 		a.Pages = append(a.Pages, p)
+	}
+	if err := r.othersForms(a, filled); err != nil {
+		return nil, err
 	}
 	return r.storeApp(a, "app.update")
 }
@@ -234,6 +238,7 @@ func tidyBlocks(bs []domain.AppBlock) {
 				bs[i].Props[k] = realBreaks(v)
 			}
 		}
+		tidyOrder(bs[i])
 	}
 	order := make([]int, len(bs))
 	for i := range order {
@@ -261,6 +266,23 @@ func tidyBlocks(bs []domain.AppBlock) {
 		}
 		bs[i].Y, bs[i].H = y, 1
 		y++
+	}
+}
+
+// tidyOrder reads an order written into the column's name ("-created_at",
+// "created_at desc") as the column and its direction.
+func tidyOrder(b domain.AppBlock) {
+	v, ok := b.Props["sort"].(string)
+	if !ok || b.Type != "table" && b.Type != "list" {
+		return
+	}
+	col, down := strings.CutPrefix(strings.TrimSpace(v), "-")
+	if name, word, two := strings.Cut(col, " "); two && (strings.EqualFold(word, "desc") || strings.EqualFold(word, "asc")) {
+		col, down = name, down || strings.EqualFold(word, "desc")
+	}
+	b.Props["sort"] = col
+	if down {
+		b.Props["desc"] = true
 	}
 }
 

@@ -202,7 +202,7 @@ func TestCtlParity(t *testing.T) {
 	ctlOK(t, "workflow", "create", "Report", "--project", "Finance", "--folder", "Reports/Daily")
 	has(t, ctlOK(t, "workspace", "project", "get", "Finance"), "Report", "Reports/Daily")
 	ctlOK(t, "apply", "-f", write("wf.yaml", "workflow: Report\nproject: Finance\nsteps:\n  - name: Start\n    type: trigger.manual\n"))
-	has(t, ctlOK(t, "workflow", "publish", "Report", "-m", "first", "--no-activate"), "version 1", "(published)")
+	has(t, ctlOK(t, "workflow", "publish", "Report", "-m", "first", "--no-activate"), "version 1", "(inactive)")
 	has(t, ctlOK(t, "workflow", "activate", "Report"), "is active")
 	has(t, ctlOK(t, "workflow"), "Report", "active")
 	has(t, ctlOK(t, "workflow", "deactivate", "Report"), "is inactive")
@@ -270,10 +270,26 @@ func TestCtlParity(t *testing.T) {
 
 	// Low-code apps.
 	ctlOK(t, "apply", "-f", write("app.yaml", "app: Prices\nslug: prices\npages:\n  - title: Home\n    blocks: []\n"))
-	has(t, ctlOK(t, "app"), "Prices", "/apps/")
-	has(t, ctlOK(t, "app", "get", "prices"), "app: Prices")
-	ctlOK(t, "app", "rm", "prices", "--yes")
-	ctlFails(t, "not found", "app", "get", "prices")
+	has(t, ctlOK(t, "app"), "Prices", "prices", "/apps/")
+	// An app goes by its name, its slug or its id, whatever is done with it.
+	for _, ref := range []string{"prices", "Prices", " PRICES "} {
+		has(t, ctlOK(t, "app", "get", ref), "app: Prices")
+	}
+	has(t, ctlOK(t, "export", "--app", "Prices"), "app: Prices")
+	has(t, ctlOK(t, "app", "access", "Prices", "restricted"), `App "Prices" is now restricted`)
+	has(t, ctlOK(t, "app", "link", "create", "Prices", "--for", "Ana"), "Link for Ana")
+	links := ctlOK(t, "app", "link", "Prices")
+	has(t, links, "Ana", "never")
+	ctlOK(t, "app", "link", "delete", "Prices", strings.Fields(strings.Split(links, "\n")[1])[0])
+	has(t, ctlOK(t, "app", "move", "Prices", "--project", "Finance"), `Moved app "prices" to project Finance`)
+	ctlOK(t, "apply", "-f", write("app2.yaml", "app: Prices\nslug: prices-2\npages:\n  - title: Home\n    blocks: []\n"))
+	for _, args := range [][]string{{"get", "Prices"}, {"rm", "Prices", "--yes"}, {"access", "Prices", "public"}, {"link", "Prices"},
+		{"link", "create", "Prices", "--for", "Ana"}, {"link", "delete", "Prices", "x"}, {"move", "Prices", "--no-project"}} {
+		ctlFails(t, `2 apps are named "Prices"; use the id`, append([]string{"app"}, args...)...)
+	}
+	ctlOK(t, "app", "rm", "prices-2", "--yes")
+	has(t, ctlOK(t, "app", "rm", "Prices", "--yes"), `Deleted app "Prices"`)
+	ctlFails(t, `there is no app named "prices"`, "app", "get", "prices")
 
 	// Connections: secrets come from a file, standard input or a flag (with a
 	// warning), and are never printed back.

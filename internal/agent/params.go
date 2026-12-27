@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -56,9 +57,13 @@ func normalizeParams(reg *nodes.Registry, g domain.Graph, ops []domain.PatchOp, 
 			}
 			switch p.Type {
 			case nodes.TKeyValue:
-				v = nodes.KeyValueList(pairsOf(v))
-			case nodes.TOptions, nodes.TCollection:
+				v = nodes.KeyValueList(pairsOf(p.Name, asRows(v)))
+			case nodes.TOptions:
 				v = chooseOption(p, v)
+			case nodes.TCollection:
+				v = proseRows(p, chooseOption(p, asRows(onlyList(v))))
+			case nodes.TString:
+				v = prose(p, v)
 			}
 			op.Params[p.Name] = v
 		}
@@ -100,17 +105,113 @@ func cleanValue(v any, expr func(string) error) any {
 	return v
 }
 
+// asRows reads a list written as text, or one whose objects are texts
+// (["{\"label\": …}"]).
+func asRows(v any) any {
+	if s, ok := v.(string); ok && strings.HasPrefix(strings.TrimSpace(s), "[") {
+		var list []any
+		if json.Unmarshal([]byte(s), &list) != nil {
+			return v
+		}
+		v = list
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return v
+	}
+	out := slices.Clone(list)
+	for i, e := range list {
+		var row map[string]any
+		if s, isText := e.(string); isText && strings.HasPrefix(strings.TrimSpace(s), "{") && json.Unmarshal([]byte(s), &row) == nil {
+			out[i] = row
+		}
+	}
+	return out
+}
+
+// proseSettings are the settings that hold words for people, where \n written
+// as two characters is a line break. In a file, a key or a command it may be
+// what was meant.
+var proseSettings = []string{"text", "message", "description", "instructions", "prompt", "system", "html", "options", "caption"}
+
+// prose mends the line breaks of a text for people that were escaped twice,
+// and gives a setting with one thing per line its lines when they came as a
+// list. What is inside {{ }} is code, where \n is right.
+func prose(p nodes.ParamSpec, v any) any {
+	if p.Type != nodes.TString || !p.Multiline || !slices.Contains(proseSettings, p.Name) {
+		return v
+	}
+	if list, ok := v.([]any); ok {
+		lines := make([]string, 0, len(list))
+		for _, e := range list {
+			lines = append(lines, fmt.Sprint(e))
+		}
+		return strings.Join(lines, "\n")
+	}
+	s, ok := v.(string)
+	if t := strings.TrimSpace(s); !ok || strings.Contains(s, "\n") || strings.HasPrefix(t, "[") || strings.HasPrefix(t, "{") && !strings.HasPrefix(t, "{{") {
+		return v // it has its breaks, or it is data
+	}
+	var b strings.Builder
+	for {
+		from := strings.Index(s, "{{")
+		if from < 0 {
+			break
+		}
+		n := strings.Index(s[from:], "}}")
+		if n < 0 {
+			break
+		}
+		b.WriteString(realBreaks(s[:from]))
+		b.WriteString(s[from : from+n+2])
+		s = s[from+n+2:]
+	}
+	return b.String() + realBreaks(s)
+}
+
+// proseRows does the same inside the rows of a list.
+func proseRows(p nodes.ParamSpec, v any) any {
+	list, _ := v.([]any)
+	for _, e := range list {
+		row, _ := e.(map[string]any)
+		for _, f := range p.Fields {
+			if x, set := row[f.Name]; set {
+				row[f.Name] = prose(f, x)
+			}
+		}
+	}
+	return v
+}
+
+// onlyList takes a list out of an object that has nothing else:
+// {"filters": [{…}]} for the filters of a step.
+func onlyList(v any) any {
+	if m, ok := v.(map[string]any); ok && len(m) == 1 {
+		for _, inner := range m {
+			if list, isList := inner.([]any); isList {
+				return list
+			}
+		}
+	}
+	return v
+}
+
 // pairsOf finds the pairs in {"mappingMode": …, "value": {…}}: with no value,
 // or with every field mapped on its own, there are none (which means every
-// field of the item).
-func pairsOf(v any) any {
+// field of the item). A list of pairs alone under the setting's own name, or
+// under another it goes by, is those pairs, not a field with a list in it:
+// {"fields": {"fields": [{name, value}]}}.
+func pairsOf(setting string, v any) any {
 	m, ok := v.(map[string]any)
 	if !ok {
 		return v
 	}
 	if _, has := m["mappingMode"]; !has {
-		if inner, only := m["values"]; only && len(m) == 1 {
-			return inner // {"values": [{name, value}]}
+		for k, inner := range m {
+			if list, isList := inner.([]any); isList && len(m) == 1 && len(pairNames(list)) == len(list) &&
+				(k == setting || k == "pairs" || slices.Contains(settingNames[nodes.TKeyValue], k)) {
+				return list
+			}
 		}
 		return v
 	}
@@ -176,7 +277,7 @@ func renameSettings(params map[string]any, d nodes.Descriptor, stored map[string
 	// ["a", "b"] for a text setting that takes "a, b".
 	for _, p := range d.Params {
 		list, ok := params[p.Name].([]any)
-		if !ok || p.Type != nodes.TString {
+		if !ok || p.Type != nodes.TString || p.Multiline {
 			continue
 		}
 		words := make([]string, 0, len(list))

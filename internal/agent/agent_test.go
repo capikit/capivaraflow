@@ -21,6 +21,7 @@ import (
 	"capivaraflow/internal/nodes/core"
 	"capivaraflow/internal/script"
 	"capivaraflow/internal/store"
+	"capivaraflow/internal/userdata"
 )
 
 // scripted is a fake model that replays a fixed list of turns and records
@@ -72,6 +73,7 @@ type fixture struct {
 	ws   domain.Workspace
 	wf   *domain.Workflow
 	conv domain.Conversation
+	data *userdata.Store  // the tables the steps use; the assistant has them after SetUserData
 	mode domain.AgentMode // of the messages converse sends; "" is auto
 }
 
@@ -92,7 +94,9 @@ func setup(t *testing.T) *fixture {
 	reg.Register(core.All()...)
 	bus := eventbus.New()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	eng := engine.New(reg, script.New(time.Second), st, bus, vault, nil, engine.Options{Workers: 2}, log)
+	data := userdata.New(filepath.Join(dir, "tables"))
+	t.Cleanup(func() { data.Close() })
+	eng := engine.New(reg, script.New(time.Second), st, bus, vault, nil, engine.Options{Workers: 2, UserData: data}, log)
 	ectx, cancel := context.WithCancel(ctx)
 	t.Cleanup(func() { cancel(); eng.Stop() })
 	eng.Start(ectx)
@@ -111,7 +115,7 @@ func setup(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 
-	return &fixture{st: st, eng: eng, bus: bus, log: log, u: u, ws: ws, wf: wf, conv: conv}
+	return &fixture{st: st, eng: eng, bus: bus, log: log, u: u, ws: ws, wf: wf, conv: conv, data: data}
 }
 
 func TestAgentBuildsAndTestsWorkflow(t *testing.T) {

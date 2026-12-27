@@ -765,7 +765,7 @@ are under capi infra.`,
 	cmd.AddCommand(appMoveCmd())
 	var yes bool
 	rm := &cobra.Command{
-		Use:     "rm SLUG",
+		Use:     "rm APP",
 		Aliases: []string{"remove", "delete"},
 		Short:   "Delete an app (its tables and workflows stay)",
 		Example: `  capi app delete prices --yes`,
@@ -775,19 +775,23 @@ are under capi infra.`,
 			if err != nil {
 				return err
 			}
-			if err := confirmDelete(yes, "app", args[0]); err != nil {
+			a, err := c.findApp(cmd.Context(), args[0])
+			if err != nil {
 				return err
 			}
-			if err := c.Do(cmd.Context(), "DELETE", c.ws("/apps/"+url.PathEscape(args[0])), nil, nil); err != nil {
+			if err := confirmDelete(yes, "app", a.Name); err != nil {
 				return err
 			}
-			fmt.Printf("Deleted app %q.\n", args[0])
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/apps/"+a.ID), nil, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Deleted app %q.\n", a.Name)
 			return nil
 		},
 	}
 	rm.Flags().BoolVar(&yes, "yes", false, "do not ask")
 	access := &cobra.Command{
-		Use:   "access SLUG internal|restricted|public",
+		Use:   "access APP internal|restricted|public",
 		Short: "Change who can open an app",
 		Long: `internal: members of the workspace, signed in. restricted: whoever holds a
 personal link (capi app link). public: anyone with the address.`,
@@ -798,7 +802,10 @@ personal link (capi app link). public: anyone with the address.`,
 			if err != nil {
 				return err
 			}
-			path := c.ws("/apps/" + url.PathEscape(args[0]))
+			path, err := c.appPath(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
 			var a map[string]any
 			if err := c.Do(cmd.Context(), "GET", path, nil, &a); err != nil {
 				return err
@@ -807,13 +814,13 @@ personal link (capi app link). public: anyone with the address.`,
 			if err := c.Do(cmd.Context(), "PUT", path, a, nil); err != nil {
 				return err
 			}
-			fmt.Printf("App %q is now %s.\n", args[0], args[1])
+			fmt.Printf("App %q is now %s.\n", a["name"], args[1])
 			return nil
 		},
 	}
 	cmd.AddCommand(appLinksCmd(), access)
 	cmd.AddCommand(&cobra.Command{
-		Use:     "get SLUG",
+		Use:     "get APP",
 		Short:   "Print an app as a YAML file (the format apply takes)",
 		Example: `  capi app show prices > prices.yaml`,
 		Args:    cobra.ExactArgs(1),

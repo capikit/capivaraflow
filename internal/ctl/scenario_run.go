@@ -133,8 +133,10 @@ func (r *scenarioResult) told(conv conversation) {
 // scenarioPoll is how often a scenario looks at the conversation and at runs.
 var scenarioPoll = time.Second
 
-// waitAssistant waits for the assistant to finish its turn. A question or
-// an approval it stops at counts as a failure: nobody is there to answer.
+// waitAssistant waits for the assistant to finish its turn. The form for a
+// connection is closed, as somebody without those details at hand does: the
+// work goes on without it. A question or an approval counts as a failure:
+// nobody is there to answer.
 func (c *Client) waitAssistant(ctx context.Context, cmd *cobra.Command, path string, deadline time.Time) (conversation, error) {
 	for pause := scenarioPoll / 8; ; pause = min(2*pause, scenarioPoll) {
 		select {
@@ -145,6 +147,13 @@ func (c *Client) waitAssistant(ctx context.Context, cmd *cobra.Command, path str
 		conv, err := c.conversation(cmd, path)
 		if err != nil {
 			return conv, err
+		}
+		if len(conv.Pending) > 0 && conv.Pending[0]["kind"] == "credential" {
+			if err := c.Do(ctx, "POST", c.ws("/interactions/"+url.PathEscape(fmt.Sprint(conv.Pending[0]["id"]))), map[string]any{"approved": false}, nil); err != nil {
+				return conv, err
+			}
+			pause = scenarioPoll / 8
+			continue
 		}
 		if len(conv.Pending) > 0 {
 			return conv, fmt.Errorf("the assistant stopped to ask (%v): %s", conv.Pending[0]["kind"], interactionSummary(conv.Pending[0]))

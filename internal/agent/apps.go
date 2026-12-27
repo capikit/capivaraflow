@@ -70,8 +70,9 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 	r.a.appMu.Lock()
 	defer r.a.appMu.Unlock()
 	action, was := "app.create", ""
+	var filled []string
 	if cur, err := r.a.store.App(r.ctx, r.wsID, key); err == nil {
-		action, was = "app.update", cur.Access
+		action, was, filled = "app.update", cur.Access, tablesOfForms(cur)
 		id := cur.ID
 		if given, _ := in["app"].(map[string]any); given["pages"] != nil {
 			cur.Pages = nil // a page written now is not mixed with the one there was
@@ -103,6 +104,9 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 		}
 	}
 	if err := wordless(a.Pages); err != nil {
+		return nil, err
+	}
+	if err := r.othersForms(a, filled); err != nil {
 		return nil, err
 	}
 	tidyApp(&a)

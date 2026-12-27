@@ -38,10 +38,11 @@ type turnWork struct {
 // flowWork is what a turn did with one workflow.
 type flowWork struct {
 	id     string
-	before *domain.Graph     // as the turn found it; nil: it did not touch it
-	ran    map[string]string // step id -> how the step was set when a test ran it without an error
-	passed map[string]string // the same for steps a check run got to: they changed nothing
-	failed string            // the step the last test failed at
+	before *domain.Graph        // as the turn found it; nil: it did not touch it
+	ran    map[string]string    // step id -> how the step was set when a test ran it without an error
+	passed map[string]string    // the same for steps a check run got to: they changed nothing
+	none   map[string][2]string // steps that read a table and found no row, the last time they ran: how each was set, and what its log says
+	failed string               // the step the last test failed at
 	tests  int
 }
 
@@ -53,7 +54,7 @@ func (w *turnWork) flow(id string) *flowWork {
 			return f
 		}
 	}
-	f := &flowWork{id: id, ran: map[string]string{}, passed: map[string]string{}}
+	f := &flowWork{id: id, ran: map[string]string{}, passed: map[string]string{}, none: map[string][2]string{}}
 	w.flows = append(w.flows, f)
 	return f
 }
@@ -71,6 +72,23 @@ func (w *turnWork) changing(wf domain.Workflow) {
 	}
 }
 
+// graphBefore is a workflow as the turn found it, as text; "" when the turn
+// did not change it.
+func (w *turnWork) graphBefore(id string) string {
+	if w == nil {
+		return ""
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, f := range w.flows {
+		if f.id == id && f.before != nil {
+			b, _ := json.Marshal(f.before)
+			return string(b)
+		}
+	}
+	return ""
+}
+
 // tested notes what a test run proved.
 func (w *turnWork) tested(ex domain.Execution) {
 	if w == nil {
@@ -83,6 +101,14 @@ func (w *turnWork) tested(ex domain.Execution) {
 	f.failed = ""
 	for _, nr := range ex.NodeRuns {
 		n := ex.Graph.Node(nr.NodeID)
+		if n != nil && nr.Status == domain.StatusSuccess && n.Type == "table.query" && len(n.PinnedData) == 0 {
+			delete(f.none, n.ID)
+			for _, l := range nr.Logs {
+				if strings.HasPrefix(l.Message, "0 of ") {
+					f.none[n.ID] = [2]string{stepKey(*n), l.Message}
+				}
+			}
+		}
 		switch {
 		case n == nil || nr.Status == domain.StatusSkipped:
 		case nr.Status == domain.StatusError:
@@ -325,6 +351,16 @@ func (r *run) lookAtWorkflow(w *flowWork, f *findings) string {
 			passed = append(passed, name)
 		} else {
 			never = append(never, name)
+		}
+	}
+	for _, n := range g.Nodes {
+		none, empty := w.none[n.ID]
+		switch {
+		case !empty || none[0] != stepKey(n) || n.Disabled:
+		case strings.HasSuffix(none[1], "no row can be all of that"):
+			f.bad("%q can find nothing as it is set: %s. Correct its conditions, for any day it may run", n.Name, none[1])
+		case slices.ContainsFunc([]string{"<", ">", "≤", "≥"}, func(sign string) bool { return strings.Contains(none[1], " "+sign+" ") }):
+			f.fact("%q found no row when it last ran by itself: %s", n.Name, none[1])
 		}
 	}
 	if len(passed) > 0 {

@@ -30,8 +30,12 @@ The link is printed once, when it is made: only a hash of its key is stored.`,
 			if err != nil {
 				return err
 			}
+			path, err := c.appPath(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
 			var list []domain.AppLink
-			if err := c.Do(cmd.Context(), "GET", c.ws("/apps/"+url.PathEscape(args[0])+"/links"), nil, &list); err != nil {
+			if err := c.Do(cmd.Context(), "GET", path+"/links", nil, &list); err != nil {
 				return err
 			}
 			return render(output, list, func(t *table) {
@@ -63,7 +67,11 @@ The link is printed once, when it is made: only a hash of its key is stored.`,
 				Link domain.AppLink `json:"link"`
 				Path string         `json:"path"`
 			}
-			if err := c.Do(cmd.Context(), "POST", c.ws("/apps/"+url.PathEscape(args[0])+"/links"), map[string]any{"label": who}, &out); err != nil {
+			path, err := c.appPath(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "POST", path+"/links", map[string]any{"label": who}, &out); err != nil {
 				return err
 			}
 			fmt.Printf("Link for %s (not shown again):\n%s%s\n", out.Link.Label, strings.TrimRight(c.Server, "/"), out.Path)
@@ -82,7 +90,11 @@ The link is printed once, when it is made: only a hash of its key is stored.`,
 			if err != nil {
 				return err
 			}
-			if err := c.Do(cmd.Context(), "DELETE", c.ws("/apps/"+url.PathEscape(args[0])+"/links/"+url.PathEscape(args[1])), nil, nil); err != nil {
+			path, err := c.appPath(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "DELETE", path+"/links/"+url.PathEscape(args[1]), nil, nil); err != nil {
 				return err
 			}
 			fmt.Println("Link taken back.")

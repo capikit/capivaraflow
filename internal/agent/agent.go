@@ -195,6 +195,7 @@ type run struct {
 	guideRead  atomic.Bool                // the app guide was given in this turn
 	openMu     sync.Mutex
 	opened     string    // the workflow the workspace assistant has open
+	place      string    // the project this turn made or named last
 	asked      []string  // what the person asked so far, while the workflow is unnamed
 	sub        *subState // set when this run is a subagent
 	subMu      sync.Mutex

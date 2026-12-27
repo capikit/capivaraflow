@@ -216,3 +216,21 @@ func TestDocsNext(t *testing.T) {
 		t.Error("which page is about which documentation page")
 	}
 }
+
+// An order written into the column's name is the column and its direction.
+func TestTidyOrder(t *testing.T) {
+	for _, c := range []struct {
+		kind, sort, want string
+		down             any
+	}{
+		{"table", "-created_at", "created_at", true}, {"list", "created_at desc", "created_at", true}, {"table", " price ASC ", "price", nil},
+		{"table", "price", "price", nil}, {"table", "the price", "the price", nil}, {"chart", "-x", "-x", nil},
+	} {
+		b := domain.AppBlock{Type: c.kind, Props: map[string]any{"sort": c.sort}}
+		tidyOrder(b)
+		if b.Props["sort"] != c.want || b.Props["desc"] != c.down {
+			t.Errorf("%s by %q: %v", c.kind, c.sort, b.Props)
+		}
+	}
+	tidyOrder(domain.AppBlock{Type: "table", Props: map[string]any{}})
+}
