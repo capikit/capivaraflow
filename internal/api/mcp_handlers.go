@@ -805,7 +805,14 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		} else if err := c.call("POST", c.wsPath("/apps"), app, &out); err != nil {
 			return "", err
 		}
-		return jsonText(map[string]any{"saved": out["slug"], "id": out["id"], "address": "/apps/" + fmt.Sprint(out["id"]), "access": out["access"]}), nil
+		res := map[string]any{"saved": out["slug"], "id": out["id"], "address": "/apps/" + fmt.Sprint(out["id"]), "access": out["access"]}
+		var saved domain.App
+		if b, err := json.Marshal(out); err == nil && json.Unmarshal(b, &saved) == nil {
+			if look := agent.AppNotes(saved); len(look) > 0 {
+				res["look"] = look
+			}
+		}
+		return jsonText(res), nil
 	case "list_connections":
 		var list []map[string]any
 		if err := c.call("GET", c.wsPath("/credentials"), nil, &list); err != nil {

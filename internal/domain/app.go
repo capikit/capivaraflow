@@ -127,6 +127,25 @@ const (
 // AppBlockTypes are the blocks a page can hold.
 var AppBlockTypes = []string{"heading", "text", "stat", "gauge", "table", "chart", "list", "form", "button", "card", "image", "video", "divider", "spacer"}
 
+// AppBlockProps are the settings each block reads (AppGuide explains them).
+// Any other is kept and shown to nobody.
+var AppBlockProps = map[string][]string{
+	"heading": {"text", "subtitle"},
+	"text":    {"text"},
+	"stat":    {"label", "table", "op", "column", "prefix", "suffix", "decimals", "spark", "thresholds", "where"},
+	"gauge":   {"label", "table", "op", "column", "min", "max", "prefix", "suffix", "decimals", "thresholds", "where"},
+	"table":   {"title", "table", "columns", "sort", "desc", "limit", "where", "edit", "add", "remove"},
+	"chart":   {"title", "table", "kind", "x", "y", "op", "series", "stacked", "limit", "where"},
+	"list":    {"title", "table", "titleColumn", "subtitle", "meta", "sort", "desc", "limit", "where"},
+	"form":    {"title", "fields", "table", "workflow", "submit", "success"},
+	"button":  {"label", "link", "workflow", "variant", "big", "confirm", "success"},
+	"card":    {"eyebrow", "title", "text", "image", "link", "linkLabel"},
+	"image":   {"url", "alt", "fit"},
+	"video":   {"title", "volume", "file", "table", "column", "titleColumn", "where", "list", "download"},
+	"divider": {},
+	"spacer":  {},
+}
+
 var slugRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 // Colours and addresses end up in the page's styles, so only shapes that
@@ -453,7 +472,7 @@ A page: {title, path, sections: [{name, style, blocks}], filters, refresh}. Sect
 theme (whole app): {accent, background, surface (cards), text: hex colours; mode: light|dark ("" follows the visitor); font and headingFont: sans|serif|rounded|mono; radius: 0–24}.
 style (on a section or a block, all optional): {background, color, border: hex; image (https://… or /path) with overlay 0–90 (darkens it); padding (px: above and below a section, inside a block); radius; shadow: sm|md|lg; align: left|center|right (horizontal); valign: top|middle|bottom (vertical: where the content sits inside the block's box, or inside a section with minHeight); weight: normal|medium|bold (text); hide: [phone|tablet|desktop]}, plus on sections width: narrow|wide|full and minHeight (px, up to 1200), and on blocks size: sm|lg|xl (text) and frame: card|plain. To centre a title both ways: style {align: center, valign: middle}.
 filters (controls at the top of a page; each narrows every data block whose table has the column): [{label, kind: period (column defaults to created_at; default: today|7d|30d|90d|year|all), select (column; options: [..] or table to take the values from), search (column)}]. refresh: seconds between data reads (10, 30, 60, 300, 900; -1 never; 0 = every minute).
-Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 px; place blocks so they do not overlap (on phones they stack in reading order). A text, a heading or a card without a picture grows taller than its h when its content needs more room (what is below moves down), so a long text is never cut: give a text block the h of a short paragraph and let it grow. Blocks and their props:
+Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 px; place blocks so they do not overlap (on phones they stack in reading order). A text, a heading or a card without a picture grows taller than its h when its content needs more room (what is below moves down), so a long text is never cut, and a box taller than its words is a hole in the page: give a text h 1 and let it grow. Blocks and their props:
 - heading {text, subtitle}
 - text {text} (Markdown: ## headings, **bold**, *italic*, [link](https://…), lists, tables, > quotes and fenced code blocks with a copy button; good for long content such as a guide or documentation: several pages for a large site, which the app shows as a menu, at the side when they are more than six). Links inside the app: [Title](/path) to a page, [Title](#the-heading) to a heading of the same page, [Title](/path#the-heading)
 - stat {label, table, op: count|sum|avg|min|max|latest, column (not for count), prefix, suffix, decimals, spark (true: a small line with the latest values of column), thresholds: [{from, color: good|warn|bad|accent}] (the number takes the colour of the highest "from" it reached), where}
@@ -470,4 +489,4 @@ Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 p
 - divider {}
 where is a list of {column, op: eq|ne|gt|gte|lt|lte|contains|notEmpty, value}.
 A page to read (documentation, an article): one section with style {width: narrow} and blocks one under the other, all x0 w12: a heading with the page's title, then a text block per part with its own ## headings. Heights do not matter there: write h 1.
-Sizes that read well: heading w12 h2 (h3 with size xl); stat w3–4 h3 (h4 with spark); gauge w3–4 h5; card w4 h5–6; chart w6–8 h7; table w12 h8; list w4–6 h8; form w5–6 h8; button w3 h2; video w4–6 h10 (a vertical video) or w8 h8.`
+Sizes that read well: heading w12 h1 at the top of a page and h2 further down (its words sit at the bottom of its box); stat w3–4 h3 (h4 with spark); gauge w3–4 h5; card w4 h3, or h5–6 with a picture; chart w6–8 h7; table w12 h8; list w4–6 h8; form w5–6 h8; button w3 h2; video w4–6 h10 (a vertical video) or w8 h8.`

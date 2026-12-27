@@ -71,8 +71,9 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 	defer r.a.appMu.Unlock()
 	action, was := "app.create", ""
 	var filled []string
+	var before []domain.AppPage
 	if cur, err := r.a.store.App(r.ctx, r.wsID, key); err == nil {
-		action, was, filled = "app.update", cur.Access, tablesOfForms(cur)
+		action, was, filled, before = "app.update", cur.Access, tablesOfForms(cur), cur.Pages
 		id := cur.ID
 		if given, _ := in["app"].(map[string]any); given["pages"] != nil {
 			cur.Pages = nil // a page written now is not mixed with the one there was
@@ -109,7 +110,7 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 	if err := r.othersForms(a, filled); err != nil {
 		return nil, err
 	}
-	tidyApp(&a)
+	tidyApp(&a, before)
 	out, err := r.storeApp(a, action)
 	if res, ok := out.(map[string]any); ok && closed {
 		res["note"] = "Saved, but it opens for " + whoOpens(a.Access) + `: opening it to everybody takes the user's own words. If they did ask for that, call save_app again with only {"app": {"slug": "` + s(res, "saved") +

@@ -122,3 +122,24 @@ func TestPausedRunShowsItsSteps(t *testing.T) {
 	go answer()
 	<-answered
 }
+
+// An external agent that saves an app is told what its visitors would miss: a
+// link that leads nowhere, words in a setting no block reads.
+func TestAppsOfExternalAgentsAreLookedAt(t *testing.T) {
+	f := ctlServer(t)
+	f.api.MCP = true
+	app := func(props map[string]any) map[string]any {
+		return map[string]any{"app": map[string]any{"name": "Handbook", "pages": []any{map[string]any{"title": "Home", "path": "", "blocks": []any{
+			map[string]any{"type": "card", "x": 0, "y": 0, "w": 6, "h": 3, "props": props},
+		}}}}}
+	}
+	out := f.tool(t, "save_app", app(map[string]any{"title": "Steps", "summary": "What they do", "link": "/steps"}))
+	for _, want := range []string{`"saved": "handbook"`, `a card has no \"summary\", so nobody sees it`, "/steps leads nowhere"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %s in %s", want, out)
+		}
+	}
+	if out := f.tool(t, "save_app", app(map[string]any{"title": "Steps", "text": "What they do"})); strings.Contains(out, "look") {
+		t.Errorf("nothing is wrong now: %s", out)
+	}
+}
