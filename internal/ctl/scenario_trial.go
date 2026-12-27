@@ -663,6 +663,9 @@ func (t *trial) blocks() {
 				}
 				path := "/apps/" + a.ID + "/blocks/" + url.PathEscape(b.ID) + "/data?tz=" + url.QueryEscape(localZone())
 				title, _ := b.Props["title"].(string)
+				if title == "" {
+					title, _ = b.Props["label"].(string)
+				}
 				if err := t.c.Do(t.ctx, "GET", path, nil, &got); err != nil {
 					t.problem("the %s %q of the app %q fails: %v", b.Type, title, a.Name, err)
 				} else if got.Value == nil && len(got.Points) == 0 && len(got.Rows) == 0 {
