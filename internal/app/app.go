@@ -282,6 +282,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		// manager, and new copies are found by those services' names.
 		routes.SetDialer(im.Workloads())
 		orch.UseAliases(func(s domain.Service) []string { return im.Workloads().ServiceAliases(context.Background(), s) })
+		orch.UseLeaving(routes.Renew)
 	}
 	if im.Builder != nil {
 		eng.SetImages(im.Supply())

@@ -649,7 +649,14 @@ orchestrator keeps it running:
   passed and its readiness check passing. A crash-looping replica is never shown as
   ready;
 - a spec change is a rolling update: new replicas start first, old ones are removed
-  once the new ones are ready, so it never goes down;
+  once the new ones are ready, so it never goes down. An old one is out of reach before
+  it is told to stop (`handOver`): new connections go to the others, the router lets go
+  of the ones it kept (`routing.Router.Renew`), and what is under way has 5 seconds
+  (`drainWait`) to end, and then the replica's own grace period. The same goes for scaling
+  down and for removing one copy;
+- a GET or HEAD without a body whose replica went away without a byte of an answer (it
+  crashed, say) is asked again of another, up to twice (`transport` in
+  `internal/routing/routing.go`). Nothing that may have changed something is repeated;
 - **revisions and rollbacks**, like a Kubernetes Deployment's history (`kubectl rollout
   history/undo`): every change to what the replicas run (`Service.TemplateHash`: the
   spec hash plus ports, checks, restart policy and configuration references; not

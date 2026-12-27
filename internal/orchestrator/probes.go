@@ -315,7 +315,15 @@ func (o *Orchestrator) killUnhealthy(st *state, ctrs []container.Info) {
 		ps.killing = true
 		reason := ps.failed
 		st.killed[c.ID] = reason
+		for i := range st.replicas {
+			if st.replicas[i].ID == c.ID {
+				st.replicas[i].Ready = false // the others answer from now on
+			}
+		}
 		o.mu.Unlock()
+		if o.leaving != nil {
+			o.leaving(svc.WorkspaceID)
+		}
 		o.log.Info("orchestrator: restarting unhealthy replica", "service", svc.Name, "replica", c.Name, "reason", reason)
 		o.audit(svc, "infra.service.replica.unhealthy", c.Name, map[string]any{"reason": reason})
 		o.noteKilled(st, c, reason)

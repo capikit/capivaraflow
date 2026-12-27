@@ -1,13 +1,16 @@
 package routing
 
 import (
+	"bufio"
 	"context"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"capivaraflow/internal/domain"
@@ -87,5 +90,132 @@ func TestRouter(t *testing.T) {
 		if w.Code != want {
 			t.Errorf("%s at an app's address: %d, want %d", path, w.Code, want)
 		}
+	}
+}
+
+// copies is an application with several copies: each connection goes to the
+// next one, which does with it what it does.
+type copies struct {
+	mu    sync.Mutex
+	do    []func(net.Conn)
+	dials int
+}
+
+func (c *copies) DialService(context.Context, string, string, int) (net.Conn, error) {
+	here, there := net.Pipe()
+	c.mu.Lock()
+	do := c.do[min(c.dials, len(c.do)-1)]
+	c.dials++
+	c.mu.Unlock()
+	go do(there)
+	return here, nil
+}
+
+// goesAway reads a request and ends without an answer; halfAnswers after its
+// first bytes; answers does it well, and stays for more.
+func goesAway(c net.Conn) {
+	_, _ = http.ReadRequest(bufio.NewReader(c))
+	c.Close()
+}
+
+func halfAnswers(c net.Conn) {
+	_, _ = http.ReadRequest(bufio.NewReader(c))
+	_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-")
+	c.Close()
+}
+
+func answers(c net.Conn) {
+	in := bufio.NewReader(c)
+	for {
+		req, err := http.ReadRequest(in)
+		if err != nil {
+			c.Close()
+			return
+		}
+		_, _ = io.Copy(io.Discard, req.Body)
+		_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+	}
+}
+
+// A copy that went away without a byte of an answer is not the last word when
+// asking again changes nothing.
+func TestAnotherCopyAnswers(t *testing.T) {
+	for _, c := range []struct {
+		name, method, body string
+		do                 []func(net.Conn)
+		code, dials        int
+	}{
+		{"asked again", "GET", "", []func(net.Conn){goesAway, answers}, 200, 2},
+		{"not for ever", "GET", "", []func(net.Conn){goesAway}, 502, 3},
+		{"what may change something is asked once", "POST", "", []func(net.Conn){goesAway, answers}, 502, 1},
+		{"so is what carries something", "GET", "x", []func(net.Conn){goesAway, answers}, 502, 1},
+		{"and what began to be answered", "GET", "", []func(net.Conn){halfAnswers, answers}, 502, 1},
+	} {
+		d := &copies{do: c.do}
+		rr := New(routes{{Name: "shop", Host: "shop.example.com", Path: "/", Service: "web", Port: 80}}, d, slog.New(slog.DiscardHandler))
+		if err := rr.Reload(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		rr.Wrap(http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest(c.method, "http://shop.example.com/", strings.NewReader(c.body)))
+		if w.Code != c.code || d.dials != c.dials {
+			t.Errorf("%s: %d after %d connections, want %d after %d", c.name, w.Code, d.dials, c.code, c.dials)
+		}
+	}
+}
+
+// When a copy is about to stop, its idle connections close at once, a request
+// under way gets to end on its own, and the next one makes a new connection.
+func TestRenew(t *testing.T) {
+	arrived, goOn := make(chan bool), make(chan bool)
+	closed := make(chan string, 4)
+	stays := func(name string, slow bool) func(net.Conn) {
+		return func(c net.Conn) {
+			in := bufio.NewReader(c)
+			for {
+				if _, err := http.ReadRequest(in); err != nil {
+					closed <- name
+					return
+				}
+				if slow {
+					arrived <- true
+					<-goOn
+				}
+				_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: "+strconv.Itoa(len(name))+"\r\n\r\n"+name)
+			}
+		}
+	}
+	d := &copies{do: []func(net.Conn){stays("idle", false), stays("slow", true), stays("new", false)}}
+	rr := New(routes{{Name: "shop", Host: "shop.example.com", Path: "/", Service: "web", Port: 80, WorkspaceID: "ws"}}, d, slog.New(slog.DiscardHandler))
+	if err := rr.Reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	h := rr.Wrap(http.NotFoundHandler())
+	ask := func() string {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "http://shop.example.com/", nil))
+		return w.Body.String()
+	}
+	if got := ask() + " " + ask(); got != "idle idle" || d.dials != 1 {
+		t.Fatalf("a connection serves many requests: %q on %d", got, d.dials)
+	}
+	rr.Renew("ws")
+	if got := <-closed; got != "idle" {
+		t.Fatalf("closed %q", got)
+	}
+	slow := make(chan string)
+	go func() { slow <- ask() }()
+	<-arrived
+	rr.Renew("another workspace")
+	rr.Renew("ws")
+	if got := ask(); got != "new" {
+		t.Errorf("after it: %q", got)
+	}
+	goOn <- true
+	if got := <-slow; got != "slow" {
+		t.Errorf("the request under way: %q", got)
+	}
+	if got := <-closed; got != "slow" {
+		t.Errorf("its connection closes with it: %q", got)
 	}
 }

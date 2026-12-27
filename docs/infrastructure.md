@@ -170,7 +170,8 @@ ones most used:
   `on-failure` or `never`); `sleepAfterMin` (below).
 - How an update goes: `strategy` (`rolling`, new copies first, or `recreate`, old ones go
   first), `progressDeadlineSec` (600) and `autoRollback` (true: go back to the last version
-  that worked).
+  that worked). With `rolling`, visitors do not notice: the new copies answer before the old
+  ones are told to stop, and a request under way gets to end.
 
 A job has the fields of what it runs and its own: `schedule`, `paused` (the schedule
 starts no runs), `timeoutSec` (3600), `retries`, `concurrency` (`skip`, `queue` or
