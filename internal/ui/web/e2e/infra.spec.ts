@@ -327,6 +327,71 @@ for (const mode of ['light', 'dark'] as const) {
 	});
 }
 
+// An update that was undone does not make the version that works look broken:
+// its page says that it works, and apart from that what was refused and why.
+for (const mode of ['light', 'dark'] as const) {
+	test(`a container's page tells a refused version from the one that works (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		const path = [
+			{ what: 'domain', state: 'ok', code: 'made.up', text: 'shop.example.com' },
+			{ what: 'copies', state: 'ok', code: 'copies', args: { name: 'shop', ready: '1', desired: '1' }, text: 'shop: 1 of 1' }
+		];
+		const refused = {
+			version: 5,
+			reason: { code: 'reason.ended', args: { code: '1', line: 'no such table: orders' }, text: 'the program ended (exit code 1): no such table: orders' },
+			lines: ['starting', 'reading /srv/app/a-very-long-name-that-does-not-break-anywhere-at-all/settings.production.json', 'no such table: orders'],
+			back: 4,
+			now: 6
+		};
+		await page.route('**/api/**/infra/container/shop', (r) => r.fulfill({ json: container('shop', 'ready') }));
+		await page.route('**/api/**/infra/container/shop/actions/why', (r) => r.fulfill({ json: { kind: 'container', name: 'shop', works: true, path, refused } }));
+		await page.goto('/infra/container/shop');
+		await expect(page.getByTestId('why').locator('[data-stop=copies]')).toHaveAttribute('data-state', 'ok');
+		await expect(page.getByTestId('trouble')).toHaveCount(0);
+		const note = page.getByTestId('refused');
+		await expect(note).toContainText('Version 5 was refused');
+		await expect(note).toContainText('The program ended (exit code 1): no such table: orders', { ignoreCase: true });
+		await expect(note).toContainText('starting');
+		await expect(note).toContainText('Version 4 is back in its place, as version 6, and works.');
+		await noSidewaysScroll(page);
+		await shot(page, `refused-${mode}`);
+	});
+}
+
+for (const mode of ['light', 'dark']) {
+	test(`a container whose image was never built here offers to build it (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		const image = 'local/shop:latest';
+		await page.route('**/api/**/infra/container/shop', (r) => r.fulfill({ json: container('shop', 'failed', { image }) }));
+		await page.route('**/api/**/infra/container/shop/actions/why', (r) =>
+			r.fulfill({
+				json: {
+					kind: 'container',
+					name: 'shop',
+					works: false,
+					path: [{ what: 'copies', state: 'failed', code: 'copies', args: { name: 'shop', ready: '0', desired: '1' }, text: 'shop: 0 of 1' }],
+					reason: { code: 'reason.other', args: { text: `image ${image} is built on the server, not pulled, and this server does not have it` }, text: 'made up' },
+					cause: { code: 'cause.image.built', args: { image }, text: 'made up' },
+					solve: { code: 'solve.build', args: { name: 'shop' }, text: 'made up', command: 'capi infra build run shop', kind: 'build', name: 'shop', action: 'run' }
+				}
+			})
+		);
+		let built = false;
+		await page.route('**/api/**/infra/build/shop/actions/run', (r) => {
+			built = true;
+			return r.fulfill({ json: { message: 'build/shop started' } });
+		});
+		await page.goto('/infra/container/shop');
+		const trouble = page.getByTestId('trouble');
+		await expect(trouble).toContainText('the image local/shop:latest was never built on this server, or was removed from it', { ignoreCase: true });
+		await expect(trouble).toContainText('capi infra build run shop');
+		await noSidewaysScroll(page);
+		await shot(page, `never-built-${mode}`);
+		await trouble.getByRole('button', { name: 'build the image shop again' }).click();
+		await expect.poll(() => built).toBe(true);
+	});
+}
+
 test('what solves a container can be a field: its button saves it', async ({ page }) => {
 	let sent: unknown;
 	await page.route('**/api/**/infra/container/hog', (r) => {

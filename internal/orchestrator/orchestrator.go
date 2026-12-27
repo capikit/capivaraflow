@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -72,6 +74,9 @@ type Orchestrator struct {
 	// aliases gives more names a new replica is found by in its network: the
 	// services that choose its workload by label (nil gives none).
 	aliases func(domain.Service) []string
+	// leaving is told that copies of a workspace are about to stop, so that
+	// nobody goes on with connections kept to them (nil tells nobody).
+	leaving func(workspaceID string)
 	// stopped is closed when the control loop ends.
 	stopped chan struct{}
 }
@@ -83,6 +88,10 @@ func (o *Orchestrator) UseConfig(r *runconfig.Resolver) { o.config = r }
 // found by in their network. Call it before Run.
 func (o *Orchestrator) UseAliases(f func(domain.Service) []string) { o.aliases = f }
 
+// UseLeaving sets who is told that copies of a workspace are about to stop:
+// whoever keeps connections to them lets those go. Call it before Run.
+func (o *Orchestrator) UseLeaving(f func(workspaceID string)) { o.leaving = f }
+
 // state is what the orchestrator remembers about a service between passes.
 type state struct {
 	svc       domain.Service
@@ -93,6 +102,8 @@ type state struct {
 	ports     map[int]*listener
 	replicas  []domain.ServiceReplica
 	rr        atomic.Uint64
+	conns     map[string]int  // connections handed out, by container id
+	leaving   map[string]bool // copies about to stop, by container id: nobody new reaches them
 
 	probes         map[string]*probeState // by container id
 	killed         map[string]string      // replicas stopped by a failed check, and why
@@ -102,6 +113,7 @@ type state struct {
 	ev      eventState // for the event history; only the control loop uses it
 	sleep   sleepState // sleeping when idle (sleep.go)
 	rollout rollout    // the current revision's (rollout.go)
+	words   lastWords  // of the last revision given up on (rollout.go)
 }
 
 type listener struct {
@@ -222,7 +234,7 @@ func (o *Orchestrator) stateOf(svc domain.Service) *state {
 	defer o.mu.Unlock()
 	st, ok := o.svcs[svc.ID]
 	if !ok {
-		st = &state{ports: map[int]*listener{}, probes: map[string]*probeState{}, killed: map[string]string{}}
+		st = &state{ports: map[int]*listener{}, probes: map[string]*probeState{}, killed: map[string]string{}, conns: map[string]int{}, leaving: map[string]bool{}}
 		o.svcs[svc.ID] = st
 	}
 	if st.svc.SpecHash() != svc.SpecHash() {
@@ -269,6 +281,58 @@ func (o *Orchestrator) retire(ctx context.Context, ids ...string) error {
 	}
 	wg.Wait()
 	return errors.Join(errs...)
+}
+
+// drainWait is how long the connections a copy has may go on before it is told
+// to stop. What still goes on then has the copy's own grace period.
+var drainWait = 5 * time.Second
+
+// handOver makes the other copies answer from now on for those that are about
+// to stop, ready being the ones known to answer, and lets what goes on with
+// them end. Without another copy to answer there is nothing to wait for.
+func (o *Orchestrator) handOver(ctx context.Context, st *state, ready, ids []string) {
+	o.mu.Lock()
+	for _, id := range ids {
+		st.leaving[id] = true
+	}
+	others := false
+	for i := range st.replicas {
+		r := &st.replicas[i]
+		// This pass found it ready; the list is of the one before.
+		r.Ready = r.Ready || slices.Contains(ready, r.ID)
+		others = others || (r.Ready && !st.leaving[r.ID])
+	}
+	ws := st.svc.WorkspaceID
+	o.mu.Unlock()
+	if o.leaving != nil {
+		o.leaving(ws)
+	}
+	for end := time.Now().Add(drainWait); others && time.Now().Before(end); {
+		o.mu.Lock()
+		going := 0
+		for _, id := range ids {
+			going += st.conns[id]
+		}
+		o.mu.Unlock()
+		if going == 0 || !sleep(ctx, 20*time.Millisecond) {
+			return
+		}
+	}
+}
+
+// letGo ends copies others take over from (handOver, then retire).
+func (o *Orchestrator) letGo(ctx context.Context, st *state, ready, ids []string) error {
+	o.handOver(ctx, st, ready, ids)
+	err := o.retire(ctx, ids...)
+	if err != nil {
+		// Still there, and maybe still at work: it is reached until the next try.
+		o.mu.Lock()
+		for _, id := range ids {
+			delete(st.leaving, id)
+		}
+		o.mu.Unlock()
+	}
+	return err
 }
 
 // reconcileOne moves one service toward its desired state.
@@ -340,6 +404,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		}
 		o.mu.Lock()
 		delete(st.killed, c.ID)
+		delete(st.leaving, c.ID)
 		st.restarts++
 		st.failures++
 		st.lastRestart = time.Now()
@@ -374,7 +439,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		for i, c := range outdated {
 			ids[i] = c.ID
 		}
-		err := o.retire(ctx, ids...)
+		err := o.letGo(ctx, st, nil, ids)
 		for _, c := range outdated {
 			o.audit(svc, "infra.service.replica.replaced", c.Name, nil)
 		}
@@ -437,7 +502,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		for i, c := range extra {
 			ids[i] = c.ID
 		}
-		err := o.retire(ctx, ids...)
+		err := o.letGo(ctx, st, nil, ids)
 		for _, c := range extra {
 			o.audit(svc, "infra.service.replica.removed", c.Name, nil)
 		}
@@ -447,22 +512,28 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 	}
 
 	// Retire outdated replicas once enough current ones run.
-	readyCurrent := 0
+	var ready []string
 	for _, c := range current {
 		if info, err := o.eng.Inspect(ctx, c.ID); err == nil {
 			if ok, _ := o.replicaHealth(st, info); ok {
-				readyCurrent++
+				ready = append(ready, c.ID)
 			}
 		}
 	}
+	var replaced []string
 	for _, c := range outdated {
-		if readyCurrent < desired && (c.Running() || c.State == container.StatePaused) && desired > 0 {
+		if len(ready) < desired && (c.Running() || c.State == container.StatePaused) && desired > 0 {
 			break // keep serving with the old version until the new one runs
 		}
-		if err := o.retire(ctx, c.ID); err != nil {
+		replaced = append(replaced, c.ID)
+	}
+	if len(replaced) > 0 {
+		if err := o.letGo(ctx, st, ready, replaced); err != nil {
 			return err
 		}
-		o.audit(svc, "infra.service.replica.replaced", c.Name, nil)
+		for _, c := range outdated[:len(replaced)] {
+			o.audit(svc, "infra.service.replica.replaced", c.Name, nil)
+		}
 	}
 
 	// Record the observed state.
@@ -489,6 +560,9 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 	o.noteObserved(st, reps, desired)
 	o.mu.Lock()
 	st.replicas = reps
+	maps.DeleteFunc(st.leaving, func(id string, _ bool) bool {
+		return !slices.ContainsFunc(reps, func(r domain.ServiceReplica) bool { return r.ID == id })
+	})
 	switch {
 	case healthy >= desired && desired > 0:
 		st.lastError = ""
@@ -617,27 +691,28 @@ func (o *Orchestrator) dialReplica(ctx context.Context, st *state, target int) (
 		ctx, cancel = context.WithTimeout(ctx, dialWait)
 		defer cancel()
 	}
-	c, err := o.dialNow(ctx, st, target)
+	c, id, err := o.dialNow(ctx, st, target)
 	// A copy that just woke counts as ready a moment before its program
 	// listens (unless it has a health check): try again for a little while
 	// instead of answering the waking connection with an error.
 	for until := time.Now().Add(wakeDialWait); err != nil && sleeper && time.Now().Before(until) && ctx.Err() == nil; {
 		time.Sleep(100 * time.Millisecond)
-		c, err = o.dialNow(ctx, st, target)
+		c, id, err = o.dialNow(ctx, st, target)
 	}
 	if err != nil {
 		o.released(st)
 		return nil, err
 	}
-	return &countedConn{Conn: c, done: func() { o.released(st) }}, nil
+	return &countedConn{Conn: c, done: func() { o.ended(st, id); o.released(st) }}, nil
 }
 
-// dialNow connects to a replica that is there now.
-func (o *Orchestrator) dialNow(ctx context.Context, st *state, target int) (net.Conn, error) {
+// dialNow connects to a replica that is there now and says which.
+func (o *Orchestrator) dialNow(ctx context.Context, st *state, target int) (net.Conn, string, error) {
 	o.mu.Lock()
 	var ids, starting []string
 	for _, r := range st.replicas {
 		switch {
+		case st.leaving[r.ID]:
 		case r.Ready:
 			ids = append(ids, r.ID)
 		case r.State == "running":
@@ -649,18 +724,38 @@ func (o *Orchestrator) dialNow(ctx context.Context, st *state, target int) (net.
 		ids = starting // better than refusing while the first replica warms up
 	}
 	if len(ids) == 0 {
-		return nil, errors.New("no copy is running")
+		return nil, "", errors.New("no copy is running")
 	}
 	start := int(st.rr.Add(1))
-	var last error
+	last := errors.New("no copy is running")
 	for i := range ids {
-		c, err := o.eng.Dial(ctx, ids[(start+i)%len(ids)], target)
-		if err == nil {
-			return c, nil
+		id := ids[(start+i)%len(ids)]
+		o.mu.Lock()
+		left := st.leaving[id] // since the list was made
+		if !left {
+			st.conns[id]++ // before it is made, for handOver to see it
 		}
+		o.mu.Unlock()
+		if left {
+			continue
+		}
+		c, err := o.eng.Dial(ctx, id, target)
+		if err == nil {
+			return c, id, nil
+		}
+		o.ended(st, id)
 		last = err
 	}
-	return nil, last
+	return nil, "", last
+}
+
+// ended notes that a connection to a copy ended.
+func (o *Orchestrator) ended(st *state, id string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if st.conns[id]--; st.conns[id] <= 0 {
+		delete(st.conns, id)
+	}
 }
 
 func pipe(a, b net.Conn) {
@@ -795,7 +890,13 @@ func (o *Orchestrator) RemoveReplica(ctx context.Context, workspaceID, service, 
 	}
 	for _, c := range list {
 		if c.Name == replica {
-			err := o.retire(ctx, c.ID)
+			o.mu.Lock()
+			st := o.svcs[svc.ID]
+			o.mu.Unlock()
+			if st == nil { // the loop has not seen it yet
+				return o.retire(ctx, c.ID)
+			}
+			err := o.letGo(ctx, st, nil, []string{c.ID})
 			o.Kick()
 			return err
 		}

@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"io"
 
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/oci"
 	"capivaraflow/internal/store"
 	"capivaraflow/internal/userdata"
 )
@@ -23,4 +26,25 @@ func (s snapshots) Workspaces() ([]string, error) { return s.ud.Workspaces() }
 
 func (s snapshots) Workspace(ctx context.Context, ws, dst string) error {
 	return s.ud.Snapshot(ctx, ws, dst)
+}
+
+// madeImages gives backups the images made on this server that containers and
+// jobs use.
+type madeImages struct {
+	engine *container.Native
+	inUse  func(ctx context.Context) (images, workspaces []string, err error)
+}
+
+func (m madeImages) Made(ctx context.Context) ([]oci.Copy, error) {
+	names, _, err := m.inUse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return m.engine.ImageStore().MadeHere(names)
+}
+
+func (m madeImages) Layer(id string) (oci.Layer, error) { return m.engine.ImageStore().Layer(id) }
+
+func (m madeImages) PackLayer(ctx context.Context, id string, w io.Writer) error {
+	return m.engine.PackLayer(ctx, id, w)
 }

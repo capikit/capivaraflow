@@ -37,39 +37,6 @@ func InfraCommand(annotations map[string]string) *cobra.Command {
 	return root
 }
 
-// exec runs a command through an exec endpoint (path, below the
-// workspace) and copies its output; it returns the command's exit code.
-func (c *Client) exec(ctx context.Context, path string, body map[string]any, stdout, stderr io.Writer) (int, error) {
-	raw, _ := json.Marshal(body)
-	resp, err := c.Stream(ctx, "POST", c.ws(path), strings.NewReader(string(raw)), "application/json")
-	if err != nil {
-		return -1, err
-	}
-	defer resp.Body.Close()
-	dec := json.NewDecoder(resp.Body)
-	for {
-		var ev struct {
-			Stream   string `json:"stream"`
-			Text     string `json:"text"`
-			ExitCode *int   `json:"exitCode"`
-			Error    string `json:"error"`
-		}
-		if err := dec.Decode(&ev); err != nil {
-			return -1, errors.New("the connection ended before the command did")
-		}
-		switch {
-		case ev.Error != "":
-			return -1, errors.New(ev.Error)
-		case ev.ExitCode != nil:
-			return *ev.ExitCode, nil
-		case ev.Stream == "stderr":
-			fmt.Fprint(stderr, ev.Text)
-		default:
-			fmt.Fprint(stdout, ev.Text)
-		}
-	}
-}
-
 // --- containers ---------------------------------------------------------------
 
 type containerInfo struct {
@@ -231,14 +198,7 @@ are typed; closed after 30 minutes with nothing typed).`,
 				}
 				body["env"] = m
 			}
-			if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice == 0 {
-				data, err := io.ReadAll(io.LimitReader(os.Stdin, 16<<20))
-				if err != nil {
-					return err
-				}
-				body["stdin"] = string(data)
-			}
-			code, err := c.exec(cmd.Context(), "/containers/"+url.PathEscape(args[0])+"/exec", body, os.Stdout, os.Stderr)
+			code, err := c.command(cmd.Context(), "/containers/"+url.PathEscape(args[0])+"/exec", body, pipedInput(interactive), os.Stdout, os.Stderr)
 			if err != nil {
 				return err
 			}
@@ -252,7 +212,7 @@ are typed; closed after 30 minutes with nothing typed).`,
 	cmd.Flags().StringVarP(&workDir, "workdir", "w", "", "folder to run in (default: the container's)")
 	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as (default: the container's; root, a name or uid[:gid])")
 	cmd.Flags().BoolVarP(&tty, "tty", "t", false, "give the command a terminal joined to this one")
-	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "keep input open (implied by -t; here so that -it works)")
+	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "send what is typed here to the command too (piped input always goes; implied by -t)")
 	return cmd
 }
 

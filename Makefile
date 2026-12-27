@@ -72,7 +72,7 @@ cover-init: runc
 # The container tests that need cgroups (memory, CPU and process limits, pause):
 # they run here for real, and fail where a machine cannot run them.
 limits: runc
-	CAPIVARAFLOW_TEST_REQUIRE="engine limits" go test -count=1 -exec $(CURDIR)/scripts/with-cgroup.sh ./internal/container ./internal/orchestrator -run '^(TestLimitsHoldEachApplication|TestControls|TestLiveLimitsAndPause)$$'
+	CAPIVARAFLOW_TEST_REQUIRE="engine limits" go test -count=1 -exec $(CURDIR)/scripts/with-cgroup.sh ./internal/container ./internal/orchestrator -run '^(TestLimitsHoldEachApplication|TestControls|TestLiveLimitsAndPause|TestPackVolumeInUse)$$'
 
 e2e: build
 	cd $(WEB) && CAPI_BIN=$(CURDIR)/dist/capi bunx playwright test

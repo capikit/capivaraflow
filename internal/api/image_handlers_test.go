@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -24,6 +26,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == container.InitArg {
 		container.InitMain(os.Args[2])
 	}
+	// Here, not in the test that needs it: a connection an earlier test left
+	// may still read it.
+	pingEvery = 50 * time.Millisecond
 	os.Exit(m.Run())
 }
 
@@ -113,6 +118,27 @@ func TestExecContainer(t *testing.T) {
 	out := post("box", `{"cmd":["/bin/app","echo","a","b"]}`)
 	if !strings.Contains(out, `{"stream":"stdout","text":"out: a b\n"}`) || !strings.Contains(out, `"stream":"stderr"`) || !strings.HasSuffix(out, "{\"exitCode\":0}\n") {
 		t.Fatalf("exec answer:\n%s", out)
+	}
+	// What is not text comes as base64, and a letter is never cut in two.
+	if out := post("box", `{"cmd":["/bin/app","flood","0"]}`); !strings.Contains(out, `{"stream":"stdout","text":"z"}`) {
+		t.Fatalf("one letter:\n%s", out)
+	}
+	rec := httptest.NewRecorder()
+	nd := &ndjsonWriter{mu: new(sync.Mutex), w: rec, stream: "stdout"}
+	for _, part := range []string{"ação", "\xc3", "\xa3o", "\xff\x00", "fim\xe2\x82"} {
+		if n, err := io.WriteString(nd, part); err != nil || n != len(part) {
+			t.Fatalf("%q: %d %v", part, n, err)
+		}
+	}
+	_ = nd.send(nd.rest)
+	want := `{"stream":"stdout","text":"ação"}
+{"stream":"stdout","text":"ão"}
+{"base64":"/wA=","stream":"stdout"}
+{"stream":"stdout","text":"fim"}
+{"base64":"4oI=","stream":"stdout"}
+`
+	if rec.Body.String() != want {
+		t.Fatalf("lines:\n%s", rec.Body)
 	}
 	if out := post("box", `{"cmd":["/bin/app","exit"]}`); !strings.HasSuffix(out, "{\"exitCode\":7}\n") {
 		t.Fatalf("exit code:\n%s", out)

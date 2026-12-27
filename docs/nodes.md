@@ -309,8 +309,9 @@ The infrastructure steps are different. `infra.<kind>` (one per kind a workflow 
 container, domain, job, volume, secret, config, network, service) does nothing when
 the workflow runs except read the resource's state and pass on how to reach it: what it declares is applied when the
 workflow is **published** (`internal/infra/managed.go`). `infra.action` does an action of
-a resource during a run (restart, rollback, run a job…), once per item; attach and detach
-are refused there (they change the workflow itself). Its setting `resource` is YAML in the
+a resource during a run (restart, rollback, run a job…), once per item, and after one that
+makes new copies of a container waits for its outcome (`nodes.Infra.Settle`); attach and
+detach are refused there (they change the workflow itself). Its setting `resource` is YAML in the
 file and a form in the editor, the same one the Infrastructure page has
 (`lib/infra/StepResourceDialog.svelte`).
 

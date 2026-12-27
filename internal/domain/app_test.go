@@ -1,6 +1,10 @@
 package domain
 
-import "testing"
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
 
 func TestAppNormalize(t *testing.T) {
 	a := App{Name: "Painel de Cotações", Pages: []AppPage{{Title: "Home", Blocks: []AppBlock{
@@ -99,5 +103,29 @@ func TestAppSectionsAndFilters(t *testing.T) {
 	b, page, ok := a.Block(p.Sections[1].Blocks[1].ID)
 	if !ok || b.Type != "card" || len(page.Filters) != 2 {
 		t.Fatalf("block lookup: %+v %v", b, ok)
+	}
+}
+
+// The guide explains every setting a block reads: a model writes what it says.
+func TestAppGuideNamesWhatBlocksRead(t *testing.T) {
+	if len(AppBlockProps) != len(AppBlockTypes) {
+		t.Errorf("%d blocks with settings, %d blocks", len(AppBlockProps), len(AppBlockTypes))
+	}
+	for _, kind := range AppBlockTypes {
+		reads, ok := AppBlockProps[kind]
+		if !ok {
+			t.Errorf("%s: its settings are not listed", kind)
+		}
+		_, line, ok := strings.Cut(AppGuide, "\n- "+kind+" {")
+		if !ok {
+			t.Errorf("%s: not in the guide", kind)
+			continue
+		}
+		line, _, _ = strings.Cut(line, "\n- ")
+		for _, name := range reads {
+			if !regexp.MustCompile(`\b` + name + `\b`).MatchString(line) {
+				t.Errorf("%s: the guide does not say %q", kind, name)
+			}
+		}
 	}
 }

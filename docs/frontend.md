@@ -365,8 +365,11 @@ green (a design choice): green only ever means "it worked" (`--success`).
   shaded header row. `lib/components/PageHeader.svelte` draws the top of every main page
   (breadcrumb, title, count, lead, tools), and the `list-head` utility shades the header
   row of the lists the product draws (runs, containers, images);
-- dark is the default: `ModeWatcher defaultMode="dark"`, and `hooks.client.ts` records it
-  for anyone who never chose, since the theme library would start them at "system";
+- dark is the default: `ModeWatcher defaultMode="dark"`, and `lib/starting-mode.ts` (run
+  by `hooks.client.ts` before the theme library) records it for anyone who never chose,
+  since the library would start them at "system". Who comes for an app and never opened the
+  panel is started at "system": an app follows its visitor's device unless its owner fixed a
+  theme, and that does not count as a choice for the panel;
 - **wire colours tell the layers apart** (palette, steps, the open section's icon):
   `--layer-flow` (automations, orange), `--layer-data` (rose), `--layer-apps` (violet),
   `--layer-infra` (steel); Tailwind exposes them as `text-layer-flow`, `bg-layer-infra`…;

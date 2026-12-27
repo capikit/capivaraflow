@@ -75,6 +75,9 @@ func restoreTree(dir string, r io.Reader) error {
 
 func restoreEntry(root *os.Root, hdr *tar.Header, body io.Reader) error {
 	name := filepath.Clean(hdr.Name)
+	if hdr.PAXRecords[PackGone] != "" {
+		return root.RemoveAll(name)
+	}
 	if parent := filepath.Dir(name); parent != "." {
 		if err := root.MkdirAll(parent, 0o755); err != nil {
 			return err

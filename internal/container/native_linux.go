@@ -48,6 +48,10 @@ type Native struct {
 	mu   sync.Mutex
 	ctrs map[string]*native
 
+	// copying is held while the containers that use a volume stand still for
+	// its copy (hold): no other program begins meanwhile.
+	copying sync.RWMutex
+
 	sizes sizeCache // volume sizes measured from inside the namespace
 
 	// volumeLimits answers the most each volume may hold; stopping are the
@@ -71,6 +75,10 @@ type native struct {
 	done     chan struct{}
 	proc     *os.Process
 	closers  []io.Closer
+	// held: it stands still now for a copy of its volume (hold); heldUntil:
+	// when the last one let it go on.
+	held      bool
+	heldUntil time.Time
 }
 
 // state.json
@@ -101,7 +109,7 @@ func NewNative(root string, log *slog.Logger) (*Native, error) {
 	if note != "" && log != nil {
 		log.Info("containers run with a single user (root) inside", "reason", note)
 	}
-	images, err := oci.NewStore(filepath.Join(root, "images"))
+	images, err := openImages(root, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -109,22 +117,6 @@ func NewNative(root string, log *slog.Logger) (*Native, error) {
 		return nil, err
 	}
 	n := &Native{root: root, images: images, log: log, ctrs: map[string]*native{}, ids: ids, idNote: note, nets: newNetworks(root, log)}
-	if ids.Multi() {
-		// Layers keep their files' owners (unpacked as root of the
-		// containers' namespace), and only that namespace can remove them.
-		images.Unpack = func(dir string, r io.Reader, lowers []string) error {
-			// The helper gets the layer, then the layers below it (for hard
-			// links to their files), one absolute path per line.
-			dirs := append([]string{dir}, lowers...)
-			for _, p := range dirs {
-				if !filepath.IsAbs(p) || strings.Contains(p, "\n") {
-					return fmt.Errorf("bad layer dir %q", p)
-				}
-			}
-			return ids.helperIn(helperUnpack, strings.Join(dirs, "\n"), 0, time.Hour, r)
-		}
-		images.RemoveTree = n.removeTree
-	}
 	if n.runc, err = runc.Install(filepath.Join(root, "runc")); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnsupported, err)
 	}
@@ -474,6 +466,8 @@ func (n *Native) start(c *native) error {
 		}
 	}
 	limited := n.cg.place(c.ID, cmd.Process.Pid, c.Spec)
+	n.copying.RLock()
+	defer n.copying.RUnlock()
 	_, _ = gateW.Write([]byte{1})
 	gateW.Close()
 
@@ -692,10 +686,12 @@ func (n *Native) cleanup(c *native) {
 
 // removeTree deletes a directory that containers wrote to. Files of other
 // container users can only be removed inside the user namespace.
-func (n *Native) removeTree(p string) error {
+func (n *Native) removeTree(p string) error { return n.ids.removeTree(p) }
+
+func (m *idMap) removeTree(p string) error {
 	err := removeTree(p)
-	if err != nil && n.ids.Multi() {
-		if err2 := n.ids.helper(helperRemove, p, 0, 5*time.Minute); err2 == nil {
+	if err != nil && m.Multi() {
+		if err2 := m.helper(helperRemove, p, 0, 5*time.Minute); err2 == nil {
 			return nil
 		}
 	}
@@ -767,6 +763,8 @@ func (n *Native) Images(ctx context.Context) ([]ImageInfo, error) {
 func (n *Native) ImageAllowed(name, scope string) bool { return n.images.Allowed(name, scope) }
 
 func (n *Native) RemoveImage(ctx context.Context, name string) error {
+	n.gcMu.Lock() // not while a layer is being copied (PackLayer)
+	defer n.gcMu.Unlock()
 	_, err := n.images.Remove(name, n.ImageInUse)
 	if errors.Is(err, oci.ErrNotFound) {
 		return ErrNotFound
@@ -863,6 +861,9 @@ func (n *Native) adopt() {
 			c.done = make(chan struct{})
 			if !n.cg.restore(c.ID, c.Pid, c.Spec) && c.Spec.MemoryMB > 0 {
 				n.log.Warn("container memory limit not restored", "container", c.Name)
+			}
+			if dir, err := n.groupOf(c); err == nil && c.State == "running" && n.paused(c) {
+				_ = setFrozen(dir, false) // the server ended while it copied a volume
 			}
 			if isNamed(c.Spec.Network) {
 				if err := n.attachNetwork(c); err != nil {

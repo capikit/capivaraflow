@@ -146,10 +146,22 @@ func (o *Orchestrator) probe(ctx context.Context, svc domain.Service, id string,
 		return
 	}
 	fails := 0
+	held, _ := o.eng.(interface {
+		HeldSince(id string, t time.Time) bool
+	})
 	for {
+		began := time.Now()
 		msg := o.check(ctx, svc, id, p)
 		if ctx.Err() != nil {
 			return
+		}
+		if msg != "" && held != nil && held.HeldSince(id, began) {
+			// It stood still while a backup copied its volume: the check
+			// is made again, and this one says nothing.
+			if !sleep(ctx, time.Second) {
+				return
+			}
+			continue
 		}
 		if msg == "" {
 			fails = 0
@@ -303,7 +315,15 @@ func (o *Orchestrator) killUnhealthy(st *state, ctrs []container.Info) {
 		ps.killing = true
 		reason := ps.failed
 		st.killed[c.ID] = reason
+		for i := range st.replicas {
+			if st.replicas[i].ID == c.ID {
+				st.replicas[i].Ready = false // the others answer from now on
+			}
+		}
 		o.mu.Unlock()
+		if o.leaving != nil {
+			o.leaving(svc.WorkspaceID)
+		}
 		o.log.Info("orchestrator: restarting unhealthy replica", "service", svc.Name, "replica", c.Name, "reason", reason)
 		o.audit(svc, "infra.service.replica.unhealthy", c.Name, map[string]any{"reason": reason})
 		o.noteKilled(st, c, reason)

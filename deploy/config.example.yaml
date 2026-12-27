@@ -145,6 +145,8 @@ backup:
   dir: ""
   # include the files of named volumes (applications' and jobs' data)
   volumes: true
+  # include the images built on this server that a container or a job uses: no registry has them. Off makes smaller backups; after a restore on another server those images have to be built again
+  images: true
 
 # Who runs this server, shown in its terms of use and privacy notice (the pages at /legal/terms and /legal/privacy)
 legal:

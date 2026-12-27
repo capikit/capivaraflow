@@ -100,19 +100,20 @@ func (s *Store) pulled(ref string, auth Auth, before, after string) error {
 	return s.writeAccess(m)
 }
 
-// built records that scope built the name; with no scope (the command
+// built records that the scopes built the name; with no scope (the command
 // line on the server) the image is open to everyone.
-func (s *Store) built(ref, scope string) error {
+func (s *Store) built(ref string, scopes ...string) error {
+	scopes = slices.DeleteFunc(slices.Clone(scopes), func(scope string) bool { return scope == "" })
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m, err := s.accessLocked()
 	if err != nil {
 		return err
 	}
-	if scope == "" {
+	if len(scopes) == 0 {
 		delete(m, ref)
 	} else {
-		m[ref] = &access{Local: true, Scopes: []string{scope}}
+		m[ref] = &access{Local: true, Scopes: scopes}
 	}
 	return s.writeAccess(m)
 }

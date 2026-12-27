@@ -7,16 +7,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/http/httputil"
 	"os"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"capivaraflow/internal/domain"
@@ -153,7 +157,7 @@ func (r *Router) Reload(ctx context.Context) error {
 	}
 	for rt, p := range r.proxies {
 		if keep[rt] == nil {
-			p.Transport.(*http.Transport).CloseIdleConnections()
+			p.Transport.(transport).CloseIdleConnections()
 		}
 	}
 	r.routes, r.proxies, r.tcpRoutes = list, keep, tcp
@@ -164,6 +168,24 @@ func (r *Router) Reload(ctx context.Context) error {
 		certs.SetHosts(hosts)
 	}
 	return nil
+}
+
+// Renew lets go of the connections kept to a workspace's applications, because
+// a copy of one is about to stop: the next requests make new ones, and those
+// in use close when their request ends.
+func (r *Router) Renew(workspaceID string) {
+	r.mu.Lock()
+	var old []*httputil.ReverseProxy
+	for _, rt := range r.routes {
+		if p := r.proxies[routeKey(rt)]; p != nil && rt.WorkspaceID == workspaceID {
+			old = append(old, p)
+			delete(r.proxies, routeKey(rt))
+		}
+	}
+	r.mu.Unlock()
+	for _, p := range old {
+		p.Transport.(transport).CloseIdleConnections()
+	}
 }
 
 // routeKey tells routes apart by everything they hold, so a changed route
@@ -391,6 +413,31 @@ func pick(backends []domain.RouteBackend, n int) int {
 	return len(backends) - 1
 }
 
+// transport asks again when the copy it reached went away (it crashed, say)
+// without a byte of an answer: another copy may give it. Only what changes
+// nothing is asked twice.
+type transport struct{ *http.Transport }
+
+func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if (req.Method != http.MethodGet && req.Method != http.MethodHead) || (req.Body != nil && req.Body != http.NoBody) {
+		return t.Transport.RoundTrip(req)
+	}
+	for try := 1; ; try++ {
+		var began atomic.Bool
+		res, err := t.Transport.RoundTrip(req.WithContext(httptrace.WithClientTrace(req.Context(),
+			&httptrace.ClientTrace{GotFirstResponseByte: func() { began.Store(true) }})))
+		if err == nil || try == 3 || began.Load() || !wentAway(err) {
+			return res, err
+		}
+	}
+}
+
+// wentAway tells an application that ended its connection from one that is
+// slow or refuses.
+func wentAway(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
+}
+
 func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 	backends := rt.Backends()
 	return &httputil.ReverseProxy{
@@ -420,7 +467,7 @@ func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 			}
 			return nil
 		},
-		Transport: &http.Transport{
+		Transport: transport{&http.Transport{
 			DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
 				host, _, _ := net.SplitHostPort(addr)
 				i, err := strconv.Atoi(strings.TrimPrefix(host, "b"))
@@ -436,7 +483,7 @@ func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 			MaxIdleConnsPerHost:   16,
 			IdleConnTimeout:       60 * time.Second,
 			ResponseHeaderTimeout: 2 * time.Minute,
-		},
+		}},
 		ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
 			r.log.Warn("domain", "domain", rt.Name, "error", err)
 			http.Error(w, "The application behind this address is not answering. Its owner can check it on capivaraflow's Infrastructure page.", http.StatusBadGateway)

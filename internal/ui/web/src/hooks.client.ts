@@ -1,12 +1,12 @@
 import type { HandleClientError } from '@sveltejs/kit/hooks';
 import { zoomAllowed } from '#lib/zoom.js';
 import { lockTouchScroll } from '#lib/touch-lock.js';
+import { startingMode } from '#lib/starting-mode.js';
+import { mounted } from '#lib/apps/mount.js';
 
-// Dark is the default theme. The theme library starts anyone who never chose
-// at "system", so record the default before it reads the choice; a choice made
-// in Settings or the top bar is kept.
+// Before the theme library reads the choice of light or dark.
 try {
-	if (!localStorage.getItem('mode-watcher-mode')) localStorage.setItem('mode-watcher-mode', 'dark');
+	startingMode(localStorage, location.pathname, !!mounted);
 } catch {
 	/* storage blocked: the library falls back on its own */
 }

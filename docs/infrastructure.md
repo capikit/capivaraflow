@@ -170,7 +170,8 @@ ones most used:
   `on-failure` or `never`); `sleepAfterMin` (below).
 - How an update goes: `strategy` (`rolling`, new copies first, or `recreate`, old ones go
   first), `progressDeadlineSec` (600) and `autoRollback` (true: go back to the last version
-  that worked).
+  that worked). With `rolling`, visitors do not notice: the new copies answer before the old
+  ones are told to stop, and a request under way gets to end.
 
 A job has the fields of what it runs and its own: `schedule`, `paused` (the schedule
 starts no runs), `timeoutSec` (3600), `retries`, `concurrency` (`skip`, `queue` or
@@ -275,10 +276,30 @@ To solve:  capi container start db
 ```
 
 A cause is named only when the server can see it: a container it needs turned off, a full
-volume, no memory left, an image that does not exist, a port nobody listens on, a
-firewall that lets nobody in. Otherwise the last lines the program wrote are shown, and
+volume, no memory left, an image that does not exist or was never built on this server, a
+port nobody listens on, a firewall that lets nobody in. Otherwise the last lines the program wrote are shown, and
 no cause is guessed. The container's page shows the same with a button for what solves
 it, and the action `why` answers it to the API, MCP and the assistant (`internal/infra/why.go`).
+
+An update that was refused and undone is not something broken: the version before works,
+and that is what the path shows. What went wrong with the other one comes after it, with
+the last lines it wrote for as long as the server has not been started again:
+
+```
+site    works    2/2 ready
+
+  Domain     shop.example.com        ok
+  Copies     site: 2 of 2            ok
+
+Version 5 was refused: the program ended (exit code 1): no such table: orders
+Version 4 is back in its place, as version 6, and works.
+
+The last lines version 5 wrote:
+  starting
+  no such table: orders
+```
+
+In lists such a container is `ready (RolledBack)`.
 
 ## The command line
 
@@ -426,7 +447,7 @@ or `GET /api/v1/reference`):
 | `GET`, `PATCH`, `DELETE /infra/{kind}/{name}` | read (`?format=yaml`), change fields (merge patch), delete (refused while in use) |
 | `POST /infra/{kind}/{name}/actions/{action}` | an action `{args, dryRun}` |
 | `POST /infra/{kind}/actions/{action}` | an action of the whole kind (image `prune`, container `templates`) |
-| `GET .../logs`, `POST .../exec`, `GET .../shell`, `GET .../port-forward` | streams and tunnels (WebSockets for shell and port-forward) |
+| `GET .../logs`, `POST .../exec`, `GET .../exec`, `GET .../shell`, `GET .../port-forward` | streams and tunnels (the last three are WebSockets) |
 | `GET /infra/events`, `GET /infra/usage` | event history; CPU and memory |
 | `GET /infra/orphans` | what workflows let go that nobody has taken |
 | `GET /infra/summary` | the overview: every kind counted by state (`ok`, `busy`, `bad`, `off`), the containers, and what failed with its reason |
@@ -699,7 +720,17 @@ steps:
 - **No owner.** `capi infra orphans`, `GET /infra/orphans` and the Infrastructure page
   list what workflows let go; changing one by hand or attaching it ends that.
 - `infra.action` does an action during a run: after `image.build`, restart the container
-  that runs the tag.
+  that runs the tag. After `restart`, `start` and `rollback` of a container the step waits
+  until every new copy is ready, and what it passes on says so (`state`, `summary`). When
+  the new version is refused (it keeps ending, or is not ready within the container's
+  `progressDeadlineSec`) the step fails, with the reason, the last lines the program wrote
+  and the version that is back in its place, so a run that ends well means that the new
+  version works. The wait counts in the time the run has. `wait: false` goes on at once.
+
+  Workflows saved before 0.1.77 wait too: a run that restarts a container takes as long as
+  its copies do to get ready, and one whose new version does not work now fails (and starts
+  its error workflow) where it used to end well. Set `wait: false` in the step
+  to have it as before.
 
 One workflow owns a container; any other uses it by its name. A resource made by hand
 must be attached first, another workflow's is refused, and a container's own service

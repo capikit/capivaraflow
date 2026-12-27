@@ -356,8 +356,15 @@ func (s *Server) resourceExec(w http.ResponseWriter, r *http.Request) {
 	s.execInto(w, r, id, k.Name, resourceName(r))
 }
 
-// resourceShell opens a terminal in a copy (WebSocket; see shellInto).
-func (s *Server) resourceShell(w http.ResponseWriter, r *http.Request) {
+// resourceShell opens a terminal in a copy (WebSocket; see join).
+func (s *Server) resourceShell(w http.ResponseWriter, r *http.Request) { s.joinResource(w, r, true) }
+
+// resourceExecJoined runs a command in a copy (WebSocket; see join).
+func (s *Server) resourceExecJoined(w http.ResponseWriter, r *http.Request) {
+	s.joinResource(w, r, false)
+}
+
+func (s *Server) joinResource(w http.ResponseWriter, r *http.Request, tty bool) {
 	k, ok := s.resourceKind(w, r)
 	if !ok || readOnlyKey(w, r) || !s.canWrite(w, r, k.Name) {
 		return
@@ -367,7 +374,7 @@ func (s *Server) resourceShell(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.shellInto(w, r, id, k.Name, resourceName(r))
+	s.join(w, r, id, k.Name, resourceName(r), tty)
 }
 
 // portForwardIdle closes a tunnel nothing went through for this long.
@@ -411,9 +418,10 @@ func (s *Server) resourcePortForward(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	idle := time.AfterFunc(portForwardIdle, cancel)
 	defer idle.Stop()
+	go keepAlive(ctx, conn, cancel)
 	go func() {
 		defer cancel()
-		_, _ = io.Copy(wsWriter{ctx, conn}, idleReader{target, idle})
+		_, _ = io.Copy(wsWriter{ctx: ctx, conn: conn}, idleReader{target, idle})
 	}()
 	go func() {
 		defer cancel()

@@ -152,6 +152,7 @@ type Config struct {
 	BackupKeep    int
 	BackupDir     string
 	BackupVolumes bool
+	BackupImages  bool
 
 	// File is the config file that was read, if any.
 	File string
@@ -315,6 +316,7 @@ func Load(v *viper.Viper) *Config {
 		BackupKeep:           v.GetInt("backup.keep"),
 		BackupDir:            strings.TrimSpace(v.GetString("backup.dir")),
 		BackupVolumes:        v.GetBool("backup.volumes"),
+		BackupImages:         v.GetBool("backup.images"),
 		BuildContextMaxMB:    v.GetInt("containers.build_context_max_mb"),
 	}
 	switch strings.ToLower(cfg.ManifestsDir) {

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -208,14 +209,23 @@ func (n *Native) Exec(ctx context.Context, id string, e ExecSpec) (int, error) {
 		errR.Close()
 		return -1, err
 	}
+	// What the command wrote is passed on to its last byte, however slowly it
+	// is taken. A program it left in the background may hold its output open:
+	// once the command has ended, that one is not waited for long.
 	var wg sync.WaitGroup
+	var ended atomic.Bool
 	copyOut := func(w io.Writer, r *os.File) {
 		defer wg.Done()
 		defer r.Close()
 		if w == nil {
 			w = io.Discard
 		}
-		_, _ = io.Copy(w, r)
+		_, _ = io.Copy(w, readerFunc(func(p []byte) (int, error) {
+			if ended.Load() {
+				_ = r.SetReadDeadline(time.Now().Add(outputWait))
+			}
+			return r.Read(p)
+		}))
 	}
 	wg.Add(2)
 	go copyOut(e.Stdout, outR)
@@ -229,17 +239,19 @@ func (n *Native) Exec(ctx context.Context, id string, e ExecSpec) (int, error) {
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	line, rerr := bufio.NewReader(uc).ReadString('\n')
-	// Output a background process still holds open is not waited for long.
-	done := make(chan struct{})
-	go func() { wg.Wait(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		outR.Close()
-		errR.Close()
-	}
+	ended.Store(true)
+	_, _ = outR.SetReadDeadline(time.Now().Add(outputWait)), errR.SetReadDeadline(time.Now().Add(outputWait))
+	wg.Wait()
 	return execAnswer(ctx, c, line, rerr)
 }
+
+// outputWait is how long a command that ended may leave its output silent and
+// still open before it is let go.
+var outputWait = 2 * time.Second
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
 
 // execAnswer reads how init says the command ended.
 func execAnswer(ctx context.Context, c *native, line string, rerr error) (int, error) {

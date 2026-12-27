@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"strings"
 	"syscall"
 	"time"
 
@@ -87,3 +88,32 @@ func lutimes(p string, t time.Time) error {
 }
 
 func setxattr(p, name string, v []byte) error { return unix.Lsetxattr(p, name, v, 0) }
+
+// xattrs reads the extended attributes of p (a link's own).
+func xattrs(p string) map[string]string {
+	list := make([]byte, 64<<10)
+	n, err := unix.Llistxattr(p, list)
+	if err != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, name := range strings.Split(strings.TrimRight(string(list[:n]), "\x00"), "\x00") {
+		value := make([]byte, 64<<10)
+		if n, err := unix.Lgetxattr(p, name, value); err == nil && name != "" {
+			out[name] = string(value[:n])
+		}
+	}
+	return out
+}
+
+// fileID tells files apart: two names with the same one are the same file.
+type fileID struct{ dev, inode uint64 }
+
+// fileIDOf also says whether the file has more than one name.
+func fileIDOf(info fs.FileInfo) (id fileID, several bool) {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return fileID{}, false
+	}
+	return fileID{uint64(st.Dev), st.Ino}, st.Nlink > 1 //nolint:unconvert // Dev is 32 bits on some systems
+}

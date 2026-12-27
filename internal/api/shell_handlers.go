@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -15,12 +16,16 @@ import (
 	"capivaraflow/internal/store"
 )
 
-// A terminal in a running container, over a WebSocket.
+// A command in a running container joined to a WebSocket: in a terminal of its
+// own (/shell) or without one (/exec).
 //
 // The client's first message is text: {"cmd": [...], "user": "", "rows": 24,
-// "cols": 80} (no cmd: a shell). After it, binary messages are what is typed,
-// and text messages {"type":"resize","rows":..,"cols":..} follow the window.
-// The server sends what the terminal shows as binary messages and ends with
+// "cols": 80} for a terminal (no cmd: a shell), {"cmd": [...], "user": "",
+// "workDir": "", "env": {}} without one. After it, binary messages are the
+// command's input, as it comes; {"type":"eof"} ends it, and in a terminal
+// {"type":"resize","rows":..,"cols":..} follows the window. The server sends
+// what the command writes as binary messages, which without a terminal begin
+// with a byte that says where it wrote it (1: output, 2: errors), and ends with
 // the text {"type":"exit","code":N} or {"type":"error","message":"..."}.
 
 // shellIdle closes a terminal nobody types into, so a forgotten tab does not
@@ -30,14 +35,24 @@ const shellIdle = 30 * time.Minute
 // defaultShell is bash where the image has it, else sh.
 var defaultShell = []string{"/bin/sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi"}
 
-type shellStart struct {
-	Cmd  []string `json:"cmd"`
-	User string   `json:"user"`
-	Rows uint16   `json:"rows"`
-	Cols uint16   `json:"cols"`
+type joinStart struct {
+	Cmd     []string          `json:"cmd"`
+	User    string            `json:"user"`
+	WorkDir string            `json:"workDir"`
+	Env     map[string]string `json:"env"`
+	Rows    uint16            `json:"rows"`
+	Cols    uint16            `json:"cols"`
 }
 
 func (s *Server) shellContainer(w http.ResponseWriter, r *http.Request) {
+	s.joinContainer(w, r, true)
+}
+
+func (s *Server) execContainerJoined(w http.ResponseWriter, r *http.Request) {
+	s.joinContainer(w, r, false)
+}
+
+func (s *Server) joinContainer(w http.ResponseWriter, r *http.Request, tty bool) {
 	info, ok := s.loadContainer(w, r)
 	if !ok {
 		return
@@ -46,12 +61,12 @@ func (s *Server) shellContainer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "not_running", "the container is not running")
 		return
 	}
-	s.shellInto(w, r, info.ID, "container", info.Name)
+	s.join(w, r, info.ID, "container", info.Name, tty)
 }
 
-// shellInto opens a terminal in a running container; kind and name are
-// what the audit log names.
-func (s *Server) shellInto(w http.ResponseWriter, r *http.Request, id, kind, name string) {
+// join runs a command in a running container, in a terminal or not, joined to
+// the caller's WebSocket; kind and name are what the audit log names.
+func (s *Server) join(w http.ResponseWriter, r *http.Request, id, kind, name string, tty bool) {
 	ex, ok := s.Containers.(container.Execer)
 	if !ok {
 		writeError(w, http.StatusConflict, "unavailable", "this container engine cannot run commands in containers")
@@ -80,7 +95,7 @@ func (s *Server) shellInto(w http.ResponseWriter, r *http.Request, id, kind, nam
 		defer done()
 		_ = conn.Write(wctx, websocket.MessageText, b)
 	}
-	var start shellStart
+	var start joinStart
 	sctx, sdone := context.WithTimeout(ctx, 10*time.Second)
 	typ, first, err := conn.Read(sctx)
 	sdone()
@@ -89,24 +104,37 @@ func (s *Server) shellInto(w http.ResponseWriter, r *http.Request, id, kind, nam
 		_ = conn.Close(websocket.StatusPolicyViolation, "")
 		return
 	}
-	if start.Rows == 0 || start.Cols == 0 {
-		// A caller with no window of its own (a script): the usual size.
-		start.Rows, start.Cols = 24, 80
-	}
-	cmd := start.Cmd
-	if len(cmd) == 0 {
-		cmd = defaultShell
-	}
-	s.auditEvent(r, domain.AuditEvent{Action: "infra." + kind + ".shell", Target: name, TargetName: name,
-		Details: map[string]any{"cmd": strings.Join(start.Cmd, " "), "user": start.User}})
-
 	inR, inW := io.Pipe()
 	resize := make(chan [2]uint16, 8)
-	idle := time.AfterFunc(shellIdle, func() {
-		say(map[string]any{"type": "error", "message": "closed after 30 minutes with nothing typed"})
-		cancel()
-	})
-	defer idle.Stop()
+	spec := container.ExecSpec{Cmd: start.Cmd, User: start.User, WorkDir: start.WorkDir, Env: start.Env, Stdin: inR}
+	typed, action := func() {}, ".exec"
+	if tty {
+		if start.Rows == 0 || start.Cols == 0 {
+			// A caller with no window of its own (a script): the usual size.
+			start.Rows, start.Cols = 24, 80
+		}
+		if len(spec.Cmd) == 0 {
+			spec.Cmd = defaultShell
+		}
+		spec.TTY, spec.Rows, spec.Cols, spec.Resize = true, start.Rows, start.Cols, resize
+		spec.Stdout = wsWriter{ctx: ctx, conn: conn}
+		idle := time.AfterFunc(shellIdle, func() {
+			say(map[string]any{"type": "error", "message": "closed after 30 minutes with nothing typed"})
+			cancel()
+		})
+		defer idle.Stop()
+		typed, action = func() { idle.Reset(shellIdle) }, ".shell"
+	} else {
+		if len(spec.Cmd) == 0 {
+			say(map[string]any{"type": "error", "message": "give the command to run"})
+			_ = conn.Close(websocket.StatusPolicyViolation, "")
+			return
+		}
+		spec.Stdout, spec.Stderr = wsWriter{ctx, conn, []byte{1}}, wsWriter{ctx, conn, []byte{2}}
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "infra." + kind + action, Target: name, TargetName: name,
+		Details: map[string]any{"cmd": strings.Join(start.Cmd, " "), "user": start.User}})
+	go keepAlive(ctx, conn, cancel)
 	go func() {
 		defer cancel()
 		defer inW.Close()
@@ -115,7 +143,7 @@ func (s *Server) shellInto(w http.ResponseWriter, r *http.Request, id, kind, nam
 			if err != nil {
 				return
 			}
-			idle.Reset(shellIdle)
+			typed()
 			if typ == websocket.MessageBinary {
 				if _, err := inW.Write(data); err != nil {
 					return
@@ -127,7 +155,13 @@ func (s *Server) shellInto(w http.ResponseWriter, r *http.Request, id, kind, nam
 				Rows uint16 `json:"rows"`
 				Cols uint16 `json:"cols"`
 			}
-			if json.Unmarshal(data, &m) == nil && m.Type == "resize" {
+			if json.Unmarshal(data, &m) != nil {
+				continue
+			}
+			switch m.Type {
+			case "eof":
+				inW.Close()
+			case "resize":
 				select {
 				case resize <- [2]uint16{m.Rows, m.Cols}:
 				default:
@@ -135,8 +169,7 @@ func (s *Server) shellInto(w http.ResponseWriter, r *http.Request, id, kind, nam
 			}
 		}
 	}()
-	code, err := ex.Exec(ctx, id, container.ExecSpec{Cmd: cmd, User: start.User, TTY: true, Rows: start.Rows, Cols: start.Cols,
-		Stdin: inR, Stdout: wsWriter{ctx, conn}, Resize: resize})
+	code, err := ex.Exec(ctx, id, spec)
 	inR.Close()
 	switch {
 	case err != nil && ctx.Err() != nil:
@@ -149,15 +182,41 @@ func (s *Server) shellInto(w http.ResponseWriter, r *http.Request, id, kind, nam
 	_ = conn.Close(websocket.StatusNormalClosure, "")
 }
 
-// wsWriter sends what the terminal shows as binary messages.
+// wsWriter sends what is written as binary messages, each after mark.
 type wsWriter struct {
 	ctx  context.Context
 	conn *websocket.Conn
+	mark []byte
 }
 
 func (w wsWriter) Write(p []byte) (int, error) {
-	if err := w.conn.Write(w.ctx, websocket.MessageBinary, p); err != nil {
+	if err := w.conn.Write(w.ctx, websocket.MessageBinary, append(w.mark[:len(w.mark):len(w.mark)], p...)); err != nil {
 		return 0, err
 	}
 	return len(p), nil
+}
+
+// pingEvery is well under the time after which proxies close a connection
+// that says nothing.
+var pingEvery = 30 * time.Second
+
+// keepAlive says something now and then, so that a proxy on the way does not
+// close a connection nothing goes through for a while (a long query, a prompt
+// nobody types into), and calls gone when the other side left without a word.
+// One that is only slow to answer, as when a pager holds the output, is there.
+func keepAlive(ctx context.Context, conn *websocket.Conn, gone func()) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pingEvery):
+		}
+		pctx, done := context.WithTimeout(ctx, pingEvery)
+		err := conn.Ping(pctx)
+		done()
+		if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+			gone()
+			return
+		}
+	}
 }

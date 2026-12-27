@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"capivaraflow/internal/signals"
 )
@@ -45,7 +47,10 @@ func (n *Native) Signal(ctx context.Context, id, sig string) error {
 	case syscall.SIGKILL:
 		return n.kill(c, 0)
 	}
-	if n.paused(c) {
+	n.mu.Lock()
+	paused := c.State == StatePaused
+	n.mu.Unlock()
+	if paused {
 		return errors.New("the container is paused: resume it first")
 	}
 	return syscall.Kill(pid, s)
@@ -67,6 +72,25 @@ func (n *Native) freeze(id string, on bool) error {
 	if err != nil {
 		return err
 	}
+	n.mu.Lock()
+	if !c.held { // else it is done when the copy of its volume lets it go
+		err = setFrozen(dir, on)
+	}
+	if err == nil && (c.State == "running" || c.State == StatePaused) {
+		c.State = "running"
+		if on {
+			c.State = StatePaused
+		}
+	}
+	n.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	n.save(c)
+	return nil
+}
+
+func setFrozen(dir string, on bool) error {
 	v := "0"
 	if on {
 		v = "1"
@@ -74,16 +98,79 @@ func (n *Native) freeze(id string, on bool) error {
 	if err := os.WriteFile(filepath.Join(dir, "cgroup.freeze"), []byte(v), 0o644); err != nil {
 		return fmt.Errorf("freeze: %w", err)
 	}
+	return nil
+}
+
+// hold makes the containers that write to a volume stand still while it is
+// copied, and returns what lets them go on. It is not a pause: nobody asked for
+// it, so their state does not change. No program starts meanwhile. When one
+// cannot be held, none is, and the log says so.
+func (n *Native) hold(volume string) (release func()) {
+	n.copying.Lock()
+	held := map[*native]string{} // to its group
+	letGo := func() {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		for c, dir := range held {
+			c.held, c.heldUntil = false, time.Now()
+			_ = setFrozen(dir, c.State == StatePaused) // gone, when it ended meanwhile
+		}
+		clear(held)
+	}
 	n.mu.Lock()
-	if c.State == "running" || c.State == StatePaused {
-		c.State = "running"
-		if on {
-			c.State = StatePaused
+	var err error
+	for _, c := range n.ctrs {
+		if (c.State != "running" && c.State != StatePaused) || !slices.Contains(n.writes(c.Spec), volume) {
+			continue
+		}
+		var dir string
+		if dir, err = n.groupOf(c); err == nil {
+			c.held, held[c] = true, dir
+			err = setFrozen(dir, true)
+		}
+		if err != nil {
+			err = fmt.Errorf("container %s: %w", c.Name, err)
+			break
 		}
 	}
 	n.mu.Unlock()
-	n.save(c)
-	return nil
+	for c, dir := range held {
+		if err == nil && !standsStill(dir) {
+			err = fmt.Errorf("container %s: its programs did not stand still", c.Name)
+		}
+	}
+	if err != nil {
+		letGo()
+		n.log.Warn("a volume is copied while programs may write to it: what a database keeps there may not add up in this copy", "volume", volume, "err", err)
+	}
+	return func() {
+		letGo()
+		n.copying.Unlock()
+	}
+}
+
+// standsStill waits until every process of a group told to freeze has stopped,
+// or the group has ended.
+func standsStill(dir string) bool {
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		b, err := os.ReadFile(filepath.Join(dir, "cgroup.events"))
+		if err != nil || strings.Contains(string(b), "frozen 1") {
+			return true
+		}
+	}
+	return false
+}
+
+// HeldSince tells whether a container stood still for a copy of its volume at
+// any moment since t: a check that failed meanwhile says nothing about it.
+func (n *Native) HeldSince(id string, t time.Time) bool {
+	c, err := n.find(id)
+	if err != nil {
+		return false
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return c.held || c.heldUntil.After(t)
 }
 
 // SetLimits writes new memory and CPU limits into the running container's

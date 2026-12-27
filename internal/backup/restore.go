@@ -11,14 +11,18 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/oci"
 )
 
 // Restore puts a backup back into dataDir. The server must be stopped. What
 // the backup replaces is moved to dataDir/before-restore-<time> first (not
 // deleted), and that folder is returned. Volumes the backup does not hold are
-// left as they are. The whole file is read before anything is touched, so a
-// damaged backup changes nothing. vols, when not nil, handles the volumes.
-func Restore(file, dataDir, volumesDir string, vols VolumeTools) (*Manifest, string, error) {
+// left as they are, and so are images. The whole file is read before anything
+// is touched, so a damaged backup changes nothing.
+func Restore(file, dataDir, volumesDir string, tools Tools) (*Manifest, string, error) {
+	vols := tools.Volumes
 	man, err := ReadManifest(file)
 	if err != nil {
 		return nil, "", err
@@ -86,10 +90,21 @@ func Restore(file, dataDir, volumesDir string, vols VolumeTools) (*Manifest, str
 			}
 		}
 	}
-	if err := extract(file, dataDir, volumesDir, vols); err != nil {
+	if tools.Images != nil {
+		if err := keepNames(tools.Images.Root(), filepath.Join(aside, "images")); err != nil {
+			return man, aside, fmt.Errorf("copying the names of the current images aside: %w", err)
+		}
+	}
+	if err := extract(file, dataDir, volumesDir, tools); err != nil {
 		return man, aside, err
 	}
 	return man, aside, nil
+}
+
+// Tools are what a restore needs of the container engine.
+type Tools struct {
+	Volumes VolumeTools // nil: every file belongs to the server's own user
+	Images  *oci.Store  // nil: the backup's images are left out
 }
 
 // VolumeTools moves and writes volumes whose files belong to users that only
@@ -127,23 +142,19 @@ func verify(file string) error {
 	return err
 }
 
-// volumeStream hands a volume's entries to VolumeTools as an archive.
-type volumeStream struct {
-	name string
+// stream hands entries, one by one, to what reads them as an archive.
+type stream struct {
+	what string
 	tw   *tar.Writer
 	pw   *io.PipeWriter
 	done chan error
 }
 
-func openVolume(vols VolumeTools, volumesDir, name string) (*volumeStream, error) {
-	dir := filepath.Join(volumesDir, name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
+func newStream(what string, read func(io.Reader) error) *stream {
 	pr, pw := io.Pipe()
-	s := &volumeStream{name: name, tw: tar.NewWriter(pw), pw: pw, done: make(chan error, 1)}
+	s := &stream{what: what, tw: tar.NewWriter(pw), pw: pw, done: make(chan error, 1)}
 	go func() {
-		err := vols.Unpack(dir, pr)
+		err := read(pr)
 		if err != nil {
 			pr.CloseWithError(err)
 		} else {
@@ -151,7 +162,41 @@ func openVolume(vols VolumeTools, volumesDir, name string) (*volumeStream, error
 		}
 		s.done <- err
 	}()
-	return s, nil
+	return s
+}
+
+func (s *stream) add(hdr *tar.Header, body io.Reader) error {
+	if err := s.tw.WriteHeader(hdr); err != nil {
+		return err
+	}
+	_, err := io.Copy(s.tw, body)
+	return err
+}
+
+// close ends the archive and says how reading it went.
+func (s *stream) close() error {
+	err := errors.Join(s.tw.Close(), s.pw.Close())
+	if rerr := <-s.done; rerr != nil {
+		err = rerr // the cause of any broken pipe
+	}
+	if err != nil {
+		return fmt.Errorf("restoring %s: %w", s.what, err)
+	}
+	return nil
+}
+
+// volumeStream hands a volume's entries to VolumeTools.
+type volumeStream struct {
+	*stream
+	name string
+}
+
+func openVolume(vols VolumeTools, volumesDir, name string) (*volumeStream, error) {
+	dir := filepath.Join(volumesDir, name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	return &volumeStream{name: name, stream: newStream("volume "+name, func(archive io.Reader) error { return vols.Unpack(dir, archive) })}, nil
 }
 
 func (s *volumeStream) add(rel string, hdr *tar.Header, body io.Reader) error {
@@ -165,23 +210,7 @@ func (s *volumeStream) add(rel string, hdr *tar.Header, body io.Reader) error {
 			return nil
 		}
 	}
-	if err := s.tw.WriteHeader(&h); err != nil {
-		return err
-	}
-	_, err := io.Copy(s.tw, body)
-	return err
-}
-
-// close ends the archive and says how writing the volume went.
-func (s *volumeStream) close() error {
-	err := errors.Join(s.tw.Close(), s.pw.Close())
-	if uerr := <-s.done; uerr != nil {
-		err = uerr // the cause of any broken pipe
-	}
-	if err != nil {
-		return fmt.Errorf("restoring volume %s: %w", s.name, err)
-	}
-	return nil
+	return s.stream.add(&h, body)
 }
 
 // destination maps an archive entry to where it goes, or "" to skip it.
@@ -228,7 +257,8 @@ func split(dst, dataDir, volumesDir string) (base, rel string, err error) {
 // directory or of each volume, so no entry, and no link the archive made
 // earlier, can lead a write outside them (volumes/v/l -> /etc followed by
 // volumes/v/l/passwd is refused).
-func extract(file, dataDir, volumesDir string, vols VolumeTools) (err error) {
+func extract(file, dataDir, volumesDir string, tools Tools) (err error) {
+	vols := tools.Volumes
 	f, err := os.Open(file)
 	if err != nil {
 		return err
@@ -267,9 +297,12 @@ func extract(file, dataDir, volumesDir string, vols VolumeTools) (err error) {
 		vol = nil
 		return v.close()
 	}
+	images := &imageReader{store: tools.Images}
 	defer func() {
-		if cerr := endVolume(); err == nil {
-			err = cerr
+		for _, end := range []func() error{endVolume, images.close} {
+			if cerr := end(); err == nil {
+				err = cerr
+			}
 		}
 	}()
 	tr := tar.NewReader(gz)
@@ -280,6 +313,14 @@ func extract(file, dataDir, volumesDir string, vols VolumeTools) (err error) {
 		}
 		if err != nil {
 			return err
+		}
+		if rest, ok := strings.CutPrefix(hdr.Name, imagesDir); ok {
+			if tools.Images != nil {
+				if err := images.entry(rest, hdr, tr); err != nil {
+					return err
+				}
+			}
+			continue
 		}
 		dst, err := destination(hdr.Name, dataDir, volumesDir)
 		if err != nil {
@@ -319,6 +360,9 @@ func extract(file, dataDir, volumesDir string, vols VolumeTools) (err error) {
 
 // place writes one entry inside root.
 func place(root *os.Root, rel string, mode os.FileMode, hdr *tar.Header, body io.Reader) error {
+	if hdr.PAXRecords[container.PackGone] != "" {
+		return root.RemoveAll(rel)
+	}
 	parent := filepath.Dir(rel)
 	switch hdr.Typeflag {
 	case tar.TypeDir:

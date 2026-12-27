@@ -16,6 +16,7 @@ import (
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/firewall"
 	"capivaraflow/internal/infra/resource"
+	"capivaraflow/internal/oci"
 )
 
 // walk is the path as one line: domain=ok firewall=ok copies=off.
@@ -173,6 +174,11 @@ func TestWhyNamesWhatItSees(t *testing.T) {
 	with.With = map[string]string{"database": "ghost"}
 	bare := spec
 	bare.MemoryMB = 0
+	built, byHand := spec, spec
+	built.Image, byHand.Image = "local/shop", "local/other:1"
+	if _, err := m.Store.SaveImageBuild(ctx, domain.ImageBuild{WorkspaceID: "ws", Name: "shop", Dockerfile: "FROM nginx:1"}); err != nil {
+		t.Fatal(err)
+	}
 	for what, c := range map[string]struct {
 		spec                 resource.ContainerSpec
 		problem              string
@@ -189,6 +195,11 @@ func TestWhyNamesWhatItSees(t *testing.T) {
 			"", "it needed more memory than this server gives", "capi container edit site --memory-mb MB"},
 		"no image": {spec, "image example.com/site:9 not found", 0, nil, nil,
 			"image example.com/site:9 not found", "there is no image example.com/site:9 in its registry", "capi container edit site --image IMAGE:VERSION"},
+		"an image built here, gone": {built, "image local/shop:latest " + oci.ErrNotBuilt.Error(), 0, nil, nil,
+			"image local/shop:latest is built on the server, not pulled, and this server does not have it",
+			"the image local/shop was never built on this server, or was removed from it", "capi infra build run shop"},
+		"one built by other means": {byHand, "image local/other:1 " + oci.ErrNotBuilt.Error(), 0, nil, nil,
+			"", "the image local/other:1 was never built on this server", "capi container edit site --image IMAGE:VERSION"},
 		"private image": {spec, "image example.com/site:9: registry example.com: 401 Unauthorized: the registry refused access", 0, nil, nil,
 			"", "the registry refused the image", ""},
 		"no secret": {spec, `configuration: there is no secret named "key" in this workspace`, 0, nil, nil,
@@ -223,6 +234,19 @@ func TestWhyNamesWhatItSees(t *testing.T) {
 		}
 		if !strings.Contains(said, c.cause) || (c.cause == "") != (said == "") || cmd != c.solve {
 			t.Errorf("%s: cause %q, solved by %q", what, said, cmd)
+		}
+	}
+}
+
+// The line that says why is rarely the very last one.
+func TestTellingLine(t *testing.T) {
+	for want, lines := range map[string][]string{
+		"error: no such table: orders":   {"starting", "error: no such table: orders", "    at main.ts:7:7", "Runtime v1.5.0"},
+		"TypeError: x is not a function": {"  TypeError: x is not a function", "    at run (app.js:1:7)"},
+		"bye":                            {"starting", " bye "},
+	} {
+		if got := telling(lines); got != want {
+			t.Errorf("%q, want %q", got, want)
 		}
 	}
 }

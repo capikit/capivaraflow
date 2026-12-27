@@ -135,8 +135,8 @@ func str(m map[string]any, k string) string { s, _ := m[k].(string); return s }
 
 // A server's backup, put back on an empty machine with the same master key,
 // is the same server: the person signs in, the connection opens, the rows
-// and the app are there, and a volume's files belong to the container user
-// that wrote them.
+// and the app are there, a volume's files belong to the container user that
+// wrote them, and so is the image that was only ever on that server.
 func TestBackupBringsAServerBack(t *testing.T) {
 	key := crypto.GenerateKey()
 	from := newMachine(t)
@@ -152,8 +152,10 @@ func TestBackupBringsAServerBack(t *testing.T) {
 	}
 	// Volumes take part where container users other than root exist.
 	many := container.NewVolumeRestorer() != nil
+	var made *container.Native
 	if many {
 		eng := containertest.EngineAt(t, filepath.Join(from.data, "containers"))
+		made = eng
 		vol, err := eng.EnsureVolume("shop")
 		if err != nil {
 			t.Fatal(err)
@@ -176,6 +178,12 @@ func TestBackupBringsAServerBack(t *testing.T) {
 	from.call("POST", "/workspaces/"+ws+"/tables", map[string]any{"name": "orders", "columns": []any{map[string]any{"name": "item", "type": "text"}}})
 	from.call("POST", "/workspaces/"+ws+"/tables/orders/rows", map[string]any{"item": "coffee"})
 	site := str(from.call("POST", "/workspaces/"+ws+"/apps", map[string]any{"name": "Shop", "access": "public"}), "id")
+	if many {
+		if err := made.ImageStore().Tag(containertest.Image, "local/shop", ws); err != nil {
+			t.Fatal(err)
+		}
+		from.call("POST", "/workspaces/"+ws+"/infra/container", map[string]any{"kind": "container", "name": "shop", "image": "local/shop", "stopped": true})
+	}
 	from.call("POST", "/backups", nil)
 	var file string
 	for range 100 {
@@ -249,6 +257,13 @@ func TestBackupBringsAServerBack(t *testing.T) {
 
 	if !many {
 		t.Skip("containers have a single user on this machine: file owners not checked")
+	}
+	images, err := container.OpenImages(filepath.Join(to.data, "containers"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := images.Get("local/shop"); err != nil || !images.Allowed("local/shop", ws) || images.Allowed("local/shop", "another") {
+		t.Errorf("the image made on the first server: %v", err)
 	}
 	eng := containertest.EngineAt(t, filepath.Join(to.data, "containers"))
 	if out := in(eng, "cat", "/data/kept"); !strings.Contains(out, "the order") {

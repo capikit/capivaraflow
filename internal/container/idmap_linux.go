@@ -200,6 +200,7 @@ const (
 	helperUnpack  = "unpack:"
 	helperChown   = "chown:"
 	helperPack    = "pack:"
+	helperLayer   = "layer:"
 	helperSize    = "size:"
 	helperMove    = "mv:"
 	helperRestore = "restore:"

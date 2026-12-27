@@ -19,6 +19,9 @@ type fakeInfra struct {
 	result any
 	acts   []string
 	args   []map[string]any
+
+	settled   []string
+	settleErr error
 }
 
 func (f *fakeInfra) Get(_ context.Context, ws, kind, name string) (resource.Object, error) {
@@ -42,6 +45,11 @@ func (f *fakeInfra) Act(_ context.Context, ws, wf, kind, name, action string, ar
 		return nil, f.actErr
 	}
 	return f.result, nil
+}
+
+func (f *fakeInfra) Settle(_ context.Context, ws, name string) (resource.Object, error) {
+	f.settled = append(f.settled, ws+"|"+name)
+	return resource.Object{Kind: "container", Name: name, Status: &resource.Status{State: "ready", Summary: "2/2 ready"}}, f.settleErr
 }
 
 func (f *fakeInfra) Login(context.Context, string, string) (string, map[string]any, error) {
@@ -238,6 +246,38 @@ func TestInfraActionActsPerItemAndAudits(t *testing.T) {
 		}
 		if c.audits[i] != "infra.rollback container/"+name {
 			t.Fatalf("audit %d = %s", i, c.audits[i])
+		}
+	}
+}
+
+// What makes new copies is over when they are ready: the step waits for
+// that, also in workflows saved before it did, and fails when the new
+// version is refused.
+func TestInfraActionWaitsForTheOutcome(t *testing.T) {
+	n := infraNode(t, "infra.action")
+	for _, c := range []struct {
+		params map[string]any
+		waits  bool
+	}{
+		{map[string]any{"name": "api", "action": "restart"}, true},
+		{map[string]any{"name": "api", "action": "start"}, true},
+		{map[string]any{"name": "api", "action": "rollback"}, true},
+		{map[string]any{"name": "api", "action": "restart", "wait": false}, false},
+		{map[string]any{"name": "api", "action": "stop"}, false},
+		{map[string]any{"kind": "job", "name": "api", "action": "run"}, false},
+	} {
+		in := &fakeInfra{result: map[string]any{"message": "restarting"}}
+		res, err := n.Execute(newInfraCtx(n, in, c.params))
+		if err != nil {
+			t.Fatal(err)
+		}
+		it := res["main"][0]
+		if waited := len(in.settled) == 1 && in.settled[0] == "ws|api"; waited != c.waits || (it["state"] == "ready" && it["summary"] == "2/2 ready") != c.waits {
+			t.Errorf("%v: waited %v, passed on %v", c.params, in.settled, it)
+		}
+		in.settleErr = errors.New(`container "api": version 5 was refused`)
+		if _, err := n.Execute(newInfraCtx(n, in, c.params)); (err != nil) != c.waits {
+			t.Errorf("%v refused: %v", c.params, err)
 		}
 	}
 }

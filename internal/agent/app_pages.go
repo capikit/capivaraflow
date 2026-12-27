@@ -3,9 +3,12 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"capivaraflow/internal/domain"
 )
@@ -53,9 +56,13 @@ func (r *run) saveAppPage(in map[string]any) (any, error) {
 			at = i
 		}
 	}
-	tidyPage(&p)
+	var was domain.AppPage
 	if at >= 0 {
-		p.ID = a.Pages[at].ID
+		was = a.Pages[at]
+	}
+	tidyPage(&p, was)
+	if at >= 0 {
+		p.ID = was.ID
 		a.Pages[at] = p
 	} else {
 		a.Pages = append(a.Pages, p)
@@ -87,7 +94,7 @@ func (r *run) storeApp(a domain.App, action string) (any, error) {
 	r.did.savedApp(out.ID)
 	res := map[string]any{"saved": out.Slug, "id": out.ID, "address": r.a.link("/apps/" + out.ID), "editor": r.a.link("/apps/" + out.ID + "/edit"),
 		"access": out.Access, "opensFor": whoOpens(out.Access), "pages": pages, "blocks": blocks}
-	if n := append(appNotes(out), r.appTrouble(out)...); len(n) > 0 {
+	if n := append(AppNotes(out), r.appTrouble(out)...); len(n) > 0 {
 		res["look"] = n
 	}
 	var left []string
@@ -128,6 +135,30 @@ func shapePage(page any) {
 // blockKeys are the keys of a block itself; the rest are its settings.
 var blockKeys = map[string]bool{"id": true, "type": true, "x": true, "y": true, "w": true, "h": true, "props": true, "style": true, "with": true}
 
+// otherNames are the names models give a setting, by the one the block reads.
+var otherNames = map[string][]struct {
+	name   string
+	others []string
+}{
+	"text":    {{"text", []string{"content", "markdown", "body", "title"}}},
+	"heading": {{"text", []string{"content", "markdown", "title"}}, {"subtitle", []string{"description"}}},
+	"card": {{"title", []string{"heading", "name", "label"}}, {"text", []string{"description", "content", "markdown", "body", "subtitle"}},
+		{"link", []string{"url", "href"}}, {"linkLabel", []string{"linkText", "buttonText", "buttonLabel"}}},
+	"button": {{"label", []string{"text", "title"}}, {"link", []string{"url", "href"}}},
+	"image":  {{"url", []string{"src", "image", "link"}}, {"alt", []string{"description", "caption", "title"}}},
+	"stat":   {{"label", []string{"title"}}},
+	"gauge":  {{"label", []string{"title"}}},
+	"chart":  {{"title", []string{"label"}}},
+	"table":  {{"title", []string{"label"}}},
+	"list":   {{"title", []string{"label"}}},
+}
+
+// styleNames are the parts of a block's style that take one of a few words.
+var styleNames = map[string][]string{
+	"size": {"sm", "lg", "xl"}, "align": {"left", "center", "right"}, "valign": {"top", "middle", "bottom"},
+	"weight": {"normal", "medium", "bold"}, "shadow": {"sm", "md", "lg"}, "frame": {"card", "plain"},
+}
+
 func shapeBlocks(list any) {
 	bs, _ := list.([]any)
 	placed := len(bs) < 2
@@ -155,13 +186,31 @@ func shapeBlocks(list any) {
 			}
 			delete(b, k)
 		}
-		if _, has := props["text"]; !has && (b["type"] == "text" || b["type"] == "heading") {
-			for _, k := range []string{"content", "markdown", "title"} {
+		kind, _ := b["type"].(string)
+		for _, set := range otherNames[kind] {
+			if _, has := props[set.name]; has {
+				continue
+			}
+			for _, k := range set.others {
 				if v, ok := props[k].(string); ok {
-					props["text"] = v
+					props[set.name] = v
 					delete(props, k)
 					break
 				}
+			}
+		}
+		// How a block looks, written among what it says.
+		style, _ := b["style"].(map[string]any)
+		for k, looks := range styleNames {
+			if v, _ := props[k].(string); slices.Contains(looks, v) && !slices.Contains(domain.AppBlockProps[kind], k) {
+				if style == nil {
+					style = map[string]any{}
+				}
+				if _, has := style[k]; !has {
+					style[k] = v
+				}
+				delete(props, k)
+				b["style"] = style
 			}
 		}
 		b["props"] = props
@@ -214,24 +263,34 @@ func wordless(pages []domain.AppPage) error {
 // words are the blocks whose height is their text's.
 func words(b domain.AppBlock) bool { return b.Type == "text" || b.Type == "heading" }
 
-func tidyApp(a *domain.App) {
+// tidyApp tidies the pages of an app; was are those it had before.
+func tidyApp(a *domain.App, was []domain.AppPage) {
 	for i := range a.Pages {
-		tidyPage(&a.Pages[i])
+		p := &a.Pages[i]
+		var old domain.AppPage
+		for _, q := range was {
+			if q.Path == strings.Trim(strings.ToLower(strings.TrimSpace(p.Path)), "/") {
+				old = q
+			}
+		}
+		tidyPage(p, old)
 	}
 }
 
-func tidyPage(p *domain.AppPage) {
-	tidyBlocks(p.Blocks)
+func tidyPage(p *domain.AppPage, was domain.AppPage) {
+	old := was.AllBlocks()
+	tidyBlocks(p.Blocks, old)
 	for i := range p.Sections {
-		tidyBlocks(p.Sections[i].Blocks)
+		tidyBlocks(p.Sections[i].Blocks, old)
 	}
 }
 
 // tidyBlocks mends line breaks that were escaped twice, and closes the empty
 // rows of a section that is only reading matter, one block under the other.
 // Texts there get one row and grow to their size; a heading keeps an empty
-// row above it. A section with anything else stays as it was laid out.
-func tidyBlocks(bs []domain.AppBlock) {
+// row above it. A section with anything else keeps its layout, but for the
+// boxes much taller than their words (closeRows).
+func tidyBlocks(bs, was []domain.AppBlock) {
 	for i := range bs {
 		for _, k := range []string{"text", "subtitle"} {
 			if v, ok := bs[i].Props[k].(string); ok && bs[i].Type != "form" {
@@ -249,6 +308,7 @@ func tidyBlocks(bs []domain.AppBlock) {
 	for _, i := range order {
 		b := bs[i]
 		if !(words(b) || b.Type == "divider") || b.Style.VAlign != "" || b.Style.Frame != "" || b.Y < end {
+			closeRows(bs, order, was)
 			return
 		}
 		end = b.Y + max(b.H, 1)
@@ -267,6 +327,70 @@ func tidyBlocks(bs []domain.AppBlock) {
 		bs[i].Y, bs[i].H = y, 1
 		y++
 	}
+}
+
+// closeRows takes the empty rows out of boxes much taller than their words.
+// Models guess heights, and a text of three lines in a box of eight rows is a
+// hole in the page. Only rows that hold nothing but texts and cards without a
+// picture are touched, what is below moves up as much, and a block that was
+// there before (was) keeps the size somebody may have given it by hand.
+func closeRows(bs []domain.AppBlock, order []int, was []domain.AppBlock) {
+	up := 0
+	for i := 0; i < len(order); {
+		// The blocks that share rows with this one.
+		top := bs[order[i]].Y
+		j, end, need, loose := i, top+1, 1, true
+		for ; j < len(order) && bs[order[j]].Y < end; j++ {
+			b := bs[order[j]]
+			end = max(end, b.Y+b.H)
+			need = max(need, rowsOf(b))
+			loose = loose && b.Y == top && fitsWords(b) && !slices.ContainsFunc(was, func(o domain.AppBlock) bool {
+				return o.Type == b.Type && o.X == b.X && o.Y == b.Y && o.W == b.W && o.H == b.H
+			})
+		}
+		for _, k := range order[i:j] {
+			bs[k].Y -= up
+			if loose {
+				bs[k].H = max(1, min(bs[k].H, need))
+			}
+		}
+		if loose && end-top > need {
+			up += end - top - need
+		}
+		i = j
+	}
+}
+
+// fitsWords reports whether nothing but its words says how tall a block is.
+func fitsWords(b domain.AppBlock) bool {
+	img, _ := b.Props["image"].(string)
+	st := b.Style
+	return (b.Type == "text" || b.Type == "card" && img == "") && st.VAlign == "" && st.Frame == "" && st.Image == "" && st.Background == ""
+}
+
+// rowsOf is about how many rows of the grid (40 px, and 12 between two) a text
+// or a card takes on a wide screen, rather one less than one more: a row
+// stretches when its words need it.
+func rowsOf(b domain.AppBlock) int {
+	perLine := 130 * b.W / 12 // characters
+	if b.Type == "card" {
+		perLine = 148*b.W/12 - 7
+	}
+	lines := func(prop string) (n int) {
+		v, _ := b.Props[prop].(string)
+		if v = strings.TrimSpace(v); v == "" {
+			return 0
+		}
+		for _, l := range strings.Split(v, "\n") {
+			n += 1 + utf8.RuneCountInString(l)/max(perLine, 8)
+		}
+		return n
+	}
+	px := 26 * lines("text")
+	if b.Type == "card" {
+		px += 60 + 28*lines("title") + 26*lines("eyebrow") + 32*min(lines("link"), 1)
+	}
+	return max(1, (px+12)/52)
 }
 
 // tidyOrder reads an order written into the column's name ("-created_at",
@@ -321,9 +445,10 @@ func anchors(p domain.AppPage) map[string]bool {
 	return out
 }
 
-// appNotes says what a person would notice on opening the app: links that
-// lead nowhere, pages with nothing on them.
-func appNotes(a domain.App) []string {
+// AppNotes says what a person would notice on opening the app: links that
+// lead nowhere, pages with nothing on them, settings no block reads (their
+// words are on no page).
+func AppNotes(a domain.App) []string {
 	pages := map[string]map[string]bool{}
 	for _, p := range a.Pages {
 		pages[p.Path] = anchors(p)
@@ -335,6 +460,18 @@ func appNotes(a domain.App) []string {
 		}
 		seen := map[string]bool{}
 		for _, b := range p.AllBlocks() {
+			for _, k := range slices.Sorted(maps.Keys(b.Props)) {
+				if reads := domain.AppBlockProps[b.Type]; !slices.Contains(reads, k) && !seen[b.Type+"."+k] {
+					seen[b.Type+"."+k] = true
+					note := fmt.Sprintf("page %q: a %s has no %q, so nobody sees it", p.Title, b.Type, k)
+					if looks := styleNames[k]; looks != nil {
+						note += fmt.Sprintf("; it goes in the block's style: %s", strings.Join(looks, ", "))
+					} else if len(reads) > 0 {
+						note += "; it has " + strings.Join(reads, ", ")
+					}
+					out = append(out, note)
+				}
+			}
 			var links []string
 			for _, k := range []string{"text", "link"} {
 				v, _ := b.Props[k].(string)

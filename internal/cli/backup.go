@@ -28,7 +28,7 @@ func (c *cli) backupCmd() *cobra.Command {
 		Short: "Put a backup back into data_dir (capivaraflow must be stopped)",
 		Long: `Restores a backup made by capivaraflow (Settings > Server > Backups, or capi admin backup):
 the database (SQLite), the workspaces' tables, the named volumes it holds,
-certificates and installed modules.
+certificates, installed modules and the images built on that server.
 
 Stop capivaraflow first (sudo capi local stop). What the backup replaces is
 moved to data_dir/before-restore-<time>, not deleted, so a restore can be undone
@@ -66,6 +66,9 @@ database is not in the backup; restore it with that database's own tools.`,
 			if len(man.Volumes) > 0 {
 				fmt.Printf("  - volumes: %s\n", strings.Join(man.Volumes, ", "))
 			}
+			if len(man.Images) > 0 {
+				fmt.Printf("It brings the images built on that server: %s\n", strings.Join(man.Images, ", "))
+			}
 			if !yes {
 				fmt.Print("What it replaces is moved aside, not deleted. Restore? Type yes: ")
 				line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
@@ -73,11 +76,17 @@ database is not in the backup; restore it with that database's own tools.`,
 					return fmt.Errorf("not restored")
 				}
 			}
-			var vols backup.VolumeTools
+			containers := filepath.Join(cfg.DataDir, "containers")
+			var tools backup.Tools
 			if r := container.NewVolumeRestorer(); r != nil {
-				vols = r
+				tools.Volumes = r
 			}
-			_, aside, err := backup.Restore(args[0], cfg.DataDir, filepath.Join(cfg.DataDir, "containers", "volumes"), vols)
+			if len(man.Images) > 0 {
+				if tools.Images, err = container.OpenImages(containers); err != nil {
+					return fmt.Errorf("opening the images of this server: %w", err)
+				}
+			}
+			_, aside, err := backup.Restore(args[0], cfg.DataDir, filepath.Join(containers, "volumes"), tools)
 			if err != nil {
 				if aside != "" {
 					return fmt.Errorf("%w (what was there before is in %s)", err, aside)
