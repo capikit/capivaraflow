@@ -80,7 +80,7 @@ func TestRolloutDeadlineRollsBack(t *testing.T) {
 		return ro != nil && ro.State == domain.RolloutRolledBack
 	})
 	cur, ro := rolloutOf(t, o, "web")
-	if cur.Revision != 3 || ro.RestoredFrom != 1 || !strings.Contains(ro.Reason, "version 2") || cur.Health != nil ||
+	if cur.Revision != 3 || ro.RestoredFrom != 1 || ro.Refused != 2 || !strings.Contains(ro.Reason, "version 2") || cur.Health != nil ||
 		len(cur.Command) != 0 || cur.ProgressDeadlineSec != 2 {
 		t.Fatalf("after rollback: rev %d %+v %+v", cur.Revision, ro, cur)
 	}
@@ -126,7 +126,7 @@ func TestRolloutCrashLoop(t *testing.T) {
 	v1 := startGood(t, o, "api")
 	off := false
 	v2 := v1
-	v2.Command = []string{"/bin/app", "exit"}
+	v2.Command = []string{"/bin/app", "serve", "nowhere"}
 	v2.AutoRollback = &off
 	v2, _, err := o.Apply(ctx, v2)
 	if err != nil {
@@ -137,8 +137,13 @@ func TestRolloutCrashLoop(t *testing.T) {
 		return ro != nil && ro.State == domain.RolloutFailed
 	})
 	cur, ro := rolloutOf(t, o, "api")
-	if cur.Revision != 2 || !strings.Contains(ro.Reason, "kept crashing") {
+	if cur.Revision != 2 || ro.Refused != 2 || !strings.Contains(ro.Reason, "kept crashing") {
 		t.Fatalf("after the crash loop: rev %d %+v", cur.Revision, ro)
+	}
+	// What the copy that crashed wrote is kept, not the good one's lines.
+	waitFor(t, "its last lines", func() bool { _, ro = rolloutOf(t, o, "api"); return len(ro.Lines) > 0 })
+	if all := strings.Join(ro.Lines, "\n"); !strings.Contains(all, "nowhere") {
+		t.Fatalf("lines: %q", ro.Lines)
 	}
 	// The old replica still serves: the update never got a ready replica.
 	if s := o.Status(cur); s.Ready != 0 || len(s.Replicas) != 2 {

@@ -2276,6 +2276,7 @@ export const dict: Record<string, [string, string, string]> = {
 	"why.reason.ended.mute": ["the program ended (exit code {code}) and wrote nothing", "o programa terminou (código {code}) e não escreveu nada", "el programa terminó (código {code}) y no escribió nada"],
 	"why.reason.port": ["nothing answers on port {port}", "nada responde na porta {port}", "nada responde en el puerto {port}"],
 	"why.reason.starting": ["it is still starting", "ainda está iniciando", "todavía se está iniciando"],
+	"why.reason.late": ["no copy was ready within {time}", "nenhuma cópia ficou pronta em {time}", "ninguna copia estuvo lista en {time}"],
 	"why.reason.other": ["{text}", "{text}", "{text}"],
 	"why.cause.needs.off": ["the container {name}, which it uses, is turned off", "o contêiner {name}, que ele usa, está desligado", "el contenedor {name}, que él usa, está apagado"],
 	"why.cause.needs.gone": ["the container {name}, which it uses, is gone", "o contêiner {name}, que ele usa, não existe mais", "el contenedor {name}, que él usa, ya no existe"],

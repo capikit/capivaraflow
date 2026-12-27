@@ -111,6 +111,11 @@ type RolloutStatus struct {
 	Reason   string `json:"reason,omitempty"`
 	// RestoredFrom: with State rolled-back, the revision brought back.
 	RestoredFrom int `json:"restoredFrom,omitempty"`
+	// Refused is the revision given up on: with State failed this one, with
+	// rolled-back the one before it. Lines are the last ones its copy wrote,
+	// kept until the server stops.
+	Refused int      `json:"refused,omitempty"`
+	Lines   []string `json:"lines,omitempty"`
 }
 
 // TemplateHash fingerprints what an application's replicas run: a change

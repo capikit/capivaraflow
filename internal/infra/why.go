@@ -105,6 +105,7 @@ var Sayings = map[string]string{
 	"reason.ended.mute": "the program ended (exit code {code}) and wrote nothing",
 	"reason.port":       "nothing answers on port {port}",
 	"reason.starting":   "it is still starting",
+	"reason.late":       "no copy was ready within {time}",
 	"reason.other":      "{text}",
 
 	"cause.needs.off":     "the container {name}, which it uses, is turned off",
@@ -451,7 +452,12 @@ func (m *Manager) look(ctx context.Context, ws, name string, cs resource.Contain
 
 // reason says what was seen of a container that does not work.
 func reason(o resource.Object, st domain.ServiceStatus, port int, lines []string) *Said {
-	problem := trouble(o, st)
+	return seen(trouble(o, st), port, lines)
+}
+
+// seen says a problem the orchestrator noted: a program that ended with the
+// last line it wrote, a port nobody answers on (0 when all are), or as it is.
+func seen(problem string, port int, lines []string) *Said {
 	if code := exitCode.FindStringSubmatch(problem); code != nil {
 		if len(lines) == 0 {
 			return said("reason.ended.mute", "code", code[1])

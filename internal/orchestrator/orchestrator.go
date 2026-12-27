@@ -113,6 +113,7 @@ type state struct {
 	ev      eventState // for the event history; only the control loop uses it
 	sleep   sleepState // sleeping when idle (sleep.go)
 	rollout rollout    // the current revision's (rollout.go)
+	words   lastWords  // of the last revision given up on (rollout.go)
 }
 
 type listener struct {

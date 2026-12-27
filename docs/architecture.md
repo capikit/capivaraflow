@@ -680,7 +680,8 @@ orchestrator keeps it running:
   makes a new revision (source `auto-rollback`, with the reason), the old replicas match
   it again and the failed new ones are retired as outdated. The status shows `rollout`
   (`progressing`, `complete`, `failed`, or `rolled-back` with the reason and the
-  revision brought back);
+  revision brought back), the revision given up on (`refused`) and the last lines its copy
+  wrote, read before it goes and kept in memory;
 - ports are reached through the service (`Orchestrator.DialService`, over the ready
   replicas), a domain, a published port or `port-forward`, so replicas need no host ports of
   their own;
@@ -881,8 +882,8 @@ and branches, and anything else is answered 200 without a run. *Get the code*
 (no git program, no SSH) into a folder of a volume; *Build image* (`image.build`) builds
 an image definition whose context is that folder and waits; `job.run` runs tests in a
 container that mounts the volume; `infra.action` restarts the container that runs the
-new tag. The GitHub module's *Mark a
-commit* reports the result on the commit.
+new tag and waits until the new version works or is refused (`infra.Manager.Settle`),
+which fails the step. The GitHub module's *Mark a commit* reports the result on the commit.
 
 A **job** (`domain.Job`, tables `jobs` and `job_runs`) is a container that runs until
 it finishes: by hand, on a cron `schedule`, or from the *Run job* step (`job.run`,

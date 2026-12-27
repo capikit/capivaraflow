@@ -3,6 +3,7 @@ package native
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"capivaraflow/internal/domain"
@@ -87,12 +88,17 @@ func declareStep(k resource.Kind) nodes.Node {
 			return nil, err
 		}
 		item := domain.Item{"kind": o.Kind, "name": o.Name}
-		if o.Status != nil {
-			item["state"], item["reason"], item["message"], item["summary"] = o.Status.State, o.Status.Reason, o.Status.Message, o.Status.Summary
-		}
+		stateOf(item, o)
 		reachedAt(item, o)
 		return nodes.Result{"main": {item}}, nil
 	})
+}
+
+// stateOf adds how a resource is doing to what a step passes on.
+func stateOf(item domain.Item, o resource.Object) {
+	if o.Status != nil {
+		item["state"], item["reason"], item["message"], item["summary"] = o.Status.State, o.Status.Reason, o.Status.Message, o.Status.Summary
+	}
 }
 
 // reachedAt adds to what a step passes on how the resource is reached: a
@@ -142,6 +148,10 @@ func stepActions() (kinds []nodes.Option, reads map[string]nodes.Risk) {
 	return kinds, reads
 }
 
+// settling are the actions of a container whose outcome is known only when
+// its new copies are ready, or refused.
+var settling = []string{"restart", "start", "rollback"}
+
 func infraAction() nodes.Node {
 	kinds, risks := stepActions()
 	return define(nodes.Descriptor{
@@ -154,9 +164,13 @@ func infraAction() nodes.Node {
 			{Name: "action", Label: "Action", Type: nodes.TString, Required: true, Placeholder: "restart",
 				Description: "restart, rollback, stop, start, run (a job), revisions, events… (capi explain infrastructure lists each kind's actions)"},
 			{Name: "args", Label: "Arguments", Type: nodes.TJSON, Placeholder: `{"revision": 2}`},
+			{Name: "wait", Label: "Wait until it works", Type: nodes.TBoolean, Default: true, ShowIf: map[string][]string{"kind": {"container"}, "action": settling},
+				Description: "The step ends when every new copy is ready, and fails with the reason when the new version is refused."},
 		},
 		AgentHints: `Does one action of a resource, once per input item: {"kind":"container","name":"api","action":"restart"}; a job: {"kind":"job","name":"backup","action":"run"}; ` +
 			`rolling back: {"kind":"container","name":"api","action":"rollback","args":{"revision":3}}. Output: the action's answer. ` +
+			`After restart, start or rollback of a container it waits until every new copy is ready and adds {state,reason,message,summary}; when the new version is refused (it keeps ending, or is not ready in time) ` +
+			`the step fails with the reason and the last lines it wrote, and the version before stays. "wait": false goes on at once instead. ` +
 			`Usual CI: trigger.git -> git.fetch -> image.build (local/api) -> infra.action restart of the container that runs local/api:latest. ` +
 			`To change fields (image, copies), edit the declaring step and publish, or use the infra tools: actions never change fields.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
@@ -205,6 +219,13 @@ func infraAction() nodes.Node {
 				}
 			default:
 				item["result"] = v
+			}
+			if wait, _ := c.Bool("wait", i); wait && kind == "container" && slices.Contains(settling, action) {
+				o, err := in.Settle(c.Ctx(), c.WorkspaceID(), name)
+				if err != nil {
+					return nil, err
+				}
+				stateOf(item, o)
 			}
 			return []domain.Item{item}, nil
 		})

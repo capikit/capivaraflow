@@ -700,7 +700,17 @@ steps:
 - **No owner.** `capi infra orphans`, `GET /infra/orphans` and the Infrastructure page
   list what workflows let go; changing one by hand or attaching it ends that.
 - `infra.action` does an action during a run: after `image.build`, restart the container
-  that runs the tag.
+  that runs the tag. After `restart`, `start` and `rollback` of a container the step waits
+  until every new copy is ready, and what it passes on says so (`state`, `summary`). When
+  the new version is refused (it keeps ending, or is not ready within the container's
+  `progressDeadlineSec`) the step fails, with the reason, the last lines the program wrote
+  and the version that is back in its place, so a run that ends well means that the new
+  version works. The wait counts in the time the run has. `wait: false` goes on at once.
+
+  Workflows saved before 0.1.77 wait too: a run that restarts a container takes as long as
+  its copies do to get ready, and one whose new version does not work now fails (and starts
+  its error workflow) where it used to end well. Set `wait: false` in the step
+  to have it as before.
 
 One workflow owns a container; any other uses it by its name. A resource made by hand
 must be attached first, another workflow's is refused, and a container's own service

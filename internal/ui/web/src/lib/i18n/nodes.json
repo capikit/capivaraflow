@@ -3767,6 +3767,14 @@
     "Tipo",
     "Tipo"
   ],
+  "Wait until it works": [
+    "Esperar até funcionar",
+    "Esperar hasta que funcione"
+  ],
+  "The step ends when every new copy is ready, and fails with the reason when the new version is refused.": [
+    "A etapa termina quando todas as cópias novas estão prontas, e falha com o motivo quando a versão nova é recusada.",
+    "El paso termina cuando todas las copias nuevas están listas, y falla con el motivo cuando la versión nueva es rechazada."
+  ],
   "restart, rollback, stop, start, run (a job), revisions, events… (capi explain infrastructure lists each kind's actions)": [
     "restart, rollback, stop, start, run (um job), revisions, events… (capi explain infrastructure lista as ações de cada tipo)",
     "restart, rollback, stop, start, run (un job), revisions, events… (capi explain infrastructure lista las acciones de cada tipo)"

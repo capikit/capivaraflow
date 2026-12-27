@@ -10,11 +10,13 @@ package orchestrator
 // failed new ones are retired as outdated.
 
 import (
-	"capivaraflow/internal/container"
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
+	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 )
 
@@ -40,6 +42,13 @@ type rollout struct {
 	progressAt   time.Time // the last time a new replica became ready
 	bestReady    int
 	restarts0    int // the service's restart count when the rollout started
+	refused      int // of an automatic rollback: the revision given up on
+}
+
+// lastWords are the last lines a copy of a refused revision wrote.
+type lastWords struct {
+	revision int
+	lines    []string
 }
 
 // checkRollout follows the current revision's rollout of st and fails it,
@@ -70,8 +79,13 @@ func (o *Orchestrator) checkRollout(ctx context.Context, st *state, observed boo
 			}
 		}
 		rev, err := rs.ServiceRevision(ctx, svc.ID, svc.Revision)
+		refused := 0
+		if rev.Source == domain.RevisionAutoRollback {
+			bad, _ := lastIn(ctx, rs, svc.ID, svc.Revision, domain.RolloutFailed)
+			refused = bad.Number
+		}
 		o.mu.Lock()
-		*ro = rollout{revision: svc.Revision, state: domain.RolloutProgressing, progressAt: time.Now(), restarts0: restarts}
+		*ro = rollout{revision: svc.Revision, state: domain.RolloutProgressing, progressAt: time.Now(), restarts0: restarts, refused: refused}
 		if err == nil {
 			ro.source, ro.restoredFrom, ro.reason = rev.Source, rev.RestoredFrom, rev.Reason
 			if rev.State != "" {
@@ -120,10 +134,17 @@ func (o *Orchestrator) checkRollout(ctx context.Context, st *state, observed boo
 		ro.reason = fmt.Sprintf("version %d: no copy became ready within %s", ro.revision, svc.Deadline())
 	}
 	if failed && lastError != "" {
-		ro.reason += " (" + lastError + ")"
+		ro.reason += ": " + strings.TrimSuffix(lastError, "; see the logs")
 	}
 	number, state, reason := ro.revision, ro.state, ro.reason
+	copies := slices.Clone(st.replicas)
 	o.mu.Unlock()
+	if failed { // now: its copies are about to go
+		lines := o.lastLines(ctx, copies)
+		o.mu.Lock()
+		st.words = lastWords{number, lines}
+		o.mu.Unlock()
+	}
 	if save {
 		if err := rs.SetRevisionState(ctx, svc.ID, number, state, ""); err != nil {
 			o.log.Warn("orchestrator: revision state", "service", svc.Name, "error", err)
@@ -137,7 +158,7 @@ func (o *Orchestrator) checkRollout(ctx context.Context, st *state, observed boo
 	if !svc.RollsBack() {
 		return
 	}
-	to, ok := lastComplete(ctx, rs, svc.ID, number)
+	to, ok := lastIn(ctx, rs, svc.ID, number, domain.RolloutComplete)
 	if !ok {
 		o.log.Warn("orchestrator: rollout failed and no earlier revision completed", "service", svc.Name, "revision", number)
 		return
@@ -154,18 +175,39 @@ func (o *Orchestrator) checkRollout(ctx context.Context, st *state, observed boo
 		"revision": saved.Revision, "reason": reason})
 }
 
-// lastComplete is the newest revision before number whose rollout completed.
-func lastComplete(ctx context.Context, rs RevisionStore, serviceID string, number int) (domain.ServiceRevision, bool) {
+// lastIn is the newest revision before number whose rollout ended in state.
+func lastIn(ctx context.Context, rs RevisionStore, serviceID string, number int, state string) (domain.ServiceRevision, bool) {
 	list, err := rs.ServiceRevisions(ctx, serviceID)
 	if err != nil {
 		return domain.ServiceRevision{}, false
 	}
 	for _, r := range list { // newest first
-		if r.Number < number && r.State == domain.RolloutComplete {
+		if r.Number < number && r.State == state {
 			return r, true
 		}
 	}
 	return domain.ServiceRevision{}, false
+}
+
+// lastLines are the last ones a copy of the current revision that is not
+// ready wrote.
+func (o *Orchestrator) lastLines(ctx context.Context, copies []domain.ServiceReplica) []string {
+	for _, c := range copies {
+		if !c.Current || c.Ready {
+			continue
+		}
+		written, _ := o.eng.Logs(ctx, c.ID, 20)
+		var out []string
+		for _, l := range written {
+			if text := []rune(strings.TrimSpace(l.Text)); len(text) > 0 {
+				out = append(out, string(text[:min(len(text), 300)]))
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return nil
 }
 
 // rolloutStatus reports the current revision's rollout; the caller holds o.mu.
@@ -178,8 +220,13 @@ func rolloutStatus(st *state, svc domain.Service) *domain.RolloutStatus {
 		return &domain.RolloutStatus{Revision: svc.Revision, State: domain.RolloutProgressing}
 	}
 	out := &domain.RolloutStatus{Revision: ro.revision, State: ro.state, Reason: ro.reason}
-	if ro.source == domain.RevisionAutoRollback && ro.state != domain.RolloutFailed {
-		out.State, out.RestoredFrom = domain.RolloutRolledBack, ro.restoredFrom
+	if ro.state == domain.RolloutFailed {
+		out.Refused = ro.revision
+	} else if ro.source == domain.RevisionAutoRollback {
+		out.State, out.RestoredFrom, out.Refused = domain.RolloutRolledBack, ro.restoredFrom, ro.refused
+	}
+	if out.Refused != 0 && out.Refused == st.words.revision {
+		out.Lines = st.words.lines
 	}
 	return out
 }
