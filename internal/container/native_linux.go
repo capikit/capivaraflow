@@ -48,6 +48,10 @@ type Native struct {
 	mu   sync.Mutex
 	ctrs map[string]*native
 
+	// copying is held while the containers that use a volume stand still for
+	// its copy (hold): no other program begins meanwhile.
+	copying sync.RWMutex
+
 	sizes sizeCache // volume sizes measured from inside the namespace
 
 	// volumeLimits answers the most each volume may hold; stopping are the
@@ -71,6 +75,10 @@ type native struct {
 	done     chan struct{}
 	proc     *os.Process
 	closers  []io.Closer
+	// held: it stands still now for a copy of its volume (hold); heldUntil:
+	// when the last one let it go on.
+	held      bool
+	heldUntil time.Time
 }
 
 // state.json
@@ -474,6 +482,8 @@ func (n *Native) start(c *native) error {
 		}
 	}
 	limited := n.cg.place(c.ID, cmd.Process.Pid, c.Spec)
+	n.copying.RLock()
+	defer n.copying.RUnlock()
 	_, _ = gateW.Write([]byte{1})
 	gateW.Close()
 
@@ -863,6 +873,9 @@ func (n *Native) adopt() {
 			c.done = make(chan struct{})
 			if !n.cg.restore(c.ID, c.Pid, c.Spec) && c.Spec.MemoryMB > 0 {
 				n.log.Warn("container memory limit not restored", "container", c.Name)
+			}
+			if dir, err := n.groupOf(c); err == nil && c.State == "running" && n.paused(c) {
+				_ = setFrozen(dir, false) // the server ended while it copied a volume
 			}
 			if isNamed(c.Spec.Network) {
 				if err := n.attachNetwork(c); err != nil {

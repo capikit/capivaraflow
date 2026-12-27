@@ -3,11 +3,14 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -204,6 +207,34 @@ func main() {
 				continue
 			}
 			fmt.Printf("%s: %s\n", f, b)
+		}
+	case "copy": // copy: what comes in goes out, and then says how many bytes
+		n, err := io.Copy(os.Stdout, os.Stdin)
+		fmt.Fprintln(os.Stderr, n, err)
+	case "flood": // flood <MB>: writes that much at once, a z at its very end, and ends
+		mb, _ := strconv.Atoi(os.Args[2])
+		os.Stdout.Write(append(bytes.Repeat([]byte{0xff}, mb<<20), 'z'))
+	case "leave": // leave: writes, and leaves a program behind that holds its output open
+		fmt.Println("bye")
+		child := exec.Command("/proc/self/exe", "trap", "10", "0")
+		child.Stdout = os.Stdout
+		if err := child.Start(); err != nil {
+			fmt.Println(err)
+		}
+	case "ledger": // ledger <folder>: writes the same number in the files a and z, one after the other, for ever
+		a, err := os.Create(filepath.Join(os.Args[2], "a"))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		z, _ := os.Create(filepath.Join(os.Args[2], "z"))
+		for i := 1; ; i++ {
+			n := []byte(fmt.Sprintf("%012d", i))
+			a.WriteAt(n, 0)
+			z.WriteAt(n, 0)
+			if i == 1 {
+				fmt.Println("ready")
+			}
 		}
 	case "trap": // trap <signal number> <exit code>: exits with the code on that signal (code -1: never exits)
 		n, _ := strconv.Atoi(os.Args[2])

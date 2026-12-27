@@ -431,13 +431,18 @@ services) through `container.Engine`. Two implementations, picked by `container_
       the outbound policy (`netguard.CheckContainer`).
     Containers keep their address across capivaraflow restarts; init keeps `eth0` open and
     hands it over again when the container is adopted.
-  **Exec** (`exec_linux.go`, `POST /containers/{id}/exec`, `POST /infra/{kind}/{name}/exec`,
-  `capi container exec`, `capi infra running exec`):
+  **Exec** (`exec_linux.go`, `/containers/{id}/exec`, `/infra/{kind}/{name}/exec`,
+  `capi container exec`, `capi container cp`, `capi infra running exec`):
   the engine sends init the command with three pipes (stdin, stdout, stderr) over
   `ctl.sock`; init has runc start it in the container (`runc exec`) as the
   container's user (or the one asked for) and reports the exit code. Init's reaper hands
   those children's statuses to the waiting request. Closing the request kills the
-  command's process group.
+  command's process group. All it wrote is passed on however slowly it is taken; a program
+  it left in the background holding the output open is let go after 2 silent seconds.
+  There are two ways in: `POST` takes the whole input with the request and answers JSON
+  lines, for a script; `GET` joins the command to a WebSocket, which `capi` uses: input goes
+  as it comes and ends when it is said to, and what is written comes as binary messages
+  whose first byte says output or errors, so a dump of any size passes byte by byte.
   **Terminal** (`pty_linux.go`, `GET /containers/{id}/shell` or `/infra/{kind}/{name}/shell` over a WebSocket,
   `capi container shell`, `capi infra running exec -it`, the Terminal item of the
   Infrastructure page): runc makes a pseudo-terminal inside the container and starts the
@@ -1220,6 +1225,16 @@ k3s etcd snapshot: `manifest.json` first, then a consistent copy of the SQLite d
 `acme/`, `modules/` and, with the built-in engine, the named volumes. The engine archives
 each volume itself (`Native.PackVolume`, a helper inside the containers' user namespace):
 a database keeps its files closed to every user but its own, the server's included.
+A volume in use is copied as it is at one instant, which a database opens again as after a
+power cut (file by file while it writes, it would open with wrong numbers): what is at rest
+is copied while the programs work, then the containers that write to the volume are frozen
+(cgroup freezer) only while what changed since is set aside, a fraction of a second for most.
+No container starts in that moment, their state stays `running` and a check that fails in it
+does not count (`Native.HeldSince`). What was gone by then travels as a mark
+(`container.PackGone`) that the restore obeys. Each volume has an instant of its own, so a
+database belongs in one volume, not split over two. Where containers have no cgroup of their
+own (`Native.LimitsNote`) nothing can be frozen: the copy is made as things move, and the
+log says so.
 Owners in the archive are the container's, and a restore gives them back
 (`container.VolumeRestorer`, a helper in the same namespace; where containers have a
 single user, files belong to it). Images are left out

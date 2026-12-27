@@ -146,10 +146,22 @@ func (o *Orchestrator) probe(ctx context.Context, svc domain.Service, id string,
 		return
 	}
 	fails := 0
+	held, _ := o.eng.(interface {
+		HeldSince(id string, t time.Time) bool
+	})
 	for {
+		began := time.Now()
 		msg := o.check(ctx, svc, id, p)
 		if ctx.Err() != nil {
 			return
+		}
+		if msg != "" && held != nil && held.HeldSince(id, began) {
+			// It stood still while a backup copied its volume: the check
+			// is made again, and this one says nothing.
+			if !sleep(ctx, time.Second) {
+				return
+			}
+			continue
 		}
 		if msg == "" {
 			fails = 0

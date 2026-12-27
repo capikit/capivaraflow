@@ -426,6 +426,12 @@ const StatePaused = "paused"
 // ErrNotRunning is a control of a container that is not running.
 var ErrNotRunning = errors.New("the container is not running")
 
+// PackGone is the record, in the archive of a volume, of an entry that says
+// that a path written before is to be removed: it was gone by the time the
+// programs stood still. The entry is neither a file nor a folder, so who does
+// not know the record passes over it.
+const PackGone = "CAPIVARAFLOW.gone"
+
 // Helper is one more container of a pod (Spec.Helpers). Once: it runs to the
 // end before the main container starts, and must end with exit code 0.
 // Otherwise it runs beside the main container, and its end ends the pod.

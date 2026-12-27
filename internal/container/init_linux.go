@@ -105,7 +105,10 @@ func InitMain(dir string) {
 			size, _ := treeBytes(context.Background(), strings.TrimPrefix(dir, helperSize))
 			_, err = fmt.Fprintln(os.Stdout, size)
 		case strings.HasPrefix(dir, helperPack):
-			err = packTree(strings.TrimPrefix(dir, helperPack), os.Stdout)
+			err = packTree(strings.TrimPrefix(dir, helperPack), os.Stdout, func() error {
+				_, err := io.ReadFull(os.Stdin, make([]byte, 1)) // PackVolume's word
+				return err
+			})
 		case strings.HasPrefix(dir, helperMove):
 			src, dst, _ := strings.Cut(strings.TrimPrefix(dir, helperMove), "\n")
 			err = os.Rename(src, dst)

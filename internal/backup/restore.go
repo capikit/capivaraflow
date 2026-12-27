@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"capivaraflow/internal/container"
 )
 
 // Restore puts a backup back into dataDir. The server must be stopped. What
@@ -319,6 +321,9 @@ func extract(file, dataDir, volumesDir string, vols VolumeTools) (err error) {
 
 // place writes one entry inside root.
 func place(root *os.Root, rel string, mode os.FileMode, hdr *tar.Header, body io.Reader) error {
+	if hdr.PAXRecords[container.PackGone] != "" {
+		return root.RemoveAll(rel)
+	}
 	parent := filepath.Dir(rel)
 	switch hdr.Typeflag {
 	case tar.TypeDir:
