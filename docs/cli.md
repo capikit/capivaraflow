@@ -579,9 +579,9 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi <kind> edit NAME` | change only the fields given (the others keep their value); with none, opens `$EDITOR`; `--dry-run` shows the changes |
 | `capi <kind> delete NAME` | delete it (refused while in use; a container says which domains lead to it); `-y`, `--dry-run` |
 | `capi container logs NAME` | every copy's output, marked with its name; `-f`, `--tail`, `--copy` |
-| `capi container exec NAME -- CMD...` | run a command in a copy and exit with its code; `-it`, `-e`, `-u`, `-w`, `--copy` |
+| `capi container exec NAME -- CMD...` | run a command in a copy and exit with its code; what is piped in goes to it and what it writes comes out byte by byte, whatever the size (`… exec db -- pg_dump -U postgres -Fc shop > shop.dump`); `-it`, `-e`, `-u`, `-w`, `--copy` |
 | `capi container shell NAME` | a terminal in a copy (audited, closed after 30 minutes idle) |
-| `capi container cp SRC DST` | copy files in or out of a copy (`NAME:PATH`) |
+| `capi container cp SRC DST` | copy files in or out of a copy (`NAME:PATH`); its image needs `tar` |
 | `capi container port-forward NAME [LOCAL:]PORT` | a local port that reaches it through the server (`capi infra service` too) |
 | `capi container request NAME` | an HTTP request from inside (`--path`, `--method`, `--body`, `--port`; `capi infra service` too) |
 | `capi container stop\|start NAME` | turn it off (no memory or processor, its volumes stay) and on again |

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"capivaraflow/internal/build"
 	"capivaraflow/internal/container"
@@ -144,28 +147,50 @@ type networkMemberV struct {
 	State string `json:"state"`
 }
 
-// ndjsonWriter sends what a command writes as JSON lines, one per write.
+// ndjsonWriter sends what a command writes as JSON lines, one per write:
+// {"stream","text"}, or {"stream","base64"} for what is not text.
 type ndjsonWriter struct {
 	mu     *sync.Mutex
 	w      http.ResponseWriter
 	stream string
+	rest   []byte // the first bytes of a letter whose others are to come
 }
 
-func (n ndjsonWriter) Write(p []byte) (int, error) {
+func (n *ndjsonWriter) Write(p []byte) (int, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	b, _ := json.Marshal(map[string]string{"stream": n.stream, "text": string(p)})
-	if _, err := n.w.Write(append(b, '\n')); err != nil {
-		return 0, err
+	data := append(n.rest, p...)
+	whole := len(data)
+	for i := len(data) - 1; i >= max(0, len(data)-utf8.UTFMax); i-- {
+		if utf8.RuneStart(data[i]) {
+			if !utf8.FullRune(data[i:]) {
+				whole = i
+			}
+			break
+		}
 	}
+	n.rest = bytes.Clone(data[whole:])
+	return len(p), n.send(data[:whole])
+}
+
+func (n *ndjsonWriter) send(data []byte) error {
+	if len(data) == 0 {
+		return nil
+	}
+	line := map[string]string{"stream": n.stream, "text": string(data)}
+	if !utf8.Valid(data) {
+		line = map[string]string{"stream": n.stream, "base64": base64.StdEncoding.EncodeToString(data)}
+	}
+	b, _ := json.Marshal(line)
+	_, err := n.w.Write(append(b, '\n'))
 	if f, ok := n.w.(http.Flusher); ok {
 		f.Flush()
 	}
-	return len(p), nil
+	return err
 }
 
 // execContainer runs a command in a running container of the workspace.
-// The answer is JSON lines: {"stream","text"} as the command writes, then
+// The answer is JSON lines (see ndjsonWriter) as the command writes, then
 // {"exitCode"} or {"error"}.
 func (s *Server) execContainer(w http.ResponseWriter, r *http.Request) {
 	info, ok := s.loadContainer(w, r)
@@ -203,14 +228,15 @@ func (s *Server) execInto(w http.ResponseWriter, r *http.Request, id, kind, name
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.WriteHeader(http.StatusOK)
 	var mu sync.Mutex
-	spec := container.ExecSpec{Cmd: in.Cmd, Env: in.Env, WorkDir: in.WorkDir, User: in.User,
-		Stdout: ndjsonWriter{&mu, w, "stdout"}, Stderr: ndjsonWriter{&mu, w, "stderr"}}
+	stdout, stderr := &ndjsonWriter{mu: &mu, w: w, stream: "stdout"}, &ndjsonWriter{mu: &mu, w: w, stream: "stderr"}
+	spec := container.ExecSpec{Cmd: in.Cmd, Env: in.Env, WorkDir: in.WorkDir, User: in.User, Stdout: stdout, Stderr: stderr}
 	if in.Stdin != nil {
 		spec.Stdin = strings.NewReader(*in.Stdin)
 	}
 	code, err := ex.Exec(r.Context(), id, spec)
 	mu.Lock()
 	defer mu.Unlock()
+	_, _ = stdout.send(stdout.rest), stderr.send(stderr.rest)
 	end := map[string]any{"exitCode": code}
 	if err != nil {
 		end = map[string]any{"error": err.Error()}

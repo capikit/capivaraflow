@@ -2,6 +2,7 @@ package api
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -380,6 +381,35 @@ func TestResourceCLIWorkloads(t *testing.T) {
 	if err != nil || !strings.Contains(out, "out: x") {
 		t.Fatalf("exec with stdin: %v\n%s", err, out)
 	}
+	// Any bytes and any size go in and come out as they are; and a command
+	// that reads nothing ends though nobody says that the input did.
+	dump := bytes.Repeat([]byte("\x00\xff\xc3a\r\n"), 3<<20)
+	out, err = capiCLI(t, string(dump), "container", "exec", "web", "--", "/bin/app", "copy")
+	if err != nil || len(out) < len(dump) || !strings.Contains(out, string(dump)) || !strings.Contains(out, strconv.Itoa(len(dump))) {
+		t.Fatalf("a dump through exec: %v, %d bytes of %d", err, len(out), len(dump))
+	}
+	silent, open, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdin := os.Stdin
+	os.Stdin = silent
+	cmd := &cobra.Command{Use: "capi", SilenceUsage: true}
+	cmd.AddGroup(ctl.HelpGroups()...)
+	cmd.AddCommand(ctl.Commands(nil)...)
+	cmd.SetArgs([]string{"container", "exec", "web", "--", "/bin/app", "write", "/tmp/silent", "x"})
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Execute() }()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("exec waits for an input nobody ends")
+	}
+	os.Stdin = stdin
+	open.Close()
 	capiFails(t, "", "container", "exec", "nope", "--", "/bin/app", "echo")
 	capiFails(t, "", "container", "exec", "web", "--copy", "nope", "--", "/bin/app", "echo")
 	// With -t, and the shell: a terminal over a WebSocket.
@@ -447,18 +477,13 @@ func TestResourceCLIWorkloads(t *testing.T) {
 	}
 	cliHas(t, pfOut, "connection from")
 
-	// cp needs sh, tar and base64 in the copy: this image has none.
+	// cp needs sh and tar in the copy: this image has none.
 	local := cliWrite(t, dir, "in.txt", "hi")
 	capiFails(t, "", "container", "cp", local, "web:/tmp/in")
 	capiFails(t, "", "container", "cp", "web:/etc/hello", filepath.Join(dir, "out"), "--copy", which)
 	capiFails(t, "", "container", "cp", "web:hello", dir)
 	capiFails(t, "one side is NAME:PATH", "container", "cp", local, dir)
 	capiFails(t, "", "container", "cp", filepath.Join(dir, "missing"), "web:/tmp")
-	big := filepath.Join(dir, "big")
-	if err := os.WriteFile(big, make([]byte, 17<<20), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	capiFails(t, "at most 16 MB", "container", "cp", big, "web:/tmp")
 
 	// Actions: call actions answer YAML, JSON or their message.
 	cliHas(t, capiOK(t, "container", "revisions", "web"), "")

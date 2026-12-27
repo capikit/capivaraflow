@@ -4,8 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -13,8 +13,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
+	"testing/iotest"
+	"time"
+
+	"github.com/coder/websocket"
 )
 
 func TestHumanBytesCov(t *testing.T) {
@@ -25,7 +28,6 @@ func TestHumanBytesCov(t *testing.T) {
 	}
 }
 
-// covServer answers exec calls with the events events(path, body) returns.
 func covServer(t *testing.T, handle func(w http.ResponseWriter, r *http.Request)) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(handle))
@@ -37,102 +39,198 @@ func covServer(t *testing.T, handle func(w http.ResponseWriter, r *http.Request)
 	return srv
 }
 
-func sendEvents(w http.ResponseWriter, evs ...map[string]any) {
-	enc := json.NewEncoder(w)
-	for _, ev := range evs {
-		enc.Encode(ev)
-	}
+// inContainer is a command of a container as the server joins it to capi: it
+// is told to start, reads its input and writes, and ends with a code or, on
+// an error, without one.
+type inContainer func(start map[string]any, in io.Reader, out, errOut io.Writer) (int, error)
+
+// joinedServer runs the command each path (after the workspace's) has.
+func joinedServer(t *testing.T, commands map[string]inContainer) {
+	t.Helper()
+	covServer(t, func(w http.ResponseWriter, r *http.Request) {
+		run := commands[strings.TrimPrefix(r.URL.Path, "/api/v1/workspaces/w/")]
+		if run == nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			io.WriteString(w, `{"error":{"message":"no such copy"}}`)
+			return
+		}
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.CloseNow()
+		var start map[string]any
+		if _, first, err := conn.Read(r.Context()); err != nil || json.Unmarshal(first, &start) != nil {
+			t.Errorf("the first message: %q %v", first, err)
+			return
+		}
+		pr, pw := io.Pipe()
+		go func() {
+			for {
+				typ, data, err := conn.Read(r.Context())
+				if err != nil {
+					pw.CloseWithError(io.ErrUnexpectedEOF)
+					return
+				}
+				if typ == websocket.MessageText && strings.Contains(string(data), "eof") {
+					pw.Close()
+				} else if typ == websocket.MessageBinary {
+					_, _ = pw.Write(data)
+				}
+			}
+		}()
+		writer := func(mark byte) io.Writer {
+			return writerFunc(func(p []byte) (int, error) {
+				return len(p), conn.Write(r.Context(), websocket.MessageBinary, append([]byte{mark}, p...))
+			})
+		}
+		code, err := run(start, pr, writer(1), writer(2))
+		pr.Close()
+		if err == errCut {
+			return
+		}
+		end := map[string]any{"type": "exit", "code": code}
+		if err != nil {
+			end = map[string]any{"type": "error", "message": err.Error()}
+		}
+		raw, _ := json.Marshal(end)
+		_ = conn.Write(r.Context(), websocket.MessageText, raw)
+		conn.Close(websocket.StatusNormalClosure, "")
+	})
 }
 
-func TestExecStreamErrorsCov(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.HasSuffix(r.URL.Path, "/broken"):
-			sendEvents(w, map[string]any{"stream": "stdout", "text": "half"})
-		case strings.HasSuffix(r.URL.Path, "/failed"):
-			sendEvents(w, map[string]any{"error": "the container is gone"})
-		default:
-			sendEvents(w, map[string]any{"stream": "stderr", "text": "warn"}, map[string]any{"stream": "stdout", "text": "out"}, map[string]any{"exitCode": 3})
-		}
-	}))
-	defer srv.Close()
-	c, err := NewClient(Settings{Server: srv.URL, Token: "tok", Workspace: "w"})
+// errCut ends a command by ending its connection.
+var errCut = errors.New("cut")
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+func TestCommandInAContainer(t *testing.T) {
+	joinedServer(t, map[string]inContainer{
+		"broken": func(_ map[string]any, _ io.Reader, out, _ io.Writer) (int, error) {
+			io.WriteString(out, "half")
+			return 0, errCut
+		},
+		"failed": func(map[string]any, io.Reader, io.Writer, io.Writer) (int, error) {
+			return 0, errors.New("the container is gone")
+		},
+		"repeat": func(_ map[string]any, in io.Reader, out, errOut io.Writer) (int, error) {
+			b, err := io.ReadAll(in)
+			if err != nil {
+				return 0, err
+			}
+			io.WriteString(errOut, "warn")
+			_, err = out.Write(b)
+			return 3, err
+		},
+		// It ends without reading what comes in.
+		"deaf": func(_ map[string]any, _ io.Reader, out, _ io.Writer) (int, error) {
+			io.WriteString(out, "done")
+			return 0, nil
+		},
+	})
+	c, err := connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.Background()
-	var out, errOut bytes.Buffer
-	if code, err := c.exec(ctx, "/broken", nil, &out, &errOut); err == nil || code != -1 || !strings.Contains(err.Error(), "ended before") {
-		t.Fatalf("broken: %d %v", code, err)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	try := func(what string, in io.Reader) (int, string, string, error) {
+		var out, errOut bytes.Buffer
+		code, err := c.command(ctx, "/"+what, nil, in, &out, &errOut)
+		return code, out.String(), errOut.String(), err
 	}
-	if code, err := c.exec(ctx, "/failed", nil, &out, &errOut); err == nil || code != -1 || err.Error() != "the container is gone" {
-		t.Fatalf("failed: %d %v", code, err)
+	if code, _, _, err := try("broken", nil); code != -1 || err == nil || !strings.Contains(err.Error(), "ended before") {
+		t.Errorf("broken: %d %v", code, err)
 	}
-	out.Reset()
-	errOut.Reset()
-	if code, err := c.exec(ctx, "/ok", nil, &out, &errOut); err != nil || code != 3 || out.String() != "out" || errOut.String() != "warn" {
-		t.Fatalf("ok: %d %v %q %q", code, err, out.String(), errOut.String())
+	if code, _, _, err := try("failed", nil); code != -1 || err == nil || err.Error() != "the container is gone" {
+		t.Errorf("failed: %d %v", code, err)
+	}
+	if _, _, _, err := try("missing", nil); err == nil || err.Error() != "no such copy" {
+		t.Errorf("missing: %v", err)
+	}
+	if code, out, errOut, err := try("repeat", strings.NewReader("a\x00\xffz")); code != 3 || out != "a\x00\xffz" || errOut != "warn" || err != nil {
+		t.Errorf("repeat: %d %q %q %v", code, out, errOut, err)
+	}
+	if code, out, _, err := try("repeat", nil); code != 3 || out != "" || err != nil {
+		t.Errorf("with nothing to read: %d %q %v", code, out, err)
+	}
+	// Whoever gave the input never says that it ended.
+	silent, open := io.Pipe()
+	defer open.Close()
+	if code, out, _, err := try("deaf", silent); code != 0 || out != "done" || err != nil {
+		t.Errorf("deaf: %d %q %v", code, out, err)
+	}
+	// Half of the input is not taken for all of it, nor half of the output.
+	if _, _, _, err := try("repeat", io.MultiReader(strings.NewReader("half"), iotest.ErrReader(errors.New("bad disk")))); err == nil || !strings.Contains(err.Error(), "bad disk") {
+		t.Errorf("an input that fails: %v", err)
+	}
+	if _, err := c.command(ctx, "/repeat", nil, strings.NewReader("x"), &failAfter{}, io.Discard); err == nil || strings.Contains(err.Error(), "ended before") {
+		t.Errorf("an output that fails: %v", err)
+	}
+}
+
+// A server that has no such way in yet is older than this capi.
+func TestCommandOnAnOlderServer(t *testing.T) {
+	covServer(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) })
+	if _, _, err := run(t, "container", "exec", "api", "--", "ls"); err == nil || !strings.Contains(err.Error(), "capi admin update") {
+		t.Fatalf("on an older server: %v", err)
 	}
 }
 
 func TestContainerExecCommandCov(t *testing.T) {
-	var mu sync.Mutex
 	var got map[string]any
-	covServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/workspaces/w/containers/web-1/exec" {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		mu.Lock()
-		json.NewDecoder(r.Body).Decode(&got)
-		mu.Unlock()
-		sendEvents(w, map[string]any{"stream": "stdout", "text": "hello\n"}, map[string]any{"exitCode": 0})
-	})
+	joinedServer(t, map[string]inContainer{"containers/web-1/exec": func(start map[string]any, _ io.Reader, out, _ io.Writer) (int, error) {
+		got = start
+		_, err := io.WriteString(out, "hello\n")
+		return 0, err
+	}})
 	out, _, err := run(t, "infra", "running", "exec", "web-1", "-e", "A=1", "--", "echo", "hello")
 	if err != nil || out != "hello\n" {
 		t.Fatalf("exec: %q %v", out, err)
 	}
-	mu.Lock()
-	defer mu.Unlock()
 	if env, _ := got["env"].(map[string]any); env["A"] != "1" {
-		t.Fatalf("body: %v", got)
+		t.Fatalf("start: %v", got)
 	}
 	if _, _, err := run(t, "infra", "running", "exec", "missing", "--", "true"); err == nil {
 		t.Fatal("an unknown container")
 	}
 }
 
-func TestPodCpCov(t *testing.T) {
-	// A tar of pack/a.txt, as the copy would send it.
+func TestContainerCpCov(t *testing.T) {
+	// A tar of pack/a.txt, padded as tar pads it.
 	var archive bytes.Buffer
 	tw := tar.NewWriter(&archive)
 	tw.WriteHeader(&tar.Header{Name: "pack/", Typeflag: tar.TypeDir, Mode: 0o755})
 	tw.WriteHeader(&tar.Header{Name: "pack/a.txt", Mode: 0o644, Size: 2})
 	tw.Write([]byte("hi"))
 	tw.Close()
-	encoded := base64.StdEncoding.EncodeToString(archive.Bytes())
+	archive.Write(make([]byte, 300<<10))
 
-	var mu sync.Mutex
-	var bodies []map[string]any
-	covServer(t, func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
-		json.NewDecoder(r.Body).Decode(&body)
-		mu.Lock()
-		bodies = append(bodies, body)
-		mu.Unlock()
-		switch r.URL.Path {
-		case "/api/v1/workspaces/w/infra/container/api/exec":
-			if _, ok := body["stdin"]; ok {
-				sendEvents(w, map[string]any{"exitCode": 0})
-				return
+	var sent bytes.Buffer
+	joinedServer(t, map[string]inContainer{
+		"infra/container/api/exec": func(start map[string]any, in io.Reader, out, _ io.Writer) (int, error) {
+			cmd, _ := json.Marshal(start["cmd"])
+			var err error
+			if strings.Contains(string(cmd), "tar xf") {
+				sent.Reset()
+				_, err = sent.ReadFrom(in)
+			} else {
+				_, err = out.Write(archive.Bytes())
 			}
-			// Split in lines, as base64 prints it.
-			sendEvents(w, map[string]any{"stream": "stdout", "text": encoded[:10] + "\n" + encoded[10:] + "\n"}, map[string]any{"exitCode": 0})
-		case "/api/v1/workspaces/w/infra/container/garbled/exec":
-			sendEvents(w, map[string]any{"stream": "stdout", "text": "not base64 !!"}, map[string]any{"exitCode": 0})
-		default:
-			sendEvents(w, map[string]any{"error": "no such copy"})
-		}
+			return 0, err
+		},
+		"infra/container/garbled/exec": func(_ map[string]any, _ io.Reader, out, _ io.Writer) (int, error) {
+			_, _ = io.WriteString(out, strings.Repeat("not an archive ", 100))
+			return 0, nil
+		},
+		"infra/container/bare/exec": func(_ map[string]any, _ io.Reader, _, errOut io.Writer) (int, error) {
+			_, err := io.WriteString(errOut, "tar: not found\n")
+			return 127, err
+		},
 	})
 
 	dst := t.TempDir()
@@ -142,35 +240,26 @@ func TestPodCpCov(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(dst, "pack", "a.txt")); err != nil || string(b) != "hi" {
 		t.Fatalf("copied out: %q %v", b, err)
 	}
-	if _, _, err := run(t, "container", "cp", "garbled:/x", dst); err == nil || !strings.Contains(err.Error(), "not readable") {
-		t.Fatalf("garbled: %v", err)
-	}
-	if _, _, err := run(t, "container", "cp", "gone:/x", dst); err == nil || err.Error() != "no such copy" {
-		t.Fatalf("out of a missing copy: %v", err)
-	}
-
 	src := filepath.Join(t.TempDir(), "conf.txt")
-	os.WriteFile(src, []byte("value"), 0o644)
+	big := bytes.Repeat([]byte("value"), 5<<20)
+	os.WriteFile(src, big, 0o644)
 	if _, _, err := run(t, "container", "cp", src, "api:/etc/app"); err != nil {
 		t.Fatal(err)
 	}
-	mu.Lock()
-	last := bodies[len(bodies)-1]
-	mu.Unlock()
-	raw, err := base64.StdEncoding.DecodeString(last["stdin"].(string))
-	if err != nil {
-		t.Fatal(err)
-	}
-	tr := tar.NewReader(bytes.NewReader(raw))
-	h, err := tr.Next()
-	if err != nil || h.Name != "conf.txt" {
+	tr := tar.NewReader(&sent)
+	if h, err := tr.Next(); err != nil || h.Name != "conf.txt" {
 		t.Fatalf("sent archive: %v %v", h, err)
 	}
-	if b, _ := io.ReadAll(tr); string(b) != "value" {
-		t.Fatalf("sent content: %q", b)
+	if b, _ := io.ReadAll(tr); !bytes.Equal(b, big) {
+		t.Fatalf("%d bytes arrived of %d", len(b), len(big))
 	}
-	if _, _, err := run(t, "container", "cp", src, "gone:/etc/app"); err == nil || err.Error() != "no such copy" {
-		t.Fatalf("into a missing copy: %v", err)
+	for name, want := range map[string]string{"garbled": "tar", "bare": "copy failed: tar: not found", "gone": "no such copy"} {
+		if _, _, err := run(t, "container", "cp", name+":/x", dst); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("out of %s: %v", name, err)
+		}
+		if _, _, err := run(t, "container", "cp", src, name+":/x"); name != "garbled" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("into %s: %v", name, err)
+		}
 	}
 }
 

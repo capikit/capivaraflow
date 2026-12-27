@@ -4,8 +4,8 @@ import (
 	"archive/tar"
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +13,6 @@ import (
 	"io/fs"
 	"maps"
 	"net"
-	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -898,15 +897,16 @@ func execCmd2(k resource.Kind, cmd *cobra.Command) *cobra.Command {
 	cmd.Args = cobra.MinimumNArgs(2)
 	cmd.Long = `Runs a command in the container (its first ready copy, or --copy) and
 prints what it writes; capi ends with the command's exit code. Input piped to
-capi is given to the command. With -it the command gets a terminal joined to
+capi goes to the command as it comes, and both ways byte by byte, whatever the
+size: a database's dump goes out with "> file" and back in with "< file". With -it the command gets a terminal joined to
 this one (the same as capi ` + k.Name + ` shell NAME -- COMMAND).`
-	cmd.Example = fmt.Sprintf("  %s exec api -- ls -la /app\n  echo 'select 1' | %s exec db -- psql -U postgres\n  %s exec -it api -- sh", resource.Command(k.Name), resource.Command(k.Name), resource.Command(k.Name))
+	cmd.Example = fmt.Sprintf("  %s exec api -- ls -la /app\n  echo 'select 1' | %s exec db -- psql -U postgres\n  %s exec db -- pg_dump -U postgres -Fc shop > shop.dump\n  %s exec -it api -- sh", resource.Command(k.Name), resource.Command(k.Name), resource.Command(k.Name), resource.Command(k.Name))
 	cmd.Flags().StringVar(&which, "copy", "", "in this copy")
 	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as")
 	cmd.Flags().StringVarP(&workDir, "workdir", "w", "", "folder to run in")
 	cmd.Flags().StringArrayVarP(&env, "env", "e", nil, "variable, KEY=VALUE (repeat)")
 	cmd.Flags().BoolVarP(&tty, "tty", "t", false, "give the command a terminal")
-	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "keep input open (with -t)")
+	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "send what is typed here to the command too (piped input always goes; implied by -t)")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		c, err := connect()
 		if err != nil {
@@ -929,14 +929,7 @@ this one (the same as capi ` + k.Name + ` shell NAME -- COMMAND).`
 			}
 			body["env"] = m
 		}
-		if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice == 0 {
-			data, err := io.ReadAll(io.LimitReader(os.Stdin, 16<<20))
-			if err != nil {
-				return err
-			}
-			body["stdin"] = string(data)
-		}
-		code, err := c.exec(cmd.Context(), strings.TrimPrefix(c.resourcePath(k.Name, args[0], "exec"), c.ws(""))+q, body, os.Stdout, os.Stderr)
+		code, err := c.command(cmd.Context(), strings.TrimPrefix(c.resourcePath(k.Name, args[0], "exec"), c.ws(""))+q, body, pipedInput(interactive), os.Stdout, os.Stderr)
 		return exitWith(code, err)
 	}
 	return cmd
@@ -1037,26 +1030,11 @@ the new ones. Stop it with Ctrl+C.`
 
 // tunnel carries one local connection over a WebSocket to path.
 func (c *Client) tunnel(ctx context.Context, path string, conn net.Conn) error {
-	hc := *c.http
-	hc.Timeout = 0
-	addr := "ws" + strings.TrimPrefix(c.Server, "http") + "/api/v1" + path
-	ws, resp, err := websocket.Dial(ctx, addr, &websocket.DialOptions{HTTPClient: &hc,
-		HTTPHeader: http.Header{"Authorization": {"Bearer " + c.Token}, "User-Agent": {"capivaraflow-ctl"}}})
+	ws, err := c.dial(ctx, path)
 	if err != nil {
-		if resp != nil && resp.Body != nil {
-			var e struct {
-				Error struct {
-					Message string `json:"message"`
-				} `json:"error"`
-			}
-			if json.NewDecoder(resp.Body).Decode(&e) == nil && e.Error.Message != "" {
-				return errors.New(e.Error.Message)
-			}
-		}
 		return err
 	}
 	defer ws.CloseNow()
-	ws.SetReadLimit(1 << 20)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
@@ -1085,17 +1063,16 @@ func (c *Client) tunnel(ctx context.Context, path string, conn net.Conn) error {
 	}
 }
 
-// containerCpCmd copies files between this machine and a container (with tar and
-// base64 in its image, as most have).
+// containerCpCmd copies files between this machine and a container (with the
+// tar of its image, as most have).
 func containerCpCmd(k resource.Kind) *cobra.Command {
 	var which string
 	cmd := &cobra.Command{
 		Use:   "cp SRC DST",
 		Short: "Copy files between this machine and a container (NAME:PATH on its side)",
 		Long: `Copies a file or folder into a container or out of it. Its side is
-NAME:PATH. It uses tar and base64 inside the container (most images have them) and
-copies up to 16 MB at a time. Files outside its volumes are lost when it is replaced:
-keep data in a volume (capi volume cp).`,
+NAME:PATH. It uses tar inside the container (most images have it). Files outside
+its volumes are lost when it is replaced: keep data in a volume (capi volume cp).`,
 		Example: fmt.Sprintf("  %s cp api:/app/config.json .\n  %s cp ./fixtures api:/tmp/fixtures", resource.Command(k.Name), resource.Command(k.Name)),
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1113,35 +1090,38 @@ keep data in a volume (capi volume cp).`,
 			switch {
 			case sRemote && !dRemote:
 				execPath := strings.TrimPrefix(c.resourcePath(k.Name, sName, "exec"), c.ws("")) + q
-				var out, errOut bytes.Buffer
 				dir, base := path.Split(path.Clean(sPath))
 				if dir == "" {
 					dir = "."
 				}
-				code, err := c.exec(cmd.Context(), execPath, map[string]any{"cmd": []string{"sh", "-c", `tar cf - -C "$1" "$2" | base64`, "sh", dir, base}}, &out, &errOut)
-				if err != nil {
-					return err
+				pr, pw := io.Pipe()
+				unpacked := make(chan error, 1)
+				go func() {
+					err := untar(pr, dst)
+					if err == nil {
+						_, err = io.Copy(io.Discard, pr) // what pads an archive
+					}
+					pr.CloseWithError(err)
+					unpacked <- err
+				}()
+				var errOut bytes.Buffer
+				code, err := c.command(cmd.Context(), execPath, map[string]any{"cmd": []string{"tar", "cf", "-", "-C", dir, base}}, nil, pw, &errOut)
+				pw.Close()
+				uerr := <-unpacked
+				if err == nil && code != 0 {
+					err = fmt.Errorf("copy failed: %s", strings.TrimSpace(errOut.String()))
 				}
-				if code != 0 {
-					return fmt.Errorf("copy failed: %s", strings.TrimSpace(errOut.String()))
-				}
-				data, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(out.String()), ""))
-				if err != nil {
-					return fmt.Errorf("the container's answer is not readable: %w", err)
-				}
-				return untar(bytes.NewReader(data), dst)
+				return cmp.Or(err, uerr)
 			case dRemote && !sRemote:
-				var buf bytes.Buffer
-				if err := tarPath(src, &buf); err != nil {
+				if _, err := os.Lstat(src); err != nil {
 					return err
-				}
-				if buf.Len() > 16<<20 {
-					return errors.New("at most 16 MB at a time; use a volume for more (capi volume cp)")
 				}
 				execPath := strings.TrimPrefix(c.resourcePath(k.Name, dName, "exec"), c.ws("")) + q
+				pr, pw := io.Pipe()
+				go func() { pw.CloseWithError(tarPath(src, pw)) }()
+				defer pr.Close()
 				var errOut bytes.Buffer
-				code, err := c.exec(cmd.Context(), execPath, map[string]any{"cmd": []string{"sh", "-c", `mkdir -p "$1" && base64 -d | tar xf - -C "$1"`, "sh", dPath},
-					"stdin": base64.StdEncoding.EncodeToString(buf.Bytes())}, io.Discard, &errOut)
+				code, err := c.command(cmd.Context(), execPath, map[string]any{"cmd": []string{"sh", "-c", `mkdir -p "$1" && tar xf - -C "$1"`, "sh", dPath}}, pr, io.Discard, &errOut)
 				if err != nil {
 					return err
 				}
@@ -1259,9 +1239,8 @@ func untar(r io.Reader, dst string) error {
 			if err != nil {
 				return err
 			}
-			_, err = io.Copy(f, io.LimitReader(tr, 1<<30))
-			f.Close()
-			if err != nil {
+			_, err = io.Copy(f, tr)
+			if err = errors.Join(err, f.Close()); err != nil {
 				return err
 			}
 		}

@@ -496,6 +496,10 @@ func TestPrivateNetworkStaysOutOfTheServer(t *testing.T) {
 	}
 }
 
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
 // Exec runs commands inside a running container, with input, output, the
 // exit code and the container's files and network.
 func TestExec(t *testing.T) {
@@ -524,6 +528,32 @@ func TestExec(t *testing.T) {
 	}
 	if code, _ := n.Exec(ctx, "box", ExecSpec{Cmd: []string{"nope"}, Stderr: &errb}); code != 127 || !strings.Contains(errb.String(), "not found") {
 		t.Fatalf("missing: %d %q", code, errb.String())
+	}
+	// Its output arrives whole however slowly it is taken, long after it ended;
+	// a program it left behind that holds the output open is not waited for.
+	outputWait = 500 * time.Millisecond
+	defer func() { outputWait = 2 * time.Second }()
+	last := byte(0)
+	size := 0
+	slow := writerFunc(func(p []byte) (int, error) {
+		if size == 0 {
+			time.Sleep(outputWait + 300*time.Millisecond)
+		}
+		size += len(p)
+		last = p[len(p)-1]
+		return len(p), nil
+	})
+	if code, err := n.Exec(ctx, "box", ExecSpec{Cmd: []string{"/bin/app", "flood", "0"}, Stdout: slow}); code != 0 || err != nil || size != 1 || last != 'z' {
+		t.Fatalf("a small output: %d %v, %d bytes", code, err, size)
+	}
+	size = 0
+	if code, err := n.Exec(ctx, "box", ExecSpec{Cmd: []string{"/bin/app", "flood", "1"}, Stdout: slow}); code != 0 || err != nil || size != 1<<20+1 || last != 'z' {
+		t.Fatalf("an output taken slowly: %d %v, %d bytes", code, err, size)
+	}
+	out.Reset()
+	began := time.Now()
+	if code, err := n.Exec(ctx, "box", ExecSpec{Cmd: []string{"/bin/app", "leave"}, Stdout: &out}); code != 0 || err != nil || !strings.HasPrefix(out.String(), "bye\n") || time.Since(began) > outputWait+5*time.Second {
+		t.Fatalf("a program left behind: %d %v %q after %s", code, err, out.String(), time.Since(began))
 	}
 	// The container keeps running, and its workload is untouched.
 	if info, _ := n.Inspect(ctx, "box"); !info.Running() {

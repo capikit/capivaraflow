@@ -426,7 +426,7 @@ or `GET /api/v1/reference`):
 | `GET`, `PATCH`, `DELETE /infra/{kind}/{name}` | read (`?format=yaml`), change fields (merge patch), delete (refused while in use) |
 | `POST /infra/{kind}/{name}/actions/{action}` | an action `{args, dryRun}` |
 | `POST /infra/{kind}/actions/{action}` | an action of the whole kind (image `prune`, container `templates`) |
-| `GET .../logs`, `POST .../exec`, `GET .../shell`, `GET .../port-forward` | streams and tunnels (WebSockets for shell and port-forward) |
+| `GET .../logs`, `POST .../exec`, `GET .../exec`, `GET .../shell`, `GET .../port-forward` | streams and tunnels (the last three are WebSockets) |
 | `GET /infra/events`, `GET /infra/usage` | event history; CPU and memory |
 | `GET /infra/orphans` | what workflows let go that nobody has taken |
 | `GET /infra/summary` | the overview: every kind counted by state (`ok`, `busy`, `bad`, `off`), the containers, and what failed with its reason |
