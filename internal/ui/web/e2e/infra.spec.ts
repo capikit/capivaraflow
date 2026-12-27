@@ -327,6 +327,37 @@ for (const mode of ['light', 'dark'] as const) {
 	});
 }
 
+// An update that was undone does not make the version that works look broken:
+// its page says that it works, and apart from that what was refused and why.
+for (const mode of ['light', 'dark'] as const) {
+	test(`a container's page tells a refused version from the one that works (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		const path = [
+			{ what: 'domain', state: 'ok', code: 'made.up', text: 'shop.example.com' },
+			{ what: 'copies', state: 'ok', code: 'copies', args: { name: 'shop', ready: '1', desired: '1' }, text: 'shop: 1 of 1' }
+		];
+		const refused = {
+			version: 5,
+			reason: { code: 'reason.ended', args: { code: '1', line: 'no such table: orders' }, text: 'the program ended (exit code 1): no such table: orders' },
+			lines: ['starting', 'reading /srv/app/a-very-long-name-that-does-not-break-anywhere-at-all/settings.production.json', 'no such table: orders'],
+			back: 4,
+			now: 6
+		};
+		await page.route('**/api/**/infra/container/shop', (r) => r.fulfill({ json: container('shop', 'ready') }));
+		await page.route('**/api/**/infra/container/shop/actions/why', (r) => r.fulfill({ json: { kind: 'container', name: 'shop', works: true, path, refused } }));
+		await page.goto('/infra/container/shop');
+		await expect(page.getByTestId('why').locator('[data-stop=copies]')).toHaveAttribute('data-state', 'ok');
+		await expect(page.getByTestId('trouble')).toHaveCount(0);
+		const note = page.getByTestId('refused');
+		await expect(note).toContainText('Version 5 was refused');
+		await expect(note).toContainText('The program ended (exit code 1): no such table: orders', { ignoreCase: true });
+		await expect(note).toContainText('starting');
+		await expect(note).toContainText('Version 4 is back in its place, as version 6, and works.');
+		await noSidewaysScroll(page);
+		await shot(page, `refused-${mode}`);
+	});
+}
+
 test('what solves a container can be a field: its button saves it', async ({ page }) => {
 	let sent: unknown;
 	await page.route('**/api/**/infra/container/hog', (r) => {

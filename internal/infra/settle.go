@@ -42,7 +42,10 @@ func refusedIn(ro *domain.RolloutStatus) *Refused {
 	r.Reason = say("reason.other", "text", ro.Reason)
 	if m := refusal.FindStringSubmatch(ro.Reason); m != nil {
 		problem := m[3] + m[4]
+		code := exitCode.FindStringSubmatch(problem)
 		switch {
+		case code != nil && len(r.Lines) == 0: // whatever it wrote is gone
+			r.Reason = say("reason.ended.once", "code", code[1])
 		case problem != "":
 			r.Reason = *seen(problem, 0, r.Lines)
 		case m[2] != "":

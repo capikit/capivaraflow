@@ -227,6 +227,19 @@ func TestWhyNamesWhatItSees(t *testing.T) {
 	}
 }
 
+// The line that says why is rarely the very last one.
+func TestTellingLine(t *testing.T) {
+	for want, lines := range map[string][]string{
+		"error: no such table: orders":   {"starting", "error: no such table: orders", "    at main.ts:7:7", "Runtime v1.5.0"},
+		"TypeError: x is not a function": {"  TypeError: x is not a function", "    at run (app.js:1:7)"},
+		"bye":                            {"starting", " bye "},
+	} {
+		if got := telling(lines); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
+
 func TestHostInAVariable(t *testing.T) {
 	for v, want := range map[string]string{"db": "db", "db:5432": "db", "http://api:8080/x": "api", "postgres://u:p@db/shop?x=1": "db",
 		"Hello world": "", "": "", "/var/lib": "", "example.com": "", "--flag": ""} {

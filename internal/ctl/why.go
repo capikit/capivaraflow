@@ -24,6 +24,12 @@ type whyAnswer struct {
 	Cause  *struct{ Text string } `json:"cause"`
 	Solve  *struct{ Text, Command string }
 	Lines  []string `json:"lines"`
+	// Refused is the last update, when it was undone.
+	Refused *struct {
+		Version, Back, Now int
+		Reason             struct{ Text string }
+		Lines              []string
+	} `json:"refused"`
 }
 
 // follows reports whether a kind has a path to follow.
@@ -59,10 +65,16 @@ func (w whyAnswer) text() string {
 		line := fmt.Sprintf("  %-9s  %-*s  %s", stopNames[s.What], width, s.Text, mark)
 		b.WriteString(strings.TrimRight(line, " ") + "\n")
 	}
-	if w.Works {
-		return b.String()
+	if !w.Works {
+		b.WriteString("\n" + w.trouble())
 	}
-	b.WriteString("\n" + w.trouble())
+	if r := w.Refused; r != nil {
+		fmt.Fprintf(&b, "\nVersion %d was refused: %s\nVersion %d is back in its place, as version %d", r.Version, r.Reason.Text, r.Back, r.Now)
+		if w.Works {
+			b.WriteString(", and works")
+		}
+		b.WriteString(".\n" + wrote(fmt.Sprintf("version %d", r.Version), r.Lines))
+	}
 	return b.String()
 }
 
@@ -87,13 +99,16 @@ func (w whyAnswer) trouble() string {
 			line("To solve:", w.Solve.Text)
 		}
 	}
-	if len(w.Lines) > 0 {
-		b.WriteString("\nThe last lines it wrote:\n")
-		for _, l := range w.Lines {
-			b.WriteString("  " + l + "\n")
-		}
-	}
+	b.WriteString(wrote("it", w.Lines))
 	return b.String()
+}
+
+// wrote is what a program said last.
+func wrote(who string, lines []string) string {
+	if len(lines) == 0 {
+		return ""
+	}
+	return "\nThe last lines " + who + " wrote:\n  " + strings.Join(lines, "\n  ") + "\n"
 }
 
 // notWorking is the error of a container that was made and does not work.

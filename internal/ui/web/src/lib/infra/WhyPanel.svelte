@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
-	import { AppWindow, Box, Copy as CopyIcon, Globe, LayoutDashboard, Lock, Plug, ShieldCheck, Wrench } from '@lucide/svelte';
+	import { AppWindow, Box, Copy as CopyIcon, Globe, LayoutDashboard, Lock, Plug, ShieldCheck, Undo2, Wrench } from '@lucide/svelte';
 	import type { Component } from 'svelte';
 	import { api } from '#lib/api.js';
 	import { can, wsPath } from '#lib/session.svelte.js';
@@ -66,6 +66,15 @@
 	}
 </script>
 
+{#snippet wrote(lines: string[] | undefined)}
+	{#if lines?.length}
+		<div class="w-full min-w-0">
+			<div class="mb-1 text-xs text-muted-foreground">{t('infra.lines')}</div>
+			<pre class="max-h-60 overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground">{lines.join('\n')}</pre>
+		</div>
+	{/if}
+{/snippet}
+
 <section class="mt-6" aria-labelledby="path-title" data-testid="why">
 	<h2 id="path-title" class="mb-2 text-sm font-medium">{t('infra.path.title')}</h2>
 	<div class="divide-y rounded-xl border bg-card text-sm">
@@ -97,14 +106,9 @@
 			</Alert.Title>
 			<Alert.Description class="flex w-full min-w-0 flex-col items-start gap-3 text-foreground">
 				{#if why.cause && why.reason}
-					<p class="[overflow-wrap:anywhere] text-muted-foreground first-letter:uppercase">{say(why.reason)}</p>
+					<div class="[overflow-wrap:anywhere] text-muted-foreground first-letter:uppercase">{say(why.reason)}</div>
 				{/if}
-				{#if why.lines?.length}
-					<div class="w-full min-w-0">
-						<p class="mb-1 text-xs text-muted-foreground">{t('infra.lines')}</p>
-						<pre class="max-h-60 overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap text-foreground">{why.lines.join('\n')}</pre>
-					</div>
-				{/if}
+				{@render wrote(why.lines)}
 				{#if why.solve}
 					<div class="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
 						{#if what && (what === 'go' || can('edit'))}
@@ -122,6 +126,19 @@
 						{/if}
 					</div>
 				{/if}
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
+
+	{#if why.refused}
+		{@const r = why.refused}
+		<Alert.Root class="mt-3" data-testid="refused">
+			<Undo2 />
+			<Alert.Title class="line-clamp-none [overflow-wrap:anywhere]">{t('infra.refused.title', { n: r.version })}</Alert.Title>
+			<Alert.Description class="flex w-full min-w-0 flex-col items-start gap-3 text-foreground">
+				<div class="[overflow-wrap:anywhere] first-letter:uppercase">{say(r.reason)}</div>
+				{@render wrote(r.lines)}
+				{#if r.back}<div class="text-muted-foreground">{t(why.works ? 'infra.refused.works' : 'infra.refused.back', { n: r.back, now: r.now ?? r.back })}</div>{/if}
 			</Alert.Description>
 		</Alert.Root>
 	{/if}

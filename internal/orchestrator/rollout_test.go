@@ -196,3 +196,20 @@ func TestRolloutReplacedRevision(t *testing.T) {
 		return r.State == domain.RolloutReplaced
 	})
 }
+
+// A program that keeps ending writes the same each time: once is enough.
+func TestLinesOfOneTime(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                "",
+		"a":               "a",
+		"a a a":           "a",
+		"b c a b c a b c": "a b c",
+		"c a b c":         "a b c",
+		"a b c":           "a b c",
+		"a b a c":         "a b a c",
+	} {
+		if got := strings.Join(once(strings.Fields(in)), " "); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

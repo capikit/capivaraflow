@@ -61,11 +61,27 @@ func TestSettle(t *testing.T) {
 	change(broken)
 	refused("a broken version", `container "api": version 3 was refused: the program ended (exit code 2): `, "(version 2 is back in its place)", "\n", "nowhere")
 
+	// The version before works, and is told apart from the one refused.
+	works("the version before") // what was refused is old news
+	var w Why
+	waitFor(t, "the version before to answer", 20*time.Second, func() bool {
+		w, _ = m.Why(ctx, "ws", "container", "api")
+		return w.Works
+	})
+	if r := w.Refused; walk(w) != "domain=note copies=ok" || w.Reason != nil || r == nil || r.Version != 3 || r.Back != 2 || r.Now != 4 ||
+		r.Reason.Code != "reason.ended" || !strings.Contains(strings.Join(r.Lines, "\n"), "nowhere") {
+		t.Errorf("after an update that was undone: %s %+v %+v", walk(w), w.Reason, r)
+	}
+
 	// With nothing to go back to by itself, it stays refused; turned off and
 	// on again, it is still broken, and that is said again.
 	broken["autoRollback"] = false
 	change(broken)
 	refused("one that stays", "version 5 was refused: the program ended (exit code 2)")
+	// The version before still answers visitors, and says nothing of this one.
+	if w, err := m.Why(ctx, "ws", "container", "api"); err != nil || w.Works || w.Refused != nil || !strings.Contains(strings.Join(w.Lines, "\n"), "nowhere") {
+		t.Errorf("one that stays refused: %+v %v", w, err)
+	}
 	act("stop")
 	if o, err := m.Settle(ctx, "ws", "api"); err != nil || o.Status.State != resource.StateStopped {
 		t.Fatalf("turned off: %+v %v", o.Status, err)
@@ -105,6 +121,10 @@ func TestRefusedIn(t *testing.T) {
 		if r := refusedIn(ro); r != nil {
 			t.Errorf("%+v: %+v", ro, r)
 		}
+	}
+	// The server was started again since: what it wrote is not known.
+	if r := refusedIn(&domain.RolloutStatus{State: domain.RolloutRolledBack, Reason: "version 5: its copies kept crashing (3 restarts): copies keep stopping (last exit code 1, 3 restarts in a row)"}); r.Reason.Text != "the program ended (exit code 1)" {
+		t.Errorf("with its lines gone: %q", r.Reason.Text)
 	}
 	if r := refusedIn(&domain.RolloutStatus{Revision: 5, State: domain.RolloutFailed, Refused: 5}); r == nil || r.Back != 0 || r.Now != 0 {
 		t.Errorf("none brought back: %+v", r)

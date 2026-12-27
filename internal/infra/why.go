@@ -14,6 +14,7 @@ import (
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/resource"
+	"capivaraflow/internal/infra/workload"
 	"capivaraflow/internal/oci"
 )
 
@@ -34,6 +35,9 @@ type Why struct {
 	Solve  *Solve `json:"solve,omitempty"`
 	// Lines are the last ones the program wrote, when no cause is known.
 	Lines []string `json:"lines,omitempty"`
+	// Refused is a container's last update, when it was given up on and the
+	// version before is back: the path is that version's.
+	Refused *Refused `json:"refused,omitempty"`
 }
 
 // Stop is one place on the path.
@@ -103,6 +107,7 @@ var Sayings = map[string]string{
 
 	"reason.ended":      "the program ended (exit code {code}): {line}",
 	"reason.ended.mute": "the program ended (exit code {code}) and wrote nothing",
+	"reason.ended.once": "the program ended (exit code {code})",
 	"reason.port":       "nothing answers on port {port}",
 	"reason.starting":   "it is still starting",
 	"reason.late":       "no copy was ready within {time}",
@@ -207,6 +212,9 @@ func (m *Manager) whyContainer(ctx context.Context, ws string, o resource.Object
 	m.copies(ctx, ws, o, w, map[string]bool{})
 	if o.Status != nil {
 		w.Summary = o.Status.Summary
+		if st, _ := o.Status.Details.(domain.ServiceStatus); st.Rollout != nil && st.Rollout.State == domain.RolloutRolledBack {
+			w.Refused = refusedIn(st.Rollout)
+		}
 	}
 	return nil
 }
@@ -417,8 +425,15 @@ func change(code, kind, name string, set map[string]any, flags string) *Solve {
 // listens on, when the engine can tell.
 func (m *Manager) look(ctx context.Context, ws, name string, cs resource.ContainerSpec, st domain.ServiceStatus) (lines []string, port int, listens []int) {
 	if s, err := m.Orch.Get(ctx, ws, name); err == nil {
-		written, _ := m.Workloads().WorkloadLogs(ctx, s, "", 10)
-		for _, l := range written {
+		var written []workload.LogLine
+		for _, r := range st.Replicas {
+			if r.Current { // what an old copy still at work writes says nothing of what is wrong
+				some, _ := m.Workloads().WorkloadLogs(ctx, s, r.Name, 10)
+				written = append(written, some...)
+			}
+		}
+		slices.SortStableFunc(written, func(a, b workload.LogLine) int { return a.Time.Compare(b.Time) })
+		for _, l := range written[max(0, len(written)-10):] {
 			if text := strings.TrimSpace(l.Text); text != "" {
 				lines = append(lines, text)
 			}
@@ -462,7 +477,7 @@ func seen(problem string, port int, lines []string) *Said {
 		if len(lines) == 0 {
 			return said("reason.ended.mute", "code", code[1])
 		}
-		return said("reason.ended", "code", code[1], "line", short(lines[len(lines)-1]))
+		return said("reason.ended", "code", code[1], "line", short(telling(lines)))
 	}
 	switch {
 	case port != 0:
@@ -481,7 +496,20 @@ func trouble(o resource.Object, st domain.ServiceStatus) string {
 	return o.Status.Message
 }
 
+// telling is the line that says most of how a program ended: the last with
+// a word such as error in it, since many write their version or where they
+// were after it; else the last.
+func telling(lines []string) string {
+	for _, l := range slices.Backward(lines) {
+		if errorWord.MatchString(l) {
+			return strings.TrimSpace(l)
+		}
+	}
+	return strings.TrimSpace(lines[len(lines)-1])
+}
+
 var (
+	errorWord  = regexp.MustCompile(`(?i)error|fatal|panic|exception|failed|refused|denied`)
 	exitCode   = regexp.MustCompile(`exit code (-?\d+)`)
 	fullVolume = regexp.MustCompile(`(\S+) holds (\d+) MB of (\d+) MB`)
 	noValue    = regexp.MustCompile(`there is no (secret|config) named "([^"]+)" in this workspace|(secret|config) "([^"]+)" has no key "([^"]+)"`)

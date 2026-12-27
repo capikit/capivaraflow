@@ -36,6 +36,17 @@ export interface Why {
 	cause?: Said;
 	solve?: Solve;
 	lines?: string[];
+	refused?: Refused;
+}
+
+/** The last update of a container, when it was given up on: the version
+ * before is back in its place (back, with the number now since then). */
+export interface Refused {
+	version: number;
+	reason: Said;
+	lines?: string[];
+	back?: number;
+	now?: number;
 }
 
 /** One stretch of the path: a way in (a domain with its HTTPS and firewall,

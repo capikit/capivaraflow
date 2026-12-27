@@ -224,7 +224,10 @@ func workloadSpec(s domain.Service, vols map[string]string) resource.ContainerSp
 // workloadStatus says what a container is doing.
 func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status {
 	out := &resource.Status{Summary: fmt.Sprintf("%d/%d ready", st.Ready, st.Desired), Details: st}
-	failed := st.Rollout != nil && (st.Rollout.State == "failed" || st.Rollout.State == "rolled-back")
+	ro := domain.RolloutStatus{}
+	if st.Rollout != nil {
+		ro = *st.Rollout
+	}
 	switch {
 	case st.Asleep && !s.Stopped:
 		out.State, out.Reason, out.Summary = resource.StateIdle, "Asleep", "asleep: the next connection wakes it"
@@ -233,13 +236,9 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 		if !s.Stopped {
 			out.Summary = "0 copies"
 		}
-	case failed:
-		out.State, out.Reason = resource.StateFailed, "RolloutFailed"
-		out.Message = st.Rollout.Reason
-		if st.Rollout.State == "rolled-back" {
-			out.Reason = "RolledBack"
-			out.Message = fmt.Sprintf("the update failed (%s) and went back to version %d", st.Rollout.Reason, st.Rollout.RestoredFrom)
-		} else if st.Ready == 0 && st.LastError != "" {
+	case ro.State == domain.RolloutFailed:
+		out.State, out.Reason, out.Message = resource.StateFailed, "RolloutFailed", ro.Reason
+		if st.Ready == 0 && st.LastError != "" {
 			// Nothing runs: what goes wrong says more than that the
 			// version was given up on.
 			out.Reason, out.Message = errorReason(st.LastError), st.LastError
@@ -257,6 +256,11 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 		if st.Ready > 0 {
 			out.Reason = "Updating"
 		}
+	}
+	if ro.State == domain.RolloutRolledBack && out.Message == "" && (out.State == resource.StateReady || out.State == resource.StateProgressing) {
+		// The version before works, or is about to: only the update failed.
+		out.Reason = "RolledBack"
+		out.Message = fmt.Sprintf("%s; version %d is back in its place", strings.Replace(ro.Reason, ": ", " was refused: ", 1), ro.RestoredFrom)
 	}
 	// One that will not be started again (restart never, or on-failure
 	// after a clean end) has ended: stopped when it ended well, failed

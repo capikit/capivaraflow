@@ -515,6 +515,18 @@ func TestWhyIsShownPlainly(t *testing.T) {
 	if got := answer(`{"name":"site","works":true,"summary":"1/1","path":[]}`); got != "site    works    1/1\n\n" {
 		t.Errorf("works: %q", got)
 	}
+	// An update that was undone is told apart from what works.
+	got = answer(`{"name":"site","works":true,"summary":"1/1 ready","path":[{"what":"copies","state":"ok","text":"site: 1 of 1"}],
+		"refused":{"version":5,"reason":{"text":"the program ended (exit code 1): no such table"},"lines":["starting","no such table"],"back":4,"now":6}}`)
+	want = "site    works    1/1 ready\n\n  Copies     site: 1 of 1  ok\n\nVersion 5 was refused: the program ended (exit code 1): no such table\nVersion 4 is back in its place, as version 6, and works.\n\nThe last lines version 5 wrote:\n  starting\n  no such table\n"
+	if got != want {
+		t.Errorf("said:\n%s\nwant:\n%s", got, want)
+	}
+	got = answer(`{"name":"site","works":false,"summary":"0/1 ready","path":[],"lines":["bye"],"refused":{"version":5,"reason":{"text":"no copy was ready within 10m0s"},"back":4,"now":6}}`)
+	want = "site    NOT WORKING    0/1 ready\n\n\n\nThe last lines it wrote:\n  bye\n\nVersion 5 was refused: no copy was ready within 10m0s\nVersion 4 is back in its place, as version 6.\n"
+	if got != want {
+		t.Errorf("said:\n%s\nwant:\n%s", got, want)
+	}
 	out := cliStdout(t, func() {
 		_ = printAction("stop", map[string]any{"kind": "container", "name": "db", "action": "updated"}, "")
 		_ = printAction("start", map[string]any{"kind": "container", "name": "db", "action": "unchanged"}, "")

@@ -281,6 +281,26 @@ firewall that lets nobody in. Otherwise the last lines the program wrote are sho
 no cause is guessed. The container's page shows the same with a button for what solves
 it, and the action `why` answers it to the API, MCP and the assistant (`internal/infra/why.go`).
 
+An update that was refused and undone is not something broken: the version before works,
+and that is what the path shows. What went wrong with the other one comes after it, with
+the last lines it wrote for as long as the server has not been started again:
+
+```
+site    works    2/2 ready
+
+  Domain     shop.example.com        ok
+  Copies     site: 2 of 2            ok
+
+Version 5 was refused: the program ended (exit code 1): no such table: orders
+Version 4 is back in its place, as version 6, and works.
+
+The last lines version 5 wrote:
+  starting
+  no such table: orders
+```
+
+In lists such a container is `ready (RolledBack)`.
+
 ## The command line
 
 One grammar for every kind; the everyday ones are one word away, the others under `infra`:

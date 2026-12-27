@@ -199,15 +199,27 @@ func (o *Orchestrator) lastLines(ctx context.Context, copies []domain.ServiceRep
 		written, _ := o.eng.Logs(ctx, c.ID, 20)
 		var out []string
 		for _, l := range written {
-			if text := []rune(strings.TrimSpace(l.Text)); len(text) > 0 {
+			if text := []rune(strings.TrimRight(l.Text, " \t\r\n")); len(text) > 0 {
 				out = append(out, string(text[:min(len(text), 300)]))
 			}
 		}
+		out = once(out)
 		if len(out) > 0 {
 			return out
 		}
 	}
 	return nil
+}
+
+// once leaves out what a program that keeps ending wrote the times before:
+// the same lines over and over.
+func once(lines []string) []string {
+	for n := 1; n < len(lines); n++ {
+		if slices.Equal(lines[n:], lines[:len(lines)-n]) {
+			return lines[len(lines)-n:]
+		}
+	}
+	return lines
 }
 
 // rolloutStatus reports the current revision's rollout; the caller holds o.mu.
