@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"sort"
@@ -96,6 +97,15 @@ func readOp(reg *nodes.Registry, g domain.Graph, in map[string]any, before []dom
 			}
 		}
 	}
+	for _, k := range sortedKeys(m) { // {"Name": …}
+		for f := range opKeys {
+			if _, set := m[f]; !set && !opKeys[k] && strings.EqualFold(f, k) {
+				m[f] = m[k]
+				delete(m, k)
+				break
+			}
+		}
+	}
 	name := ""
 	for i, f := range opFields {
 		if f.in != "" && !strings.HasSuffix(name, f.in) {
@@ -140,6 +150,9 @@ func readOp(reg *nodes.Registry, g domain.Graph, in map[string]any, before []dom
 			m["params"] = decoded
 		}
 	}
+	if name == "add_node" || name == "update_node" {
+		stepFields(reg, g, m, before)
+	}
 	coerceOp(m)
 	problems = append(problems, unknownFields(reg, g, m, before)...)
 	b, _ := json.Marshal(m)
@@ -154,6 +167,95 @@ func readOp(reg *nodes.Registry, g domain.Graph, in map[string]any, before []dom
 		problems = append(problems, `say what to do in "op", such as `+opExample)
 	}
 	return op, problems
+}
+
+// besideFields are what a step has beside its settings; otherFields are those
+// of the operations that are not about a step.
+var (
+	besideFields = []string{"name", "notes", "credential", "disabled", "pinnedData"}
+	otherFields  = []string{"text", "color", "width", "height", "around", "source", "sourcePort", "target", "targetPort"}
+)
+
+// stepFields puts what an operation says about a step in its place. "params"
+// may hold what goes beside them, the step's name ({"id": "mail", "params":
+// {"name": "Tell the team"}}) or the whole step once more, its type and its
+// settings too; and a setting may be beside "params" under the name of a field
+// of another operation ("text"). What the kind of step has a setting for is a
+// setting.
+func stepFields(reg *nodes.Registry, g domain.Graph, m map[string]any, before []domain.PatchOp) {
+	given, _ := m["params"].(map[string]any)
+	params := maps.Clone(given)
+	if params == nil {
+		params = map[string]any{}
+	}
+	if s, _ := params["type"].(string); blankValue(m["type"]) && m["op"] == "add_node" {
+		if _, known := reg.Get(s); known {
+			m["type"] = s
+		}
+	}
+	n, known := reg.Get(typeOf(g, m, before))
+	if !known {
+		return
+	}
+	d := n.Descriptor()
+	own := func(k string) bool {
+		return slices.ContainsFunc(d.Params, func(p nodes.ParamSpec) bool { return p.Name == k })
+	}
+	if params["type"] == d.Type && !own("type") {
+		delete(params, "type")
+	}
+	for _, k := range besideFields {
+		v := params[k]
+		if v == nil || own(k) { // null removes a key stored there before
+			continue
+		}
+		if blankValue(m[k]) {
+			m[k] = v
+		}
+		delete(params, k)
+	}
+	for _, k := range []string{"params", "parameters"} {
+		inner, ok := params[k].(map[string]any)
+		if !ok || own(k) {
+			continue
+		}
+		delete(params, k)
+		for name, v := range inner {
+			if _, set := params[name]; !set {
+				params[name] = v
+			}
+		}
+	}
+	for _, k := range otherFields {
+		v, set := m[k]
+		if _, both := params[k]; !set || both {
+			continue
+		}
+		switch {
+		case own(k):
+			params[k] = v
+		case k == "text" && blankValue(m["name"]):
+			m["name"] = v
+		default:
+			continue
+		}
+		delete(m, k)
+	}
+	if given != nil || len(params) > 0 {
+		m["params"] = params
+	}
+}
+
+// typeOf is the kind of step an operation is about: the one it adds, or that
+// of the step it changes.
+func typeOf(g domain.Graph, m map[string]any, before []domain.PatchOp) string {
+	op, _ := m["op"].(string)
+	id, _ := m["id"].(string)
+	typ, _ := m["type"].(string)
+	if op == "update_node" {
+		typ, _ = nodes.StepAt(g, append(slices.Clone(before), domain.PatchOp{Op: op, ID: id, Type: typ}), len(before))
+	}
+	return typ
 }
 
 // coerceOp gives the step's own settings the type they have: retryOnFail
@@ -180,6 +282,9 @@ func coerceOp(m map[string]any) {
 	}
 	if s, ok := m["around"].(string); ok {
 		m["around"] = []any{s}
+	}
+	if s, ok := m["text"].(string); ok { // of a note
+		m["text"] = realBreaks(s)
 	}
 }
 
@@ -211,12 +316,7 @@ func unknownFields(reg *nodes.Registry, g domain.Graph, m map[string]any, before
 		}
 		op, _ := m["op"].(string)
 		if op == "add_node" || op == "update_node" {
-			id, _ := m["id"].(string)
-			typ, _ := m["type"].(string)
-			if op == "update_node" {
-				typ, _ = nodes.StepAt(g, append(slices.Clone(before), domain.PatchOp{Op: op, ID: id, Type: typ}), len(before))
-			}
-			if n, ok := reg.Get(typ); ok && slices.ContainsFunc(n.Descriptor().Params, func(p nodes.ParamSpec) bool { return p.Name == k }) {
+			if n, ok := reg.Get(typeOf(g, m, before)); ok && slices.ContainsFunc(n.Descriptor().Params, func(p nodes.ParamSpec) bool { return p.Name == k }) {
 				params, _ := m["params"].(map[string]any)
 				if params == nil {
 					params = map[string]any{}

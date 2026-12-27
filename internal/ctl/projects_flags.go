@@ -42,10 +42,15 @@ func projectFlag(cmd *cobra.Command, to *string, what string) {
 
 // appMoveCmd moves a low-code app to another project.
 func appMoveCmd() *cobra.Command {
-	return moveToProjectCmd("app", "/apps", "capi app")
+	return moveToProjectCmd("app", "/apps", "capi app", func(c *Client, ctx context.Context, ref string) (string, error) {
+		a, err := c.findApp(ctx, ref)
+		return a.ID, err
+	})
 }
 
-func moveToProjectCmd(kind, path, prefix string) *cobra.Command {
+// moveToProjectCmd moves one of a kind of things; find turns what was typed
+// into what the API takes (nil: it takes the name).
+func moveToProjectCmd(kind, path, prefix string, find func(*Client, context.Context, string) (string, error)) *cobra.Command {
 	var projectName string
 	var none bool
 	cmd := &cobra.Command{
@@ -64,6 +69,12 @@ keeps working, and nothing restarts.`,
 			if err != nil {
 				return err
 			}
+			ref := args[0]
+			if find != nil {
+				if ref, err = find(c, cmd.Context(), ref); err != nil {
+					return err
+				}
+			}
 			to := ""
 			if !none {
 				ps, err := c.projects(cmd.Context())
@@ -81,7 +92,7 @@ keeps working, and nothing restarts.`,
 				From string `json:"from"`
 				To   string `json:"to"`
 			}
-			if err := c.Do(cmd.Context(), "POST", c.ws(path+"/"+url.PathEscape(args[0])+"/move"), map[string]any{"projectId": to}, &out); err != nil {
+			if err := c.Do(cmd.Context(), "POST", c.ws(path+"/"+url.PathEscape(ref)+"/move"), map[string]any{"projectId": to}, &out); err != nil {
 				return err
 			}
 			switch {

@@ -56,7 +56,7 @@ func formTrigger() nodes.Node {
 		AgentHints: `Hosted form page, public, at /form/<path> (published + active workflow) or /form-test/<path> (draft, for testing). ` +
 			`Output item: one key per field name with the answer (numbers as numbers, checkboxes as true/false, dates as "YYYY-MM-DD") plus ` +
 			`"submittedAt" (ISO). Example params: {"path":"contact","title":"Contact us","fields":[{"label":"Name","name":"name","type":"text","required":true},` +
-			`{"label":"E-mail","name":"email","type":"email","required":true},{"label":"Topic","name":"topic","type":"select","options":"Sales\nSupport"},` +
+			`{"label":"E-mail","name":"email","type":"email","required":true},{"label":"Topic","name":"topic","type":"select","options":["Sales","Support"]},` +
 			`{"label":"Message","name":"message","type":"textarea"}],"message":"Thanks, we will answer soon."}. Field types: text, email, number, textarea, select, checkbox, date.`,
 	}, passTrigger)
 }
@@ -95,7 +95,8 @@ func FieldKey(label string) string {
 }
 
 // Choices reads the answers a field offers: a list, or text with one per
-// line (a single line may separate them with commas).
+// line (a single line may separate them with commas). \n written as two
+// characters, as models do, is a line break too: no answer has one.
 func Choices(v any) []string {
 	raw, _ := v.(string)
 	if list, ok := v.([]any); ok {
@@ -105,7 +106,7 @@ func Choices(v any) []string {
 		}
 		raw = strings.Join(parts, "\n")
 	}
-	raw = strings.TrimSpace(raw)
+	raw = strings.TrimSpace(strings.ReplaceAll(raw, `\n`, "\n"))
 	sep := "\n"
 	if _, list := v.([]any); !list && !strings.Contains(raw, "\n") {
 		sep = ","

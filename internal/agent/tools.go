@@ -307,6 +307,13 @@ func (r *run) createTable(in map[string]any) (any, error) {
 	} else if id != "" {
 		at.ProjectID = id
 	}
+	if there, err := st.GetTable(r.ctx, r.wsID, s(in, "name")); err == nil {
+		if why := r.othersTable(there.Name, at.ProjectID, true); why != "" {
+			return nil, errors.New("nothing was created: " + why)
+		}
+		return nil, fmt.Errorf("the table %q is there already, with %d rows and the columns %s: use it as it is (table.insert and table.upsert add the columns it lacks)",
+			there.Name, there.Rows, strings.Join(names(there.Columns), ", "))
+	}
 	t, err := st.CreateTableAt(r.ctx, r.wsID, s(in, "name"), cols, at)
 	if err != nil {
 		return nil, err
@@ -410,7 +417,11 @@ func (r *run) getNodeType(in map[string]any) (any, error) {
 			continue
 		}
 		r.inspected[typ] = true
-		known = append(known, nodes.Reference(n.Descriptor()))
+		about := nodes.Reference(n.Descriptor())
+		if typ == "email.send" && r.user.Email != "" {
+			about += fmt.Sprintf("\nThe person's own address is %s: \"send me\" goes there. For anybody else, take the address from the request or ask for it.", r.user.Email)
+		}
+		known = append(known, about)
 	}
 	if len(known) == 0 {
 		return nil, errors.New(strings.Join(unknown, "\n"))
@@ -575,6 +586,7 @@ func (r *run) readPatch(g domain.Graph, raw any) ([]domain.PatchOp, error) {
 	normalizeParams(reg, g, ops, r.a.eng.Script().CheckTemplate)
 	bad, types := patchProblems(reg, g, ops, r.workflowNamed)
 	bad = append(bad, wholeTableUpdates(ops)...)
+	bad = append(bad, r.othersTables(g, ops)...)
 	if err := r.validateOps(ops); err != nil {
 		bad = append(bad, err.Error())
 	}

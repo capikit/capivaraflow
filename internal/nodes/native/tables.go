@@ -144,6 +144,48 @@ func filtersFrom(c nodes.Context, i int) ([]userdata.Filter, error) {
 	return out, nil
 }
 
+// signs are the conditions as a log shows them.
+var signs = map[string]string{"eq": "=", "ne": "≠", "gt": ">", "gte": "≥", "lt": "<", "lte": "≤"}
+
+// logNone says why a question to a table found no row: how many there are,
+// and what the conditions came to once their expressions were worked out. A
+// month that ends before it begins looks right until its dates are seen.
+func logNone(c nodes.Context, s *userdata.Store, table string, where []userdata.Filter) {
+	t, err := s.GetTable(c.Ctx(), c.WorkspaceID(), table)
+	if err != nil {
+		return
+	}
+	// A sum of 0 may be of rows that are there.
+	n, err := s.Aggregate(c.Ctx(), c.WorkspaceID(), table, "count", "", "", where)
+	if err != nil || len(n) != 1 || fmt.Sprint(n[0]["value"]) != "0" {
+		return
+	}
+	if t.Rows == 0 || len(where) == 0 {
+		c.Log("the table %s has no rows", table)
+		return
+	}
+	var said []string
+	for _, f := range where {
+		op := f.Op
+		if sign, ok := signs[op]; ok {
+			op = sign
+		}
+		value := []rune(strings.TrimSpace(fmt.Sprint(f.Value)))
+		if len(value) > 60 {
+			value = append(value[:60], '…')
+		}
+		if f.Op == "empty" || f.Op == "notEmpty" {
+			value = nil
+		}
+		said = append(said, strings.TrimSpace(f.Column+" "+op+" "+string(value)))
+	}
+	never := ""
+	if userdata.Impossible(where) {
+		never = ": no row can be all of that"
+	}
+	c.Log("0 of %d rows: %s%s", t.Rows, strings.Join(said, " and "), never)
+}
+
 func rowItems(rows []userdata.Row) []domain.Item {
 	out := make([]domain.Item, len(rows))
 	for i, r := range rows {
@@ -161,7 +203,7 @@ func tableInsert() nodes.Node {
 			{Name: "addColumns", Advanced: true, Label: "Add missing columns", Type: nodes.TBoolean, Default: true, NoExpr: true,
 				Description: "New fields become columns, typed from their values."},
 		},
-		AgentHints: `Stores data between runs, for apps and later steps. Each input item becomes a row; with "values" empty the item's fields are the columns (a name a column cannot have is adapted: submittedAt is submittedat). Outputs the stored rows (with id, created_at, updated_at). Use table.upsert to keep one row per key instead of adding a row every run. Example: {"table":"rates","values":[{"name":"dolar","value":"{{ $json.USDBRL.bid }}"}]} (values are expressions inside {{ }}; without the braces the text is stored as is).`,
+		AgentHints: `Stores data between runs, for apps and later steps. Each input item becomes a row; with "values" empty the item's fields are the columns (a name a column cannot have is adapted: submittedAt is submittedat). Outputs the stored rows (with id, created_at, updated_at). It is what a history needs (a rate every hour, for a chart over time); use table.upsert to keep one row per key instead of adding a row every run. Example: {"table":"rates","values":[{"name":"dolar","value":"{{ $json.USDBRL.bid }}"}]} (values are expressions inside {{ }}; without the braces the text is stored as is).`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		s, name, err := tablesOf(c)
 		if err != nil {
@@ -196,7 +238,7 @@ func tableUpsert() nodes.Node {
 			{Name: "createTable", Advanced: true, Label: "Create the table if missing", Type: nodes.TBoolean, Default: true, NoExpr: true},
 			{Name: "addColumns", Advanced: true, Label: "Add missing columns", Type: nodes.TBoolean, Default: true, NoExpr: true},
 		},
-		AgentHints: `Keeps one row per key (e.g. key "currency" keeps the latest rate per currency). Outputs each row with "_action": inserted | updated | unchanged.`,
+		AgentHints: `Keeps one row per key: key "currency" keeps only the latest rate of each currency, so a chart over time has a single point (for a history use table.insert, or put the day in the key: "currency, day"). Outputs each row with "_action": inserted | updated | unchanged.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		s, name, err := tablesOf(c)
 		if err != nil {
@@ -255,7 +297,7 @@ func tableQuery() nodes.Node {
 				Options:     []nodes.Option{{Value: "items", Label: "One item per row"}, {Value: "list", Label: "One item with the list"}},
 				Description: "With one item per row, the steps after this one do not run when no row is found. The list always gives one item, also when it is empty."},
 		},
-		AgentHints: `With output "list" the step always gives ONE item {"rows":[...],"count":n}, also when nothing matches: use it when the next steps must run even with no row (a chat history that may be empty: {{ $json.rows.map(r => r.role + ": " + r.content).join("\n") }}). Otherwise: Outputs one item per row (operation rows), and with no row the steps after it do not run; or {"value"} / one {"group","value"} per group for count/sum/avg/min/max. Filter values may use expressions. For a period, filter the date: the last 7 days {"column":"created_at","op":"gte","value":"{{ $h.addDays($now, -7) }}"}; today, this week or this month {"column":"created_at","op":"gte","value":"{{ $h.startOf($now, \"month\", \"America/Sao_Paulo\") }}"} (day | week | month | year, the user's time zone). Runs once (perItem off, the default) or once per input item (perItem on, e.g. a lookup per item).`,
+		AgentHints: `With output "list" the step always gives ONE item {"rows":[...],"count":n}, also when nothing matches: use it when the next steps must run even with no row (a chat history that may be empty: {{ $json.rows.map(r => r.role + ": " + r.content).join("\n") }}). Otherwise: Outputs one item per row (operation rows), and with no row the steps after it do not run; or {"value"} / one {"group","value"} per group for count/sum/avg/min/max. Filter values may use expressions. For a period, filter the date: the last 7 days {"column":"created_at","op":"gte","value":"{{ $h.addDays($now, -7) }}"}; today, this week or this month {"column":"created_at","op":"gte","value":"{{ $h.startOf($now, \"month\", \"America/Sao_Paulo\") }}"} (day | week | month | year, the user's time zone); last month is two conditions, up to but not including the start of this one: {"column":"date","op":"gte","value":"{{ $h.startOf($h.addDays($h.startOf($now, \"month\", \"America/Sao_Paulo\"), -1), \"month\", \"America/Sao_Paulo\") }}"} and {"column":"date","op":"lt","value":"{{ $h.startOf($now, \"month\", \"America/Sao_Paulo\") }}"}. Runs once (perItem off, the default) or once per input item (perItem on, e.g. a lookup per item).`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		s, name, err := tablesOf(c)
 		if err != nil {
@@ -276,6 +318,9 @@ func tableQuery() nodes.Node {
 				if err != nil {
 					return nil, err
 				}
+				if len(res) == 0 || len(res) == 1 && res[0]["group"] == nil && (res[0]["value"] == nil || fmt.Sprint(res[0]["value"]) == "0") {
+					logNone(c, s, name, where)
+				}
 				items := make([]domain.Item, len(res))
 				for k, r := range res {
 					items[k] = domain.Item(r)
@@ -290,6 +335,9 @@ func tableQuery() nodes.Node {
 			rows, _, err := s.Select(c.Ctx(), c.WorkspaceID(), name, q)
 			if err != nil {
 				return nil, err
+			}
+			if len(rows) == 0 {
+				logNone(c, s, name, where)
 			}
 			return rowItems(rows), nil
 		}

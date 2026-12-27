@@ -54,8 +54,9 @@ type FlowProblem struct {
 }
 
 // CheckFlow looks at how the steps of a workflow work together: expressions
-// that read a step that is not there or has not run by then, pauses nobody
-// can end, and requests answered only after one.
+// that read a step that is not there or has not run by then, answers to a
+// caller who already has one, pauses nobody can end, and requests answered
+// only after one.
 func CheckFlow(g domain.Graph) []FlowProblem {
 	var out []FlowProblem
 	add := func(n domain.Node, format string, args ...any) {
@@ -78,6 +79,9 @@ func CheckFlow(g domain.Graph) []FlowProblem {
 				add(n, "reads the step %q, which does not run before it", ref)
 			}
 		}
+		if hook := answeredBy(g, before); n.Type == "core.respond" && hook != nil {
+			add(n, "answers nobody: %q answers by itself (respond: %v). Take that setting off for this step to be the answer, or take this step out", hook.Name, hook.Params["respond"])
+		}
 		link, pauses := pauseOf(n)
 		if !pauses {
 			continue
@@ -88,7 +92,7 @@ func CheckFlow(g domain.Graph) []FlowProblem {
 		caller, answered := false, false
 		for id := range before {
 			b := g.Node(id)
-			caller = caller || b.Type == "trigger.webhook"
+			caller = caller || b.Type == "trigger.webhook" && b.Params["respond"] != "immediately"
 			answered = answered || b.Type == "core.respond"
 		}
 		if caller && !answered && answersAfter(g, n.ID) {
@@ -96,6 +100,22 @@ func CheckFlow(g domain.Graph) []FlowProblem {
 		}
 	}
 	return out
+}
+
+// answeredBy is the webhook whose calls have their answer without an answer
+// step, when no other webhook before that step waits for it.
+func answeredBy(g domain.Graph, before map[string]bool) *domain.Node {
+	var by *domain.Node
+	for i, n := range g.Nodes {
+		if !before[n.ID] || n.Type != "trigger.webhook" || n.Disabled {
+			continue
+		}
+		if v := n.Params["respond"]; v != "immediately" && v != "lastNode" {
+			return nil
+		}
+		by = &g.Nodes[i]
+	}
+	return by
 }
 
 // pauseOf tells whether a step stops the run for long, and the address that

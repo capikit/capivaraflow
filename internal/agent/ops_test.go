@@ -77,6 +77,29 @@ func TestReadsWhatModelsWrite(t *testing.T) {
 		{"the step as an object", `{"op":"add_node","node":{"id":"x","type":"core.limit","params":{"max":3}}}`, `{"max":3}`},
 		{"params as text", `{"op":"add_node","type":"core.limit","params":"{\"max\": 3}"}`, `{"max":3}`},
 		{"another type", `{"op":"update_node","id":"read","type":"table.delete","params":{"table":"orders","all":true}}`, `{"all":true,"table":"orders"}`},
+		{"a setting with the name of another operation's field", `{"op":"add_node","type":"email.send","text":"Hello","params":{"to":"a@example.com","subject":"Hi"}}`,
+			`{"subject":"Hi","text":"Hello","to":"a@example.com"}`},
+		{"the step's own things among its settings", `{"op":"update_node","id":"read","params":{"name":"New orders","notes":"Only today's","limit":5}}`, `{"limit":5}`},
+		{"the whole step among its settings", `{"op":"add_node","id":"x","params":{"type":"core.limit","notes":"The first ones","parameters":{"max":3}},"text":"First three"}`, `{"max":3}`},
+		{"pairs wrapped twice", `{"op":"add_node","type":"core.set","params":{"fields":{"fields":[{"name":"total","value":"{{ $json.a }}"}]}}}`,
+			`{"fields":[{"name":"total","value":"{{ $json.a }}"}]}`},
+		{"a field whose value is a list", `{"op":"add_node","type":"core.set","params":{"fields":{"tags":["a","b"]}}}`, `{"fields":[{"name":"tags","value":["a","b"]}]}`},
+		{"conditions wrapped twice", `{"op":"update_node","id":"read","params":{"filters":{"filters":[{"column":"state","op":"eq","value":"new"}]}}}`,
+			`{"filters":[{"column":"state","op":"eq","value":"new"}]}`},
+		{"a list as text", `{"op":"update_node","id":"read","params":{"filters":"[{\"column\":\"state\",\"op\":\"eq\",\"value\":\"new\"}]"}}`,
+			`{"filters":[{"column":"state","op":"eq","value":"new"}]}`},
+		{"rows as texts", `{"op":"update_node","id":"read","params":{"filters":["{\"column\":\"state\",\"op\":\"eq\",\"value\":\"new\"}"]}}`,
+			`{"filters":[{"column":"state","op":"eq","value":"new"}]}`},
+		{"line breaks escaped twice", `{"op":"add_node","type":"email.send","params":{"to":"a@example.com","subject":"Hi","text":"Hello\\nThe orders: {{ $json.lines.join('\\n') }}\\nBye"}}`,
+			`{"subject":"Hi","text":"Hello\nThe orders: {{ $json.lines.join('\\n') }}\nBye","to":"a@example.com"}`},
+		{"a text with real ones", `{"op":"add_node","type":"email.send","params":{"to":"a@example.com","subject":"Hi","text":"In code,\nwrite \\n"}}`,
+			`{"subject":"Hi","text":"In code,\nwrite \\n","to":"a@example.com"}`},
+		{"braces never closed", `{"op":"add_node","type":"email.send","params":{"to":"a@example.com","subject":"Hi","text":"One\\n{{ $json.a"}}`,
+			`{"subject":"Hi","text":"One\n{{ $json.a","to":"a@example.com"}`},
+		{"choices of a form", `{"op":"add_node","type":"trigger.form","params":{"path":"ask","fields":[{"label":"Service","type":"select","options":["Painting","Garden"]},{"label":"Day","type":"select","options":"Monday\\nTuesday"}]}}`,
+			`{"path":"ask","fields":[{"label":"Service","type":"select","options":"Painting\nGarden"},{"label":"Day","type":"select","options":"Monday\nTuesday"}]}`},
+		{"a setting called name", `{"op":"add_node","type":"infra.action","name":"Restart","params":{"kind":"container","name":"api","action":"restart"}}`,
+			`{"action":"restart","kind":"container","name":"api"}`},
 	} {
 		ops, bad := read(t, g, `[`+c.op+`]`)
 		if bad != "" || len(ops) != 1 {
@@ -124,6 +147,40 @@ func TestReadsTheOperationsThemselves(t *testing.T) {
 	}
 	if one, bad := read(t, g, `{"op":"arrange"}`); bad != "" || len(one) != 1 || one[0].Op != "arrange" {
 		t.Errorf("one operation without a list: %v %s", one, bad)
+	}
+}
+
+// A name, a note or a connection written among the settings is the step's: in
+// a real conversation a model tried three times and left every step nameless.
+func TestReadsTheStepsOwnThings(t *testing.T) {
+	g := domain.Graph{Nodes: []domain.Node{{ID: "hook", Name: "On webhook", Type: "trigger.webhook"}, {ID: "act", Name: "Act", Type: "infra.action"}}}
+	ops, bad := read(t, g, `[{"op":"update_node","id":"hook","params":{"name":"Get the code"}},
+		{"op":"add_node","params":{"name":"Look it up","notes":"By code","credential":"c1","disabled":true,"type":"http.request","params":{"url":"https://example.com"}}},
+		{"op":"update_node","id":"act","params":{"name":"api"}},
+		{"op":"update_node","id":"hook","name":"Kept","params":{"name":"Not this one"}},
+		{"Op":"update_node","ID":"hook","Name":"In capitals"},
+		{"op":"add_note","text":"First\\nSecond","color":"yellow"}]`)
+	if bad != "" {
+		t.Fatal(bad)
+	}
+	if o := ops[0]; o.Name != "Get the code" || len(o.Params) != 0 {
+		t.Errorf("a name among the settings: %+v", o)
+	}
+	if o := ops[1]; o.Type != "http.request" || o.Name != "Look it up" || o.Notes == nil || *o.Notes != "By code" ||
+		o.Credential == nil || *o.Credential != "c1" || o.Disabled == nil || !*o.Disabled || o.Params["url"] != "https://example.com" || len(o.Params) != 1 {
+		t.Errorf("a whole step among its settings: %+v", o)
+	}
+	if o := ops[2]; o.Name != "" || o.Params["name"] != "api" {
+		t.Errorf("a step with a setting of that name: %+v", o)
+	}
+	if o := ops[3]; o.Name != "Kept" || len(o.Params) != 0 {
+		t.Errorf("both: %+v", o)
+	}
+	if o := ops[4]; o.Op != "update_node" || o.ID != "hook" || o.Name != "In capitals" {
+		t.Errorf("fields in capitals: %+v", o)
+	}
+	if o := ops[5]; o.Text == nil || *o.Text != "First\nSecond" {
+		t.Errorf("a note: %+v", o)
 	}
 }
 

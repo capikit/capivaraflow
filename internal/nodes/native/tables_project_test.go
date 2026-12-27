@@ -18,6 +18,11 @@ type tableCtx struct {
 	fakeCtx
 	data    *userdata.Store
 	project string
+	said    []string // what the step logged
+}
+
+func (c *tableCtx) Log(format string, args ...any) {
+	c.said = append(c.said, fmt.Sprintf(format, args...))
 }
 
 func (c *tableCtx) Tables() (*userdata.Store, error) { return c.data, nil }
@@ -138,5 +143,55 @@ func TestAnyFieldBecomesAColumn(t *testing.T) {
 	}
 	if _, err := run(tableUpdate(), map[string]any{"all": true, "values": []any{map[string]any{"name": "fone", "value": nil}}}, domain.Item{}); err == nil {
 		t.Error("emptying a column that is not there said nothing")
+	}
+}
+
+// A question that finds no row says how many there are and what its conditions
+// came to; one that finds some says nothing.
+func TestAQueryThatFindsNothingSaysWhy(t *testing.T) {
+	data := userdata.New(t.TempDir())
+	defer data.Close()
+	ask := func(params map[string]any) string {
+		t.Helper()
+		n := tableQuery()
+		params["table"] = "sales"
+		c := &tableCtx{fakeCtx: fakeCtx{desc: n.Descriptor(), in: []domain.Item{{}}, params: params}, data: data}
+		if _, err := n.Execute(c); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(c.said, "\n")
+	}
+	if _, err := data.CreateTable(context.Background(), "ws", "sales", []userdata.Column{{Name: "day", Type: userdata.Date}, {Name: "value", Type: userdata.Number}, {Name: "seller", Type: userdata.Text}}); err != nil {
+		t.Fatal(err)
+	}
+	where := func(cs ...any) []any {
+		var out []any
+		for i := 0; i < len(cs); i += 3 {
+			out = append(out, map[string]any{"column": cs[i], "op": cs[i+1], "value": cs[i+2]})
+		}
+		return out
+	}
+	if got := ask(map[string]any{"filters": where("value", "gt", 1)}); got != "the table sales has no rows" {
+		t.Errorf("an empty table: %q", got)
+	}
+	if _, err := data.Insert(context.Background(), "ws", "sales", []map[string]any{{"day": "2026-11-10", "value": 10, "seller": "Ana"}, {"day": "2026-11-20", "value": 0, "seller": "Bia"}}); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		params map[string]any
+		want   string
+	}{
+		"rows": {map[string]any{"filters": where("day", "gte", "2026-12-01", "seller", "eq", "Ana")}, "0 of 2 rows: day ≥ 2026-12-01 and seller = Ana"},
+		"a period with no day in it": {map[string]any{"operation": "sum", "column": "value", "filters": where("day", "gte", "2026-12-01", "day", "lt", "2026-11-30")},
+			"0 of 2 rows: day ≥ 2026-12-01 and day < 2026-11-30: no row can be all of that"},
+		"a count":        {map[string]any{"operation": "count", "filters": where("seller", "notEmpty", "", "seller", "contains", strings.Repeat("x", 80))}, "0 of 2 rows: seller notEmpty and seller contains " + strings.Repeat("x", 60) + "…"},
+		"groups":         {map[string]any{"operation": "count", "groupBy": "seller", "filters": where("value", "gt", 99)}, "0 of 2 rows: value > 99"},
+		"some rows":      {map[string]any{"filters": where("seller", "eq", "Ana")}, ""},
+		"a sum of 0":     {map[string]any{"operation": "sum", "column": "value", "filters": where("seller", "eq", "Bia")}, ""},
+		"one group of 0": {map[string]any{"operation": "sum", "column": "value", "groupBy": "seller", "filters": where("seller", "eq", "Bia")}, ""},
+	} {
+		if got := ask(c.params); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
 	}
 }

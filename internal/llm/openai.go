@@ -27,7 +27,8 @@ type OpenAICompat struct {
 	defaultModel string
 	http         *http.Client
 	mu           sync.Mutex
-	picked       string // chosen for the user when no model is set
+	picked       string      // chosen for the user when no model is set
+	cut          atomic.Bool // the last answer ended without saying that it had
 }
 
 // NewOpenAICompat creates a provider for an OpenAI-compatible endpoint.
@@ -314,7 +315,7 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 	}
 	var text strings.Builder
 	calls := map[int]*oaToolCall{}
-	finish := ""
+	finish, done := "", false
 	usage := Usage{}
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 1<<20), 16<<20)
@@ -327,6 +328,7 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 		watch.Reset(stallAfter)
 		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if data == "[DONE]" {
+			done = true
 			break
 		}
 		var chunk struct {
@@ -402,6 +404,15 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("%s: %w", o.kind, err)
 	}
+	// A connection that closes in the middle looks like the end of the answer:
+	// half a sentence, or half a call. It is dropped, as one that stalls. A
+	// server that never says how an answer ends is taken at its word the
+	// second time.
+	if whole := ended(finish, done); whole {
+		o.cut.Store(false)
+	} else if !o.cut.Swap(true) {
+		return nil, &StallError{Provider: o.kind, Cut: true}
+	}
 	out := &Response{Message: Message{Role: "assistant"}, Model: model, Usage: usage}
 	if text.Len() > 0 {
 		out.Message.Parts = append(out.Message.Parts, Part{Type: "text", Text: text.String()})
@@ -436,6 +447,19 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 		out.StopReason = "end_turn"
 	}
 	return out, nil
+}
+
+// ended reports whether an answer came to its end: the server said why it
+// stopped, or that there is nothing more. Reasons such as "error" or
+// "network_error", which some give, say that it did not.
+func ended(finish string, done bool) bool {
+	switch strings.ToLower(finish) {
+	case "":
+		return done
+	case "stop", "length", "tool_calls", "function_call", "content_filter", "eos", "eos_token", "stop_sequence", "end_turn", "max_tokens", "model_length":
+		return true
+	}
+	return false
 }
 
 // reasoning sets how much the model thinks. OpenAI and NVIDIA take

@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -1404,6 +1405,49 @@ func dateBound(col, sym string, at, given any) (string, []any) {
 		return cmp, []any{bare(text)}
 	}
 	return "CASE WHEN substr(" + col + ", 11) = 'T00:00:00Z' THEN " + cmp + " ELSE " + cmp + " END", []any{clock, bare(text)}
+}
+
+// Impossible reports whether conditions ask one column to be above a value
+// and below a smaller one, which no row is.
+func Impossible(fs []Filter) bool {
+	low, high := map[string]float64{}, map[string]float64{}
+	for _, f := range fs {
+		v, ok := order(f.Value)
+		if !ok {
+			continue
+		}
+		switch f.Op {
+		case "gt", "gte":
+			if was, set := low[f.Column]; !set || v > was {
+				low[f.Column] = v
+			}
+		case "lt", "lte":
+			if was, set := high[f.Column]; !set || v < was {
+				high[f.Column] = v
+			}
+		}
+	}
+	for c, l := range low {
+		if h, both := high[c]; both && l > h {
+			return true
+		}
+	}
+	return false
+}
+
+// order is a number that grows as a date or a number does.
+func order(v any) (float64, bool) {
+	if t, ok := v.(time.Time); ok {
+		return float64(t.UnixMilli()), true
+	}
+	s := strings.TrimSpace(fmt.Sprint(v))
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return float64(t.UnixMilli()), true
+		}
+	}
+	n, err := strconv.ParseFloat(s, 64)
+	return n, err == nil
 }
 
 func (t Table) where(fs []Filter) (string, []any, error) {

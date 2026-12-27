@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -406,9 +407,9 @@ func listCmd() *cobra.Command {
 					return err
 				}
 				return render(output, list, func(t *table) {
-					t.head("NAME", "PROJECT", "ADDRESS", "ACCESS", "PAGES", "UPDATED")
+					t.head("NAME", "SLUG", "PROJECT", "ADDRESS", "ACCESS", "PAGES", "UPDATED")
 					for _, a := range list {
-						t.row(a.Name, projectOf(a.ProjectID), "/apps/"+a.ID, a.Access, fmt.Sprint(len(a.Pages)), ago(a.UpdatedAt))
+						t.row(a.Name, a.Slug, projectOf(a.ProjectID), "/apps/"+a.ID, a.Access, fmt.Sprint(len(a.Pages)), ago(a.UpdatedAt))
 					}
 				})
 			case "table":
@@ -488,9 +489,35 @@ func state(w workflowSummary) string {
 	case w.Active:
 		return "active"
 	case w.PublishedVersionID != nil:
-		return "published"
+		return "inactive" // it has a version to run, and is switched off
 	}
 	return "draft"
+}
+
+// findApp is an app by its id, its slug or its name.
+func (c *Client) findApp(ctx context.Context, ref string) (domain.App, error) {
+	var list []domain.App
+	if err := c.Do(ctx, "GET", c.ws("/apps"), nil, &list); err != nil {
+		return domain.App{}, err
+	}
+	names := domain.Names{What: "app"}
+	for _, a := range list {
+		if a.ID == ref || a.Slug == ref {
+			return a, nil
+		}
+		names.Add(a.ID, a.Name)
+	}
+	id, err := names.ID(ref)
+	if err != nil {
+		return domain.App{}, fmt.Errorf("%w (capi app lists them)", err)
+	}
+	return list[slices.IndexFunc(list, func(a domain.App) bool { return a.ID == id })], nil
+}
+
+// appPath is the API's path of the app a command names.
+func (c *Client) appPath(ctx context.Context, ref string) (string, error) {
+	a, err := c.findApp(ctx, ref)
+	return c.ws("/apps/" + a.ID), err
 }
 
 func (c *Client) projects(ctx context.Context) ([]project, error) {
@@ -1106,7 +1133,11 @@ See the format with: capi explain workflow`,
 				}
 			} else if kind == "app" {
 				var a domain.App
-				if err := c.Do(cmd.Context(), "GET", c.ws("/apps/"+url.PathEscape(args[0])), nil, &a); err != nil {
+				path, err := c.appPath(cmd.Context(), args[0])
+				if err != nil {
+					return err
+				}
+				if err := c.Do(cmd.Context(), "GET", path, nil, &a); err != nil {
 					return err
 				}
 				names, err := c.workflowNames(cmd.Context())
@@ -1146,7 +1177,7 @@ See the format with: capi explain workflow`,
 		},
 	}
 	cmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default: standard output)")
-	cmd.Flags().BoolVar(&asApp, "app", false, "export the app with this slug instead of a workflow (same as --kind app)")
+	cmd.Flags().BoolVar(&asApp, "app", false, "export the app with this name or slug instead of a workflow (same as --kind app)")
 	cmd.Flags().StringVar(&kind, "kind", "", "what to export: workflow (default), app, table, an infrastructure kind (container, domain…) or infra (all of it)")
 	return cmd
 }

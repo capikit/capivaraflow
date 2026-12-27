@@ -235,6 +235,7 @@ func (r *run) createProject(in map[string]any) (any, error) {
 		return nil, err
 	}
 	if p, ok := r.findProject(name); ok {
+		r.putIn(p.ID)
 		return map[string]any{"project": p.Name, "existed": true}, nil
 	}
 	p := &domain.Project{WorkspaceID: r.wsID, Name: name, Description: strings.TrimSpace(s(in, "description"))}
@@ -243,6 +244,7 @@ func (r *run) createProject(in map[string]any) (any, error) {
 	}
 	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 		Action: "project.create", Target: p.ID, TargetName: p.Name, ProjectID: p.ID, Via: "assistant"})
+	r.putIn(p.ID)
 	return map[string]any{"project": p.Name, "created": true}, nil
 }
 
@@ -267,19 +269,29 @@ func (r *run) projectID(in map[string]any) (string, error) {
 		return "", nil
 	}
 	if p, ok := r.findProject(ref); ok {
+		r.putIn(p.ID)
 		return p.ID, nil
 	}
 	return "", fmt.Errorf("no project %q in this workspace: see list_projects, or make it with create_project", ref)
 }
 
 // flowProject is the project of the workflow being built: what is made for it
-// goes there too. "" in a conversation with no workflow open.
+// goes there too. With no workflow open it is the project this turn made or put
+// something in last: "all of it in a project called Shop" is said once, and the
+// address of the site goes there with the site. "" when there is neither.
 func (r *run) flowProject() string {
-	wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.flow())
-	if err != nil {
-		return ""
+	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.flow()); err == nil {
+		return wf.ProjectID
 	}
-	return wf.ProjectID
+	r.openMu.Lock()
+	defer r.openMu.Unlock()
+	return r.place
+}
+
+func (r *run) putIn(project string) {
+	r.openMu.Lock()
+	defer r.openMu.Unlock()
+	r.place = project
 }
 
 // How much of what was read a page should hold: a sixth (the documentation

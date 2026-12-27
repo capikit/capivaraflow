@@ -70,7 +70,63 @@ func (r *run) appTrouble(a domain.App) []string {
 	if err != nil {
 		return nil
 	}
-	return blockTrouble(a, tables, flows)
+	return append(blockTrouble(a, tables, flows), r.withoutHistory(a, tables, flows)...)
+}
+
+// withoutHistory finds blocks that compare values over time from a table that
+// keeps only the latest of each: the steps that fill it replace the row with
+// the same key, and no date is part of the key.
+func (r *run) withoutHistory(a domain.App, tables []userdata.Table, flows []store.WorkflowSummary) []string {
+	var out []string
+	forms := tablesOfForms(a)
+	for _, p := range a.Pages {
+		for _, b := range p.AllBlocks() {
+			name, _ := b.Props["table"].(string)
+			i := slices.IndexFunc(tables, func(t userdata.Table) bool { return strings.EqualFold(t.Name, strings.TrimSpace(name)) })
+			if i < 0 {
+				continue
+			}
+			if name = tables[i].Name; slices.Contains(forms, name) {
+				continue
+			}
+			dates := []string{"created_at", "updated_at"}
+			for _, c := range tables[i].Columns {
+				if c.Type == userdata.Date {
+					dates = append(dates, c.Name)
+				}
+			}
+			x, _ := b.Props["x"].(string)
+			if overTime := b.Type == "chart" && slices.Contains(dates, strings.TrimSpace(x)) || b.Type == "stat" && b.Props["spark"] == true; !overTime {
+				continue
+			}
+			if step, key := r.replaces(name, append(dates, x), flows); step != "" {
+				out = append(out, fmt.Sprintf("page %q, %s block: it shows values over time, but %q replaces the row with the same %s in the table %s each time it runs, so only the latest of each is there. Add a row per run instead (table.insert)", p.Title, b.Type, step, key, name))
+			}
+		}
+	}
+	return out
+}
+
+// replaces names a step that keeps one row per key in a table, when no step
+// adds rows to it in another way; dates in the key make a row per moment.
+func (r *run) replaces(table string, dates []string, flows []store.WorkflowSummary) (step, key string) {
+	for _, w := range flows {
+		wf, err := r.a.store.Workflow(r.ctx, r.wsID, w.ID)
+		if err != nil {
+			continue
+		}
+		for _, n := range wf.Graph.Nodes {
+			if !writesTo(n, table) || n.Disabled || n.Type != "table.insert" && n.Type != "table.upsert" {
+				continue
+			}
+			keys := splitNames(n.Params["key"])
+			if n.Type == "table.insert" || slices.ContainsFunc(keys, func(k string) bool { return slices.Contains(dates, k) }) {
+				return "", ""
+			}
+			step, key = n.Name, strings.Join(keys, ", ")
+		}
+	}
+	return step, key
 }
 
 func blockTrouble(a domain.App, tables []userdata.Table, flows []store.WorkflowSummary) []string {

@@ -73,6 +73,45 @@ func TestStreamStall(t *testing.T) {
 	}
 }
 
+// An answer whose connection closes in the middle is not the whole answer: it
+// is asked again, not taken as it is. A server that never says how an answer
+// ends is believed the second time.
+func TestAnswerCutInTheMiddle(t *testing.T) {
+	end := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"The commission is now\"}}]}\n\n"+end)
+	}))
+	defer srv.Close()
+	reason := func(s string) string {
+		return "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"" + s + "\"}]}\n\n"
+	}
+	ask := func(o *OpenAICompat) error {
+		_, err := o.Stream(context.Background(), Request{}, nil)
+		return err
+	}
+	for _, whole := range []string{"data: [DONE]\n\n", reason("stop"), reason("STOP"), reason("length")} {
+		if end = whole; ask(NewOpenAICompat("openai-compatible", srv.URL, "k", "m")) != nil {
+			t.Errorf("an answer that ends with %q was refused", whole)
+		}
+	}
+	for _, cut := range []string{"", reason("error"), reason("network_error") + "data: [DONE]\n\n"} {
+		end = cut
+		o := NewOpenAICompat("openai-compatible", srv.URL, "k", "m")
+		err := ask(o)
+		var st *StallError
+		if !errors.As(err, &st) || !st.Cut || err.Error() == "" {
+			t.Fatalf("an answer that ends with %q: %v", cut, err)
+		}
+		if again, _ := Retryable(err); !again {
+			t.Error("it is not asked again")
+		}
+		if err := ask(o); err != nil {
+			t.Errorf("a server that always ends like this cannot be used: %v", err)
+		}
+	}
+}
+
 type caseHeader struct {
 	rt   http.RoundTripper
 	name string

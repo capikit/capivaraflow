@@ -119,3 +119,19 @@ func TestParseWhen(t *testing.T) {
 		t.Fatal("tomorrow is not a date")
 	}
 }
+
+// The answers a field offers come as a list, one per line or, on a single
+// line, between commas; models write the line break as two characters.
+func TestChoices(t *testing.T) {
+	for _, v := range []any{"Site\nShop, online", `Site\nShop, online`, []any{"Site", " Shop, online "}, []any{`Site\nShop, online`}} {
+		if got := Choices(v); len(got) != 2 || got[0] != "Site" || got[1] != "Shop, online" {
+			t.Errorf("%q: %q", v, got)
+		}
+	}
+	if got := Choices("Site, Shop"); len(got) != 2 {
+		t.Errorf("between commas: %q", got)
+	}
+	if got := Choices(nil); len(got) != 0 {
+		t.Errorf("nothing: %q", got)
+	}
+}

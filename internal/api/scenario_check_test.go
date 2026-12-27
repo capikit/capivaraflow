@@ -210,6 +210,32 @@ expect:
 	f.nothingLeft(t)
 }
 
+// Asked for a connection, the check closes the form as somebody without it
+// at hand does, and goes on to what was built; any other question ends it.
+func TestAssistantCheckHasNoConnections(t *testing.T) {
+	f := ctlServer(t)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	f.api.Engine.Start(ctx)
+	ask := played{"request_credential", map[string]any{"type": "smtp", "reason": "to send the message"}}
+	f.playModel(t, "Mail", ask, played{"apply_patch", map[string]any{"summary": "Tell the team", "operations": []map[string]any{
+		{"op": "add_node", "id": "start", "type": "trigger.manual", "name": "Start"},
+		{"op": "add_node", "id": "mail", "type": "email.send", "name": "Tell the team", "params": map[string]any{"to": "team@example.com", "subject": "Hi", "text": "Hello"}},
+		link("start", "main", "mail")}}})
+	f.playModel(t, "Doubt", played{"ask_user", map[string]any{"questions": []any{map[string]any{"id": "when", "question": "When?", "type": "text"}}}})
+	file := filepath.Join(t.TempDir(), "mail.yaml")
+	if err := os.WriteFile(file, []byte("scenario: Mail\nask: Tell team@example.com\nexpect: {steps: [email.send], min_steps: 2}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := ctlCLI(t, "", "workflow", "assistant", "check", file, "--provider", "Mail"); err != nil {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if out, err := ctlCLI(t, "", "workflow", "assistant", "check", file, "--provider", "Doubt"); err == nil || !strings.Contains(out, "stopped to ask") {
+		t.Errorf("a question: %v\n%s", err, out)
+	}
+	f.nothingLeft(t)
+}
+
 // nothingLeft fails when a scenario left something behind.
 func (f *ctlFixture) nothingLeft(t *testing.T) {
 	t.Helper()

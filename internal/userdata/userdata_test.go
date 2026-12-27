@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestTablesAndRows(t *testing.T) {
@@ -98,6 +99,31 @@ func TestSlug(t *testing.T) {
 	for in, want := range map[string]string{"Cotações do dia": "cotacoes_do_dia", "2024 vendas": "t_2024_vendas", "  ": ""} {
 		if got := Slug(in); got != want {
 			t.Errorf("Slug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Conditions no row can meet at once are told from those that only found
+// nothing.
+func TestConditionsNoRowMeets(t *testing.T) {
+	f := func(col, op string, v any) Filter { return Filter{Column: col, Op: op, Value: v} }
+	noon := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	for name, c := range map[string]struct {
+		where []Filter
+		want  bool
+	}{
+		"a month that ends before it begins": {[]Filter{f("day", "gte", "2026-12-01T03:00:00Z"), f("day", "lte", "2026-11-30")}, true},
+		"moments":                            {[]Filter{f("day", "gt", noon), f("day", "lt", "2026-12-01T11:00:00Z")}, true},
+		"numbers":                            {[]Filter{f("n", "gte", 10), f("n", "gte", 2), f("n", "lt", "5"), f("n", "lt", 8.5)}, true},
+		"a month":                            {[]Filter{f("day", "gte", "2026-11-01"), f("day", "lt", "2026-12-01")}, false},
+		"a single value":                     {[]Filter{f("n", "gte", 10), f("n", "lte", 10)}, false},
+		"two columns":                        {[]Filter{f("a", "gte", 10), f("b", "lt", 5)}, false},
+		"words":                              {[]Filter{f("name", "gte", "m"), f("name", "lt", "c")}, false},
+		"equal to":                           {[]Filter{f("n", "eq", 10), f("n", "lt", 5)}, false},
+		"nothing":                            {nil, false},
+	} {
+		if got := Impossible(c.where); got != c.want {
+			t.Errorf("%s: %v", name, got)
 		}
 	}
 }

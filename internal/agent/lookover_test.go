@@ -181,7 +181,7 @@ func TestALookKnowsAboutConnections(t *testing.T) {
 					}
 				}
 			}()
-			told := converseWith(t, f, a, model, "Avise a equipe")
+			told := converseWith(t, f, a, model, "Avise a equipe (team@example.com)")
 			look := lastText(model.seen[len(model.seen)-1])
 			if closed {
 				if !strings.Contains(told["c"], "keep the step in the workflow without a connection") || !strings.Contains(look, "the person did not give one when asked") ||
@@ -194,6 +194,86 @@ func TestALookKnowsAboutConnections(t *testing.T) {
 				t.Errorf("look: %s", look)
 			}
 		})
+	}
+}
+
+// A read that found nothing ran without an error, and still may never find
+// anything: a month that ends before it begins. The turn is told.
+func TestALookSeesReadsThatFindNothing(t *testing.T) {
+	f := setup(t)
+	f.eng.Registry().Register(native.All()...)
+	ctx := context.Background()
+	if _, err := f.data.CreateTable(ctx, f.ws.ID, "sales", []userdata.Column{{Name: "day", Type: userdata.Date}, {Name: "value", Type: userdata.Number}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.data.Insert(ctx, f.ws.ID, "sales", []map[string]any{{"day": "2026-11-10", "value": 10}, {"day": "2026-11-20", "value": 5}}); err != nil {
+		t.Fatal(err)
+	}
+	period := func(id, op, from, to string) llm.Part {
+		read := map[string]any{"op": op, "id": "read", "params": map[string]any{"table": "sales", "operation": "sum", "column": "value", "filters": []any{
+			map[string]any{"column": "day", "op": "gte", "value": from}, map[string]any{"column": "day", "op": "lt", "value": to}}}}
+		if op == "update_node" {
+			return patch(id, read)
+		}
+		read["type"], read["name"] = "table.query", "Sum the month"
+		return patch(id, map[string]any{"op": "add_node", "id": "start", "type": "trigger.manual", "name": "Start"}, read, map[string]any{"op": "connect", "source": "start", "target": "read"})
+	}
+	run := func(id string) llm.Part { return call(id, "run_workflow", map[string]any{}) }
+	look := func(p llm.Part) string {
+		t.Helper()
+		model := &scripted{turns: []llm.Message{calls(p), calls(run("r")), say("Done."), say("OK")}}
+		a := agent.New(f.st, f.eng, model, f.bus, f.log)
+		a.SetUserData(f.data)
+		converseWith(t, f, a, model, "How much was sold last month?")
+		return lastText(model.seen[len(model.seen)-1])
+	}
+	if got := look(period("p1", "add_node", "2026-12-01", "2026-11-30")); !strings.Contains(got, `Not right yet:
+- "Sum the month" can find nothing as it is set: 0 of 2 rows: day ≥ 2026-12-01 and day < 2026-11-30: no row can be all of that. Correct its conditions, for any day it may run`) {
+		t.Errorf("a period that ends before it begins:\n%s", got)
+	}
+	if got := look(period("p2", "update_node", "2026-12-01", "2027-01-01")); !strings.Contains(got, `"Sum the month" found no row when it last ran by itself: 0 of 2 rows: day ≥ 2026-12-01 and day < 2027-01-01`) || strings.Contains(got, "Not right yet") {
+		t.Errorf("a period with nothing in it:\n%s", got)
+	}
+	if got := look(period("p3", "update_node", "2026-11-01", "2026-12-01")); strings.Contains(got, "rows") {
+		t.Errorf("a period with rows:\n%s", got)
+	}
+}
+
+// An address kept for examples is nobody's: a message to it goes nowhere, and
+// nobody hears of it. The person's own words, and what was there, stay.
+func TestAddressesMadeUpAreNamed(t *testing.T) {
+	const nobodys = "exemplo.com"
+	f := setup(t)
+	f.eng.Registry().Register(native.All()...)
+	mail := func(id, to string) map[string]any {
+		return map[string]any{"op": "add_node", "id": id, "type": "email.send", "name": "Tell " + id, "params": map[string]any{"to": to, "subject": "Hi"}}
+	}
+	model := &scripted{turns: []llm.Message{
+		calls(call("about", "get_node_type", map[string]any{"types": []any{"email.send", "http.request"}})),
+		calls(patch("p1", map[string]any{"op": "add_node", "id": "start", "type": "trigger.webhook", "name": "Asked", "params": map[string]any{"path": "ask"}},
+			mail("boss", "boss@"+nobodys), mail("team", "team@example.com"), mail("them", "{{ $json.body.email }}"),
+			map[string]any{"op": "add_node", "id": "get", "type": "http.request", "name": "Get the price", "params": map[string]any{"url": "https://api.your-company.com/v1/price"}},
+			map[string]any{"op": "add_node", "id": "code", "type": "core.code", "name": "Compare", "params": map[string]any{"code": "return items.filter(i => i.json.to !== 'nobody@example.org')"}})),
+	}}
+	told := converse(t, f, model, "Tell team@example.com, the boss and whoever asked")
+	if !strings.Contains(told["about"], "own address is a@example.test") {
+		t.Errorf("about e-mail: %s", told["about"])
+	}
+	for _, want := range []string{`\"Tell boss\" has the address boss@` + nobodys + `, which is an example and nobody's: use the person's own (a@example.test) and tell them so at the end`,
+		`\"Get the price\" has the address https://api.your-company.com, which is an example and nobody's: put the real one, or ask the person for it (ask_user)`} {
+		if !strings.Contains(told["p1"], want) {
+			t.Errorf("not said: %s\n%s", want, told["p1"])
+		}
+	}
+	for _, theirs := range []string{"address team@example.com", "address nobody@example.org"} {
+		if strings.Contains(told["p1"], theirs) {
+			t.Errorf("said of %q: %s", theirs, told["p1"])
+		}
+	}
+	// In another turn it is how the workflow was found.
+	model = &scripted{turns: []llm.Message{calls(patch("p2", map[string]any{"op": "update_node", "id": "boss", "name": "Tell the boss"}))}}
+	if told = converse(t, f, model, "Give it a better name"); strings.Contains(told["p2"], "exemplo.com, which is") {
+		t.Errorf("what was there: %s", told["p2"])
 	}
 }
 

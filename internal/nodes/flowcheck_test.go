@@ -86,6 +86,38 @@ func TestCheckFlowSeesPausesNobodyEnds(t *testing.T) {
 	}
 }
 
+// A webhook that answers by itself leaves nobody waiting: a pause holds
+// nothing back, and an answer step has no one to answer.
+func TestCheckFlowSeesAnswersToNobody(t *testing.T) {
+	hook := func(id string, respond any) domain.Node {
+		return step(id, "Order "+id, "trigger.webhook", map[string]any{"path": id, "respond": respond})
+	}
+	mail := step("mail", "Ask the manager", "email.send", map[string]any{"text": "Approve: {{ $execution.approvalUrl }}"})
+	ask := step("ask", "Approval", "core.approval", map[string]any{"message": "Buy?"})
+	answer := step("answer", "Answer", "core.respond", map[string]any{"text": "ok"})
+	if got := said(flow([]domain.Node{hook("a", "immediately"), mail, ask}, "a>mail", "mail>ask")); got != "" {
+		t.Errorf("a pause nobody waits at: %s", got)
+	}
+	for _, respond := range []string{"immediately", "lastNode"} {
+		want := `Answer answers nobody: "Order a" answers by itself (respond: ` + respond + `). Take that setting off`
+		if got := said(flow([]domain.Node{hook("a", respond), answer}, "a>answer")); !strings.HasPrefix(got, want) {
+			t.Errorf("respond %s: %q", respond, got)
+		}
+	}
+	off := hook("b", "immediately")
+	off.Disabled = true
+	for name, g := range map[string]domain.Graph{
+		"left on its own":      flow([]domain.Node{hook("a", "auto"), answer}, "a>answer"),
+		"not said":             flow([]domain.Node{hook("a", nil), answer}, "a>answer"),
+		"another waits for it": flow([]domain.Node{hook("a", "immediately"), hook("b", "respondNode"), answer}, "a>answer", "b>answer"),
+		"one that is off":      flow([]domain.Node{hook("a", "auto"), off, answer}, "a>answer", "b>answer"),
+	} {
+		if got := said(g); got != "" {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
 func TestCheckFlowSeesReadsOfMissingSteps(t *testing.T) {
 	steps := []domain.Node{
 		step("a", "Start", "trigger.manual", nil),

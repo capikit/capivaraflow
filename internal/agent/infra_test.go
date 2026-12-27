@@ -377,7 +377,8 @@ func TestObjectsOf(t *testing.T) {
 }
 
 // Infrastructure the assistant creates while building a workflow goes into
-// that workflow's project; without a workflow, into none.
+// that workflow's project; without one, into the project the turn made or named
+// last, and into none before that.
 func TestInfraUsesTheWorkflowsProject(t *testing.T) {
 	e := newInfraEnv(t)
 	f := &fakeInfra{outcomes: created}
@@ -394,6 +395,21 @@ func TestInfraUsesTheWorkflowsProject(t *testing.T) {
 	}
 	if f.project != "" {
 		t.Fatalf("no workflow: project %q", f.project)
+	}
+	for _, existed := range []bool{false, true} {
+		r.place = ""
+		if out, err := r.createProject(map[string]any{"name": "Garden"}); err != nil || (out.(map[string]any)["existed"] == true) != existed {
+			t.Fatalf("%v %v", out, err)
+		}
+		if _, err := r.applyInfra(map[string]any{"yaml": "kind: domain\nname: garden.example.com\nto: app/garden\n"}); err != nil {
+			t.Fatal(err)
+		}
+		if p, ok := r.findProject("Garden"); !ok || f.project != p.ID {
+			t.Fatalf("after making the project (there already: %v): %q", existed, f.project)
+		}
+	}
+	if _, err := r.projectID(map[string]any{"project": e.proj}); err != nil || r.flowProject() != e.proj {
+		t.Fatalf("the project named last: %q %v", r.flowProject(), err)
 	}
 }
 

@@ -1,7 +1,10 @@
 package agent
 
 import (
+	"encoding/json"
 	"fmt"
+	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -65,9 +68,50 @@ func (r *run) unfinished(g domain.Graph) []string {
 	for _, p := range nodes.CheckFlow(g) {
 		out = append(out, fmt.Sprintf("%q %s", p.Step, p.Message))
 	}
+	out = append(out, r.madeUp(g)...)
 	if st, err := r.tables(); err == nil {
 		if list, err := st.ListTables(r.ctx, r.wsID); err == nil {
 			out = append(out, tableTrouble(g, list)...)
+		}
+	}
+	return out
+}
+
+// exampleAddress matches an e-mail or web address nobody has: the domains kept
+// for examples, and those written in the place of one's own.
+var exampleAddress = regexp.MustCompile(`(?i)(?:https?://|[\w.+-]+@)(?:[\w-]+\.)*(?:example|exemplo|ejemplo|(?:your|seu|tu)-?(?:domain|dominio)|(?:your|sua|tu)-?(?:company|empresa))\.(?:com|org|net)\b(?:\.[a-z]{2}\b)?`)
+
+// madeUp finds addresses this turn put in the steps that are only examples: an
+// e-mail to one goes to nobody, and nobody hears of it. One the person wrote,
+// or that was there before, is theirs.
+func (r *run) madeUp(g domain.Graph) []string {
+	var out []string
+	said, before := "", ""
+	for _, n := range g.Nodes {
+		node, ok := r.a.eng.Registry().Get(n.Type)
+		if !ok || n.Disabled || node.Descriptor().Kind == nodes.KindTrigger {
+			continue
+		}
+		params := maps.Clone(n.Params)
+		for _, p := range node.Descriptor().Params {
+			if p.Type == nodes.TCode { // an address may be there only to be compared
+				delete(params, p.Name)
+			}
+		}
+		raw, _ := json.Marshal(params)
+		for _, address := range exampleAddress.FindAllString(string(raw), -1) {
+			if said == "" {
+				said = strings.Join(r.personSaid(), "\n") + "\n"
+				before = r.did.graphBefore(r.flow())
+			}
+			if strings.Contains(said, address) || strings.Contains(before, address) || slices.ContainsFunc(out, func(s string) bool { return strings.Contains(s, address) }) {
+				continue
+			}
+			what := "put the real one, or ask the person for it (ask_user)"
+			if strings.Contains(address, "@") && r.user.Email != "" {
+				what = fmt.Sprintf("use the person's own (%s) and tell them so at the end, or ask them who it goes to (ask_user)", r.user.Email)
+			}
+			out = append(out, fmt.Sprintf("%q has the address %s, which is an example and nobody's: %s", n.Name, address, what))
 		}
 	}
 	return out
