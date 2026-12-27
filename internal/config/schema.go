@@ -70,6 +70,7 @@ var Keys = []Key{
 	{Name: "backup.keep", Default: 7, Help: "backups kept; older ones are deleted after each new one (a new server's starting value, as backup.schedule)"},
 	{Name: "backup.dir", Default: "", Help: "folder for backups (empty: data_dir/backups); another disk is safer"},
 	{Name: "backup.volumes", Default: true, Help: "include the files of named volumes (applications' and jobs' data)"},
+	{Name: "backup.images", Default: true, Help: "include the images built on this server that a container or a job uses: no registry has them. Off makes smaller backups; after a restore on another server those images have to be built again"},
 
 	{Name: "tls.cert_file", Default: "", Help: "PEM certificate (full chain)"},
 	{Name: "tls.key_file", Default: "", Help: "PEM private key"},

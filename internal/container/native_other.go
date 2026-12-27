@@ -71,6 +71,12 @@ func (*VolumeRestorer) Unpack(string, io.Reader) error { return ErrUnsupported }
 // PackVolume is not available without the built-in engine.
 func (n *Native) PackVolume(context.Context, string, io.Writer) error { return ErrUnsupported }
 
+// PackLayer is not available without the built-in engine.
+func (n *Native) PackLayer(context.Context, string, io.Writer) error { return ErrUnsupported }
+
+// OpenImages needs the built-in engine.
+func OpenImages(string) (*oci.Store, error) { return nil, ErrUnsupported }
+
 // SetDefaultMemory does nothing outside Linux.
 func (*Native) SetDefaultMemory(int64) {}
 

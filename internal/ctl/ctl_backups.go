@@ -20,6 +20,7 @@ type backupInfo struct {
 		Database   string   `json:"database"`
 		Workspaces []string `json:"workspaces"`
 		Volumes    []string `json:"volumes"`
+		Images     []string `json:"images,omitempty"`
 	} `json:"manifest"`
 }
 
@@ -43,9 +44,10 @@ func backupsCmd() *cobra.Command {
 		Aliases: []string{"backup"},
 		Short:   "Backups of the whole server (administrators)",
 		Long: `Lists the server's backups: its database (SQLite), the workspaces' tables,
-named volumes, certificates and installed modules, in one .tar.gz each. They
-are made on a schedule (03:00 every day on a new server) and old ones are
-deleted by count and by age; change both with capi admin backup settings.
+named volumes, certificates, installed modules and the images built on it that
+a container or a job uses, in one .tar.gz each. They are made on a schedule
+(03:00 every day on a new server) and old ones are deleted by count and by age;
+change both with capi admin backup settings.
 
 Restoring needs the server stopped: download a backup, stop capivaraflow and run
 capi local restore FILE on the server (see capi local restore --help).`,

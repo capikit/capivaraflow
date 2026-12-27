@@ -211,7 +211,7 @@ or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
 | `capi local migrate`, `capi local migrate status` | apply the pending database migrations; list them |
 | `capi local user create\|invite\|password\|list\|disable\|enable\|admin` | accounts, straight in the database (the way back in when nobody can sign in) |
 | `capi local keygen`, `capi local rotate-master-key` | print a new master key; wrap every workspace's data key again under a new one (with the server stopped) |
-| `capi local restore FILE` | put a backup back, with the server stopped |
+| `capi local restore FILE` | put a backup back, with the server stopped: database, tables, volumes, certificates, modules and the images built on that server |
 | `capi local recover` | the recovery path: prints the installed and the latest release; `sudo capi local recover --install v0.1.29` installs one over this machine's binary while the server is down |
 
 ## Commands

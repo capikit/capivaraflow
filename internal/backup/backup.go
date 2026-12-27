@@ -1,12 +1,12 @@
 // Package backup makes and restores copies of a whole capivaraflow server: its
-// database, the users' own tables, named volumes, certificates and installed
-// modules, in one .tar.gz.
+// database, the users' own tables, named volumes, certificates, installed
+// modules and the images made on it, in one .tar.gz.
 //
 // It follows how k3s snapshots its datastore (etcd-snapshot: on a schedule,
 // the newest N kept, restored with the server stopped), reduced to what
-// capivaraflow keeps on disk. Images are left out: they are pulled or built again
-// from their definitions. The master key is never in a backup; a restore needs
-// the same key to open the vault.
+// capivaraflow keeps on disk. Images a registry has are left out: they are
+// pulled again. The master key is never in a backup; a restore needs the same
+// key to open the vault.
 package backup
 
 import (
@@ -30,6 +30,7 @@ import (
 	"github.com/robfig/cron/v3"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/oci"
 )
 
 // Format is the version of the archive layout.
@@ -47,6 +48,7 @@ type Manifest struct {
 	Driver     string   `json:"driver"`
 	Workspaces []string `json:"workspaces"` // users' data files included
 	Volumes    []string `json:"volumes"`
+	Images     []string `json:"images,omitempty"` // made on the server
 }
 
 // Info is a stored backup.
@@ -80,7 +82,8 @@ type Manager struct {
 	// to it). The engine reads as the containers' own users: a database
 	// keeps its files closed to everyone else, this server's user included.
 	PackVolume func(ctx context.Context, name string, w io.Writer) error
-	Driver     string // db.driver
+	Images     ImageSource // images made on this server; nil: left out
+	Driver     string      // db.driver
 	Version    string
 	Snap       Snapshotter
 	Log        *slog.Logger
@@ -224,6 +227,14 @@ func (m *Manager) create(ctx context.Context, trigger string) (Info, error) {
 		}
 	}
 
+	var images []oci.Copy
+	if m.Images != nil {
+		if images, err = m.Images.Made(ctx); err != nil {
+			return Info{}, fmt.Errorf("listing the images made here: %w", err)
+		}
+		man.Images = imageNames(images)
+	}
+
 	part := filepath.Join(m.Dir, "."+name+".partial")
 	f, err := os.OpenFile(part, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -260,6 +271,11 @@ func (m *Manager) create(ctx context.Context, trigger string) (Info, error) {
 				return err
 			}
 		}
+		if len(images) > 0 {
+			if err := m.addImages(ctx, tw, images); err != nil {
+				return err
+			}
+		}
 		if err := tw.Close(); err != nil {
 			return err
 		}
@@ -288,10 +304,19 @@ func (m *Manager) create(ctx context.Context, trigger string) (Info, error) {
 // addPacked copies a volume, as the engine archives it, into the backup
 // under volumes/NAME.
 func (m *Manager) addPacked(ctx context.Context, tw *tar.Writer, name string) error {
+	return relay(ctx, tw, func(w io.Writer) error { return m.PackVolume(ctx, name, w) }, func(hdr *tar.Header) {
+		// "./" is the volume's own folder.
+		hdr.Name = "volumes/" + name + "/" + strings.TrimPrefix(hdr.Name, "./")
+	})
+}
+
+// relay copies the entries of the archive pack writes into tw, each named
+// anew.
+func relay(ctx context.Context, tw *tar.Writer, pack func(io.Writer) error, rename func(*tar.Header)) error {
 	pr, pw := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		err := m.PackVolume(ctx, name, pw)
+		err := pack(pw)
 		pw.CloseWithError(err)
 		done <- err
 	}()
@@ -305,8 +330,7 @@ func (m *Manager) addPacked(ctx context.Context, tw *tar.Writer, name string) er
 			err = ctx.Err()
 		}
 		if err == nil {
-			// "./" is the volume's own folder.
-			hdr.Name = "volumes/" + name + "/" + strings.TrimPrefix(hdr.Name, "./")
+			rename(hdr)
 			if err = tw.WriteHeader(hdr); err == nil && hdr.Typeflag == tar.TypeReg {
 				_, err = io.Copy(tw, tr)
 			}

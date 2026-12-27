@@ -301,6 +301,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if nat, ok := ctrs.(*container.Native); ok {
 		backups.VolumesDir = filepath.Join(cfg.DataDir, "containers", "volumes")
 		backups.PackVolume = nat.PackVolume
+		if cfg.BackupImages && nat != nil {
+			backups.Images = madeImages{engine: nat, inUse: im.Workloads().ImagesInUse}
+		}
 	}
 	rooms := &room.Service{Store: st, Providers: mgr, Bus: bus, Log: log, Parallel: cfg.RoomParallel,
 		Tasks: room.AgentTasks{Agent: ag, Store: st}, Workflows: room.GraphSummary{Store: st, Registry: reg}}

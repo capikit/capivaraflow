@@ -24,6 +24,14 @@ import (
 // ErrNotFound means the image is not in the local store.
 var ErrNotFound = errors.New("image not found")
 
+// ErrNotBuilt means an image that is only ever built on the server is not
+// here, and no registry can give it.
+var ErrNotBuilt = errors.New("is built on the server, not pulled, and this server does not have it")
+
+// builtPrefix begins the names of the images built from definitions
+// (domain.ImagePrefix).
+const builtPrefix = "local/"
+
 // Image is an unpacked image ready to run.
 type Image struct {
 	ID      string      `json:"id"` // sha256 of the config
@@ -87,6 +95,9 @@ func NewStore(root string) (*Store, error) {
 	s.RemoveTree = removeAll
 	return s, nil
 }
+
+// Root is the store's folder.
+func (s *Store) Root() string { return s.root }
 
 // Progress reports pull steps to a node log.
 type Progress func(format string, args ...any)
@@ -165,6 +176,11 @@ func (s *Store) Pull(ctx context.Context, name string, auth Auth, progress Progr
 			return Image{}, fmt.Errorf("image %s: %w", ref.Short(), ErrNotYours)
 		}
 		return Image{}, fmt.Errorf("image %s was built on this server; it is not pulled", ref.Short())
+	}
+	// Nor is one that is missing asked of a public registry: whoever has that
+	// name there is somebody else.
+	if ref.Registry == dockerHub && strings.HasPrefix(ref.Repository, builtPrefix) {
+		return Image{}, fmt.Errorf("image %s %w", ref.Short(), ErrNotBuilt)
 	}
 	refs, err := s.refs()
 	if err != nil {

@@ -1245,8 +1245,19 @@ own (`Native.LimitsNote`) nothing can be frozen: the copy is made as things move
 log says so.
 Owners in the archive are the container's, and a restore gives them back
 (`container.VolumeRestorer`, a helper in the same namespace; where containers have a
-single user, files belong to it). Images are left out
-(they are pulled or built again) and so is the master key: secrets stay sealed by it.
+single user, files belong to it).
+The images built on the server that a container or a job uses go along, because no registry
+has them (`internal/backup/images.go`): each layer once, however many images share it, as the
+archive an image carries (`oci.PackDiff`, written by `Native.PackLayer` inside the same
+namespace), then the list of images with their names and the workspaces that may use each. A
+restore puts them in the store (`oci.Store.PutLayer`, `Receive`) with the ids they had; a
+layer that is there already is not written again, and an image of the same name gives it up
+(the names it had are kept with what the restore moves aside). All other images are left out:
+they are pulled again. So is an image that only a workflow's step uses. The layers of the base
+image go too, so a build of 260 MB adds about 130 MB to every backup; `backup.images: false`
+leaves images out. A container whose image is missing says so and names the build that makes
+it: an image under `local/` is never asked of a public registry (`oci.ErrNotBuilt`).
+The master key is never in a backup: secrets stay sealed by it.
 With Postgres or MySQL the manifest says `database: external` and that database is
 backed up with its own tools. Backups run in the background, one at a time, written to
 `.<name>.partial` and renamed when complete, on a schedule, in `backup.dir` (default `data_dir/backups`). The schedule

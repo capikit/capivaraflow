@@ -276,8 +276,8 @@ To solve:  capi container start db
 ```
 
 A cause is named only when the server can see it: a container it needs turned off, a full
-volume, no memory left, an image that does not exist, a port nobody listens on, a
-firewall that lets nobody in. Otherwise the last lines the program wrote are shown, and
+volume, no memory left, an image that does not exist or was never built on this server, a
+port nobody listens on, a firewall that lets nobody in. Otherwise the last lines the program wrote are shown, and
 no cause is guessed. The container's page shows the same with a button for what solves
 it, and the action `why` answers it to the API, MCP and the assistant (`internal/infra/why.go`).
 

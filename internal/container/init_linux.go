@@ -109,6 +109,8 @@ func InitMain(dir string) {
 				_, err := io.ReadFull(os.Stdin, make([]byte, 1)) // PackVolume's word
 				return err
 			})
+		case strings.HasPrefix(dir, helperLayer):
+			err = oci.PackDiff(strings.TrimPrefix(dir, helperLayer), os.Stdout)
 		case strings.HasPrefix(dir, helperMove):
 			src, dst, _ := strings.Cut(strings.TrimPrefix(dir, helperMove), "\n")
 			err = os.Rename(src, dst)

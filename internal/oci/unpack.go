@@ -460,12 +460,15 @@ func (u *unpacker) finish() error {
 	return nil
 }
 
+// paxXattr begins the archive records that hold extended attributes.
+const paxXattr = "SCHILY.xattr."
+
 // setXattrs restores the extended attributes a layer carries, where the
 // kernel lets us; overlayfs' own attributes are never taken from a layer,
 // and failures (no permission in a user namespace, no support) are ignored.
 func setXattrs(p string, hdr *tar.Header) {
 	for k, v := range hdr.PAXRecords {
-		name, ok := strings.CutPrefix(k, "SCHILY.xattr.")
+		name, ok := strings.CutPrefix(k, paxXattr)
 		if !ok || !xattrAllowed(name) {
 			continue
 		}

@@ -121,6 +121,7 @@ var Sayings = map[string]string{
 	"cause.memory.server": "it needed more memory than this server gives a container with no limit of its own",
 	"cause.image.missing": "there is no image {image} in its registry",
 	"cause.image.login":   "the registry refused the image {image}: it is private, or the login is wrong",
+	"cause.image.built":   "the image {image} was never built on this server, or was removed from it",
 	"cause.value":         "{text}",
 	"cause.port.other":    "the program listens on port {listens}, not on {port}",
 	"cause.port.others":   "the program listens on ports {listens}, not on {port}",
@@ -134,6 +135,8 @@ var Sayings = map[string]string{
 	"solve.volume": "give the volume more room, or delete files from it",
 	"solve.memory": "give it more memory",
 	"solve.image":  "choose an image that exists",
+	"solve.build":  "build the image {name} again",
+	"solve.built":  "build the image again, or choose one from a registry",
 	"solve.login":  "make a Container registry connection and choose it in the container (registry)",
 	"solve.port":   "tell the container the port its program listens on",
 	"solve.to":     "say where the domain leads",
@@ -523,6 +526,18 @@ func short(s string) string {
 	return s
 }
 
+// rebuild is how a missing image that was built on the server comes back: its
+// build runs again, or whoever made it by other means makes it again.
+func (m *Manager) rebuild(ctx context.Context, ws, container, image string) *Solve {
+	builds, _ := m.Store.ImageBuilds(ctx, ws)
+	for _, b := range builds {
+		if ref, err := oci.ParseReference(image); err == nil && ref.Short() == b.Tag() {
+			return &Solve{Said: say("solve.build", "name", b.Name), Command: "capi infra build run " + b.Name, Kind: "build", Name: b.Name, Action: "run"}
+		}
+	}
+	return &Solve{Said: say("solve.built"), Command: "capi container edit " + container + " --image IMAGE:VERSION", Kind: "container", Name: container}
+}
+
 // cause is what is behind a container that does not work, when the server
 // can see it, and what solves it.
 func (m *Manager) cause(ctx context.Context, ws string, o resource.Object, cs resource.ContainerSpec, st domain.ServiceStatus, port int,
@@ -540,6 +555,9 @@ func (m *Manager) cause(ctx context.Context, ws string, o resource.Object, cs re
 		}
 		return said("cause.memory", "mb", strconv.FormatInt(mb, 10)),
 			change("solve.memory", "container", o.Name, map[string]any{"memoryMb": mb * 2}, fmt.Sprintf("--memory-mb %d", mb*2))
+	}
+	if strings.Contains(problem, oci.ErrNotBuilt.Error()) {
+		return said("cause.image.built", "image", cs.Image), m.rebuild(ctx, ws, o.Name, cs.Image)
 	}
 	if strings.Contains(problem, oci.ErrUnauthorized.Error()) {
 		return said("cause.image.login", "image", cs.Image), &Solve{Said: say("solve.login"), Kind: "container", Name: o.Name}

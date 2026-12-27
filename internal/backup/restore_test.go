@@ -80,7 +80,7 @@ func TestRestoreDoesNotFollowLinksOut(t *testing.T) {
 			data := t.TempDir()
 			vols := filepath.Join(data, "containers", "volumes")
 			p := maliciousBackup(t, c.entries, map[string]string{c.entries[1].Name: "pwned"})
-			_, _, err := Restore(p, data, vols, nil)
+			_, _, err := Restore(p, data, vols, Tools{})
 			if _, serr := os.Stat(filepath.Join(outside, "x")); serr == nil {
 				t.Fatalf("the backup wrote outside its folders (restore error: %v)", err)
 			}
@@ -133,7 +133,7 @@ func TestRestoreVolumesThroughTools(t *testing.T) {
 	vols := filepath.Join(data, "volumes")
 	write(t, filepath.Join(vols, "v", "old"), "x")
 	f := &fakeTools{got: map[string][]string{}}
-	_, aside, err := Restore(p, data, vols, f)
+	_, aside, err := Restore(p, data, vols, Tools{Volumes: f})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestRestoreVolumesThroughTools(t *testing.T) {
 		t.Errorf("moved %v", f.moved)
 	}
 	f.fail = errors.New("no room")
-	if _, _, err := Restore(p, data, vols, f); err == nil || !strings.Contains(err.Error(), "no room") {
+	if _, _, err := Restore(p, data, vols, Tools{Volumes: f}); err == nil || !strings.Contains(err.Error(), "no room") {
 		t.Errorf("a failed volume: %v", err)
 	}
 
@@ -168,7 +168,7 @@ func TestRestoreLeavesOutWhatWasRemoved(t *testing.T) {
 	}, map[string]string{"volumes/v/log/2": "two", "volumes/v/tmp": "now a file"})
 	data := t.TempDir()
 	vols := filepath.Join(data, "volumes")
-	if _, _, err := Restore(p, data, vols, nil); err != nil {
+	if _, _, err := Restore(p, data, vols, Tools{}); err != nil {
 		t.Fatal(err)
 	}
 	left, err := os.ReadDir(filepath.Join(vols, "v", "log"))
@@ -191,7 +191,7 @@ func TestRestoreRefusesVolumeNames(t *testing.T) {
 	if err := os.WriteFile(p, buf.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := Restore(p, t.TempDir(), t.TempDir(), nil); err == nil || !strings.Contains(err.Error(), "unsafe volume name") {
+	if _, _, err := Restore(p, t.TempDir(), t.TempDir(), Tools{}); err == nil || !strings.Contains(err.Error(), "unsafe volume name") {
 		t.Errorf("got %v", err)
 	}
 }

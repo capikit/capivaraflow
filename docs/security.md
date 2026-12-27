@@ -138,7 +138,8 @@ with `manifests.dir: off`. Every change still goes through the API and is audite
 Backups (Settings > Server > Backups, `capi admin backup`) hold the database, where
 connections and AI keys are stored encrypted, but never the master key. A backup is
 useless for reading secrets without it, and restoring one needs the same key the server
-had when it was made. Backups are written 0600 in a 0700 folder; only instance
+had when it was made. The volumes' files and the images built on the server are in it as
+they are, so a backup is as private as they are. Backups are written 0600 in a 0700 folder; only instance
 administrators can list, make, download or delete them, and each action is audited
 (`instance.backup.*`). Keep a copy on another disk or machine (`backup.dir`), and keep
 the master key somewhere else. The offline restore (`capi local restore`) writes every

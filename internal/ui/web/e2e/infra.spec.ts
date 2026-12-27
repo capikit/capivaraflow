@@ -358,6 +358,40 @@ for (const mode of ['light', 'dark'] as const) {
 	});
 }
 
+for (const mode of ['light', 'dark']) {
+	test(`a container whose image was never built here offers to build it (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		const image = 'local/shop:latest';
+		await page.route('**/api/**/infra/container/shop', (r) => r.fulfill({ json: container('shop', 'failed', { image }) }));
+		await page.route('**/api/**/infra/container/shop/actions/why', (r) =>
+			r.fulfill({
+				json: {
+					kind: 'container',
+					name: 'shop',
+					works: false,
+					path: [{ what: 'copies', state: 'failed', code: 'copies', args: { name: 'shop', ready: '0', desired: '1' }, text: 'shop: 0 of 1' }],
+					reason: { code: 'reason.other', args: { text: `image ${image} is built on the server, not pulled, and this server does not have it` }, text: 'made up' },
+					cause: { code: 'cause.image.built', args: { image }, text: 'made up' },
+					solve: { code: 'solve.build', args: { name: 'shop' }, text: 'made up', command: 'capi infra build run shop', kind: 'build', name: 'shop', action: 'run' }
+				}
+			})
+		);
+		let built = false;
+		await page.route('**/api/**/infra/build/shop/actions/run', (r) => {
+			built = true;
+			return r.fulfill({ json: { message: 'build/shop started' } });
+		});
+		await page.goto('/infra/container/shop');
+		const trouble = page.getByTestId('trouble');
+		await expect(trouble).toContainText('the image local/shop:latest was never built on this server, or was removed from it', { ignoreCase: true });
+		await expect(trouble).toContainText('capi infra build run shop');
+		await noSidewaysScroll(page);
+		await shot(page, `never-built-${mode}`);
+		await trouble.getByRole('button', { name: 'build the image shop again' }).click();
+		await expect.poll(() => built).toBe(true);
+	});
+}
+
 test('what solves a container can be a field: its button saves it', async ({ page }) => {
 	let sent: unknown;
 	await page.route('**/api/**/infra/container/hog', (r) => {
