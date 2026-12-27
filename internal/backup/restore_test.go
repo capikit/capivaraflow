@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"capivaraflow/internal/container"
 )
 
 // maliciousBackup writes a backup whose entries are listed as given.
@@ -149,6 +151,29 @@ func TestRestoreVolumesThroughTools(t *testing.T) {
 	s := &volumeStream{}
 	if err := s.add(".", &tar.Header{Typeflag: tar.TypeDir}, nil); err != nil {
 		t.Errorf("the placeholder is left out: %v", err)
+	}
+}
+
+// What a program removed while its volume was copied is not there again.
+func TestRestoreLeavesOutWhatWasRemoved(t *testing.T) {
+	gone := func(name string) tar.Header {
+		return tar.Header{Name: name, Typeflag: tar.TypeFifo, PAXRecords: map[string]string{container.PackGone: "1"}}
+	}
+	p := maliciousBackup(t, []tar.Header{
+		{Name: "volumes/v/log/1", Typeflag: tar.TypeReg, Mode: 0o600},
+		{Name: "volumes/v/log/2", Typeflag: tar.TypeReg, Mode: 0o600},
+		{Name: "volumes/v/tmp/x/y", Typeflag: tar.TypeReg, Mode: 0o600},
+		gone("volumes/v/log/1"), gone("volumes/v/tmp"), gone("volumes/v/never"),
+		{Name: "volumes/v/tmp", Typeflag: tar.TypeReg, Mode: 0o600}, // a file where the folder was
+	}, map[string]string{"volumes/v/log/2": "two", "volumes/v/tmp": "now a file"})
+	data := t.TempDir()
+	vols := filepath.Join(data, "volumes")
+	if _, _, err := Restore(p, data, vols, nil); err != nil {
+		t.Fatal(err)
+	}
+	left, err := os.ReadDir(filepath.Join(vols, "v", "log"))
+	if err != nil || len(left) != 1 || read(t, filepath.Join(vols, "v", "log", "2")) != "two" || read(t, filepath.Join(vols, "v", "tmp")) != "now a file" {
+		t.Errorf("left: %v %v", left, err)
 	}
 }
 

@@ -2,7 +2,10 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
+	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -106,5 +109,39 @@ func TestLegacyHealthIsReadiness(t *testing.T) {
 		if err := s.Normalize(); err == nil {
 			t.Errorf("%+v should be invalid", bad)
 		}
+	}
+}
+
+// heldEngine has a container that never answers, which a backup holds for the
+// first checks.
+type heldEngine struct {
+	container.Engine
+	held atomic.Int32
+}
+
+func (e *heldEngine) Dial(context.Context, string, int) (net.Conn, error) {
+	return nil, errors.New("no answer")
+}
+
+func (e *heldEngine) HeldSince(string, time.Time) bool { return e.held.Add(-1) >= 0 }
+
+// A check that failed because the container stood still for a backup is made
+// again and does not count: only what comes after it does.
+func TestCheckOfAHeldContainer(t *testing.T) {
+	eng := &heldEngine{}
+	eng.held.Store(2)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	reports := 0
+	(&Orchestrator{eng: eng}).probe(ctx, domain.Service{Name: "db"}, "id", time.Now(), &domain.Probe{Type: "tcp", Port: 5432}, nil,
+		func(ok bool, fails int, msg string) bool {
+			reports++
+			if ok || fails != 1 || msg == "" || eng.held.Load() != -1 {
+				t.Errorf("reported %v, %d in a row, %q, after %d", ok, fails, msg, eng.held.Load())
+			}
+			return true
+		})
+	if reports != 1 {
+		t.Errorf("%d reports", reports)
 	}
 }
