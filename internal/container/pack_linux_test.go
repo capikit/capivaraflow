@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -200,10 +201,13 @@ func TestPackVolumeInUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitReady(t, n, info.ID)
-	number := func(name string, from io.Reader) (v int) {
+	number := func(name string, from io.Reader) int {
 		t.Helper()
 		b, _ := io.ReadAll(from)
-		if _, err := fmt.Sscan(string(b), &v); err != nil {
+		// Not Sscan: with zeros before it, it reads a number in base 8, up to
+		// the first 8 or 9.
+		v, err := strconv.Atoi(string(b))
+		if err != nil {
 			t.Fatalf("%s: %q", name, b)
 		}
 		return v
@@ -236,6 +240,17 @@ func TestPackVolumeInUse(t *testing.T) {
 			}
 		}
 	}
+	// writes tells whether the program writes, however busy this machine is.
+	writes := func() bool {
+		t.Helper()
+		before := now()
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			if now() != before {
+				return true
+			}
+		}
+		return false
+	}
 	began := time.Now()
 	for range 3 {
 		if a, z := pack(); a != z && a != z+1 {
@@ -244,9 +259,7 @@ func TestPackVolumeInUse(t *testing.T) {
 		if got, _ := n.Inspect(ctx, info.ID); got.State != "running" {
 			t.Errorf("after the copy it is %s", got.State)
 		}
-		before := now()
-		time.Sleep(50 * time.Millisecond)
-		if now() == before {
+		if !writes() {
 			t.Error("the program did not go on")
 		}
 	}
@@ -264,10 +277,9 @@ func TestPackVolumeInUse(t *testing.T) {
 	}
 	goesOn := func(when string) {
 		t.Helper()
-		before := now()
-		time.Sleep(50 * time.Millisecond)
-		if got, _ := n.Inspect(ctx, info.ID); got.State != "running" || now() == before {
-			t.Errorf("%s it is %s, and wrote nothing", when, got.State)
+		wrote := writes()
+		if got, _ := n.Inspect(ctx, info.ID); got.State != "running" || !wrote {
+			t.Errorf("%s it is %s, and wrote: %v", when, got.State, wrote)
 		}
 	}
 	if err := n.Pause(ctx, info.ID); err != nil {
