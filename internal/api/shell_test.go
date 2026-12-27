@@ -117,9 +117,6 @@ func TestContainerTerminal(t *testing.T) {
 // said to end, what it writes apart from its errors, byte by byte. When the
 // caller leaves, even without a word, the command is stopped.
 func TestJoinedCommand(t *testing.T) {
-	old := pingEvery
-	pingEvery = 50 * time.Millisecond
-	t.Cleanup(func() { pingEvery = old })
 	f := ctlServer(t)
 	eng := &shellEngine{ws: f.ws, spec: make(chan container.ExecSpec, 1)}
 	f.api.Containers = eng

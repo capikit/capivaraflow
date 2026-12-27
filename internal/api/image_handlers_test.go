@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -25,6 +26,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == container.InitArg {
 		container.InitMain(os.Args[2])
 	}
+	// Here, not in the test that needs it: a connection an earlier test left
+	// may still read it.
+	pingEvery = 50 * time.Millisecond
 	os.Exit(m.Run())
 }
 
