@@ -896,10 +896,11 @@ func execCmd2(k resource.Kind, cmd *cobra.Command) *cobra.Command {
 	cmd.Use = "exec NAME -- COMMAND [ARGS...]"
 	cmd.Args = cobra.MinimumNArgs(2)
 	cmd.Long = `Runs a command in the container (its first ready copy, or --copy) and
-prints what it writes; capi ends with the command's exit code. Input piped to
-capi goes to the command as it comes, and both ways byte by byte, whatever the
-size: a database's dump goes out with "> file" and back in with "< file". With -it the command gets a terminal joined to
-this one (the same as capi ` + k.Name + ` shell NAME -- COMMAND).`
+prints what it writes; capi ends with the command's exit code. What is piped in
+goes to the command as it comes, and both ways byte by byte, whatever the size:
+a database's dump goes out with "> file" and back in with "< file". With -it the
+command gets a terminal joined to this one (the same as
+capi ` + k.Name + ` shell NAME -- COMMAND).`
 	cmd.Example = fmt.Sprintf("  %s exec api -- ls -la /app\n  echo 'select 1' | %s exec db -- psql -U postgres\n  %s exec db -- pg_dump -U postgres -Fc shop > shop.dump\n  %s exec -it api -- sh", resource.Command(k.Name), resource.Command(k.Name), resource.Command(k.Name), resource.Command(k.Name))
 	cmd.Flags().StringVar(&which, "copy", "", "in this copy")
 	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as")
