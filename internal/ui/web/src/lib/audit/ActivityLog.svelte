@@ -122,6 +122,8 @@
 		if (d.summary) out.push(String(d.summary));
 		if (d.message) out.push(String(d.message));
 		if (d.node && e.actor === 'workflow') out.push(t('step {name}', { name: d.node }));
+		// A step that did what a person may do by hand says whose place it took.
+		if (e.via === 'workflow' && e.userName) out.push(t('audit.as', { name: e.userName }));
 		if (Array.isArray(d.answers))
 			out.push(
 				`${t('ask.answers')}: ${d.answers.map((a) => `${a.step} (${t('ask.answers.' + a.answer)})`).join(', ')}`

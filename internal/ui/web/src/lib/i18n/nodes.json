@@ -3759,6 +3759,46 @@
     "Baixa, lista ou remove imagens de um Docker host.",
     "Descarga, lista o elimina imágenes de un Docker host."
   ],
+  "Apply files": [
+    "Aplicar arquivos",
+    "Aplicar archivos"
+  ],
+  "Makes the workspace as the YAML files of a folder say: creates or changes the containers, domains, jobs, tables, workflows and apps they describe. What is already as its file says is left alone, and a file that goes away deletes nothing.": [
+    "Deixa o workspace como dizem os arquivos YAML de uma pasta: cria ou altera os contêineres, domínios, jobs, tabelas, fluxos e apps que eles descrevem. O que já está como o arquivo diz não é tocado, e um arquivo que some não apaga nada.",
+    "Deja el espacio como dicen los archivos YAML de una carpeta: crea o cambia los contenedores, dominios, jobs, tablas, flujos y apps que describen. Lo que ya está como dice su archivo no se toca, y un archivo que desaparece no elimina nada."
+  ],
+  "Where the files are: the one the step Get the code writes to.": [
+    "Onde estão os arquivos: o mesmo em que o passo Baixar o código grava.",
+    "Donde están los archivos: el mismo en el que escribe el paso Obtener el código."
+  ],
+  "Folder or file": [
+    "Pasta ou arquivo",
+    "Carpeta o archivo"
+  ],
+  "In the volume. Of a folder, the .yaml and .yml files directly in it.": [
+    "Dentro do volume. De uma pasta, contam os arquivos .yaml e .yml que estão direto nela.",
+    "Dentro del volumen. De una carpeta, cuentan los archivos .yaml y .yml que están directamente en ella."
+  ],
+  "Secrets the files may use": [
+    "Secrets que os arquivos podem usar",
+    "Secrets que los archivos pueden usar"
+  ],
+  "Whoever changes the repository decides what the files say, so a file that gives a program a secret not named here is refused. It counts when an owner or admin publishes the workflow.": [
+    "Quem muda o repositório decide o que os arquivos dizem. Por isso, um arquivo que dá a um programa um secret que não está nesta lista é recusado. A lista vale quando um dono ou administrador publica o fluxo.",
+    "Quien cambia el repositorio decide lo que dicen los archivos. Por eso se rechaza un archivo que da a un programa un secret que no está en esta lista. La lista vale cuando un propietario o administrador publica el flujo."
+  ],
+  "The step ends when every container that changed is ready, and fails with the reason when a new version is refused.": [
+    "O passo termina quando cada contêiner que mudou está pronto, e falha com o motivo quando uma versão nova é recusada.",
+    "El paso termina cuando cada contenedor que cambió está listo, y falla con el motivo cuando una versión nueva es rechazada."
+  ],
+  "Only say what would change": [
+    "Só dizer o que mudaria",
+    "Solo decir qué cambiaría"
+  ],
+  "Nothing is created or changed.": [
+    "Nada é criado nem alterado.",
+    "No se crea ni se cambia nada."
+  ],
   "Infrastructure action": [
     "Ação de infraestrutura",
     "Acción de infraestructura"

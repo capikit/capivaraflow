@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { expect, test } from 'bun:test';
-import { declared } from './declared';
+import { declared, declaredKind } from './declared';
 
 test('a step card says what the step declares', () => {
 	expect(declared('name: db\ntemplate: postgres')).toEqual(['db', 'postgres']);
@@ -16,4 +16,15 @@ test('a step card says what the step declares', () => {
 
 test('nothing to say yet', () => {
 	for (const y of [undefined, '', 'name: [', 'image: a', 'text']) expect(declared(y)).toEqual([]);
+});
+
+test('which steps declare a resource', () => {
+	expect(['infra.container', 'infra.domain', 'infra.action', 'infra.apply', 'image.build', undefined].map(declaredKind)).toEqual([
+		'container',
+		'domain',
+		'',
+		'',
+		'',
+		''
+	]);
 });

@@ -6,6 +6,7 @@ import { session, wsPath } from '#lib/session.svelte.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import { autosave } from '#lib/autosave.svelte.js';
 import { Chat } from '#lib/assistant/chat.svelte.js';
+import { declaredKind } from '#lib/infra/declared.js';
 import type { Outcome } from '#lib/infra/kinds.js';
 import type {
 	Execution, ExecStatus, Graph, GraphNode, GraphNote, NodeRun, Workflow
@@ -484,7 +485,7 @@ export class Editor {
 		await this.save();
 		if (this.unsaved) return;
 		// Published before: a step taken out since may have declared something.
-		const declares = (n: { type: string; disabled?: boolean }) => !n.disabled && n.type !== 'infra.action' && /^(infra|run)\./.test(n.type);
+		const declares = (n: { type: string; disabled?: boolean }) => !n.disabled && (n.type.startsWith('run.') || !!declaredKind(n.type));
 		if (this.wf?.publishedVersionId || this.graph.nodes.some(declares)) {
 			try {
 				const plan = await api.post<{ results: Outcome[] }>(this.path('/infra/plan'), {});

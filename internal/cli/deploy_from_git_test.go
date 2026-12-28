@@ -69,7 +69,7 @@ func (h *gitHost) push(m *machine, ws, commit string, files map[string]string) m
 		"full_name": "harbor/shop", "html_url": h.URL + "/harbor/shop", "clone_url": h.URL + "/harbor/shop.git"}})
 	mac := hmac.New(sha256.New, []byte("made-up-secret"))
 	mac.Write(body)
-	req, _ := http.NewRequest("POST", "http://127.0.0.1:"+m.port+"/webhook/shop", bytes.NewReader(body))
+	req, _ := http.NewRequest("POST", "http://127.0.0.1:"+m.port+"/webhook/shop-code", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-GitHub-Event", "push")
 	req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
@@ -115,53 +115,39 @@ func whatHappened(run map[string]any) string {
 	return fmt.Sprintf("%s %s\n%s", str(run, "status"), str(run, "error"), b)
 }
 
-// deployFile is the workflow that puts a repository on the air: a push to
-// main gets the code, and the steps in between apply what its files say and
-// build the image.
-const deployFile = `workflow: Deploy the shop
+// The workflow that puts a repository on the air, as the guide writes it and
+// with what a person fills in: a push to main gets the code, applies what its
+// files say, builds the image and restarts the container.
+const (
+	getCode = `workflow: Update the shop
 steps:
   - name: When the code changes
     type: trigger.git
-    with:
-      provider: github
-      path: shop
-      secret: made-up-secret
-      branches: main
+    with: {provider: github, path: shop-code, branches: main, secret: made-up-secret}
   - name: Get the code
     type: git.fetch
     connection: GitHub
-    with:
-      provider: github
-      volume: shop-code
-%s  - name: Restart
-    type: infra.action
-    with:
-      kind: container
-      name: shop
-      action: restart
+    with: {volume: shop-code, provider: github}
 `
-
-const applyFolder = `  - name: Apply files
+	// The build's own file first, so that the image is of this push before
+	// the container is told to be what this push says.
+	applyBuild = `  - name: How the image is made
     type: infra.apply
-    with:
-      volume: shop-code
-      folder: src/deploy
+    with: {volume: shop-code, folder: src/deploy/build.yaml}
 `
-
-const buildStep = `  - name: Build image
+	buildImage = `  - name: Build image
     type: image.build
-    with:
-      image: shop
+    with: {image: shop}
 `
-
-// The build's own file first, so that the image is of this push before the
-// container is told to be what this push says.
-const buildFirst = `  - name: Apply the build
+	applyFolder = `  - name: What the repository says
     type: infra.apply
-    with:
-      volume: shop-code
-      folder: src/deploy/build.yaml
+    with: {volume: shop-code, folder: src/deploy}
 `
+	restart = `  - name: Put it to work
+    type: infra.action
+    with: {kind: container, name: shop, action: restart}
+`
+)
 
 // shopCode is a commit: a program that serves, with a greeting in its
 // image, and the files that say what runs. Its health check asks for a file
@@ -177,7 +163,7 @@ context: {volume: shop-code, path: src, dockerfile: Dockerfile}
 `,
 		"deploy/shop.yaml": `kind: container
 name: shop
-image: local/shop:latest
+image: local/shop
 port: 8080
 progressDeadlineSec: 5
 stopTimeoutSec: 1
@@ -214,10 +200,10 @@ func TestDeployFromGit(t *testing.T) {
 	t.Setenv("CAPIVARAFLOW_TOKEN", str(m.call("POST", "/api-keys", map[string]any{"name": "laptop"}), "token"))
 	t.Setenv("CAPIVARAFLOW_WORKSPACE", ws)
 
-	publish := func(steps string) {
+	publish := func(steps ...string) {
 		t.Helper()
 		file := filepath.Join(t.TempDir(), "deploy.yaml")
-		if err := os.WriteFile(file, []byte(fmt.Sprintf(deployFile, steps)), 0o600); err != nil {
+		if err := os.WriteFile(file, []byte(strings.Join(steps, "")), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := capi(context.Background(), "apply", "-f", file, "--publish"); err != nil {
@@ -250,27 +236,27 @@ func TestDeployFromGit(t *testing.T) {
 	}
 
 	const all = "build/shop %[1]s, container/shop %[2]s, domain/shop.example.com %[1]s"
-	publish(buildFirst + buildStep + applyFolder)
+	publish(getCode, applyBuild, buildImage, applyFolder, restart)
 	got := deployed(host.push(m, ws, "c1", shopCode("one", "first", "one.txt")), "one", "first")
-	if a, b := did(got["Apply the build"]), did(got["Apply files"]); a != "build/shop created" || b != "build/shop unchanged, container/shop created, domain/shop.example.com created" {
+	if a, b := did(got["How the image is made"]), did(got["What the repository says"]); a != "build/shop created" || b != "build/shop unchanged, container/shop created, domain/shop.example.com created" {
 		t.Errorf("the first push: %s; %s", a, b)
 	}
 	// Three things applied lead to one restart.
-	if r := got["Restart"]; len(r) != 1 || r[0]["state"] != "ready" {
+	if r := got["Put it to work"]; len(r) != 1 || r[0]["state"] != "ready" {
 		t.Errorf("after the files: %v", r)
 	}
 
 	// The program and its definition, which the image before could not run.
 	got = deployed(host.push(m, ws, "c2", shopCode("two", "second", "two.txt")), "two", "second")
-	if d := did(got["Apply files"]); d != fmt.Sprintf(all, "unchanged", "updated") {
+	if d := did(got["What the repository says"]); d != fmt.Sprintf(all, "unchanged", "updated") {
 		t.Errorf("a push that changes the program and its definition: %s", d)
 	}
-	if it := got["Apply files"][1]; !strings.Contains(fmt.Sprint(it["detail"]), "~ env.GREETING: \"first\" -> \"second\"") || it["state"] != "ready" || it["file"] != "shop.yaml" {
+	if it := got["What the repository says"][1]; !strings.Contains(fmt.Sprint(it["detail"]), "~ env.GREETING: \"first\" -> \"second\"") || it["state"] != "ready" || it["file"] != "shop.yaml" {
 		t.Errorf("what it says of the container: %v", it)
 	}
 
 	got = deployed(host.push(m, ws, "c3", shopCode("two", "second", "two.txt")), "two", "second")
-	if d := did(got["Apply files"]); d != fmt.Sprintf(all, "unchanged", "unchanged") {
+	if d := did(got["What the repository says"]); d != fmt.Sprintf(all, "unchanged", "unchanged") {
 		t.Errorf("a push that changes nothing: %s", d)
 	}
 
@@ -281,7 +267,7 @@ func TestDeployFromGit(t *testing.T) {
 		e := e.(map[string]any)
 		changes = append(changes, fmt.Sprintf("%v %v for %v: %v", e["actor"], e["details"].(map[string]any)["node"], e["userName"], e["targetName"]))
 	}
-	if strings.Join(changes, ", ") != "workflow Apply files for Ana Lima: shop" {
+	if strings.Join(changes, ", ") != "workflow What the repository says for Ana Lima: shop" {
 		t.Errorf("the activity: %q", changes)
 	}
 
@@ -299,10 +285,10 @@ func TestDeployFromGit(t *testing.T) {
 	for _, ref := range []string{"domain/shop.example.com", "container/shop", "build/shop"} {
 		m.call("DELETE", "/workspaces/"+ws+"/infra/"+ref, nil)
 	}
-	publish(applyFolder + buildStep)
+	publish(getCode, applyFolder, buildImage, restart)
 	got = deployed(host.push(m, ws, "c5", shopCode("five", "fifth", "five.txt")), "five", "fifth")
-	if d := did(got["Apply files"]); d != fmt.Sprintf(all, "created", "created") || len(got["Build image"]) != 1 || len(got["Restart"]) != 1 {
-		t.Errorf("the first push, applied before the build: %s; %v; %v", d, got["Build image"], got["Restart"])
+	if d := did(got["What the repository says"]); d != fmt.Sprintf(all, "created", "created") || len(got["Build image"]) != 1 || len(got["Put it to work"]) != 1 {
+		t.Errorf("the first push, applied before the build: %s; %v; %v", d, got["Build image"], got["Put it to work"])
 	}
 	// Then a definition that needs the code of its own push stops there: the
 	// version before stays, and the step says what to do.

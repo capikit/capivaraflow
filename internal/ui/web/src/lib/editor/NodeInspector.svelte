@@ -42,6 +42,7 @@
 	import DataView from './DataView.svelte';
 	import CredentialForm from './CredentialForm.svelte';
 	import StepResourceDialog from '#lib/infra/StepResourceDialog.svelte';
+	import { declaredKind } from '#lib/infra/declared.js';
 
 	// A docked inspector: configuration on top, the data flowing through the
 	// node underneath, so input fields can be dragged straight into parameters.
@@ -70,7 +71,7 @@
 	let opens = $state<{ name: string; type: string }[]>([]);
 	let newCred = $state(false);
 	// A step that declares infrastructure is filled in with its form.
-	const declares = $derived(n?.type.startsWith('infra.') && n.type !== 'infra.action' ? n.type.slice('infra.'.length) : '');
+	const declares = $derived(declaredKind(n?.type));
 	let formOpen = $state(false);
 	// Closed at each step, so the panel starts with what matters.
 	let advancedOpen = $state(false);
