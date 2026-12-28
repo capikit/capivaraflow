@@ -748,8 +748,8 @@
     "Descargar la imagen"
   ],
   "Downloads a repository's files at a commit, branch or tag into a folder of a volume, for an image build or a job to use.": [
-    "Baixa os arquivos de um repositório em um commit, branch ou tag para uma pasta de um volume, para uma construção de imagem ou uma tarefa usar.",
-    "Descarga los archivos de un repositorio en un commit, rama o etiqueta a una carpeta de un volumen, para que una construcción de imagen o una tarea los use."
+    "Baixa os arquivos de um repositório em um commit, branch ou tag para uma pasta de um volume, para uma construção de imagem ou um job usar.",
+    "Descarga los archivos de un repositorio en un commit, rama o etiqueta a una carpeta de un volumen, para que una construcción de imagen o un job los use."
   ],
   "Downloads, lists and removes the images capivaraflow's containers run from.": [
     "Baixa, lista e remove as imagens usadas pelos contêineres do capivaraflow.",

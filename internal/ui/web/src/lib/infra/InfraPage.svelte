@@ -44,7 +44,7 @@
 
 	let dialog = $state<{ open: boolean; resource: Resource | null }>({ open: false, resource: null });
 	let action = $state<{ open: boolean; resource: Resource | null; action: KindAction | null }>({ open: false, resource: null, action: null });
-	let logs = $state({ open: false, title: '', path: '', plain: false });
+	let logs = $state({ open: false, title: '', path: '', plain: false, job: '' });
 	let shell = $state({ open: false, title: '', path: '' });
 	let files = $state({ open: false, volume: '' });
 
@@ -138,7 +138,7 @@
 						{containers}
 						{usage}
 						reload={load}
-						onlogs={(title, path) => (logs = { open: true, title, path, plain: false })}
+						onlogs={(title, path) => (logs = { open: true, title, path, plain: false, job: '' })}
 						onshell={(title, id) => (shell = { open: true, title, path: `/containers/${encodeURIComponent(id)}/shell` })}
 					/>
 				{:else if current}
@@ -150,7 +150,7 @@
 							oncreate={() => (dialog = { open: true, resource: null })}
 							onedit={(r) => (dialog = { open: true, resource: r })}
 							onaction={(r, a) => (action = { open: true, resource: r, action: a })}
-							onlogs={(r) => (logs = { open: true, title: open(r), path: kindPath(current.name, r.name) + '/logs', plain: true })}
+							onlogs={(r) => (logs = { open: true, title: open(r), path: kindPath(current.name, r.name) + '/logs', plain: true, job: current.name === 'job' ? r.name : '' })}
 							onshell={(r) => (shell = { open: true, title: open(r), path: kindPath(current.name, r.name) + '/shell' })}
 							onfiles={(r) => (files = { open: true, volume: r.name })}
 						/>
@@ -167,6 +167,6 @@
 		<ActionDialog bind:open={action.open} kind={current} action={action.action} resource={action.resource} done={load} />
 	{/if}
 {/if}
-<LogsDialog bind:open={logs.open} title={logs.title} path={logs.path} plain={logs.plain} />
+<LogsDialog bind:open={logs.open} title={logs.title} path={logs.path} plain={logs.plain} job={logs.job} />
 <TerminalDialog bind:open={shell.open} title={shell.title} path={shell.path} />
 <VolumeFilesDialog bind:open={files.open} volume={files.volume} changed={load} />

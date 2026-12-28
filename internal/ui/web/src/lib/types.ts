@@ -259,7 +259,7 @@ export interface ContainerInfo {
 	labels?: Record<string, string>; ports?: { host: number; container: number; hostIp?: string }[]; network?: string; ip?: string;
 	engine: string; limited: boolean; note?: string;
 }
-export interface ContainerLog { time: string; stream: string; text: string }
+export interface ContainerLog { time?: string; stream?: string; text: string; /** The copy that wrote it, when a container has several. */ copy?: string }
 export interface ImageInfo { id: string; tags: string[]; sizeMb: number; created: string; lastUsed?: string; inUse?: boolean }
 /** What a running container uses now (GET /infra/usage); cpuPercent 100 is one core. */
 export interface ContainerUsage {

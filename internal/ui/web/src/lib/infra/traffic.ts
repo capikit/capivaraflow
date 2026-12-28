@@ -15,6 +15,14 @@ export interface Access {
 	service?: string;
 }
 
+/** What a firewall did since the server started (its status.details). */
+export interface FirewallStats {
+	passed: number;
+	refused: number;
+	wouldRefuse: number;
+	last?: { at: string; route: string; address: string; why: string; observed?: boolean }[];
+}
+
 export interface Usage {
 	route: string;
 	requests: number;

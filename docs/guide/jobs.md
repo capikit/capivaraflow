@@ -35,7 +35,8 @@ timeoutSec: 1800
 
 1. Save it as `copy.yaml` and run `capi apply -f copy.yaml`.
 2. Do not wait for the night: run `capi job run shop-db-copy`. The first run also downloads the image.
-3. Run `capi job logs shop-db-copy`. When the run has ended, it shows the list of copies and `status: success`.
+3. Run `capi job logs shop-db-copy -f`. It shows what the run writes until it ends, which here is the list of copies.
+4. Run `capi job runs shop-db-copy`. The run says `status: success`.
 
 On the screen, open **Infrastructure** → **Jobs** and choose New job. The image and the schedule are in **General**, the command and the variables in **Run**, the volume in **Storage**.
 
@@ -101,15 +102,16 @@ A job that fails tells nobody by itself. To receive a message, leave `schedule` 
 |---|---|---|
 | Run it now | `capi job run shop-db-copy` | **Actions** → **Run now** |
 | Read what the last run wrote | `capi job logs shop-db-copy` | **Logs** |
+| Watch a run that is still going | `capi job logs shop-db-copy -f` | **Logs** |
 | List its runs | `capi job runs shop-db-copy` | **Actions** → **Runs** |
-| Read an older run | `capi job logs shop-db-copy --run 01a2bc64` | **Actions** → **Runs** |
-| Stop what is running | `capi job stop shop-db-copy` | **Actions**, while it runs |
+| Read an older run | `capi job logs shop-db-copy --run 01a2bc64` | **Logs**, and choose the run at the top |
+| Stop what is running | `capi job stop shop-db-copy` | **Actions** → **Stop the run** |
 | Hold the schedule | `capi job edit shop-db-copy --paused` | **Edit** → **Paused** |
 | Delete it, with its history | `capi job delete shop-db-copy` | **Actions** → **Delete** |
 
 `--run` takes the `id` that `capi job runs` shows, or its first characters.
 
-What a run writes is kept when it ends: the last 2,000 lines, up to 64 KB. To watch one that is still going, open **Running now** and choose **Logs** in its line.
+What a run writes is kept when it ends: the last 2,000 lines, up to 64 KB.
 
 ## When a run fails
 

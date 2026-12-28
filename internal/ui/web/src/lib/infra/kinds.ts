@@ -14,6 +14,8 @@ export interface KindField {
 	writeOnly?: boolean;
 	/** The field this one takes the place of: writing one empties the other. */
 	instead?: string;
+	/** What the field left out stands for, when that is not nothing. */
+	default?: unknown;
 }
 
 export interface KindAction {
