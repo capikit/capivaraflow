@@ -31,9 +31,9 @@
     "Todas",
     "Todas"
   ],
-  "also those kept for later": [
-    "também as guardadas para depois",
-    "también las guardadas para después"
+  "every image nothing uses, now, however empty the disk is": [
+    "todas as imagens que nada usa, agora, por mais vazio que o disco esteja",
+    "todas las imágenes que nada usa, ahora, por muy vacío que esté el disco"
   ],
   "an image kept on the server; creating one pulls it (the name is what to pull: nginx:1.27-alpine)": [
     "uma imagem guardada no servidor; criar uma a baixa (o nome é o que baixar: nginx:1.27-alpine)",
@@ -307,9 +307,9 @@
     "abrir um terminal nele",
     "abrir una terminal en él"
   ],
-  "or capivaraflow's YAML recipe": [
-    "ou a receita YAML do capivaraflow",
-    "o la receta YAML de capivaraflow"
+  "or capivaraflow's YAML recipe, which says what the image needs": [
+    "ou a receita YAML do capivaraflow, que diz do que a imagem precisa",
+    "o la receta YAML de capivaraflow, que dice qué necesita la imagen"
   ],
   "Path": [
     "Caminho",
@@ -351,9 +351,9 @@
     "remover um arquivo ou pasta",
     "eliminar un archivo o carpeta"
   ],
-  "remove images nothing uses": [
-    "remover imagens que nada usa",
-    "eliminar imágenes que nada usa"
+  "remove images nothing uses; without all, only when the disk is fuller than the server allows": [
+    "remover imagens que nada usa; sem todas, só quando o disco passa do limite do servidor",
+    "eliminar imágenes que nada usa; sin todas, solo cuando el disco pasa el límite del servidor"
   ],
   "Restart": [
     "Reiniciar",
@@ -751,6 +751,10 @@
     "pastas mantidas quando ele é trocado: nome:/caminho, nome:/caminho:ro, ou só /caminho (ou {path, sizeMb}) para um volume só dele",
     "carpetas que se mantienen al reemplazarlo: nombre:/ruta, nombre:/ruta:ro, o solo /ruta (o {path, sizeMb}) para un volumen propio"
   ],
+  "volumes with the files a run needs or leaves, made before (capi volume create data): data:/path, or data:/path:ro to only read": [
+    "volumes com os arquivos que uma execução precisa ou deixa, criados antes: dados:/caminho, ou dados:/caminho:ro para só ler",
+    "volúmenes con los archivos que una ejecución necesita o deja, creados antes: datos:/ruta, o datos:/ruta:ro para solo leer"
+  ],
   "freeze its copies: every process stops where it is until resume (checks wait meanwhile)": [
     "congela as cópias: cada processo para onde está até retomar (as verificações esperam)",
     "congela las copias: cada proceso se detiene donde está hasta reanudar (las comprobaciones esperan)"
@@ -827,9 +831,9 @@
     "Porta publicada",
     "Puerto publicado"
   ],
-  "a port of the server that leads to it, for programs outside that are not a browser: 5432, or 15432:5432 (server:container); empty: none": [
-    "uma porta do servidor que leva até ele, para programas de fora que não são um navegador: 5432, ou 15432:5432 (servidor:contêiner); vazio: nenhuma",
-    "un puerto del servidor que lleva hasta él, para programas de fuera que no son un navegador: 5432, o 15432:5432 (servidor:contenedor); vacío: ninguno"
+  "a port of the server that leads to it, for programs outside that are not a browser: 30432:5432 (server:container), or one number for both. A server opens ports 30000 to 30999 unless its settings say others; empty: none": [
+    "uma porta do servidor que leva até ele, para programas de fora que não são um navegador: 30432:5432 (servidor:contêiner), ou um número só para as duas. O servidor abre as portas 30000 a 30999, a não ser que as configurações dele digam outras; vazio: nenhuma",
+    "un puerto del servidor que lleva hasta él, para programas de fuera que no son un navegador: 30432:5432 (servidor:contenedor), o un solo número para los dos. El servidor abre los puertos 30000 a 30999, salvo que sus ajustes digan otros; vacío: ninguno"
   ],
   "requests, errors, bytes and time of each domain": [
     "requisições, erros, bytes e tempo de cada domínio",
@@ -838,6 +842,14 @@
   "the container or app it leads to, by name (site), or one for each path ({/: site, /api: api}); empty: kept for later": [
     "o contêiner ou app para onde ele leva, pelo nome (site), ou um para cada caminho ({/: site, /api: api}); vazio: guardado para depois",
     "el contenedor o app al que lleva, por nombre (site), o uno para cada ruta ({/: site, /api: api}); vacío: guardado para después"
+  ],
+  "Redirect to": [
+    "Redirecionar para",
+    "Redirigir a"
+  ],
+  "in place of that, the domain its visitors are sent to, with the path they asked for: example.com, for www.example.com. Browsers and search engines take it as permanent": [
+    "no lugar disso, o domínio para onde os visitantes são mandados, com o caminho que pediram: example.com, para www.example.com. Navegadores e buscadores tratam como definitivo",
+    "en lugar de eso, el dominio al que se manda a los visitantes, con la ruta que pidieron: example.com, para www.example.com. Navegadores y buscadores lo toman como definitivo"
   ],
   "an address on the internet: where it leads and who may come in; the workspace that uses a domain owns every name under it": [
     "um endereço na internet: para onde leva e quem pode entrar; o workspace que usa um domínio é dono de todos os nomes abaixo dele",

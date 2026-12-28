@@ -92,7 +92,7 @@ func TestVolumeFilesAPI(t *testing.T) {
 		t.Fatalf("download: %d %q %v", code, body, h)
 	}
 	// Paths stay in the volume.
-	for _, p := range []string{"../x", "/etc/passwd", "a/../../x"} {
+	for _, p := range []string{"../x", "/../x", "a/../../x"} {
 		if code, _, _ := doReq(t, "PUT", base+"/content"+q(p), asAdmin, strings.NewReader("x")); code != http.StatusBadRequest {
 			t.Errorf("upload %q: %d", p, code)
 		}
@@ -147,15 +147,28 @@ func TestVolumeFilesCLI(t *testing.T) {
 	os.WriteFile(filepath.Join(local, "pack", "sfx", "boom.wav"), []byte("WAV"), 0o644)
 	os.WriteFile(filepath.Join(local, "hero.yaml"), []byte("name: hero"), 0o644)
 
-	capiFails(t, "not found", "volume", "cp", filepath.Join(local, "hero.yaml"), "assets:chars/hero.yaml")
-	capiOK(t, "volume", "create", "assets")
-	capiOK(t, "volume", "cp", filepath.Join(local, "hero.yaml"), "assets:chars/hero.yaml")
-	capiOK(t, "volume", "cp", filepath.Join(local, "pack"), "assets:")
+	// Copying in makes the volume, and says so; the second time it is there.
+	if out := capiOK(t, "volume", "cp", filepath.Join(local, "hero.yaml"), "assets:chars/hero.yaml"); !strings.Contains(out, "volume/assets created") {
+		t.Fatalf("the volume made: %s", out)
+	}
+	if out := capiOK(t, "volume", "cp", filepath.Join(local, "pack"), "assets:"); strings.Contains(out, "created") {
+		t.Fatalf("made again: %s", out)
+	}
+	// Copying out of what is not there says what is missing.
+	capiFails(t, "there is no volume nope", "volume", "cp", "nope:x.txt", local)
+	capiFails(t, "there is no volume nope", "volume", "cp", "nope:", local)
+	capiFails(t, "there is no chars/none.yaml in the volume assets", "volume", "cp", "assets:chars/none.yaml", local)
+	if out := capiOK(t, "volume", "show", "assets"); !strings.Contains(out, "assets") {
+		t.Fatalf("show: %s", out)
+	}
 	if out := capiOK(t, "volume", "file", "list", "assets"); !strings.Contains(out, "chars") || !strings.Contains(out, "pack") {
 		t.Fatalf("files:\n%s", out)
 	}
 	if out := capiOK(t, "volume", "file", "list", "assets", "pack/sfx"); !strings.Contains(out, "boom.wav") {
 		t.Fatalf("files sfx:\n%s", out)
+	}
+	if out := capiOK(t, "volume", "file", "list", "assets", "/pack/sfx"); !strings.Contains(out, "boom.wav") {
+		t.Fatalf("files of /pack/sfx:\n%s", out)
 	}
 	if out := capiOK(t, "volume", "file", "show", "assets", "pack/sfx/boom.wav"); out != "WAV" {
 		t.Fatalf("read: %q", out)

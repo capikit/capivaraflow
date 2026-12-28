@@ -29,6 +29,9 @@ const LabelJob = "io.capivaraflow.job"
 // maxOutput is how much of a run's output is kept, from its end.
 const maxOutput = 64 << 10
 
+// maxLines is how many of a run's last lines are read.
+const maxLines = 2000
+
 // Store is what the runner needs from persistence.
 type Store interface {
 	Jobs(ctx context.Context, workspaceID string) ([]domain.Job, error)
@@ -203,11 +206,12 @@ func (r *Runner) Sync(ctx context.Context) {
 			continue
 		}
 		ws, jobID := j.WorkspaceID, j.ID
-		entry, err := r.cron.AddFunc(j.Schedule, func() { r.scheduledRun(ws, jobID) })
+		when, err := domain.ParseSchedule(j.Schedule)
 		if err != nil {
 			r.log.Warn("jobs: schedule", "job", j.Name, "error", err)
 			continue
 		}
+		entry := r.cron.Schedule(when, cron.FuncJob(func() { r.scheduledRun(ws, jobID) }))
 		r.entries[id] = scheduled{expr: j.Schedule, entry: entry}
 	}
 }
@@ -384,7 +388,7 @@ func (r *Runner) execute(j domain.Job, ch *chain, run domain.JobRun, extra map[s
 		r.events.Normal(events.ForJob(j), domain.ReasonStarted, "Started a run (%s)", run.Trigger)
 	}
 	code, werr := r.eng.Wait(ctx, info.ID)
-	lines, _ := r.eng.Logs(context.Background(), info.ID, 2000)
+	lines, _ := r.eng.Logs(context.Background(), info.ID, maxLines)
 	var b strings.Builder
 	for _, l := range lines {
 		b.WriteString(l.Text)
@@ -432,6 +436,22 @@ func (r *Runner) spec(j domain.Job, run domain.JobRun, extra map[string]string) 
 		s.Mounts = append(s.Mounts, container.Mount{Source: v.Source, Target: v.Target, ReadOnly: v.ReadOnly})
 	}
 	return s
+}
+
+// Lines are the last lines of a run in progress, as its container has them:
+// none before it starts, nor once it ended, when the run itself keeps them.
+func (r *Runner) Lines(ctx context.Context, runID string) []container.LogLine {
+	r.mu.Lock()
+	id, ok := r.running[runID]
+	r.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	lines, err := r.eng.Logs(ctx, id, maxLines)
+	if err != nil {
+		return nil // it ended meanwhile
+	}
+	return lines
 }
 
 // Running reports how many runs of a job are in progress, a run waiting to

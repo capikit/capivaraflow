@@ -107,6 +107,9 @@ func (m *Desk) ImagesInUse(ctx context.Context) (images, workspaces []string, er
 	}
 	for _, s := range svcs {
 		images, workspaces = append(images, s.Image), append(workspaces, s.WorkspaceID)
+		for _, h := range s.Helpers {
+			images = append(images, h.Image)
+		}
 	}
 	jobs, err := m.store.Jobs(ctx, "")
 	if err != nil {
@@ -114,6 +117,9 @@ func (m *Desk) ImagesInUse(ctx context.Context) (images, workspaces []string, er
 	}
 	for _, j := range jobs {
 		images, workspaces = append(images, j.Image), append(workspaces, j.WorkspaceID)
+		for _, h := range j.Helpers {
+			images = append(images, h.Image)
+		}
 	}
 	return images, workspaces, nil
 }

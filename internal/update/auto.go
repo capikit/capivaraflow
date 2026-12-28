@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/robfig/cron/v3"
+
+	"capivaraflow/internal/domain"
 )
 
 // The update modes.
@@ -64,7 +66,7 @@ func ParseSchedule(line string) (cron.Schedule, error) {
 	if len(strings.Fields(line)) != 5 {
 		return nil, fmt.Errorf("%q is not a cron line: it needs 5 fields, minute hour day month weekday (for example \"0 4 * * 1\" is every Monday at 04:00)", line)
 	}
-	s, err := cron.ParseStandard(line)
+	s, err := domain.ParseSchedule(line)
 	if err != nil {
 		return nil, fmt.Errorf("%q is not a valid cron line: %v", line, err)
 	}

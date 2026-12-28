@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"capivaraflow/internal/domain"
 	"capivaraflow/internal/firewall"
 	"capivaraflow/internal/infra/resource"
 )
@@ -215,5 +216,84 @@ func TestLoadFirewallFailsClosed(t *testing.T) {
 	// Read again later, it opens.
 	if err := m.access().Reload(context.Background()); err != nil || m.Firewall.Refuses("ws", "shop", "203.0.113.9:1", "") {
 		t.Fatalf("after a good reload: %v", err)
+	}
+}
+
+// A firewall about one path of a domain and the domain stay in agreement: the
+// path is one the domain has, in the same file too, and it stays while the
+// firewall names it.
+func TestFirewallOnAPathOfADomain(t *testing.T) {
+	m, _ := domainSetup(t)
+	ctx := context.Background()
+	m.Firewall = firewall.NewGuard(&firewall.Keeper{Dir: t.TempDir()})
+	split := map[string]any{"/": "shop", "/reports": "shop"}
+	staff := func(doors ...any) resource.Object {
+		return objOf("firewall", "staff", map[string]any{"domains": doors, "allow": []any{"198.51.100.4"}})
+	}
+	apply := func(objs ...resource.Object) error { _, err := m.Apply(ctx, "a", objs, Opts{}); return err }
+	diff := func(objs ...resource.Object) error { _, err := m.Diff(ctx, "a", objs); return err }
+	refused := func(what string, err error, want string) {
+		t.Helper()
+		if !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", what, err, want)
+		}
+	}
+	const noPath = "the domain shop.example.com has no path /reports of its own"
+
+	for what, d := range map[string]resource.Object{"one place": newDomain("shop.example.com", "shop"), "nowhere": newDomain("shop.example.com", nil)} {
+		refused("the plan, "+what, diff(staff("shop.example.com/reports"), d), noPath)
+		refused("the file, "+what, apply(d, staff("shop.example.com/reports")), noPath)
+	}
+	refused("a domain written wrong", apply(newDomain("shop.example.com", map[string]any{"/": 7}), staff("shop.example.com/reports")), "domain shop.example.com: to")
+	for _, kind := range []string{"firewall", "domain"} {
+		if list, _ := m.List(ctx, "a", kind, ""); len(list) != 0 {
+			t.Fatalf("made though the file was refused: %+v", list)
+		}
+	}
+
+	both := []resource.Object{newDomain("shop.example.com", split), staff("shop.example.com/reports")}
+	if err := diff(both...); err != nil {
+		t.Fatal(err)
+	}
+	if err := apply(both...); err != nil {
+		t.Fatal(err)
+	}
+	for route, want := range map[string]bool{"shop.example.com": false, "shop.example.com/reports": true} {
+		if got := m.Firewall.Refuses("a", route, "203.0.113.9:1", ""); got != want {
+			t.Errorf("%s refused: %v, want %v", route, got, want)
+		}
+	}
+
+	// The path goes only after the firewall no longer names it, or with it.
+	const named = "the firewall staff names the path /reports"
+	whole := newDomain("shop.example.com", "shop")
+	_, err := m.Edit(ctx, "a", "domain", "shop.example.com", whole, Opts{})
+	refused("an edit", err, named)
+	refused("the plan of a file with the domain alone", diff(whole), named)
+	refused("a file with both as they were", apply(whole, staff("shop.example.com/reports")), named)
+	if err := diff(whole, staff("shop.example.com")); err != nil {
+		t.Errorf("the plan of changing both: %v", err)
+	}
+	if err := diff(whole, objOf("firewall", "staff", map[string]any{"domains": nil})); err != nil {
+		t.Errorf("the plan of a firewall for everything: %v", err)
+	}
+	if err := apply(whole, staff("shop.example.com")); err != nil {
+		t.Fatal(err)
+	}
+
+	// A domain kept for later leads visitors nowhere, and its firewall waits
+	// for it; what is written then goes on being changed.
+	if err := apply(both...); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Edit(ctx, "a", "domain", "shop.example.com", resource.Object{Spec: map[string]any{"to": nil}}, Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	fw, _ := m.Get(ctx, "a", "firewall", "staff")
+	if fw.Status.Reason != "MissingDoors" {
+		t.Errorf("the firewall of a domain that leads nowhere: %+v", fw.Status)
+	}
+	if _, err := m.Edit(ctx, "a", "domain", "shop.example.com", resource.Object{Spec: map[string]any{"to": "shop", "tls": "off"}}, Opts{}); err != nil {
+		t.Errorf("a domain that did not have the path: %v", err)
 	}
 }

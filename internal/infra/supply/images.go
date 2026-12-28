@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"capivaraflow/internal/build"
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/desk"
@@ -201,6 +202,9 @@ func (k buildKind) Save(ctx context.Context, ws string, obj resource.Object, cur
 	if err := resource.DecodeSpec(obj, &spec); err != nil {
 		return err
 	}
+	if err := readable(spec); err != nil {
+		return err
+	}
 	b := domain.ImageBuild{WorkspaceID: ws, Name: obj.Name, Dockerfile: spec.Dockerfile, Recipe: spec.Recipe, Args: spec.Args, CreatedBy: opt.UserID}
 	if c := spec.Context; c != nil {
 		if _, err := k.d.records.Row(ctx, ws, "volume", c.Volume); errors.Is(err, domain.ErrNotFound) && !desk.IsPlanned(ctx, "volume", c.Volume) {
@@ -217,6 +221,22 @@ func (k buildKind) Save(ctx context.Context, ws string, obj resource.Object, cur
 	}
 	_, err = k.d.SaveImage(ctx, b)
 	return err
+}
+
+// readable says what is wrong with a definition before it is kept, rather
+// than when it is built.
+func readable(spec resource.BuildSpec) error {
+	if strings.TrimSpace(spec.Recipe) != "" {
+		if _, _, err := build.ParseRecipe([]byte(spec.Recipe)); err != nil {
+			return domain.Invalid("recipe", strings.TrimPrefix(err.Error(), "recipe: "))
+		}
+	}
+	if strings.TrimSpace(spec.Dockerfile) != "" {
+		if _, err := build.ParseDockerfile([]byte(spec.Dockerfile)); err != nil {
+			return domain.Invalid("dockerfile", err.Error())
+		}
+	}
+	return nil
 }
 
 func (k buildKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {

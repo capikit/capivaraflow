@@ -3,6 +3,7 @@ package resource
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"sort"
@@ -78,7 +79,8 @@ type ContainerSpec struct {
 	Port   Ports   `json:"port,omitempty"`
 	Health *Health `json:"health,omitempty"`
 	// Publish: ports of the server that lead to it, for programs outside
-	// that are not a browser: 5432, or "15432:5432" (server:container).
+	// that are not a browser: "30432:5432" (server:container), or one
+	// number for both.
 	Publish Published `json:"publish,omitempty"`
 	// Copies: how many run at once (1).
 	Copies  *int `json:"copies,omitempty"`
@@ -524,7 +526,13 @@ func DecodeSpec(o Object, into any) error {
 		if asType(err, &te) {
 			return domain.Invalid(te.Field, fmt.Sprintf("expected %s", typeWord(te.Type.Kind().String())))
 		}
-		return domain.Invalid(faultyField(o.Spec, into), msg)
+		f := faultyField(o.Spec, into)
+		// A value that reads itself may have named the field already.
+		var ve *domain.ValidationError
+		if errors.As(err, &ve) && ve.Field == f {
+			return ve
+		}
+		return domain.Invalid(f, msg)
 	}
 	return nil
 }

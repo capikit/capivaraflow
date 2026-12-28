@@ -68,15 +68,14 @@ func (d *Desk) VolumeUploadLimit() int64 {
 
 // CleanVolumePath checks a path inside a volume and returns it relative to
 // the volume's root ("." is the root itself, allowed only when root is
-// true). Absolute paths and ".." are refused rather than resolved.
+// true). "/" is the volume's root, as a program that mounts it sees it; ".."
+// is refused rather than resolved.
 func CleanVolumePath(p string, root bool) (string, error) {
 	p = strings.TrimSpace(p)
 	if strings.ContainsRune(p, 0) {
 		return "", domain.Invalid("path", "the path holds a NUL character")
 	}
-	if strings.HasPrefix(p, "/") {
-		return "", domain.Invalid("path", "use a path relative to the volume, without a leading /")
-	}
+	p = strings.TrimLeft(p, "/")
 	if slices.Contains(strings.Split(p, "/"), "..") {
 		return "", domain.Invalid("path", `".." is not allowed in a path`)
 	}

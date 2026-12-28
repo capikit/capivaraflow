@@ -49,9 +49,24 @@ type Field struct {
 	// Whole fields are replaced by a change, never merged key by key (where
 	// a domain leads).
 	Whole bool `json:"whole,omitempty"`
+	// Instead names the field this one takes the place of: they are never
+	// both set, and writing one empties the other.
+	Instead string `json:"instead,omitempty"`
 	// Section groups a form's fields: general, run, storage, network,
 	// health, limits, rollout or runs.
 	Section string `json:"section,omitempty"`
+	// Default is what a field left out stands for, when that is not
+	// nothing: a switch that is on shows on.
+	Default any `json:"default,omitempty"`
+	// Flag names the field on the command line, when its own name is one
+	// every command has (--context); see FlagName.
+	Flag string `json:"flag,omitempty"`
+	// Text says what a plain text given for an object stands for: a health
+	// check is also just its path.
+	Text string `json:"text,omitempty"`
+	// Keys are what the text of the field is made of, when it is a file of
+	// its own (a build's recipe).
+	Keys []Field `json:"keys,omitempty"`
 }
 
 // sections places the fields of containers and jobs in a form;
@@ -81,7 +96,7 @@ var labels = map[string]string{
 	"stopped": "Stopped", "copies": "Copies", "entrypoint": "Entrypoint", "user": "User", "workDir": "Working folder",
 	"readOnly": "Read-only files", "tmpfs": "Folders in memory", "dns": "Name servers", "hosts": "More hosts", "helpers": "Helpers", "strategy": "Update strategy",
 	"progressDeadlineSec": "Update deadline (s)", "sleepAfterMin": "Sleep when idle (min)", "autoRollback": "Go back when an update fails",
-	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "workflow": "Workflow", "signal": "Signal", "to": "Goes to", "stripPath": "Remove the path", "protocol": "Protocol", "listenPort": "Server port",
+	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "workflow": "Workflow", "signal": "Signal", "to": "Goes to", "redirect": "Redirect to", "stripPath": "Remove the path", "protocol": "Protocol", "listenPort": "Server port",
 	"tls": "HTTPS", "schedule": "Schedule", "paused": "Paused", "timeoutSec": "Time limit (s)",
 	"retries": "Retries", "concurrency": "When a run is still going", "historyLimit": "Runs kept",
 	"sizeMb": "Size limit (MB)", "data": "Keys and values", "generate": "Generated keys", "dockerfile": "Dockerfile", "recipe": "Recipe",
@@ -224,6 +239,21 @@ var containerFields = []Field{
 	{Name: "helpers", Type: "object", Help: "more containers beside it, reached on localhost: [{name, image, command, env, volumes, once}]; once: runs to the end before the main container (prepares data), otherwise beside it (its end ends the copy)"},
 }
 
+// jobFields are those of a container, but a job makes no volumes of its own.
+var jobFields = instead(containerFields, Field{Name: "volumes", Type: "strings",
+	Help: "volumes with the files a run needs or leaves, made before (capi volume create data): data:/path, or data:/path:ro to only read"})
+
+// instead is a list of fields with one of them written differently.
+func instead(list []Field, f Field) []Field {
+	out := append([]Field{}, list...)
+	for i := range out {
+		if out[i].Name == f.Name {
+			out[i] = f
+		}
+	}
+	return out
+}
+
 func pick(list []Action, names ...string) []Action {
 	var out []Action
 	for _, n := range names {
@@ -300,14 +330,14 @@ var kinds = []*Kind{
 			Field{Name: "diskMb", Type: "int", Help: "how much each volume of its own may hold, in MB (0: no limit)"},
 			Field{Name: "login", Type: "object", Whole: true, Help: "how to open what it runs, so workflow steps and other containers use it by its name: {type: postgres, user, database, secret, key}; templates write it"},
 			Field{Name: "port", Type: "strings", Help: "the port the program listens on (8080), or a list; others reach it at NAME:PORT"},
-			Field{Name: "publish", Type: "strings", Help: "a port of the server that leads to it, for programs outside that are not a browser: 5432, or 15432:5432 (server:container); empty: none"},
-			Field{Name: "health", Type: "object", Help: "how to tell that it works: a path (/health), or checks {readiness, liveness, startup}, each {path, port} or {command}"},
+			Field{Name: "publish", Type: "strings", Help: "a port of the server that leads to it, for programs outside that are not a browser: 30432:5432 (server:container), or one number for both. A server opens ports 30000 to 30999 unless its settings say others; empty: none"},
+			Field{Name: "health", Type: "object", Text: "path", Help: "how to tell that it works: a path (/health), or checks {readiness, liveness, startup}, each {path, port} or {command}"},
 			Field{Name: "copies", Type: "int", Help: "how many run at once (1)"},
 			Field{Name: "stopped", Type: "bool", Help: "keep it turned off: no memory or processor, its volumes stay"},
 			Field{Name: "restart", Type: "string", Enum: []string{"always", "on-failure", "never"}, Help: "start it again when it ends: always (default), on-failure or never"},
 			Field{Name: "strategy", Type: "string", Enum: []string{"rolling", "recreate"}, Help: "rolling (new copies first) or recreate (old ones go first)"},
 			Field{Name: "progressDeadlineSec", Type: "int", Help: "an update fails when no new copy is ready for this long (600)"},
-			Field{Name: "autoRollback", Type: "bool", Help: "go back to the last version that worked when an update fails (true)"},
+			Field{Name: "autoRollback", Type: "bool", Default: true, Help: "go back to the last version that worked when an update fails (true)"},
 			Field{Name: "sleepAfterMin", Type: "int", Help: "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes from outside, from steps and from forwarded ports, not containers talking to each other"},
 		),
 		Actions: append(append([]Action{}, containerActions...),
@@ -336,7 +366,8 @@ var kinds = []*Kind{
 		Name: "domain", Title: "Domain", Create: true, Edit: true, Delete: true, DomainNames: true,
 		Help: "an address on the internet: where it leads and who may come in; the workspace that uses a domain owns every name under it",
 		Fields: []Field{
-			{Name: "to", Type: "target", Whole: true, Help: "the container or app it leads to, by name (site), or one for each path ({/: site, /api: api}); empty: kept for later"},
+			{Name: "to", Type: "target", Whole: true, Instead: "redirect", Help: "the container or app it leads to, by name (site), or one for each path ({/: site, /api: api}); empty: kept for later"},
+			{Name: "redirect", Type: "string", Instead: "to", Help: "in place of that, the domain its visitors are sent to, with the path they asked for: example.com, for www.example.com. Browsers and search engines take it as permanent"},
 			{Name: "allow", Type: "strings", Label: "Allowed visitors", Help: "visitors let in; addresses, ranges or names of addresses lists; empty: everyone not denied"},
 			{Name: "deny", Type: "strings", Label: "Denied visitors", Help: "visitors refused, whatever is allowed; addresses, ranges or names of addresses lists"},
 			{Name: "tls", Type: "string", Enum: []string{"auto", "manual", "off"}, Help: "HTTPS: auto (a certificate is fetched), manual or off"},
@@ -357,7 +388,7 @@ var kinds = []*Kind{
 	{
 		Name: "job", Title: "Job", Create: true, Edit: true, Delete: true,
 		Help: "a container run to the end: when asked, on a schedule or from a workflow",
-		Fields: with(containerFields,
+		Fields: with(jobFields,
 			Field{Name: "schedule", Type: "string", Help: "cron schedule (0 3 * * *); empty: only when asked"},
 			Field{Name: "paused", Type: "bool", Help: "keep the schedule from starting runs"},
 			Field{Name: "timeoutSec", Type: "int", Help: "stop a run after this long (3600)"},
@@ -462,7 +493,7 @@ var kinds = []*Kind{
 		},
 		Actions: []Action{
 			{Name: "tag", Mode: ModeCall, Write: true, Help: "give it another name", Args: []Field{{Name: "as", Type: "string", Help: "the new name (myapp:stable)", Required: true}}},
-			{Name: "prune", Mode: ModeCall, Write: true, Scope: ScopeKind, Help: "remove images nothing uses", Args: []Field{{Name: "all", Type: "bool", Help: "also those kept for later"}}},
+			{Name: "prune", Mode: ModeCall, Write: true, Scope: ScopeKind, Help: "remove images nothing uses; without all, only when the disk is fuller than the server allows", Args: []Field{{Name: "all", Type: "bool", Help: "every image nothing uses, now, however empty the disk is"}}},
 		},
 		spec: reflect.TypeFor[ImageSpec](),
 	},
@@ -471,8 +502,8 @@ var kinds = []*Kind{
 		Help: "a recipe (a Dockerfile or capivaraflow's YAML) that makes the image local/NAME:latest",
 		Fields: []Field{
 			{Name: "dockerfile", Type: "string", Help: "a Dockerfile"},
-			{Name: "recipe", Type: "string", Help: "or capivaraflow's YAML recipe"},
-			{Name: "context", Type: "object", Help: "the folder COPY reads: {volume, path}, and {dockerfile} to use one kept there"},
+			{Name: "recipe", Type: "string", Help: "or capivaraflow's YAML recipe, which says what the image needs", Keys: recipeKeys},
+			{Name: "context", Type: "object", Flag: "folder", Help: "the folder COPY reads: {volume, path}, and {dockerfile} to use one kept there"},
 			{Name: "args", Type: "map", Help: "build arguments"},
 		},
 		Actions: []Action{
@@ -482,6 +513,25 @@ var kinds = []*Kind{
 		},
 		spec: reflect.TypeFor[BuildSpec](),
 	},
+}
+
+// recipeKeys are the keys of a recipe (internal/build reads it).
+var recipeKeys = []Field{
+	{Name: "from", Type: "string", Required: true, Help: "the image to start from: python:3.12-slim"},
+	{Name: "packages", Type: "strings", Help: "system packages (ffmpeg, git), installed the way that image does it"},
+	{Name: "pip", Type: "strings", Help: "Python packages: requests==2.32.3 (the image needs python3)"},
+	{Name: "npm", Type: "strings", Help: "JavaScript packages, installed for the whole image (it needs npm)"},
+	{Name: "env", Type: "map", Help: "variables the image sets"},
+	{Name: "workdir", Type: "string", Help: "the folder everything after it runs in: /app"},
+	{Name: "copy", Type: "object", Help: "files of the build's folder: [{from: src, to: /app, owner: app}]; owner may be left out"},
+	{Name: "files", Type: "map", Help: "small files written here: the path, then what it holds"},
+	{Name: "run", Type: "strings", Help: "shell commands, in order, after what is installed and copied"},
+	{Name: "user", Type: "string", Help: "the user it runs as; the installs above run as root"},
+	{Name: "expose", Type: "numbers", Help: "the ports the program listens on: [8080]"},
+	{Name: "labels", Type: "map", Help: "labels of the image"},
+	{Name: "entrypoint", Type: "strings", Help: "the program"},
+	{Name: "cmd", Type: "strings", Help: "its arguments, or the program when there is no entrypoint: [python, app.py]"},
+	{Name: "stopSignal", Type: "string", Help: "the signal that stops it (SIGTERM)"},
 }
 
 // everyday are the kinds most people need; the rest is for finer control.

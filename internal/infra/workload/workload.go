@@ -1,7 +1,6 @@
 package workload
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -407,6 +406,9 @@ func (m *Desk) mountsIn(ctx context.Context, ws string, list []resource.Mount) (
 			out = append(out, domain.ServiceVolume{Source: v.HostPath, Target: v.Path, ReadOnly: v.ReadOnly})
 			continue
 		}
+		if v.Volume == "" {
+			return nil, domain.Invalid("volumes", fmt.Sprintf("%s: say which volume, like data:%s (capi volume create data makes one)", v.Path, v.Path))
+		}
 		ref, err := m.supply().VolumeRef(ctx, ws, v.Volume)
 		if _, ok := desk.Planned(ctx, "volume", v.Volume); ok && errors.Is(err, domain.ErrNotFound) {
 			ref, err = v.Volume, nil // the dry run would have made it
@@ -752,14 +754,6 @@ func argStrings(args map[string]any, k string) []string {
 	return nil
 }
 
-// LogLine is one line of a copy's output.
-type LogLine struct {
-	Copy   string    `json:"copy"`
-	Time   time.Time `json:"time"`
-	Stream string    `json:"stream,omitempty"`
-	Text   string    `json:"text"`
-}
-
 // WorkloadLogs returns the last lines of a container's copies (of one when
 // which is set), oldest first.
 func (m *Desk) WorkloadLogs(ctx context.Context, s domain.Service, which string, tail int) ([]LogLine, error) {
@@ -967,61 +961,6 @@ func (m *Desk) Request(ctx context.Context, ws, name string, port int, method, p
 		out.Headers[k] = strings.Join(v, ", ")
 	}
 	return out, nil
-}
-
-// FollowLogs writes a container's new output to w as it comes, one
-// "copy | line" per line, until ctx ends; without follow it writes the last
-// tail lines and returns.
-func (m *Desk) FollowLogs(ctx context.Context, ws, name, which string, tail int, follow bool, w io.Writer, flush func()) error {
-	s, err := m.workload(ctx, ws, name)
-	if err != nil {
-		return err
-	}
-	lines, err := m.WorkloadLogs(ctx, s, which, tail)
-	if err != nil {
-		return err
-	}
-	bw := bufio.NewWriter(w)
-	last := time.Time{}
-	seen := map[string]bool{}
-	emit := func(l LogLine) {
-		key := l.Copy + l.Time.String() + l.Text
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		fmt.Fprintf(bw, "%s | %s\n", l.Copy, l.Text)
-		if l.Time.After(last) {
-			last = l.Time
-		}
-	}
-	for _, l := range lines {
-		emit(l)
-	}
-	_ = bw.Flush()
-	flush()
-	for follow {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(time.Second):
-		}
-		lines, err := m.WorkloadLogs(ctx, s, which, 500)
-		if err != nil {
-			return err
-		}
-		if len(seen) > 20000 {
-			seen = map[string]bool{}
-		}
-		for _, l := range lines {
-			if !l.Time.Before(last) {
-				emit(l)
-			}
-		}
-		_ = bw.Flush()
-		flush()
-	}
-	return nil
 }
 
 func (m *Desk) serviceObject(ctx context.Context, s domain.Service) resource.Object {

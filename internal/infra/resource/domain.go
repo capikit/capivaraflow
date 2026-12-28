@@ -15,6 +15,9 @@ import (
 type DomainSpec struct {
 	// To: empty for a domain kept for later.
 	To DomainTo `json:"to,omitempty"`
+	// Redirect, in place of To, is the domain visitors are sent to for good
+	// with the path they asked for: www.example.com to example.com.
+	Redirect string `json:"redirect,omitempty"`
 	// Allow, Deny: visitors let in and refused: addresses, ranges or names
 	// of addresses lists. No allow: everyone not denied.
 	Allow []string `json:"allow,omitempty"`
@@ -245,7 +248,7 @@ func (p PublishedPort) value() any {
 	return fmt.Sprintf("%d:%d", p.Server, p.Port)
 }
 
-// MarshalJSON writes 5432 or "15432:5432", as a list when there are more.
+// MarshalJSON writes 30432 or "30432:5432", as a list when there are more.
 func (p Published) MarshalJSON() ([]byte, error) {
 	out := make([]any, len(p))
 	for i, one := range p {
@@ -280,7 +283,7 @@ func (p *Published) UnmarshalJSON(b []byte) error {
 		server, err1 := strconv.Atoi(out)
 		port, err2 := strconv.Atoi(in)
 		if err1 != nil || err2 != nil || server < 1 || server > 65535 || port < 1 || port > 65535 {
-			return fmt.Errorf("%q: write a port (5432) or server:container (\"15432:5432\")", s)
+			return fmt.Errorf("%q: write server:container (\"30432:5432\"), or one number when both are the same", s)
 		}
 		*p = append(*p, PublishedPort{Server: server, Port: port})
 	}

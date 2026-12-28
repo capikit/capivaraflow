@@ -245,7 +245,7 @@ func (r *Router) passTCP(ctx context.Context, rt domain.Route, c net.Conn, gone 
 	var up net.Conn
 	var err error
 	// A tcp connection has no proxy header: who connects is the visitor.
-	blocked := r.refused(rt, c.RemoteAddr().String(), "")
+	blocked := r.refused(rt, "", c.RemoteAddr().String(), "")
 	if !blocked {
 		// Long enough for a sleeping container to wake; one that is not
 		// being woken is answered by the orchestrator within seconds.

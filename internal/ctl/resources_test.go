@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/spf13/cobra"
 
 	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
@@ -155,9 +156,56 @@ func TestResourcesDescribe(t *testing.T) {
 			t.Fatalf("missing %q in:\n%s", w, out)
 		}
 	}
+	// A reason that says all there is to say has nothing after it.
+	out = cliStdout(t, func() {
+		describe(resource.Object{Kind: "firewall", Name: "staff", Status: &resource.Status{State: "idle", Reason: "Observing"}})
+	})
+	if !strings.Contains(out, "Reason:   Observing\n") {
+		t.Fatalf("a reason alone:\n%s", out)
+	}
 	out = cliStdout(t, func() { describe(resource.Object{Kind: "network", Name: "n", Spec: map[string]any{}}) })
 	if !strings.Contains(out, "network/n") || strings.Contains(out, "State:") {
 		t.Fatalf("bare:\n%s", out)
+	}
+}
+
+// The help of a kind names its own verbs, and of a flag what to write.
+func TestHelpSaysWhatToWrite(t *testing.T) {
+	kinds := map[string]*cobra.Command{}
+	for _, c := range KindCommands() {
+		kinds[c.Name()] = c
+	}
+	if l := kinds["image"].Long; strings.Contains(l, "edit,") || !strings.Contains(l, "list, show, create, delete (an image is not edited") {
+		t.Errorf("image: %s", l)
+	}
+	if l := kinds["container"].Long; !strings.Contains(l, "The same verbs as every kind: list, show, create, edit, delete;") {
+		t.Errorf("container: %s", l)
+	}
+	usage := func(path ...string) string {
+		cmd, _, err := kinds[path[0]].Find(path[1:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cmd.Flags().FlagUsages()
+	}
+	for _, c := range []struct {
+		usage string
+		want  []string
+	}{
+		{usage("container", "edit"), []string{"--copies int ", "--cpus number ", "--port strings ", "--env KEY=value ", "--health path|JSON ",
+			"--strategy rolling|recreate ", "--image string ", "--stopped  "}},
+		{usage("domain", "create"), []string{"--to name ", "--redirect string ", "--allow strings "}},
+		{usage("container", "visits"), []string{"--limit int ", "--since string "}},
+		{usage("build", "create"), []string{"--folder JSON "}},
+	} {
+		for _, w := range c.want {
+			if !strings.Contains(c.usage, w) {
+				t.Errorf("no %q in:\n%s", w, c.usage)
+			}
+		}
+		if strings.Contains(strings.ReplaceAll(strings.ReplaceAll(c.usage, "--set stringArray", ""), "--label stringArray", ""), "stringArray") {
+			t.Errorf("a type nobody writes in:\n%s", c.usage)
+		}
 	}
 }
 

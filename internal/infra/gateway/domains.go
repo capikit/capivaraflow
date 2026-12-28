@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -182,7 +183,7 @@ func (g *Desk) target(ctx context.Context, ws string, t resource.Target) (resour
 	}
 	isApp := false
 	if t.Kind == "" || t.Kind == "app" {
-		isApp = desk.IsComing(ctx, "app", t.Name)
+		_, isApp = desk.Coming(ctx, "app", t.Name)
 		if a, err := g.app(ctx, ws, t.Name); err == nil && a.Slug == t.Name {
 			isApp = true
 		} else if err != nil && !errors.Is(err, domain.ErrNotFound) {
@@ -219,13 +220,24 @@ func (g *Desk) target(ctx context.Context, ws string, t resource.Target) (resour
 	return t, nil
 }
 
-// routesOf are the routes a domain makes, one for each path.
+// routesOf are the routes a domain makes, one for each path, or the one that
+// sends its visitors to another domain.
 func routesOf(r store.InfraResource) ([]domain.Route, error) {
 	s := specOf(r)
+	all := domain.Route{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, Name: r.Name, Host: r.Name, Path: "/",
+		TLS: s.TLS, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	if s.Redirect != "" {
+		if len(s.To) > 0 {
+			return nil, domain.Invalid("redirect", "a domain leads somewhere (to) or sends its visitors to another one (redirect), not both: leave one of them empty")
+		}
+		all.Redirect = s.Redirect
+		err := all.Normalize()
+		return []domain.Route{all}, err
+	}
 	out := make([]domain.Route, 0, len(s.To))
 	for _, p := range s.To {
-		rt := domain.Route{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, Name: r.Name, Host: r.Name, Path: p.Path,
-			StripPath: p.StripPath, TLS: s.TLS, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		rt := all
+		rt.Path, rt.StripPath = p.Path, p.StripPath
 		if p.Path != "/" {
 			rt.Name += p.Path
 		}
@@ -287,6 +299,7 @@ func (k domainKind) Comparable(ctx context.Context, ws string, obj resource.Obje
 			}
 		}
 	}
+	spec.Redirect = domain.CleanHost(spec.Redirect)
 	return resource.EncodeSpec(spec), nil
 }
 
@@ -317,6 +330,7 @@ func (k domainKind) Save(ctx context.Context, ws string, obj resource.Object, cu
 	if spec.To, err = g.resolve(ctx, ws, spec.To, before.To); err != nil {
 		return err
 	}
+	spec.Redirect = domain.CleanHost(spec.Redirect)
 	b, err := json.Marshal(spec)
 	if err != nil {
 		return err
@@ -330,6 +344,12 @@ func (k domainKind) Save(ctx context.Context, ws string, obj resource.Object, cu
 				return err
 			}
 		}
+	}
+	if err := g.keepsNamed(ctx, ws, obj.Name, before.To, spec.To); err != nil {
+		return err
+	}
+	if err := g.arrives(ctx, obj.Name, spec.Redirect); err != nil {
+		return err
 	}
 	if opt.DryRun {
 		_, err := g.records.ProjectRef(ctx, ws, obj.Project)
@@ -345,6 +365,84 @@ func (k domainKind) Save(ctx context.Context, ws string, obj resource.Object, cu
 		}
 	}
 	return g.Reload(ctx)
+}
+
+// arrives refuses to send the visitors of a domain round in circles: to one
+// that sends them back, itself or through others.
+func (g *Desk) arrives(ctx context.Context, name, to string) error {
+	if to == "" {
+		return nil
+	}
+	sends, err := g.redirects(ctx)
+	if err != nil {
+		return err
+	}
+	sends[name] = to
+	way, at := name, name
+	for range sends { // each once: more is a circle this domain is not in
+		host := sends[at]
+		if host == "" {
+			return nil
+		}
+		way, at = way+" to "+host, host
+		if _, own := sends[host]; !own {
+			_, rest, _ := strings.Cut(host, ".")
+			at = "*." + rest // a wildcard may answer for it
+		}
+		if at == name {
+			if host != name {
+				way += ", which has no domain of its own (make it first)"
+			}
+			return domain.Invalid("redirect", "visitors would go round in circles: "+way)
+		}
+	}
+	return nil
+}
+
+// redirects are the domains of the server with where each sends its visitors
+// ("": to no other), as the file being applied leaves them.
+func (g *Desk) redirects(ctx context.Context) (map[string]string, error) {
+	rows, err := g.records.Everywhere(ctx, "domain")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, r := range rows {
+		out[r.Name] = specOf(r).Redirect
+	}
+	for _, o := range desk.AllComing(ctx, "domain") {
+		// One that says nothing of where it leads stays as it is.
+		if _, says := o.Spec["redirect"]; says || !resource.Empty(o.Spec["to"]) {
+			out[o.Name] = domain.CleanHost(desk.ArgString(o.Spec, "redirect"))
+		} else if _, there := out[o.Name]; !there {
+			out[o.Name] = ""
+		}
+	}
+	return out, nil
+}
+
+// keepsNamed refuses to take a path out of a domain while a firewall names
+// it and the domain still leads somewhere: the firewall is about that path.
+func (g *Desk) keepsNamed(ctx context.Context, ws, name string, before, to resource.DomainTo) error {
+	if g.named == nil || len(to) == 0 {
+		return nil
+	}
+	has := func(to resource.DomainTo, path string) bool {
+		return slices.ContainsFunc(to, func(p resource.DomainPath) bool { return p.Path == path })
+	}
+	if !slices.ContainsFunc(before, func(p resource.DomainPath) bool { return !has(to, p.Path) }) {
+		return nil
+	}
+	named, err := g.named(ctx, ws, name)
+	if err != nil {
+		return err
+	}
+	for _, p := range before {
+		if by := named[p.Path]; by != "" && !has(to, p.Path) {
+			return domain.Invalid("to", fmt.Sprintf("the firewall %s names the path %s of this domain: keep the path, or take it out of the firewall first", by, p.Path))
+		}
+	}
+	return nil
 }
 
 func (k domainKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {

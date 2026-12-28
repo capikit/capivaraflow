@@ -32,9 +32,10 @@ On the screen, open **Infrastructure** → **Domains** and choose **New domain**
 | To another port of the container | `to: shop:9000` |
 | Each path to a container | `to: {/: shop, /api: api}` |
 | Every name under a domain | `name: "*.example.com"` |
-| Nowhere yet, to keep the name | Leave `to` out |
+| On to another domain | `redirect: example.com`, instead of `to` |
+| Nowhere yet, to keep the name | Leave `to` out. Visitors see "not found" |
 
-When more than one path fits, the longest wins. An address that fits none answers "not found". An app needs a whole domain, because on a path it does not open.
+When more than one path fits, the longest wins. An address that fits none answers "not found". An app also opens on a path, beside others: with `/menu: app/menu`, its page `prices` is at `/menu/prices`.
 
 A path can also share its requests between two versions of a program, or reach the program without its first part:
 
@@ -46,7 +47,15 @@ to:
 
 Here 10 of every 100 requests go to `shop-next`. The choice is made at each request, so one person may meet both versions. The container `api` receives `/api/orders` as `/orders`.
 
-A domain cannot send visitors on to another domain. To answer at `www.example.com` too, create a second domain with the same `to`, and let the program choose the address it prefers.
+People also type `www.example.com`. Give that name a domain of its own, which sends them on to the plain one:
+
+```yaml
+kind: domain
+name: www.example.com
+redirect: example.com
+```
+
+They arrive at the page they asked for: `www.example.com/menu` goes to `example.com/menu`. This name needs a record and gets a certificate, like any other. On the screen, write `example.com` in **Redirect to** and leave **Goes to** as it is. Browsers remember the answer for a day, so a change of mind takes as long to reach who already came.
 
 ## Certificates
 
@@ -100,7 +109,9 @@ The first workspace that uses a domain has every name under it. When Marketing u
 | `the certificate is being made` | It was asked for a moment ago | Look again in a minute |
 | `automatic HTTPS is not set up on this server` | Automatic certificates are off | [Turn them on](install.md#give-it-an-address-with-https) |
 | `FAILED` in the HTTPS line | The certificate was refused, and the line says why | Check that the record leads here and that ports 80 and 443 are open. It tries again by itself |
-| `HTTP 404` in the check | No path of the domain fits | Correct `to` |
+| `HTTP 404` in the check | No path of the domain fits, or it leads nowhere yet | Correct `to` |
+| `HTTP 308` in the check | The domain sends visitors on to another one | Check that one |
+| `visitors go round in circles and never arrive` | The domain where it sends them sends them back | Correct `redirect` in one of the two |
 | `HTTP 502`, or "is not answering" in the browser | The program is off or broken, or took more than two minutes | `capi container show shop` |
 | `HTTP 401` in the check of an app | It asks visitors to sign in | Nothing, if it is for your team. Otherwise change [who opens it](share-an-app.md) |
 | `Forbidden` in the browser | The visitor's address is refused | See [Firewall](firewall.md) |

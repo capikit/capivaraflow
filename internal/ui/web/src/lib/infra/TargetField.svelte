@@ -27,6 +27,8 @@
 	const appName = (slug: string) => choices.apps.find((a) => a.slug === slug)?.name ?? slug;
 	const options = $derived([
 		{ value: '', label: t('infra.to.none') },
+		// The panel takes all of its domain, not a path of it.
+		...(choices.panel && rows.length < 2 ? [{ value: 'panel', label: t('infra.to.panel') }] : []),
 		...targets.map((o) => ({
 			value: o.value,
 			label: o.kind === 'app' ? appName(o.name) : o.name,

@@ -510,7 +510,7 @@ type Settings struct {
 // Validate refuses a schedule that is not cron and limits that make no sense.
 func (s Settings) Validate() error {
 	if strings.TrimSpace(s.Schedule) != "" {
-		if _, err := cron.ParseStandard(s.Schedule); err != nil {
+		if _, err := domain.ParseSchedule(s.Schedule); err != nil {
 			return &domain.ValidationError{Field: "schedule", Message: "not a valid schedule (cron: minute hour day month weekday): " + err.Error()}
 		}
 	}
@@ -554,15 +554,16 @@ func (m *Manager) apply(set Settings) error {
 	if set.Schedule == "" || m.Paused {
 		return nil
 	}
-	c := wallcron.New()
-	job, err := c.AddFunc(set.Schedule, func() {
-		if err := m.Begin("schedule", nil); err != nil {
-			m.Log.Warn("scheduled backup skipped", "error", err)
-		}
-	})
+	when, err := domain.ParseSchedule(set.Schedule)
 	if err != nil {
 		return fmt.Errorf("backup.schedule: %w", err)
 	}
+	c := wallcron.New()
+	job := c.Schedule(when, cron.FuncJob(func() {
+		if err := m.Begin("schedule", nil); err != nil {
+			m.Log.Warn("scheduled backup skipped", "error", err)
+		}
+	}))
 	c.Start()
 	m.state.Lock()
 	m.cron, m.job = c, job

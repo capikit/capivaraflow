@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"net/url"
 	"path"
 	"regexp"
 	"strings"
@@ -149,9 +150,10 @@ func (s *SPA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // ServeApp answers a request that reached an app through a route (a domain or
-// a path of its owner's choice). Files of the build are served as they are;
-// any other address gets the page with a note for the frontend saying which
-// app lives there and under which path, so the address stays the route's.
+// a path of its owner's choice): r asks for an address of the app, without the
+// path it is under (base). Files of the build are served as they are; any
+// other address gets the page with a note for the frontend saying which app
+// lives there and under which path, so the address stays the route's.
 func (s *SPA) ServeApp(w http.ResponseWriter, r *http.Request, appID, base string) {
 	upath := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 	if f, _ := s.open(upath); upath != "" && f != nil {
@@ -163,19 +165,41 @@ func (s *SPA) ServeApp(w http.ResponseWriter, r *http.Request, appID, base strin
 		http.Error(w, "The web interface was not built into this binary. Run `make build`.", http.StatusServiceUnavailable)
 		return
 	}
-	note := `<meta name="capivaraflow-app" content="` + html.EscapeString(appID) + `" data-base="` + html.EscapeString(base) + `">`
-	out := bytes.Replace(s.index, []byte("<head>"), []byte("<head>"+note), 1)
+	// As it is in an address (/card%C3%A1pio), which is safe in an attribute too.
+	at := strings.ReplaceAll((&url.URL{Path: base}).EscapedPath(), "&", "%26")
+	note := `<meta name="capivaraflow-app" content="` + html.EscapeString(appID) + `" data-base="` + at + `">`
+	out := bytes.Replace(under(s.index, at), []byte("<head>"), []byte("<head>"+note), 1)
 	if s.About != nil {
-		path := strings.Trim(strings.TrimPrefix(r.URL.Path, strings.TrimRight(base, "/")), "/")
-		if name, description := s.About(r.Context(), appID, path); name != "" {
+		if name, description := s.About(r.Context(), appID, upath); name != "" {
 			out = titleRE.ReplaceAllLiteral(out, []byte(aboutApp(name, description)))
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	s.policy(w)
+	if s.csp != "" {
+		w.Header().Set("Content-Security-Policy", pagePolicy(out))
+	}
 	_, _ = w.Write(out)
+}
+
+var manifestRE = regexp.MustCompile(`<link rel="manifest"[^>]*>`)
+
+// under is the page as it is for an app under a path of a domain that others
+// share: it takes the interface's files from under that path too. The manifest
+// is about the whole domain (it says where an installed page starts), so it
+// stays out.
+func under(page []byte, at string) []byte {
+	if at == "/" {
+		return page
+	}
+	page = manifestRE.ReplaceAllLiteral(page, nil)
+	return []byte(strings.NewReplacer(
+		`"/_app/`, `"`+at+`/_app/`,
+		`"/apple-touch-icon.png"`, `"`+at+`/apple-touch-icon.png"`,
+		// The one address the scripts make by themselves (version.json).
+		`base: "",`, `base: "", assets: "`+at+`",`,
+	).Replace(string(page)))
 }
 
 var titleRE = regexp.MustCompile(`<title>[^<]*</title>`)

@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/robfig/cron/v3"
-
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/update"
 )
@@ -187,7 +185,7 @@ func (s *Server) scheduleNext(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && v >= 1 && v <= 10 {
 		n = v
 	}
-	sched, err := cron.ParseStandard(line)
+	sched, err := domain.ParseSchedule(line)
 	if err != nil {
 		s.fail(w, r, domain.Invalid("cron", fmt.Sprintf("%q is not a valid cron line: %v", line, err)))
 		return

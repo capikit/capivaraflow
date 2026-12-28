@@ -46,10 +46,11 @@ func (f *fakeEngine) Usage(context.Context, []string) ([]container.Usage, error)
 func TestPruneKeepsReferencedImages(t *testing.T) {
 	m, st := setup(t)
 	ctx := context.Background()
-	if _, _, err := st.SaveService(ctx, domain.Service{WorkspaceID: "ws1", Name: "web", Image: "nginx:1.27", Replicas: 1, Restart: "always", Network: "private"}); err != nil {
+	if _, _, err := st.SaveService(ctx, domain.Service{WorkspaceID: "ws1", Name: "web", Image: "nginx:1.27", Replicas: 1, Restart: "always", Network: "private",
+		Helpers: []domain.Helper{{Name: "prepare", Image: "local/prepare:latest", Once: true}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SaveJob(ctx, domain.Job{WorkspaceID: "ws2", Name: "backup", Image: "alpine:3"}); err != nil {
+	if _, err := st.SaveJob(ctx, domain.Job{WorkspaceID: "ws2", Name: "backup", Image: "alpine:3", Helpers: []domain.Helper{{Name: "key", Image: "local/key:latest", Once: true}}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.SaveImageBuild(ctx, domain.ImageBuild{WorkspaceID: "ws1", Name: "tools", Dockerfile: "FROM python:3.12-slim AS base\nRUN true\nFROM base\n"}); err != nil {
@@ -62,7 +63,7 @@ func TestPruneKeepsReferencedImages(t *testing.T) {
 	if err != nil || len(res.Removed) != 1 {
 		t.Fatalf("prune: %+v %v", res, err)
 	}
-	for _, want := range []string{"nginx:1.27", "alpine:3", "local/tools:latest", "python:3.12-slim"} {
+	for _, want := range []string{"nginx:1.27", "alpine:3", "local/tools:latest", "python:3.12-slim", "local/prepare:latest", "local/key:latest"} {
 		if !slices.Contains(eng.prune.Keep, want) {
 			t.Errorf("keep %v misses %s", eng.prune.Keep, want)
 		}

@@ -101,13 +101,17 @@ func KindCommands() []*cobra.Command {
 
 func kindCommand(k resource.Kind) *cobra.Command {
 	list := kindListCmd(k)
+	verbs := "The same verbs as every kind: " + strings.Join(k.Verbs(), ", ")
+	if !k.Edit {
+		verbs = "Its verbs: " + strings.Join(k.Verbs(), ", ") + " (" + article(k.Name) + " is not edited: create another)"
+	}
 	root := &cobra.Command{
 		Use:   k.Name,
 		Short: strings.ToUpper(k.Help[:1]) + k.Help[1:],
 		Long: fmt.Sprintf(`%s: %s. Alone, it lists them.
 
-The same verbs as every kind: list, show, create, edit, delete; files with
-capi apply -f / capi diff -f / capi export --kind %s. Fields: capi explain %s`, k.Title, k.Help, k.Name, k.Name),
+%s; files with
+capi apply -f / capi diff -f / capi export --kind %s. Fields: capi explain %s`, k.Title, k.Help, verbs, k.Name, k.Name),
 		Args: cobra.NoArgs,
 		RunE: list.RunE,
 	}
@@ -246,8 +250,8 @@ func describe(o resource.Object) {
 			line += ", " + st.Summary
 		}
 		fmt.Println(line)
-		if st.Reason != "" {
-			fmt.Printf("Reason:   %s: %s\n", st.Reason, st.Message)
+		if why := strings.Trim(st.Reason+": "+st.Message, ": "); why != "" {
+			fmt.Printf("Reason:   %s\n", why)
 		}
 	}
 	if m := o.Meta; m != nil {
@@ -274,6 +278,31 @@ func describe(o resource.Object) {
 	}
 }
 
+// typedValues keeps what was typed for a field, each time its flag was
+// given: FieldValue reads it, the same as a form's. Its type is only for the
+// help, which says what to write.
+type typedValues struct {
+	list *[]string
+	what string
+}
+
+func (v typedValues) String() string { return "" }
+func (v typedValues) Type() string   { return v.what }
+func (v typedValues) Set(s string) error {
+	*v.list = append(*v.list, s)
+	return nil
+}
+
+// typedFlag adds the flag of a field or of an action's argument.
+func typedFlag(cmd *cobra.Command, f resource.Field, help string) *[]string {
+	list := new([]string)
+	cmd.Flags().Var(typedValues{list, f.Typed()}, f.FlagName(), help)
+	if f.Type == "bool" {
+		cmd.Flags().Lookup(f.FlagName()).NoOptDefVal = "true"
+	}
+	return list
+}
+
 // fieldFlags adds a flag per field of the kind; read gives what was
 // typed, as an object to create or merge.
 func fieldFlags(cmd *cobra.Command, k resource.Kind) func() (resource.Object, error) {
@@ -285,20 +314,13 @@ func fieldFlags(cmd *cobra.Command, k resource.Kind) func() (resource.Object, er
 	}
 	typed := map[string]*[]string{}
 	for _, f := range k.Fields {
-		v := new([]string)
-		typed[f.Name] = v
 		help := f.Help
 		if f.Type == "map" {
-			help += " (KEY=value, repeat)"
+			help += " (repeat)"
 		} else if f.Type == "strings" {
 			help += " (repeat, or a,b)"
-		} else if f.Type == "object" {
-			help += " (JSON)"
 		}
-		cmd.Flags().StringArrayVar(v, resource.FlagName(f.Name), nil, help)
-		if f.Type == "bool" {
-			cmd.Flags().Lookup(resource.FlagName(f.Name)).NoOptDefVal = "true"
-		}
+		typed[f.Name] = typedFlag(cmd, f, help)
 	}
 	sets := cmd.Flags().StringArray("set", nil, "set any field by its path: "+cmp.Or(setExamples[k.Name], "field.sub=value")+" (repeat)")
 	labels := cmd.Flags().StringArray("label", nil, "a label, KEY=value (KEY- removes it; repeat)")
@@ -307,7 +329,7 @@ func fieldFlags(cmd *cobra.Command, k resource.Kind) func() (resource.Object, er
 		o := resource.Object{Kind: k.Name, Spec: map[string]any{}}
 		for _, f := range k.Fields {
 			vals := *typed[f.Name]
-			if !cmd.Flags().Changed(resource.FlagName(f.Name)) {
+			if !cmd.Flags().Changed(f.FlagName()) {
 				continue
 			}
 			v, err := resource.FieldValue(f, vals)
@@ -367,7 +389,7 @@ it stops, and changed with capi container edit.`
 		cmd.Long = `Changes only the fields given (flags, --set or a file with just those fields);
 the others keep their values. With no change given, in a terminal, it opens
 the resource in your editor ($EDITOR) and saves what you change.`
-		cmd.Example = fmt.Sprintf("  %s edit NAME --%s ...\n  %s edit NAME --set some.field=value\n  %s edit NAME", resource.Command(k.Name), resource.FlagName(k.Fields[0].Name), resource.Command(k.Name), resource.Command(k.Name))
+		cmd.Example = fmt.Sprintf("  %s edit NAME --%s ...\n  %s edit NAME --set some.field=value\n  %s edit NAME", resource.Command(k.Name), k.Fields[0].FlagName(), resource.Command(k.Name), resource.Command(k.Name))
 		if k.Name == "container" {
 			cmd.Example = "  capi container edit api --copies 5\n  capi container edit api --image ghcr.io/me/api:1.3\n  capi container edit api --env LOG_LEVEL=debug\n  capi container edit api"
 		}
@@ -520,7 +542,7 @@ func createExample(k resource.Kind) string {
 	case "service":
 		return "  capi infra service create web --match app=web --ports 80"
 	case "domain":
-		return "  capi domain create shop.example.com --to site\n  capi domain create example.com --to /=site --to /api=api\n  capi domain create api.example.com --to '{\"api\": 90, \"api-next\": 10}'\n  capi domain create admin.example.com --to admin --allow office"
+		return "  capi domain create shop.example.com --to site\n  capi domain create example.com --to /=site --to /api=api\n  capi domain create api.example.com --to '{\"api\": 90, \"api-next\": 10}'\n  capi domain create admin.example.com --to admin --allow office\n  capi domain create www.example.com --redirect example.com"
 	case "image":
 		return "  capi infra image create nginx:1.27-alpine\n  capi infra image create ghcr.io/me/api:1.2 --registry ghcr"
 	case "build":
@@ -647,9 +669,7 @@ func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 	}
 	switch a.Mode {
 	case resource.ModeStream:
-		if k.Name == "container" {
-			return logsCmd2(k, cmd)
-		}
+		return logsCmd2(k, cmd)
 	case resource.ModeTerminal:
 		return shellCmd(k, cmd)
 	case resource.ModeTunnel:
@@ -660,12 +680,7 @@ func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 	}
 	typed := map[string]*[]string{}
 	for _, f := range a.Args {
-		v := new([]string)
-		typed[f.Name] = v
-		cmd.Flags().StringArrayVar(v, resource.FlagName(f.Name), nil, f.Help)
-		if f.Type == "bool" {
-			cmd.Flags().Lookup(resource.FlagName(f.Name)).NoOptDefVal = "true"
-		}
+		typed[f.Name] = typedFlag(cmd, f, f.Help)
 	}
 	var output string
 	var dryRun bool
@@ -680,7 +695,7 @@ func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 		}
 		in := map[string]any{}
 		for _, f := range a.Args {
-			if !cmd.Flags().Changed(resource.FlagName(f.Name)) {
+			if !cmd.Flags().Changed(f.FlagName()) {
 				continue
 			}
 			v, err := resource.FieldValue(f, *typed[f.Name])
@@ -860,27 +875,43 @@ func humanBytes(n int64) string {
 	return fmt.Sprintf("%dB", n)
 }
 
-// logsCmd2 prints a container's output, every copy's lines
-// marked with its name; -f keeps printing new lines.
+// logsCmd2 prints what a container's copies wrote, each line marked with the
+// name of its copy, or a run of a job; -f goes on with the new lines.
 func logsCmd2(k resource.Kind, cmd *cobra.Command) *cobra.Command {
 	var follow bool
 	var tail int
-	var which string
-	cmd.Example = fmt.Sprintf("  %s logs api\n  %s logs api -f\n  %s logs api --tail 50 --copy api-1a2b", resource.Command(k.Name), resource.Command(k.Name), resource.Command(k.Name))
+	var which, output string
+	of := "copy"
 	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "keep printing new lines")
 	cmd.Flags().IntVar(&tail, "tail", 200, "how many of the last lines")
-	cmd.Flags().StringVar(&which, "copy", "", "only this copy")
+	if k.Name == "job" {
+		of = "run"
+		cmd.Example = "  capi job logs backup\n  capi job logs backup -f\n  capi job logs backup --run 01h2x --tail 50"
+		cmd.Flags().StringVar(&which, "run", "", "this run, by its id or the start of it (default: the last)")
+		cmd.Flags().StringVarP(&output, "output", "o", "", "the run, its status and output, as yaml or json")
+	} else {
+		cmd.Example = fmt.Sprintf("  %s logs api\n  %s logs api -f\n  %s logs api --tail 50 --copy api-1a2b", resource.Command(k.Name), resource.Command(k.Name), resource.Command(k.Name))
+		cmd.Flags().StringVar(&which, "copy", "", "only this copy")
+	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		c, err := connect()
 		if err != nil {
 			return err
+		}
+		if output != "" {
+			var out any
+			err := c.Do(cmd.Context(), "POST", c.resourcePath(k.Name, args[0], "actions", "logs"), map[string]any{"args": map[string]any{of: which, "tail": tail}}, &out)
+			if err != nil {
+				return err
+			}
+			return render(output, out, nil)
 		}
 		q := url.Values{"tail": {strconv.Itoa(tail)}}
 		if follow {
 			q.Set("follow", "1")
 		}
 		if which != "" {
-			q.Set("copy", which)
+			q.Set(of, which)
 		}
 		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 		defer stop()

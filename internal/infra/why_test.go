@@ -66,6 +66,7 @@ func TestWhyFollowsThePath(t *testing.T) {
 	make(objOf("domain", "gone.example.com", map[string]any{"to": "gone"}))
 	make(objOf("domain", "later.example.com", nil))
 	make(objOf("domain", "shut.example.com", map[string]any{"to": "off", "allow": []any{"nobody"}}))
+	make(objOf("domain", "www.example.com", map[string]any{"redirect": "off.example.com"}))
 	if out, err := m.Delete(ctx, "ws", "container", "gone", Opts{DryRun: true}); err != nil || !strings.Contains(out.Message, "gone.example.com leads to it") {
 		t.Errorf("deleting what a domain leads to: %q %v", out.Message, err)
 	}
@@ -95,6 +96,20 @@ func TestWhyFollowsThePath(t *testing.T) {
 	if _, err := m.Why(ctx, "ws", "volume", "x"); err == nil {
 		t.Error("a volume has no path")
 	}
+	// One that sends its visitors on is well where they go; what is there is
+	// that domain's own path. A circle is what others made of it.
+	www, err := m.Get(ctx, "ws", "domain", "www.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, err := m.Why(ctx, "ws", "domain", "www.example.com"); err != nil || !w.Works || walk(w) != "domain=ok firewall=ok redirect=ok" || w.Path[2].Text != "visitors go to off.example.com" {
+		t.Errorf("a domain that redirects: %+v %v", w, err)
+	}
+	www.Status.Reason = "Circles"
+	w := Why{Works: true}
+	if m.whyDomain(ctx, "ws", www, &w); w.Works || walk(w) != "domain=ok firewall=ok redirect=failed" || w.Cause == nil || command(w) != "capi domain edit www.example.com --redirect DOMAIN" {
+		t.Errorf("one that goes round: %+v", w)
+	}
 }
 
 // A domain's HTTPS is on the path with what is known of its certificate;
@@ -115,7 +130,7 @@ func TestWhyTellsOfHTTPS(t *testing.T) {
 	} {
 		w := Why{}
 		cert := c.cert
-		m.wayIn(context.Background(), "ws", resource.Object{Kind: "domain", Name: "shop.example.com", Status: &resource.Status{Details: map[string]any{"tls": &cert}}}, &w)
+		m.wayIn(context.Background(), "ws", resource.Object{Kind: "domain", Name: "shop.example.com", Status: &resource.Status{Details: map[string]any{"tls": &cert}}}, nil, &w)
 		if len(w.Path) != 3 || w.Path[1].What != "https" || w.Path[1].State != c.state || !strings.Contains(w.Path[1].Text, c.says) {
 			t.Errorf("%s: %+v", cert.State, w.Path)
 		}
@@ -366,4 +381,51 @@ func TestWhyGivesTimeToOpenThePort(t *testing.T) {
 			t.Errorf("%s: %s %+v", c.what, walk(w), w.Reason)
 		}
 	}
+}
+
+// Who may come in is said path by path when the paths of a domain are not
+// all alike, and only of those that lead to the container asked about.
+func TestWhyTellsPathsApart(t *testing.T) {
+	m, make := whyManager(t)
+	m.Firewall = firewall.NewGuard(&firewall.Keeper{Dir: t.TempDir()})
+	ctx := context.Background()
+	for _, name := range []string{"shop", "api"} {
+		make(objOf("container", name, map[string]any{"image": "nginx:1", "port": 80}))
+	}
+	make(objOf("addresses", "nobody", map[string]any{"hostnames": []any{"unknown.example.com"}}))
+	make(objOf("domain", "shop.example.com", map[string]any{"to": map[string]any{"/": "shop", "/api": "api", "/menu": "shop", "/reports": "shop"}}))
+	guard := func(name string, doors ...any) {
+		make(objOf("firewall", name, map[string]any{"domains": doors, "allow": []any{"198.51.100.4"}}))
+	}
+	who := func(kind, name string) (out []string) {
+		w, err := m.Why(ctx, "ws", kind, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range w.Path {
+			if s.What == "firewall" {
+				out = append(out, s.State+" "+s.Text)
+			}
+		}
+		return out
+	}
+	want := func(kind, name string, lines ...string) {
+		t.Helper()
+		if got := who(kind, name); !slices.Equal(got, lines) {
+			t.Errorf("%s %s:\n  %s\nwant\n  %s", kind, name, strings.Join(got, "\n  "), strings.Join(lines, "\n  "))
+		}
+	}
+	want("domain", "shop.example.com", "ok open to everyone")
+	guard("staff", "shop.example.com/reports")
+	want("domain", "shop.example.com", "ok /, /api, /menu: open to everyone", "ok /reports: limited by firewall/staff")
+	want("container", "shop", "ok /, /menu: open to everyone", "ok /reports: limited by firewall/staff")
+	want("container", "api", "ok open to everyone")
+	guard("rest", "shop.example.com/") // what no other path answers
+	want("domain", "shop.example.com", "ok /: limited by firewall/rest", "ok /api, /menu: open to everyone", "ok /reports: limited by firewall/staff")
+	make(objOf("firewall", "shut", map[string]any{"domains": []any{"shop.example.com/api"}, "allow": []any{"nobody"}}))
+	want("container", "api", "failed firewall/shut lets nobody in: the list nobody is empty")
+	want("domain", "shop.example.com", "ok /: limited by firewall/rest", "failed /api: closed to everyone, because the list nobody of firewall/shut is empty",
+		"ok /menu: open to everyone", "ok /reports: limited by firewall/staff")
+	guard("all", "shop.example.com")
+	want("container", "shop", "ok /: limited by firewall/all, firewall/rest", "ok /menu: limited by firewall/all", "ok /reports: limited by firewall/all, firewall/staff")
 }

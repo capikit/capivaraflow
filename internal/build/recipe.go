@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"reflect"
 	"regexp"
 	"sort"
 	"strconv"
@@ -65,10 +66,24 @@ func ParseRecipe(src []byte) (Plan, Recipe, error) {
 	dec := json.NewDecoder(bytes.NewReader(js))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&r); err != nil {
+		if key, unknown := strings.CutPrefix(err.Error(), "json: unknown field "); unknown {
+			return Plan{}, r, fmt.Errorf("recipe: there is no key %s; a recipe has %s", key, strings.Join(RecipeKeys(), ", "))
+		}
 		return Plan{}, r, fmt.Errorf("recipe: %w", err)
 	}
 	p, err := r.Plan()
 	return p, r, err
+}
+
+// RecipeKeys are the keys a recipe may have, in the order of the reference.
+func RecipeKeys() []string {
+	t := reflect.TypeFor[Recipe]()
+	out := make([]string, 0, t.NumField())
+	for i := range t.NumField() {
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		out = append(out, name)
+	}
+	return out
 }
 
 // Plan compiles the recipe. Installs run as root; user applies at the end.

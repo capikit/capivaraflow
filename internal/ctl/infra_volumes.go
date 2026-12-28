@@ -190,6 +190,9 @@ func uploadToVolume(ctx context.Context, c *Client, local string, dst volumeRef,
 	if err != nil {
 		return err
 	}
+	if err := makeVolume(ctx, c, dst.Volume); err != nil {
+		return err
+	}
 	if !into {
 		if into, err = isVolumeDir(ctx, c, dst); err != nil {
 			return err
@@ -227,6 +230,30 @@ func uploadToVolume(ctx context.Context, c *Client, local string, dst volumeRef,
 	return err
 }
 
+// hasVolume says whether the workspace has a volume.
+func hasVolume(ctx context.Context, c *Client, name string) (bool, error) {
+	err := c.Do(ctx, "GET", c.resourcePath("volume", name), nil, nil)
+	var ae *APIError
+	if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// makeVolume creates the volume an upload goes to when there is none, and
+// says so: a name typed wrong is seen at once.
+func makeVolume(ctx context.Context, c *Client, name string) error {
+	there, err := hasVolume(ctx, c, name)
+	if there || err != nil {
+		return err
+	}
+	var out outcome
+	if err := c.Do(ctx, "POST", c.resourcePath("volume", ""), resource.Object{Kind: "volume", Name: name}, &out); err != nil {
+		return err
+	}
+	return printOutcomes([]outcome{out}, "")
+}
+
 func uploadVolumeFile(ctx context.Context, c *Client, local string, dst volumeRef) error {
 	f, err := os.Open(local)
 	if err != nil {
@@ -248,8 +275,14 @@ func downloadFromVolume(ctx context.Context, c *Client, src volumeRef, local str
 	if err != nil {
 		return err
 	}
-	if !dir && src.Path == "" {
-		return fmt.Errorf("volume %s not found", src.Volume)
+	if !dir {
+		there, err := hasVolume(ctx, c, src.Volume)
+		if err != nil {
+			return err
+		}
+		if !there {
+			return fmt.Errorf("there is no volume %s (capi volume list shows them)", src.Volume)
+		}
 	}
 	if !dir && local == "-" {
 		return downloadVolumeFile(ctx, c, src, "", os.Stdout)
@@ -299,6 +332,10 @@ func downloadVolumeDir(ctx context.Context, c *Client, src volumeRef, target str
 // downloadVolumeFile writes a file of a volume to target, or to w when set.
 func downloadVolumeFile(ctx context.Context, c *Client, src volumeRef, target string, w io.Writer) error {
 	resp, err := c.Stream(ctx, "GET", volumeFilesPath(c, src.Volume, "/content", src.Path, nil), nil, "")
+	var ae *APIError
+	if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
+		return fmt.Errorf("there is no %s in the volume %s", src.Path, src.Volume)
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", src, err)
 	}

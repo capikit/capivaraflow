@@ -15,6 +15,7 @@ import (
 	"capivaraflow/internal/auth"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/nodes/core"
+	"capivaraflow/internal/routing"
 	"capivaraflow/internal/userdata"
 )
 
@@ -813,7 +814,7 @@ func (l *rateLimiter) allow(key string) bool {
 
 // appLinkCookie names the cookie that keeps a visitor's personal link to an
 // app, one per app so links to several apps live side by side.
-func appLinkCookie(appID string) string { return "capi_app_" + appID }
+func appLinkCookie(appID string) string { return routing.AppLinkCookie + appID }
 
 func (s *Server) listAppLinks(w http.ResponseWriter, r *http.Request) {
 	a, err := s.Store.App(r.Context(), wsID(r), chi.URLParam(r, "app"))

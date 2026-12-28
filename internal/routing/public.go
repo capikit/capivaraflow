@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/mholt/acmez/v3"
 
@@ -247,7 +246,7 @@ func (r *Router) TLSStatus(rt domain.Route) *domain.CertStatus {
 		return &st
 	}
 	if rt.Wildcard() {
-		return &domain.CertStatus{State: "error", Error: "a wildcard is served over HTTPS with a certificate proved through DNS (dns_cert) or capivaraflow's own (tls.cert_file) covering it; until then it answers on plain HTTP"}
+		return &domain.CertStatus{State: "error", Error: "every name under a domain needs one certificate for them all: from Settings > Server > Domain and HTTPS (capi admin https), which proves the name through DNS, or one of your own (tls.cert_file). Until then it answers over plain HTTP"}
 	}
 	if o.ACME == nil {
 		return &domain.CertStatus{State: "disabled"}
@@ -309,7 +308,7 @@ func (r *Router) PublicHTTP(next http.Handler) http.Handler {
 }
 
 // publicAllowed reports whether a request on a public listener is for
-// capivaraflow's host, a route, or an asset an app route needs.
+// capivaraflow's host or a route.
 func (r *Router) publicAllowed(req *http.Request) bool {
 	host := normHost(req.Host)
 	r.mu.RLock()
@@ -320,23 +319,8 @@ func (r *Router) publicAllowed(req *http.Request) bool {
 	if r.ui(host) {
 		return true
 	}
-	for _, rt := range r.routes {
-		if !rt.HostMatches(host) {
-			continue
-		}
-		if rt.Matches(req.URL.Path) || (rt.AppID != "" && appPath(rt.AppID, req.URL.Path)) {
-			return true
-		}
-	}
-	return false
-}
-
-// appPath reports whether p is one capivaraflow serves itself for an app route:
-// the app page, its data API, uploaded pictures and the shared assets.
-func appPath(id, p string) bool {
-	page := "/apps/" + id
-	return p == page || strings.HasPrefix(p, page+"/") || strings.HasPrefix(p, "/api/v1/apps/"+id+"/") ||
-		p == "/api/v1/apps/"+id || strings.HasPrefix(p, "/api/v1/media/") || strings.HasPrefix(p, "/_app/") || p == "/favicon.svg"
+	_, ok := r.match(host, req.URL.Path)
+	return ok
 }
 
 // PublicTLSConfig is the TLS configuration of the public HTTPS listener; it

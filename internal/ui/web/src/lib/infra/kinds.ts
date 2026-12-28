@@ -12,6 +12,8 @@ export interface KindField {
 	enum?: string[];
 	required?: boolean;
 	writeOnly?: boolean;
+	/** The field this one takes the place of: writing one empties the other. */
+	instead?: string;
 }
 
 export interface KindAction {

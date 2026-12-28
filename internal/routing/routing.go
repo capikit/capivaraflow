@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/http/httputil"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -42,7 +43,7 @@ type NoServices struct{}
 
 // DialService always fails.
 func (NoServices) DialService(context.Context, string, string, int) (net.Conn, error) {
-	return nil, errors.New("containers cannot run on this server: it may be paused, container_engine may be off, or the system lacks what they need (see its log)")
+	return nil, errors.New("this server cannot run containers now")
 }
 
 // Router matches requests against the routes. Its zero routes match nothing.
@@ -55,6 +56,7 @@ type Router struct {
 
 	mu      sync.RWMutex
 	routes  []domain.Route
+	kept    map[string]bool                   // the names of domains that lead nowhere yet
 	proxies map[string]*httputil.ReverseProxy // by routeKey: kept while the route is unchanged
 	tls     TLSOptions                        // public listeners and certificates
 
@@ -69,9 +71,10 @@ type Router struct {
 	events *events.Recorder // certificate events (nil records nothing)
 	access *AccessLog       // every request of a route (nil records nothing)
 
-	// AppPage answers with an app's page for an address under its route
-	// (the frontend's page, told which app and base path). Set once, before
-	// serving; without it a route to an app redirects to /apps/<id>.
+	// AppPage answers with an app's page for an address of the app (the
+	// frontend's page, told which app and the path of the domain it is at).
+	// Set once, before serving; without it a route to an app redirects to
+	// /apps/<id>.
 	AppPage func(w http.ResponseWriter, req *http.Request, appID, base string)
 }
 
@@ -89,10 +92,15 @@ func (r *Router) UseGuard(g Guard) {
 	r.mu.Unlock()
 }
 
-// refused asks the firewalls about a request of a route.
-func (r *Router) refused(rt domain.Route, visitor, peer string) bool {
+// refused asks the firewalls about a request of a route: as the path of the
+// domain it goes to and, when a program could read a longer one in what was
+// asked, as that one too.
+func (r *Router) refused(rt domain.Route, asked, visitor, peer string) bool {
 	r.mu.RLock()
-	g := r.guard
+	g, also := r.guard, ""
+	if g != nil && !rt.TCP() {
+		also = r.alike(rt, asked)
+	}
 	r.mu.RUnlock()
 	if g == nil {
 		return false
@@ -100,7 +108,48 @@ func (r *Router) refused(rt domain.Route, visitor, peer string) bool {
 	if peer == "" {
 		peer = visitor
 	}
-	return g.Refuses(rt.WorkspaceID, rt.Name, visitor, peer)
+	return g.Refuses(rt.WorkspaceID, rt.Name, visitor, peer) || (also != "" && g.Refuses(rt.WorkspaceID, also, visitor, peer))
+}
+
+// alike names the longer path of rt's domain that some programs read in what
+// was asked ("": none). Called with r.mu held.
+func (r *Router) alike(rt domain.Route, asked string) string {
+	read := ""
+	for _, o := range r.routes { // longer paths first
+		if len(o.Path) <= len(rt.Path) {
+			break
+		}
+		if o.Host != rt.Host || o.WorkspaceID != rt.WorkspaceID {
+			continue
+		}
+		if read == "" {
+			read = loose(asked)
+		}
+		o.Path = strings.ToLower(o.Path)
+		if o.Matches(read) {
+			return o.Name
+		}
+	}
+	return ""
+}
+
+// loose is a path as the least strict of programs reads it: with no
+// difference for capital letters, a backslash in place of a slash, what is
+// encoded twice, and without what follows a ";" or an empty character.
+func loose(asked string) string {
+	for range 3 {
+		p, err := url.PathUnescape(asked)
+		if err != nil || p == asked {
+			break
+		}
+		asked = p
+	}
+	asked, _, _ = strings.Cut(asked, "\x00")
+	parts := strings.Split(strings.ReplaceAll(strings.ToLower(asked), "\\", "/"), "/")
+	for i, p := range parts {
+		parts[i], _, _ = strings.Cut(p, ";")
+	}
+	return strings.Join(parts, "/")
 }
 
 // SetSource changes who lists the routes. Call it before serving.
@@ -137,11 +186,14 @@ func (r *Router) Reload(ctx context.Context) error {
 		return err
 	}
 	var tcp []domain.Route
-	web := list[:0:0]
+	web, kept := list[:0:0], map[string]bool{}
 	for _, rt := range list {
-		if rt.TCP() {
+		switch {
+		case rt.TCP():
 			tcp = append(tcp, rt)
-		} else {
+		case rt.Nowhere:
+			kept[rt.Host] = true
+		default:
 			web = append(web, rt)
 		}
 	}
@@ -160,7 +212,7 @@ func (r *Router) Reload(ctx context.Context) error {
 			p.Transport.(transport).CloseIdleConnections()
 		}
 	}
-	r.routes, r.proxies, r.tcpRoutes = list, keep, tcp
+	r.routes, r.kept, r.proxies, r.tcpRoutes = list, kept, keep, tcp
 	certs, hosts := r.tls.ACME, r.autoHosts()
 	r.mu.Unlock()
 	r.syncTCP()
@@ -206,9 +258,13 @@ func (r *Router) Match(host, path string) (domain.Route, bool) {
 	return r.match(host, path)
 }
 
-// match is Match with r.mu held and host normalized.
+// match is Match with r.mu held and host normalized. A domain that leads
+// nowhere yet is the name itself all the same: no wildcard answers for it.
 func (r *Router) match(host, path string) (domain.Route, bool) {
 	for _, wild := range []bool{false, true} {
+		if wild && r.kept[host] {
+			break
+		}
 		for _, rt := range r.routes {
 			if rt.Wildcard() == wild && rt.HostMatches(host) && rt.Matches(path) {
 				return rt, true
@@ -218,9 +274,9 @@ func (r *Router) match(host, path string) (domain.Route, bool) {
 	return domain.Route{}, false
 }
 
-// routesOnly reports whether host is a name routes answer at and the panel
-// does not: some route has it, none of them is the panel's, and it is not
-// one of capivaraflow's own names.
+// routesOnly reports whether host is a name of a domain, where the panel does
+// not answer: some route has it, or it leads nowhere yet, none of them is the
+// panel's, and it is not one of capivaraflow's own names.
 func (r *Router) routesOnly(host string) bool {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
@@ -234,17 +290,24 @@ func (r *Router) routesOnly(host string) bool {
 	if r.ui(host) {
 		return false
 	}
-	found := false
-	for _, rt := range r.routes {
-		if !rt.HostMatches(host) {
-			continue
-		}
-		if rt.Panel {
-			return false
-		}
-		found = true
+	has, panel := r.domainOf(host)
+	return has && !panel
+}
+
+// domainOf reports whether a domain has the host, and whether it is the
+// panel's. Called with r.mu held and host normalized.
+func (r *Router) domainOf(host string) (has, panel bool) {
+	if r.kept[host] {
+		return true, false // a wildcard does not answer for it either
 	}
-	return found
+	_, under, _ := strings.Cut(host, ".")
+	has = r.kept["*."+under]
+	for _, rt := range r.routes {
+		if rt.HostMatches(host) {
+			has, panel = true, panel || rt.Panel
+		}
+	}
+	return has, panel
 }
 
 // Wrap serves matched requests and passes the rest to next.
@@ -276,18 +339,55 @@ func (r *Router) Wrap(next http.Handler) http.Handler {
 		r.logged(rt, w, req, func(w http.ResponseWriter, req *http.Request) {
 			// A check capivaraflow sends itself is nobody's visit: it has no
 			// address of its own, so no firewall is asked (or counts it).
-			if !quiet(req) && r.refused(rt, req.RemoteAddr, domain.Peer(req.Context())) {
+			if !quiet(req) && r.refused(rt, req.URL.Path, req.RemoteAddr, domain.Peer(req.Context())) {
 				// Said plainly and with nothing of the application behind.
 				http.Error(w, "Forbidden", http.StatusForbidden)
 				return
 			}
-			if rt.App != "" {
+			switch {
+			case rt.Redirect != "":
+				r.sendOn(w, req, rt)
+			case rt.App != "":
 				r.serveApp(w, req, rt, next)
-				return
+			default:
+				r.proxyFor(rt).ServeHTTP(w, req)
 			}
-			r.proxyFor(rt).ServeHTTP(w, req)
 		})
 	})
+}
+
+// sendOn sends a visitor to the domain this one redirects to, with the path
+// they asked for. The address begins with "//": the browser goes on by HTTPS
+// or HTTP as it came, which only it knows when there is a proxy in front. The
+// port stays when the other domain is also of this server. Browsers keep the
+// answer for a day, so that a domain can still lead somewhere else later.
+func (r *Router) sendOn(w http.ResponseWriter, req *http.Request, rt domain.Route) {
+	to := rt.Redirect
+	if _, port, err := net.SplitHostPort(req.Host); err == nil {
+		r.mu.RLock()
+		here, _ := r.domainOf(to)
+		here = here || r.ui(to)
+		r.mu.RUnlock()
+		if here {
+			to = net.JoinHostPort(to, port)
+		}
+	}
+	w.Header().Set("Cache-Control", "max-age=86400")
+	// 308 keeps the method and body, as when HTTP goes to HTTPS.
+	http.Redirect(w, req, "//"+to+req.URL.RequestURI(), http.StatusPermanentRedirect)
+}
+
+// Circles reports whether the visitors that a domain sends to another one
+// never arrive, because that one, or one after it, sends them back.
+func (r *Router) Circles(rt domain.Route) bool {
+	for range 20 {
+		next, ok := r.Match(rt.Redirect, "/")
+		if !ok || next.Redirect == "" {
+			return false
+		}
+		rt = next
+	}
+	return true
 }
 
 // proxyFor returns the route's proxy, built once so connections to the
@@ -312,26 +412,37 @@ func (r *Router) proxyFor(rt domain.Route) http.Handler {
 	return p
 }
 
-// serveApp shows the app at the route's own address: its data and the shared
-// assets go to capivaraflow as they are, and so do signing in and out (an app for
+// serveApp shows the app at the route's own address. All of it lives under the
+// route's path, so that it stands beside others on one domain: its data
+// (/menu/api/v1/apps/ID…) and the shared assets (/menu/_app/…) go to
+// capivaraflow without that path, and so do signing in and out (an app for
 // members asks for it right there: the panel's cookie belongs to another
 // address and is not sent to this one). Any other API path does not exist there,
 // and every other address under the route gets the app's page (AppPage), with
 // the route's address left in the browser.
 func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Route, next http.Handler) {
-	if rt.AppID == "" { // the app was deleted
+	p := req.URL.Path
+	// The app was deleted, or the path names one address and means another.
+	if rt.AppID == "" || strings.Contains(p+"/", "/../") {
 		http.NotFound(w, req)
 		return
 	}
-	p := req.URL.Path
+	if rt.Path != "/" {
+		p = "/" + strings.Trim(strings.TrimPrefix(domain.CleanPath(p), rt.Path), "/")
+		asked := *req.URL
+		asked.Path, asked.RawPath = p, ""
+		req = req.WithContext(req.Context()) // a copy: the log writes the address as it was asked
+		req.URL = &asked
+	}
+	// The panel's address of the app also works on a domain that is all its.
+	page := "/apps/" + rt.AppID + "/"
+	panel := rt.Path == "/" && strings.HasPrefix(p+"/", page)
 	switch {
-	case strings.Contains(p+"/", "/../"): // names one address and means another
-		http.NotFound(w, req)
-	case p == "/apps/"+rt.AppID+"/edit" || strings.HasPrefix(p, "/apps/"+rt.AppID+"/edit/"):
+	case panel && strings.HasPrefix(p+"/", page+"edit/"):
 		// The editor is part of the panel, which does not exist here: the
 		// address shows the app instead of an editor that cannot load.
-		http.Redirect(w, req, rt.Path, http.StatusFound)
-	case appPath(rt.AppID, p), p == "/api/v1/auth/login", p == "/api/v1/auth/logout":
+		http.Redirect(w, req, "/", http.StatusFound)
+	case panel, appFile(rt.AppID, p), p == "/api/v1/auth/login", p == "/api/v1/auth/logout":
 		next.ServeHTTP(w, req)
 	case p == "/api" || strings.HasPrefix(p, "/api/"):
 		http.NotFound(w, req)
@@ -342,19 +453,34 @@ func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Ro
 	}
 }
 
-// SessionCookie is the cookie of capivaraflow's own sign-in. A person signed in
-// to the panel who opens an application on the same address sends it along;
-// the application must never see it.
-const SessionCookie = "capivaraflow_session"
+// appFile reports whether p is one capivaraflow serves itself for an app's
+// page: its data, uploaded pictures and the interface's own files.
+func appFile(id, p string) bool {
+	return strings.HasPrefix(p+"/", "/api/v1/apps/"+id+"/") || strings.HasPrefix(p, "/api/v1/media/") ||
+		strings.HasPrefix(p, "/_app/") || p == "/favicon.svg"
+}
 
-func dropSessionCookie(req *http.Request) {
+// SessionCookie is the cookie of capivaraflow's own sign-in, and AppLinkCookie
+// begins the name of the one that keeps a personal link to an app. A person who
+// opens an application on the same domain as the panel or as such an app sends
+// them along; the application must never see them.
+const (
+	SessionCookie = "capivaraflow_session"
+	AppLinkCookie = "capi_app_"
+)
+
+func ownCookie(name string) bool {
+	return name == SessionCookie || strings.HasPrefix(name, AppLinkCookie)
+}
+
+func dropOwnCookies(req *http.Request) {
 	cookies := req.Cookies()
 	if len(cookies) == 0 {
 		return
 	}
 	req.Header.Del("Cookie")
 	for _, c := range cookies {
-		if c.Name != SessionCookie {
+		if !ownCookie(c.Name) {
 			req.AddCookie(c)
 		}
 	}
@@ -438,6 +564,23 @@ func wentAway(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }
 
+// pathFor is the path a container is asked for. One that names an address
+// and means another (/a/../b) goes on as the one it means, which is where
+// the domain sent it.
+func pathFor(rt domain.Route, asked string) string {
+	if p := asked + "/"; strings.Contains(p, "/../") || strings.Contains(p, "/./") {
+		asked = domain.CleanPath(asked)
+	}
+	if !rt.StripPath || rt.Path == "/" {
+		return asked
+	}
+	rest, ok := strings.CutPrefix(asked, rt.Path)
+	if !ok { // //api/orders
+		rest = strings.TrimPrefix(domain.CleanPath(asked), rt.Path)
+	}
+	return "/" + strings.TrimPrefix(rest, "/")
+}
+
 func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 	backends := rt.Backends()
 	return &httputil.ReverseProxy{
@@ -447,20 +590,19 @@ func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 			i := pick(backends, rand.IntN(1<<30))
 			pr.Out.URL.Scheme, pr.Out.URL.Host = "http", "b"+strconv.Itoa(i)
 			noteService(pr.In, backends[i].Service)
-			if rt.StripPath && rt.Path != "/" {
-				pr.Out.URL.Path = "/" + strings.TrimPrefix(strings.TrimPrefix(pr.In.URL.Path, rt.Path), "/")
-				pr.Out.URL.RawPath = ""
+			if p := pathFor(rt, pr.In.URL.Path); p != pr.In.URL.Path {
+				pr.Out.URL.Path, pr.Out.URL.RawPath = p, ""
 			}
 			pr.Out.Host = pr.In.Host
 			pr.SetXForwarded()
-			dropSessionCookie(pr.Out)
+			dropOwnCookies(pr.Out)
 		},
 		ModifyResponse: func(res *http.Response) error {
-			// An application never sets capivaraflow's own session cookie.
+			// An application never sets capivaraflow's own cookies.
 			if cookies := res.Header.Values("Set-Cookie"); len(cookies) > 0 {
 				res.Header.Del("Set-Cookie")
 				for _, c := range cookies {
-					if !strings.HasPrefix(strings.TrimSpace(c), SessionCookie+"=") {
+					if name, _, _ := strings.Cut(c, "="); !ownCookie(strings.TrimSpace(name)) {
 						res.Header.Add("Set-Cookie", c)
 					}
 				}
@@ -486,7 +628,7 @@ func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 		}},
 		ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
 			r.log.Warn("domain", "domain", rt.Name, "error", err)
-			http.Error(w, "The application behind this address is not answering. Its owner can check it on capivaraflow's Infrastructure page.", http.StatusBadGateway)
+			http.Error(w, "The program behind this address is not answering. Its owner can see why on capivaraflow's Infrastructure page.", http.StatusBadGateway)
 		},
 	}
 }

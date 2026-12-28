@@ -2,7 +2,7 @@
 // X-Requested-With header the server requires for cookie sessions.
 import { i18n, t } from '#lib/i18n/index.svelte.js';
 import { said } from '#lib/i18n/said.js';
-import { mounted } from '#lib/apps/mount.js';
+import { mounted, ownHref } from '#lib/apps/mount.js';
 import { failures } from '#lib/failures.svelte.js';
 
 export class ApiError extends Error {
@@ -21,7 +21,7 @@ export function refusal(data: any, res: Response): string {
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
 	let res: Response;
 	try {
-		res = await fetch('/api/v1' + path, {
+		res = await fetch(ownHref('/api/v1' + path), {
 			method,
 			credentials: 'same-origin',
 			headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'capivaraflow' },
@@ -63,7 +63,7 @@ export const MODULES_CHANGED = 'modules.changed';
  *  published meanwhile is lost: onReopen runs after each reconnection, so
  *  the caller can ask the server for the current state. */
 export function subscribe(path: string, onEvent: (ev: { type: string; data: any }) => void, onReopen?: () => void) {
-	const es = new EventSource('/api/v1' + path);
+	const es = new EventSource(ownHref('/api/v1' + path));
 	let opened = false;
 	es.onopen = () => {
 		if (opened) {

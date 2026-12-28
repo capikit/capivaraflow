@@ -103,6 +103,74 @@ test('a domain is claimed for the workspace and given up', async ({ page }) => {
 	await expect(page).toHaveURL(/\/infra\/domain$/);
 });
 
+// A domain leads somewhere or sends its visitors to another one: writing one
+// takes the place of the other, here and in the review of an edit.
+for (const mode of ['light', 'dark'] as const) {
+	test(`a domain sends its visitors to another one (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		const project = test.info().project.name;
+		const shot = async (what: string) => {
+			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/domain-${what}-${project}-${mode}.png` });
+		};
+		const plain = `${project}-${mode}${Date.now() % 100000}.example.org`;
+		const name = `www.${plain}`;
+		await page.goto('/infra/domain');
+		await page.getByRole('button', { name: 'New domain' }).click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByLabel('Domain', { exact: true }).fill(name);
+		await dialog.getByLabel('Redirect to').fill(plain);
+		await shot('redirect-form');
+		await noSidewaysScroll(page);
+		await dialog.getByRole('button', { name: 'Review changes' }).click();
+		await dialog.getByRole('button', { name: 'Create' }).click();
+		await expect(dialog).toBeHidden();
+
+		await page.goto(`/infra/domain/${name}`);
+		await expect(page.getByRole('tabpanel', { name: 'Details' })).toContainText(plain);
+		await shot('redirect-page');
+		await noSidewaysScroll(page);
+
+		// Leading somewhere instead: the review says that it no longer sends on.
+		await page.getByRole('button', { name: 'Edit', exact: true }).click();
+		await expect(dialog.getByLabel('Redirect to')).toHaveValue(plain);
+		await dialog.getByRole('tab', { name: 'YAML' }).click();
+		await expect(dialog.locator('.cm-content')).toContainText(`redirect: ${plain}`);
+		await dialog.getByRole('tab', { name: 'General' }).click();
+		await dialog.getByLabel('Goes to').click();
+		await page.getByRole('option', { name: 'Nowhere yet' }).click();
+		await expect(dialog.getByLabel('Redirect to')).toHaveValue(plain);
+		await dialog.getByLabel('Redirect to').fill('');
+		await dialog.getByRole('button', { name: 'Review changes' }).click();
+		await expect(dialog.getByRole('cell', { name: 'Redirect to' })).toBeVisible();
+		await dialog.getByRole('button', { name: 'Save' }).click();
+		await expect(dialog).toBeHidden();
+		await expect(page.getByTestId('trouble')).toContainText('Nobody said where the domain leads', { ignoreCase: true });
+		const ws = await workspace(page);
+		await page.request.delete(`/api/v1/workspaces/${ws}/infra/domain/${name}`, { headers: { 'X-Requested-With': 'capivaraflow' } });
+	});
+}
+
+// The panel's own address is a domain of the System workspace: only there
+// its form offers the panel.
+test('a domain of the System workspace may lead to the panel', async ({ page }) => {
+	const all = await (await page.request.get('/api/v1/workspaces', { headers: { 'X-Requested-With': 'capivaraflow' } })).json();
+	const system = (all.items ?? all).find((w: { system?: boolean }) => w.system);
+	const open = async () => {
+		await page.goto('/infra/domain');
+		await page.getByRole('button', { name: 'New domain' }).click();
+		await page.getByRole('dialog').getByLabel('Goes to').click();
+		await expect(page.getByRole('option', { name: 'Nowhere yet' })).toBeVisible();
+	};
+	await open();
+	await expect(page.getByRole('option', { name: /^The panel/ })).toHaveCount(0);
+	await page.addInitScript((id) => localStorage.setItem('capivaraflow.ws', id), system.id);
+	await open();
+	await expect(page.getByRole('option', { name: /^The panel/ })).toBeVisible();
+	if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/domain-panel-${test.info().project.name}.png` });
+	await page.getByRole('option', { name: /^The panel/ }).click();
+	await expect(page.getByRole('dialog').getByLabel('Goes to')).toContainText('The panel');
+});
+
 // A workflow's step declares a config: publishing shows what will change,
 // then the config is the workflow's; deleting the workflow asks what to do
 // with it.

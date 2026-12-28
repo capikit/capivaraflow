@@ -252,6 +252,11 @@ func merged(cur, change resource.Object) resource.Object {
 			if v, ok := change.Spec[f.Name]; ok && v != nil && f.Whole {
 				next.Spec[f.Name] = v
 			}
+			// A field written in the place of another empties it, unless the
+			// change says something of both.
+			if _, both := change.Spec[f.Instead]; f.Instead != "" && !both && !resource.Empty(change.Spec[f.Name]) {
+				delete(next.Spec, f.Instead)
+			}
 			if v, ok := change.Spec[f.Name]; ok && f.WriteOnly {
 				next.Spec[f.Name] = v
 			}

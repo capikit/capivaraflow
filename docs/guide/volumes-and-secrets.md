@@ -81,7 +81,7 @@ capi volume cp shop-files:photos ./photos-copy
 capi volume file list shop-files photos
 ```
 
-The first two put a file and a folder in the volume. The third brings the folder to your computer, and the last lists what is in it. As with `cp -r`, a folder goes inside the destination when that already exists. Each file may have up to 512 MB, unless the [settings of the server](configure.md#limits) say otherwise.
+The first two put a file and a folder in the volume, and make the volume when there is none with that name. The third brings the folder to your computer, and the last lists what is in it. As with `cp -r`, a folder goes inside the destination when that already exists. Each file may have up to 512 MB, unless the [settings of the server](configure.md#limits) say otherwise.
 
 On a server set to run programs on Docker, `capi volume cp` does not work and sizes are not enforced.
 
@@ -107,7 +107,7 @@ A key can also arrive as a file. With `{path: mail-password, secret: shop-mail, 
 | See its keys and who uses it | `capi secret show shop-mail` |
 | Delete it, when nothing uses it | `capi secret delete shop-mail` |
 
-On the screen, choose **Edit** on the secret's page. A key you leave out keeps its value. When a value changes, the containers that read it are replaced, as in an update, and a job reads it in its next run.
+On the screen, the secret's page lists its keys, and **Edit** changes their values. A key you leave out keeps its value. When a value changes, the containers that read it are replaced, as in an update, and a job reads it in its next run.
 
 Only the owner and the admins of the workspace make and change secrets, or give one to a program that did not read it before. See [what each role may do](invite-people.md#what-each-role-may-do).
 

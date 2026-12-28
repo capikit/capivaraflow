@@ -36,8 +36,8 @@ The same verbs work for every kind: capi <kind> list|show|create|edit|delete (co
 Changing the copies or the image is changing that field (capi container
 edit api --copies 3); there is no other command for it, so apply never undoes
 an edit. Other containers reach one at NAME:PORT; a domain leads people to
-one from outside, and publish: 5432 opens a port of the server for programs
-that are not a browser. Secrets, configs, networks and volumes given by name are created
+one from outside, and publish: 30432:5432 opens a port of the server for
+programs that are not a browser. Secrets, configs, networks and volumes given by name are created
 first: using one that does not exist is an error. A Kubernetes style file
 (metadata.name, spec:) is read too.
 `)
@@ -47,11 +47,8 @@ first: using one that does not exist is an error. A Kubernetes style file
 	return b.String()
 }
 
-// KindReference is the reference of one kind: what it is for, its verbs,
-// fields and actions.
-func KindReference(k Kind) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s (kind: %s)\n  %s\n", strings.ToUpper(k.Title), k.Name, k.Help)
+// Verbs are what can be done with the resources of a kind.
+func (k Kind) Verbs() []string {
 	verbs := []string{"list", "show"}
 	for _, v := range []struct {
 		ok   bool
@@ -61,9 +58,20 @@ func KindReference(k Kind) string {
 			verbs = append(verbs, v.name)
 		}
 	}
-	fmt.Fprintf(&b, "  verbs: %s\n", strings.Join(verbs, ", "))
+	return verbs
+}
+
+// KindReference is the reference of one kind: what it is for, its verbs,
+// fields and actions.
+func KindReference(k Kind) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s (kind: %s)\n  %s\n", strings.ToUpper(k.Title), k.Name, k.Help)
+	fmt.Fprintf(&b, "  verbs: %s\n", strings.Join(k.Verbs(), ", "))
 	for _, f := range k.Fields {
 		fmt.Fprintf(&b, "  %-15s %s%s\n", f.Name+":", fieldType(f), " "+f.Help)
+		for _, key := range f.Keys {
+			fmt.Fprintf(&b, "    %-13s %s%s\n", key.Name+":", fieldType(key), " "+key.Help)
+		}
 	}
 	if len(k.Actions) > 0 {
 		names := make([]string, 0, len(k.Actions))

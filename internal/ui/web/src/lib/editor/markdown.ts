@@ -5,6 +5,7 @@
 // header with their language and a copy button (see copyCode).
 import { Marked, type Tokens } from 'marked';
 import DOMPurify from 'dompurify';
+import { ownHref } from '#lib/apps/mount.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import { plain } from './textparts.js';
 
@@ -58,7 +59,7 @@ const md = new Marked({
 			return `<ol${from === 1 ? '' : ` start="${from}"`} style="--from: ${from - 1}">${items}</ol>`;
 		},
 		image({ href, text }: Tokens.Image) {
-			return `<img src="${esc(href)}" alt="${esc(text)}">`;
+			return `<img src="${esc(ownHref(href))}" alt="${esc(text)}">`;
 		},
 		// A wide table scrolls inside its own box instead of widening the chat.
 		table(this: { parser: { parseInline(tokens: Tokens.Generic[]): string } }, token: Tokens.Table) {
@@ -74,11 +75,10 @@ const md = new Marked({
 // Links open in another tab and never hand this page to the one they open.
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 	if (node.tagName === 'A') {
-		const inner = own?.link(node.getAttribute('href') ?? '');
-		if (inner) {
-			node.setAttribute('href', inner);
-			return;
-		}
+		const href = node.getAttribute('href') ?? '';
+		const inner = own?.link(href);
+		if (inner || href) node.setAttribute('href', inner || ownHref(href));
+		if (inner) return;
 		node.setAttribute('target', '_blank');
 		node.setAttribute('rel', 'noopener noreferrer');
 	}

@@ -36,7 +36,7 @@
 	let text = $state(untrack(() => startText));
 	let tab = $state(untrack(() => (startText ? 'yaml' : 'general')));
 	let error = $state('');
-	let choices = $state<Choices>({ templates: [], containers: [], apps: [] });
+	let choices = $state<Choices>({ templates: [], containers: [], apps: [], panel: false });
 	$effect(() => {
 		const k = kind.name;
 		untrack(async () => (choices = await choicesFor(k)));
@@ -55,7 +55,12 @@
 	function set(name: string, v: unknown) {
 		const next = { ...obj };
 		if (v === undefined) delete next[name];
-		else next[name] = v;
+		else {
+			next[name] = v;
+			// A domain leads somewhere or sends its visitors to another one.
+			const other = kind.fields.find((f) => f.name === name)?.instead;
+			if (other) delete next[other];
+		}
 		obj = next;
 	}
 

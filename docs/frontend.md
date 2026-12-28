@@ -515,7 +515,10 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
   how files and routes refer to it;
 - an app opened through a route keeps the route's address: `lib/apps/mount.ts` reads the
   `capivaraflow-app` meta the server adds, `src/hooks.ts` (`reroute`) renders the app page for
-  addresses under it, and links to an app's pages are built with `appHref()`, never by hand;
+  addresses under it, and links to an app's pages are built with `appHref()`, never by hand.
+  On a path of a domain that others share, the app reaches the server under that path: an
+  address of the API that does not go through `lib/api.ts` (a picture, a video, a download)
+  passes through `ownHref()`;
 - in a text, `[Title](/path)` is a page of the app and `[Title](#the-heading)` a heading of the
   page, resolved for visitors by `lib/apps/links.ts` (they open in place; every other link
   opens in a new tab). The server checks them by the same rule (`domain.SlugOf`);
