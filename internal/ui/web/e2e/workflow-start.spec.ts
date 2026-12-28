@@ -3,9 +3,9 @@ import { test, expect, workspace, noSidewaysScroll, theme, type Page } from './f
 const H = { 'X-Requested-With': 'capivaraflow' };
 const shots = process.env.SHOTS;
 
-type Step = { id: string; type: string; name: string; params?: object };
+type Step = { id: string; type: string; name: string; params?: object; position?: { x: number; y: number } };
 
-/** Steps one after the other, each joined to the next. */
+/** Steps in a row unless they say their place, each joined to the next. */
 async function flow(page: Page, name: string, steps: Step[]): Promise<string> {
 	const ws = await workspace(page);
 	const r = await page.request.post(`/api/v1/workspaces/${ws}/workflows`, {
@@ -13,7 +13,7 @@ async function flow(page: Page, name: string, steps: Step[]): Promise<string> {
 		data: {
 			name,
 			graph: {
-				nodes: steps.map((s, i) => ({ params: {}, ...s, position: { x: i * 380, y: 0 } })),
+				nodes: steps.map((s, i) => ({ params: {}, position: { x: i * 380, y: 0 }, ...s })),
 				edges: steps.slice(1).map((s, i) => ({ id: `e${i}`, source: steps[i].id, sourcePort: 'main', target: s.id, targetPort: 'main' }))
 			}
 		}
@@ -330,7 +330,17 @@ test('a step goes in the middle of a line', async ({ page, isMobile }) => {
 	test.skip(!!isMobile, 'a line is clicked with a mouse');
 	const id = await flow(page, 'In the middle', [{ id: 's', type: 'trigger.manual', name: 'Start' }, set('last', 'Last')]);
 	await page.goto(`/workflow/${id}`);
-	await page.locator('.svelte-flow__edge').first().click({ button: 'right', force: true });
+	// The canvas slides into place when it opens: click once the line stands still.
+	const line = page.locator('.svelte-flow__edge').first();
+	let place = '';
+	await expect
+		.poll(async () => {
+			const before = place;
+			place = JSON.stringify(await line.boundingBox());
+			return place !== 'null' && before === place;
+		}, { intervals: [200] })
+		.toBe(true);
+	await line.click({ button: 'right', force: true });
 	await page.getByRole('menuitem', { name: 'Insert a step here' }).click();
 	await page.getByRole('dialog').getByRole('combobox').fill('Filter');
 	await page.getByRole('option', { name: /^Filter/ }).first().click();
@@ -358,6 +368,39 @@ test('a step is copied and deleted from its own menu', async ({ page, isMobile }
 	await page.getByRole('menuitem', { name: 'Delete' }).click();
 	await expect(step(page, isMobile, 'One (copy)')).toHaveCount(0);
 	await expect(step(page, isMobile, 'One')).toHaveCount(1);
+});
+
+// A new note went behind the steps, and the small map covered some of them.
+test('a note has a place of its own, and the small map waits to be of use', async ({ page, isMobile }) => {
+	// Three rows of three: all of them fit the screen.
+	const at = (i: number) => ({ position: { x: (i % 3) * 380, y: Math.floor(i / 3) * 170 } });
+	const steps = Array.from({ length: 8 }, (_, i) => ({ ...set(`s${i}`, `Part ${i}`), ...at(i + 1) }));
+	const id = await flow(page, 'Many steps', [{ id: 's', type: 'trigger.manual', name: 'Start', ...at(0) }, ...steps]);
+	await page.goto(`/workflow/${id}`);
+	if (isMobile) await page.getByRole('button', { name: 'Canvas' }).click();
+	const map = page.locator('.svelte-flow__minimap');
+	const canvas = page.locator('.svelte-flow__node');
+	await expect(canvas).toHaveCount(9);
+	if (!isMobile) await expect(map).toHaveCount(0);
+	await page.getByRole('button', { name: 'Note', exact: true }).filter({ visible: true }).first().click();
+	await expect(canvas).toHaveCount(10);
+	const boxes = await canvas.evaluateAll((els) => els.map((el) => ({ note: el.classList.contains('svelte-flow__node-note'), r: el.getBoundingClientRect().toJSON() })));
+	const note = boxes.find((b) => b.note)!.r;
+	const covered = boxes.filter((b) => !b.note && b.r.left < note.right && note.left < b.r.right && b.r.top < note.bottom && note.top < b.r.bottom);
+	expect(covered).toEqual([]);
+	if (isMobile) return;
+	for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom In' }).click();
+	await expect(map).toBeVisible();
+});
+
+// The notes for the assistant, in English, were in every step's settings.
+test("a step's settings are for people", async ({ page, isMobile }) => {
+	const id = await flow(page, 'For people', [{ id: 'call', type: 'trigger.webhook', name: 'Call', params: { path: 'for-people' } }]);
+	await page.goto(`/workflow/${id}`);
+	const panel = await openStep(page, isMobile, 'Call');
+	await panel.getByRole('tab', { name: 'Settings' }).click();
+	await expect(panel.getByLabel('Notes')).toBeVisible();
+	await expect(panel.getByText(/Production URL|trigger\.webhook/)).toHaveCount(0);
 });
 
 // "Run from here" began with nothing: what the steps before gave was lost.
