@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -47,6 +48,8 @@ func fill(t *testing.T, st *Store, ws string) {
 				v.SetString(ws + " " + strings.ToLower(f.Name))
 			case v.Type() == reflect.TypeOf(time.Time{}):
 				v.Set(reflect.ValueOf(now()))
+			case v.Type() == reflect.TypeOf(json.RawMessage{}):
+				v.SetBytes([]byte(`"` + ws + `"`))
 			case v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Uint8:
 				v.SetBytes([]byte(ws))
 			}

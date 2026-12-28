@@ -49,6 +49,14 @@ func (s *slots) begin(id string) {
 	s.mu.Unlock()
 }
 
+// join records an execution that goes on after a restart: it holds no slot
+// until a pause of it ends.
+func (s *slots) join(id string) {
+	s.mu.Lock()
+	s.held[id] = &slotHold{}
+	s.mu.Unlock()
+}
+
 // end gives back whatever the execution still holds.
 func (s *slots) end(id string) {
 	s.mu.Lock()

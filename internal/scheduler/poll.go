@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"capivaraflow/internal/domain"
@@ -50,7 +51,8 @@ func numParam(p map[string]any, k string, def float64) float64 {
 }
 
 // pollFeed checks a trigger.feed step's feed and starts a run with the
-// entries it has not seen. The ids it saw are kept in the database, so a
+// entries it has not seen, or several when they are more than one run takes.
+// The ids it saw are kept in the database, so a
 // restart does not start runs for old entries again.
 func (s *Scheduler) pollFeed(aw store.ActiveWorkflow, n domain.Node) {
 	key := aw.Workflow.ID + "/" + n.ID
@@ -82,24 +84,30 @@ func (s *Scheduler) pollFeed(aw store.ActiveWorkflow, n domain.Node) {
 			}
 		}
 	}
-	fresh, remember := core.NewFeedEntries(f, url, seen, int(numParam(n.Params, "maxPerCheck", 20)))
+	fresh, remember := core.NewFeedEntries(f, url, seen)
 	if err := s.store.SaveTriggerState(ctx, aw.Workflow.ID, n.ID, map[string]any{"url": url, "seen": remember}); err != nil {
 		s.log.Warn("feed state", "workflow", aw.Workflow.ID, "error", err)
 		return
 	}
-	if len(fresh) == 0 || (firstCheck && param(n.Params, "firstCheck", "skip") == "skip") {
+	if firstCheck && param(n.Params, "firstCheck", "skip") == "skip" {
 		return
 	}
-	entries := make([]any, len(fresh))
-	for i, e := range fresh {
-		entries[i] = e
+	most := int(numParam(n.Params, "maxPerCheck", 20))
+	if most < 1 {
+		most = 20
 	}
-	vid := aw.Version.ID
-	ex := &domain.Execution{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: &vid,
-		Mode: domain.ModeSchedule, Graph: aw.Version.Graph, StartNode: n.ID,
-		TriggerData: map[string]any{"entries": entries, "feed": map[string]any{"title": f.Title, "url": url}}}
-	if err := s.sub.Submit(context.Background(), ex); err != nil {
-		s.log.Error("feed execution failed to queue", "workflow", aw.Workflow.ID, "error", err)
+	for part := range slices.Chunk(fresh, most) {
+		entries := make([]any, len(part))
+		for i, e := range part {
+			entries[i] = e
+		}
+		vid := aw.Version.ID
+		ex := &domain.Execution{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: &vid,
+			Mode: domain.ModeSchedule, Graph: aw.Version.Graph, StartNode: n.ID,
+			TriggerData: map[string]any{"entries": entries, "feed": map[string]any{"title": f.Title, "url": url}}}
+		if err := s.sub.Submit(context.Background(), ex); err != nil {
+			s.log.Error("feed execution failed to queue", "workflow", aw.Workflow.ID, "error", err)
+		}
 	}
 }
 

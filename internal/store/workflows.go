@@ -201,8 +201,10 @@ func (s *Store) DeleteWorkflow(ctx context.Context, workspaceID, id string) erro
 			return err
 		}
 		if len(execIDs) > 0 {
-			if _, err := tx.NewDelete().Model((*nodeRunRow)(nil)).Where("execution_id IN (?)", bun.In(execIDs)).Exec(ctx); err != nil {
-				return err
+			for _, m := range []any{(*nodeRunRow)(nil), (*pausedStepRow)(nil)} {
+				if _, err := tx.NewDelete().Model(m).Where("execution_id IN (?)", bun.In(execIDs)).Exec(ctx); err != nil {
+					return err
+				}
 			}
 		}
 		var convIDs []string

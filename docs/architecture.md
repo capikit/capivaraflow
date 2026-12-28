@@ -185,8 +185,10 @@ A restart (an update, a changed setting) loses nothing that can finish:
   callers; without a session an unknown route answers 401 like a protected one). A second
   signal, an administrator's `POST /restart/now` (the panel's "Restart now", `capi admin update
   --now`; `Engine.StopWaiting`), or the limit cuts what is still running (failed as
-  interrupted on the next start). An execution paused in a wait step is not waited for:
-  waits live in memory and still end with the process. Nor is an assistant answer waiting
+  interrupted on the next start). An execution that only waits (for a date, a call or a
+  person) is not waited for: it goes on when the server is back (see "Runs that wait
+  survive a restart"). One that waited and is at work again starts no more steps, and goes
+  on from there too. Nor is an assistant answer waiting
   for a person (an approval, a question, a connection; `Agent.Answering` leaves it out):
   the person may be away for hours.
 - **Ports that stay open.** As a service, the ports belong to `capivaraflow.socket`,
@@ -236,23 +238,48 @@ Steps that steer the run itself reach the engine through the optional interface
   returned to the loop, which sends everything on `done`. Loops nest. This was chosen
   over cycles in the graph (no change to validation, readiness or the canvas model) and
   over "batch to a sub-workflow" (the body stays on the same canvas).
-- **Pauses.** `Flow.Suspend` (Wait, Ask for approval) registers a wait in memory and
-  blocks the step until `Engine.Resume`, its timeout or the run's end. The run's time
+- **Pauses.** `Flow.Suspend` (Wait, Ask for approval) registers a wait and
+  blocks the step until `Engine.Resume`, its timeout or the run's end. A wait for a date
+  up to a minute away just holds the step. The run's time
   limit is a *budget* that stops counting while any of its steps is paused, so a run may
   wait for days (a step caps a pause at 30 days); the execution shows `waiting` meanwhile.
-  A paused run holds no execution slot: it takes one again when it goes on. A slot is
+  A paused run holds no execution slot (nor does one whose called workflow is paused): it
+  takes one again when it goes on. A slot is
   taken when there is a run for it, so even a single worker is never held by one that
   has not come.
   Waits are answered through the API (`/waits`), the run's resume address
   (`/webhook-resume/<execution>/<token>`) or its approval page
-  (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a
-  per-process key: links and waits both end with the process, and a restart fails
-  waiting runs like running ones. `$execution.resumeUrl` and `$execution.approvalUrl`
-  give the links, whole (`internal/app/address.go`, asked for each one): the panel's own
-  domain, else the name of *Domain and HTTPS* once the network can open it, else the
+  (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a key
+  the server makes once and keeps sealed by the vault (the setting `engine.link_key`), so
+  a link that was sent still works after a restart. `$execution.resumeUrl` and
+  `$execution.approvalUrl` give the links, whole (`internal/app/address.go`, asked for
+  each one): the panel's own domain, else the name of *Domain and HTTPS* once the network can open it, else the
   listen address. Whoever may answer (edit, and not a read-only key) reads them whole in a
   run's data, in `/waits` and in the assistant's test runs; the others read the same data
   with the token left out (`asReader`, `internal/api/flow_handlers.go`).
+- **Runs that wait survive a restart** (`engine/kept.go`, table `paused_steps`). From its
+  first pause on, a run is written down as it goes: one row per step, when it starts and
+  when it ends, with everything it gave (the run's own record keeps only the first items of
+  each step). A place in the run is a path: the ids of the steps from the outside in, with
+  the number of the turn or call between a loop or a call and the steps it runs
+  (`loop/2/ask`); what is over takes the place of what happened inside it. At the next start
+  `Engine.Start` reads those runs before it fails the interrupted ones, puts their waits
+  where they can be answered (same id, same deadline; a date that passed meanwhile ends at
+  once) and runs them again **over what was kept**:
+  - a step that ended gives what it gave, without running;
+  - a step that only steers the run (`Descriptor.Resumes`: `core.loop`, `flow.call`,
+    `core.wait`, `core.approval`) is entered again, and what it asks of the engine
+    (`RunBranch`, `CallWorkflow`, `Suspend`) is answered from what was kept, up to the
+    point it was at. Such a step must do all its work through the engine and always in the
+    same order;
+  - a step the server cut in the middle runs again when it only reads. When it changes
+    something it fails instead, because nobody knows whether it did. An AI agent that had
+    called a workflow which waits is one of these.
+
+  An answer is written before it is acknowledged. A run that holds more than 64 MB, or a
+  value with no JSON form, is not kept: its log says so, and it ends with the server like
+  any other. A check run and a test whose pauses were answered beforehand are not kept
+  either.
 - **What a run did so far** (`engine/live.go`). The stored run gets its steps when it
   ends; until then `Engine.Execution` adds the ones it finished and the ones it is at
   (`running` or `waiting`), so a run that waits days for somebody shows what it did
@@ -315,7 +342,8 @@ Expressions use JavaScript in `{{ … }}`, evaluated with
 runtime of its own, so nothing an expression leaves on a global or a prototype reaches
 another workflow or workspace. Available helpers:
 - `$json`, the current item, and `$itemIndex`;
-- `$node["Name"].json`, the output of another node;
+- `$node["Name"].json`, the output of another step (its first item), and `$("Name").item`, the
+  item of that step the current one came from (below);
 - `$input`;
 - `$workflow`, `$execution` and `$vars`;
 - `$now` and `$today`;
@@ -327,6 +355,16 @@ another workflow or workspace. Available helpers:
   as a last argument (`"America/Sao_Paulo"`); without one they use the server's. A date
   with no time (`2026-12-10`, or its midnight in UTC, as tables keep it) is that day in
   every time zone; asked for its hour, it is a moment like any other.
+
+**Where an item came from.** `$("Name").item` follows the items of a run from step to step
+(`internal/engine/origin.go`), so it is right also after steps that leave items out, change
+their order or make several of one. A step says what it made an item from with `nodes.From`
+(`nodes.PerItem` does it for the steps built on it); the engine tells the rest by itself: an
+item passed on as it is, and one item given for each one received, in the same order. Turns of
+a loop, called workflows, the worker process and runs that go on after a restart carry it too.
+When an item came from several, or nobody can tell from which, the expression fails and says
+to use `.all()` or `.first()`, instead of answering with another item's data. Items are followed only
+in workflows that have such an expression.
 
 ## Container engine
 
@@ -1463,9 +1501,12 @@ address), served by the embedded UI.
   table and columns are created when missing, in the app's project) and/or runs its
   workflow. A `select` field offers its `options` and takes no other answer. A button
   (`…/press`) runs its workflow. Both name the workflow by name or id (the id is what is
-  stored), and call `Engine.CallFromApp`, which runs the
-  published version from its `trigger.called` step; a `message` field in the
-  output is shown to the visitor.
+  stored), and call `Engine.RunFromApp`, which queues a run of the published version
+  from its `trigger.called` step. It is a run like any other: it goes on when the page
+  is closed, it can be stopped, a restart waits for it, and one that fails calls the
+  workflow's error workflow. The page waits two minutes at most, and not at all for a
+  run whose rest waits for somebody: then the answer is `202` with `running: true`.
+  When the run ended, a `message` field in the output is shown to the visitor.
 - Forms and buttons are limited to 20 requests a minute per app and address.
 
 ## Other packages

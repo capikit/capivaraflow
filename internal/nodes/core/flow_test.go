@@ -62,15 +62,15 @@ func TestParseFeeds(t *testing.T) {
 
 func TestNewFeedEntries(t *testing.T) {
 	f, _ := ParseFeed([]byte(rss))
-	fresh, remember := NewFeedEntries(f, "u", nil, 10)
+	fresh, remember := NewFeedEntries(f, "u", nil)
 	if len(fresh) != 2 || fresh[0]["title"] != "First" || len(remember) != 2 {
 		t.Fatalf("first: %d %v", len(fresh), remember)
 	}
-	fresh, remember = NewFeedEntries(f, "u", []string{"https://x.test/1", "old"}, 10)
+	fresh, remember = NewFeedEntries(f, "u", []string{"https://x.test/1", "old"})
 	if len(fresh) != 1 || fresh[0]["id"] != "id-2" || len(remember) != 3 {
 		t.Fatalf("second: %#v %v", fresh, remember)
 	}
-	if fresh, _ = NewFeedEntries(f, "u", remember, 10); len(fresh) != 0 {
+	if fresh, _ = NewFeedEntries(f, "u", remember); len(fresh) != 0 {
 		t.Fatalf("nothing new: %#v", fresh)
 	}
 }

@@ -346,6 +346,9 @@ func tableQuery() nodes.Node {
 			out, err = perItem(c, 1, run)
 		} else {
 			out, err = run(0, nil)
+			for _, row := range out {
+				nodes.From(c, row) // one question for all of the input
+			}
 		}
 		if err != nil {
 			return nil, err

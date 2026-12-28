@@ -263,6 +263,10 @@
     "Esta linha não existe mais",
     "Esta fila ya no existe"
   ],
+  "this server is a copy opened paused: what was waiting goes on in the server it was copied from": [
+    "Este servidor é uma cópia aberta em pausa: o que estava esperando continua no servidor de onde ela foi copiada",
+    "Este servidor es una copia abierta en pausa: lo que estaba esperando sigue en el servidor del que se copió"
+  ],
   "this step was already answered": [
     "Este passo já foi respondido",
     "Este paso ya fue respondido"

@@ -30,8 +30,9 @@ import (
 //
 // For each such step the server sends "run" with the step, its input and
 // what the expressions may read; the worker executes it and answers "done"
-// with the output and the log. The one thing it asks the server for is the
-// step's connection ("credential"). One JSON object per line.
+// with the output and the log. What it asks the server for on the way is the
+// step's connection ("credential") and the item of another step that one of
+// the input came from ("item"). One JSON object per line.
 
 // portable are the step types a worker process may run: they use nothing
 // of nodes.Context but parameters, expressions, items, the connection and
@@ -95,11 +96,17 @@ type (
 		Outputs   map[string][]domain.Item `json:"outputs"`
 		Links     nodes.RunLinks           `json:"links"`
 		EnvVars   map[string]any           `json:"envVars"`
+		Follow    bool                     `json:"follow,omitempty"` // say what the items were made from (origin.go)
 	}
 	wireStepDone struct {
-		Out   nodes.Result     `json:"out,omitempty"`
-		Logs  []domain.LogLine `json:"logs,omitempty"`
-		Error string           `json:"error,omitempty"`
+		Out   nodes.Result       `json:"out,omitempty"`
+		From  map[string][][]int `json:"from,omitempty"`
+		Logs  []domain.LogLine   `json:"logs,omitempty"`
+		Error string             `json:"error,omitempty"`
+	}
+	wireItem struct {
+		Step string `json:"step"`
+		Item int    `json:"item"` // of the input
 	}
 	wireCredential struct {
 		Type string         `json:"type"`
@@ -186,23 +193,14 @@ func (s *Workers) attach(c net.Conn) {
 		if st == nil {
 			// A step that ended here (stopped, timed out) while the worker
 			// still asks about it: answered, so the worker does not wait.
-			if f.Op == "credential" {
+			if f.Op != "done" {
 				w.Send(rolelink.Frame{Op: "reply", Turn: f.Turn, ID: f.ID, Err: "the step has ended"})
 			}
 			continue
 		}
 		switch f.Op {
-		case "credential":
-			go func() {
-				reply := rolelink.Frame{Op: "reply", Turn: f.Turn, ID: f.ID}
-				typ, data, err := st.nc.Credential()
-				if err != nil {
-					reply.Err = err.Error()
-				} else {
-					reply.Body = rolelink.Body(wireCredential{Type: typ, Data: data})
-				}
-				w.Send(reply)
-			}()
+		case "credential", "item":
+			go func() { w.Send(st.answer(f)) }()
 		case "done":
 			var d wireStepDone
 			if err := json.Unmarshal(f.Body, &d); err != nil {
@@ -224,6 +222,30 @@ func (s *Workers) attach(c net.Conn) {
 	s.log.Warn("the worker process went away")
 }
 
+// answer is what the server tells the worker process while it runs a step.
+func (st *remoteStep) answer(f rolelink.Frame) rolelink.Frame {
+	reply := rolelink.Frame{Op: "reply", Turn: f.Turn, ID: f.ID}
+	var v any
+	var err error
+	if f.Op == "credential" {
+		var c wireCredential
+		c.Type, c.Data, err = st.nc.Credential()
+		v = c
+	} else {
+		var q wireItem
+		if err = json.Unmarshal(f.Body, &q); err == nil {
+			v, err = st.nc.itemOf(q.Step, q.Item)
+		}
+	}
+	if err == nil {
+		reply.Body, err = rolelink.Encode(v)
+	}
+	if err != nil {
+		reply.Err = err.Error()
+	}
+	return reply
+}
+
 // run has the worker process execute one attempt of a step. started is
 // false when the step did not go (nobody connected, or it is too large to
 // copy): the caller runs it in the server.
@@ -239,7 +261,7 @@ func (s *Workers) run(nc *nodeContext) (out nodes.Result, started bool, err erro
 	// What cannot be copied (too large, or a value JSON has no form for)
 	// runs in the server, where nothing is copied.
 	req, err := rolelink.Encode(wireStep{Execution: ex, Node: nc.node, In: nc.in, Outputs: nc.outputs,
-		Links: nc.Links(), EnvVars: nc.eng.opts.EnvVars})
+		Links: nc.Links(), EnvVars: nc.eng.opts.EnvVars, Follow: nc.trail != nil})
 	if err != nil || len(req) > maxStepFrame {
 		return nil, false, nil
 	}
@@ -264,7 +286,9 @@ func (s *Workers) run(nc *nodeContext) (out nodes.Result, started bool, err erro
 		if d.Error != "" {
 			return nil, true, errors.New(d.Error)
 		}
-		return integers(d.Out), true, nil
+		out := integers(d.Out)
+		nc.trail.heard(out, d.From)
+		return out, true, nil
 	case <-nc.ctx.Done():
 		w.Send(rolelink.Frame{Op: "stop", Turn: id})
 		return nil, true, nc.ctx.Err()
@@ -286,14 +310,14 @@ func RunWorker(ctx context.Context, conn net.Conn, reg *nodes.Registry, js *scri
 	replies := map[uint64]chan rolelink.Frame{}
 	stops := map[string]context.CancelFunc{}
 	var seq atomic.Uint64
-	ask := func(stepCtx context.Context, turn, op string, out any) error {
+	ask := func(stepCtx context.Context, turn, op string, about, out any) error {
 		id := seq.Add(1)
 		ch := make(chan rolelink.Frame, 1)
 		mu.Lock()
 		replies[id] = ch
 		mu.Unlock()
 		defer func() { mu.Lock(); delete(replies, id); mu.Unlock() }()
-		if err := w.Send(rolelink.Frame{Op: op, Turn: turn, ID: id}); err != nil {
+		if err := w.Send(rolelink.Frame{Op: op, Turn: turn, ID: id, Body: rolelink.Body(about)}); err != nil {
 			return err
 		}
 		select {
@@ -349,11 +373,18 @@ func RunWorker(ctx context.Context, conn net.Conn, reg *nodes.Registry, js *scri
 					delete(stops, turn)
 					mu.Unlock()
 				}()
-				d := runStep(stepCtx, reg, js, log, step, func() (string, map[string]any, error) {
-					var c wireCredential
-					err := ask(stepCtx, turn, "credential", &c)
-					return c.Type, c.Data, err
-				})
+				d := runStep(stepCtx, reg, js, log, step, &remoteContext{links: step.Links,
+					credential: func() (string, map[string]any, error) {
+						var c wireCredential
+						err := ask(stepCtx, turn, "credential", nil, &c)
+						return c.Type, c.Data, err
+					},
+					item: func(name string, i int) (domain.Item, error) {
+						var it domain.Item
+						err := ask(stepCtx, turn, "item", wireItem{name, i}, &it)
+						it, _ = script.Normalize(it).(map[string]any)
+						return it, err
+					}})
 				if err := w.Send(rolelink.Frame{Op: "done", Turn: turn, Body: doneBody(d)}); err != nil {
 					log.Warn("the step's result did not reach the server", "error", err)
 				}
@@ -432,8 +463,7 @@ var workerBackWait = time.Minute
 var workerStartWait = 5 * time.Second
 
 // runStep executes one step in the worker process.
-func runStep(ctx context.Context, reg *nodes.Registry, js *script.Engine, log *slog.Logger, step wireStep,
-	credential func() (string, map[string]any, error)) wireStepDone {
+func runStep(ctx context.Context, reg *nodes.Registry, js *script.Engine, log *slog.Logger, step wireStep, remote *remoteContext) wireStepDone {
 	typ, ok := reg.Get(step.Node.Type)
 	if !ok || !Portable(step.Node) {
 		return wireStepDone{Error: fmt.Sprintf("the worker process does not run %s steps", step.Node.Type)}
@@ -443,11 +473,14 @@ func runStep(ctx context.Context, reg *nodes.Registry, js *script.Engine, log *s
 	eng := New(reg, js, nil, eventbus.New(), nil, nil, Options{EnvVars: step.EnvVars}, log)
 	logs := &logBuffer{}
 	nc := &nodeContext{ctx: ctx, eng: eng, ex: &step.Execution, node: step.Node, desc: typ.Descriptor(),
-		in: integers(step.In), outputs: integers(step.Outputs), logs: logs, remote: &remoteContext{links: step.Links, credential: credential}}
+		in: integers(step.In), outputs: integers(step.Outputs), logs: logs, remote: remote}
+	if step.Follow {
+		nc.trail = newTrail((*trail)(nil).lots("", nc.in, nil))
+	}
 	out, err := safeExecute(typ, nc)
-	d := wireStepDone{Out: out, Logs: logs.lines()}
+	d := wireStepDone{Out: out, From: nc.trail.sources(out), Logs: logs.lines()}
 	if err != nil {
-		d.Out, d.Error = nil, err.Error()
+		d.Out, d.From, d.Error = nil, nil, err.Error()
 	}
 	return d
 }
@@ -457,4 +490,5 @@ func runStep(ctx context.Context, reg *nodes.Registry, js *script.Engine, log *s
 type remoteContext struct {
 	links      nodes.RunLinks
 	credential func() (string, map[string]any, error)
+	item       func(step string, item int) (domain.Item, error)
 }

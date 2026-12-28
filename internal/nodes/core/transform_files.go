@@ -250,6 +250,9 @@ func fileRead() nodes.Node {
 				if err != nil {
 					return nil, fmt.Errorf("item %d (%s): %w", i, name, err)
 				}
+				for _, row := range rows {
+					nodes.From(c, row, it)
+				}
 				out = append(out, rows...)
 			case "json":
 				var v any

@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // ExecStatus is the lifecycle state of an execution or node run.
 type ExecStatus string
@@ -80,6 +83,15 @@ type NodeRun struct {
 	// Check, in a check run: "planned" (the step said what it would
 	// change) or "skipped" (it changes things and cannot say; not run).
 	Check string `json:"check,omitempty"`
+}
+
+// PausedStep is one thing a run that waits remembers, so that it goes on
+// after the server restarts: where in the run it was, and what happened there
+// (JSON, see engine/kept.go).
+type PausedStep struct {
+	ID   string
+	Path string
+	Data json.RawMessage
 }
 
 // How a step took part in a check run.

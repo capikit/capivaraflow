@@ -61,7 +61,11 @@ func emailRead() nodes.Node {
 		if err != nil {
 			return nil, err
 		}
-		return nodes.Main(mailItems(res.Messages)), nil
+		out := mailItems(res.Messages)
+		for _, m := range out {
+			nodes.From(c, m) // read once for all of the input
+		}
+		return nodes.Main(out), nil
 	})
 }
 

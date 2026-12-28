@@ -15,6 +15,8 @@ import (
 // item goes on as its input plus "error" (after the step's retries, made for
 // that item alone), and the items that worked keep their results. Without
 // it, the first failure fails the step, as before.
+//
+// Each item that f gives was made from the one it got (see From).
 func PerItem(c Context, in []domain.Item, concurrency int, f func(i int, it domain.Item) ([]domain.Item, error)) ([]domain.Item, error) {
 	if len(in) == 0 {
 		in = []domain.Item{{}}
@@ -75,6 +77,7 @@ func PerItem(c Context, in []domain.Item, concurrency int, f func(i int, it doma
 					failed[k] = v
 				}
 				failed["error"] = errs[i].Error()
+				From(c, failed, in[i])
 				out = append(out, failed)
 				continue
 			}
@@ -82,6 +85,9 @@ func PerItem(c Context, in []domain.Item, concurrency int, f func(i int, it doma
 				return nil, fmt.Errorf("item %d: %w", i, errs[i])
 			}
 			return nil, errs[i]
+		}
+		for _, it := range results[i] {
+			From(c, it, in[i])
 		}
 		out = append(out, results[i]...)
 	}

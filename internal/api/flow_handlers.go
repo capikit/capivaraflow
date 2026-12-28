@@ -234,8 +234,11 @@ func (s *Server) answerApproval(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		if _, err := s.Engine.Resume(wt.ID, data); err != nil {
+		if _, err := s.Engine.Resume(wt.ID, data); errors.Is(err, domain.ErrNotFound) {
 			writeError(w, http.StatusConflict, "answered", "this question was already answered")
+			return
+		} else if err != nil {
+			s.fail(w, r, err)
 			return
 		}
 		s.Log.Info("approval answered", "execution", execID, "node", wt.NodeName, "decision", data["decision"])

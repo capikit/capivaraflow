@@ -773,6 +773,9 @@ func csvNode() nodes.Node {
 			if err != nil {
 				return nil, fmt.Errorf("item %d: %w", i, err)
 			}
+			for _, row := range rows {
+				nodes.From(c, row, it)
+			}
 			out = append(out, rows...)
 		}
 		return nodes.Main(out), nil
@@ -986,6 +989,7 @@ func jsonNode() nodes.Node {
 					name, _ := outputName(c, i, def)
 					SetPath(m, name, e)
 				}
+				nodes.From(c, m, it)
 				out = append(out, m)
 			}
 		}

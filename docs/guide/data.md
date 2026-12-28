@@ -45,8 +45,10 @@ Between `{{` and `}}` goes something to be calculated. `$json` is the item that 
 
 If you change the name of that step, capivaraflow corrects this text by itself.
 
+When several items pass, each one finds its own: the message about the second order gets the name that came with the second order, also when a **Filter** or a **Sort** came in between.
+
 > [!NOTE]
-> This reads the item in the same position: the second item reads the second one of that step. With one item, such as the answer of a form, it is always right. After a step that takes items out or changes their order, such as **Filter** or **Sort**, the positions are no longer the same. There, use only what is in **Input**.
+> An item made from several, as after **Group into one**, has no single one to go back to. The step then fails and says so. Read the first with `$('Quote form').first().json.name`, or all of them with `$('Quote form').all()`.
 
 ## Show dates and numbers as people write them
 
@@ -102,8 +104,9 @@ They are in the group **Change data**, when you add a step.
 | `name is not defined` | `$json.` is missing | Write `$json.name` |
 | `cannot parse date` | The date is written as `31/12/2026` | In **Date and time**, choose **Read a date from text** and say how it is written |
 | `has not run yet or does not exist` | The name of the step is wrong, or it comes later | Look at the names on the canvas |
+| `there is no single one` | The item was made from several of that step | Read the first with `.first()`, or all with `.all()` |
 
-The three last ones are messages of a step that failed. You find them in its **Output**.
+The four last ones are messages of a step that failed. You find them in its **Output**.
 
 ## For technical people
 
@@ -117,4 +120,4 @@ What goes between the braces is one JavaScript expression. Besides `$json`, it c
 | `$execution` | The run: `$execution.id`, `$execution.mode` |
 | `$h` | Helpers for dates (`formatDate`, `startOf`, `addDays`, `addHours`), text (`slug`, `isEmpty`), codes (`uuid`, `base64`, `sha256`, `md5`, `hmacSha256`) and web forms (`form`) |
 
-For more than one line, use the step **Code**. [All the steps](steps.md) has the details of each step.
+For more than one line, use the step **Code**. When it makes new items, as many as arrived, keep them in the same order: that is how the steps after it know where each came from. [All the steps](steps.md) has the details of each step.

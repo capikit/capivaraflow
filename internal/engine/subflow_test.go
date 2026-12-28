@@ -108,3 +108,62 @@ func TestCallWorkflowDepthLimit(t *testing.T) {
 		t.Fatalf("want the depth limit error, got %s: %s", done.Status, done.Error)
 	}
 }
+
+// A run an app started is one like the others: it can be stopped, and one
+// that fails tells the workflow's error workflow.
+func TestRunFromApp(t *testing.T) {
+	eng, st := setup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	publish := func(name string, step domain.PatchOp) *domain.Workflow {
+		t.Helper()
+		wf := &domain.Workflow{WorkspaceID: "ws", Name: name, Graph: graph(t, []domain.PatchOp{
+			{Op: "add_node", ID: "t", Type: "trigger.called", Name: "Called"}, step, {Op: "connect", Source: "t", Target: step.ID}})}
+		if err := st.CreateWorkflow(ctx, wf); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.PublishWorkflow(ctx, *wf, "", ""); err != nil {
+			t.Fatal(err)
+		}
+		return wf
+	}
+	if _, err := eng.RunFromApp(ctx, "ws", "none", "", domain.Item{}); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("a workflow that is not there: %v", err)
+	}
+	draft := &domain.Workflow{WorkspaceID: "ws", Name: "Draft"}
+	if err := st.CreateWorkflow(ctx, draft); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := eng.RunFromApp(ctx, "ws", draft.ID, "", domain.Item{}); err == nil || !strings.Contains(err.Error(), "not published") {
+		t.Errorf("a draft: %v", err)
+	}
+
+	slow := publish("Slow", domain.PatchOp{Op: "add_node", ID: "w", Type: "core.wait", Name: "Wait", Params: map[string]any{"amount": 50, "unit": "seconds"}})
+	short, end := context.WithTimeout(ctx, 200*time.Millisecond)
+	defer end()
+	run, err := eng.RunFromApp(short, "ws", slow.ID, "", domain.Item{"name": "Ana"})
+	if err != nil || run.Ended || run.ExecutionID == "" {
+		t.Fatalf("longer than the person waits: %+v %v", run, err)
+	}
+	if !eng.Cancel(run.ExecutionID) {
+		t.Fatal("the run ended with the person's wait")
+	}
+	if res, err := eng.Wait(ctx, "ws", run.ExecutionID); err != nil || res.Status != domain.StatusCanceled {
+		t.Errorf("stopped: %s %v", res.Status, err)
+	}
+
+	wrong := publish("Wrong", domain.PatchOp{Op: "add_node", ID: "s", Type: "core.stop", Name: "Stop", Params: map[string]any{"message": "no paper"}})
+	if run, err := eng.RunFromApp(ctx, "ws", wrong.ID, "", domain.Item{}); err == nil || !strings.Contains(err.Error(), "no paper") || run.Ended {
+		t.Errorf("one that fails: %+v %v", run, err)
+	}
+
+	// While the server stops, what is sent is kept for when it is back.
+	eng.Drain()
+	run, err = eng.RunFromApp(ctx, "ws", wrong.ID, "", domain.Item{"name": "Bruno"})
+	if err != nil || run.Ended {
+		t.Fatalf("while the server stops: %+v %v", run, err)
+	}
+	if ex, err := st.Execution(ctx, "ws", run.ExecutionID); err != nil || ex.Status != domain.StatusQueued || ex.TriggerData["name"] != "Bruno" {
+		t.Errorf("kept: %+v %v", ex, err)
+	}
+}

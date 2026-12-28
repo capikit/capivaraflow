@@ -65,7 +65,8 @@ Open **History**, choose the run and open the step that shows **Failed**. The me
 | `Cannot read property 'total' of undefined` | A value the step counted on did not come | See in **Input** what came, and use a name that is there |
 | `phone is not defined` | A name was written without saying where it comes from | Write `{{ $json.phone }}`, or [pick the value with the mouse](data.md#pick-a-value-with-the-mouse) |
 | `execution timed out` | The run took more than 30 minutes | Divide the work, or handle less at a time |
-| `interrupted: the server stopped` | The server was updated or restarted in the middle | Run it again. Runs that waited for an answer end this way too |
+| `interrupted: the server stopped` | The server was updated or restarted in the middle of the work | Run it again |
+| `the server stopped while this step was running` | The server stopped in the middle of a step that changes something, and nobody knows whether it did | Look in the other service. If it was not done, run the workflow again |
 
 After you correct it, choose **Test run**, then **Publish changes**. For a service that fails now and then, a step can [try again by itself](runs.md#decide-what-happens-after-an-error). You can also [be told](runs.md#be-told-when-something-fails) each time something fails.
 

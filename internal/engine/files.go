@@ -60,7 +60,7 @@ func (f stepFiles) Apply(ctx context.Context, files []nodes.File, opt nodes.File
 // For a draft it is who is testing it. A draft nobody is testing (the test
 // address of a webhook, an error workflow not published yet) has nobody.
 func (e *Engine) acting(ctx context.Context, ex *domain.Execution) (Acting, error) {
-	from := originOf(ctx, ex)
+	from := callerOf(ctx, ex)
 	as := Acting{WorkspaceID: ex.WorkspaceID, WorkflowID: ex.WorkflowID, ExecutionID: ex.ID,
 		Callers: from.callers, UserID: from.tester, Assistant: from.assistant}
 	if ex.VersionID != nil {
@@ -76,20 +76,20 @@ func (e *Engine) acting(ctx context.Context, ex *domain.Execution) (Acting, erro
 	return as, nil
 }
 
-// origin is where a run comes from; the workflows it calls share it.
-type origin struct {
+// caller is where a run comes from; the workflows it calls share it.
+type caller struct {
 	tester    string   // the person testing a draft; "" when nobody is
 	assistant bool     // the assistant started it
 	callers   []string // the workflows that called this one
 }
 
-type originKey struct{}
+type callerKey struct{}
 
-func originOf(ctx context.Context, ex *domain.Execution) origin {
-	if o, ok := ctx.Value(originKey{}).(origin); ok {
+func callerOf(ctx context.Context, ex *domain.Execution) caller {
+	if o, ok := ctx.Value(callerKey{}).(caller); ok {
 		return o
 	}
-	o := origin{assistant: ex.Mode == domain.ModeAgent}
+	o := caller{assistant: ex.Mode == domain.ModeAgent}
 	if ex.VersionID == nil && (o.assistant || ex.Mode == domain.ModeManual) {
 		o.tester = ex.CreatedBy
 	}
@@ -98,7 +98,7 @@ func originOf(ctx context.Context, ex *domain.Execution) origin {
 
 // calledBy is the context of a workflow that parent calls.
 func calledBy(ctx context.Context, parent *domain.Execution) context.Context {
-	o := originOf(ctx, parent)
+	o := callerOf(ctx, parent)
 	o.callers = append(slices.Clone(o.callers), parent.WorkflowID)
-	return context.WithValue(ctx, originKey{}, o)
+	return context.WithValue(ctx, callerKey{}, o)
 }

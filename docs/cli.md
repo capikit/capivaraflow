@@ -203,7 +203,7 @@ machine is not a server, it suggests `capi local update`.
 
 Before it restarts, the server lets running executions and assistant answers finish (up
 to `exec.drain_timeout`, 10 minutes; one waiting for a person's answer is not waited
-for). The command prints what it waits for (`Note: the server is restarting; it lets 1
+for, and goes on when the server is back). The command prints what it waits for (`Note: the server is restarting; it lets 1
 assistant answer finish first (until 22:25 at the latest)`) and waits as long. **`capi admin
 update --now`** restarts at once and cuts them; on a server that is already restarting
 (an update asked for in the panel) it only stops that wait (`POST /restart/now`). On the

@@ -79,7 +79,7 @@ func workspaceContents(ctx context.Context, db bun.IDB, id string) (domain.Works
 // database; TestDeleteWorkspace fails when a new table is missing here.
 var (
 	ofWorkspace = []any{
-		(*agentTurnRow)(nil), (*apiKeyRow)(nil), (*appLinkRow)(nil), (*appRow)(nil), (*auditRow)(nil), (*conversationRow)(nil),
+		(*agentTurnRow)(nil), (*apiKeyRow)(nil), (*appLinkRow)(nil), (*appRow)(nil), (*appVersionRow)(nil), (*auditRow)(nil), (*conversationRow)(nil),
 		(*credentialRefRow)(nil), (*credentialRow)(nil), (*dataKeyRow)(nil), (*executionRow)(nil), (*imageBuildRow)(nil),
 		(*infraEventRow)(nil), (*infraResourceRow)(nil), (*jobRow)(nil), (*jobRunRow)(nil), (*mediaRow)(nil), (*memberRow)(nil),
 		(*oauthGrantRow)(nil), (*projectRow)(nil), (*providerRow)(nil), (*quotaRow)(nil), (*roomMessageRow)(nil),
@@ -96,6 +96,7 @@ var (
 		{(*triggerStateRow)(nil), "workflow_id", (*workflowRow)(nil)},
 		{(*triggerEventRow)(nil), "workflow_id", (*workflowRow)(nil)},
 		{(*nodeRunRow)(nil), "execution_id", (*executionRow)(nil)},
+		{(*pausedStepRow)(nil), "execution_id", (*executionRow)(nil)},
 		{(*messageRow)(nil), "conversation_id", (*conversationRow)(nil)},
 	}
 )

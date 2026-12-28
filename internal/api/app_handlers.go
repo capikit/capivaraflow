@@ -706,31 +706,48 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rows := []map[string]any{values}
-		if _, err := st.EnsureTableAt(r.Context(), a.WorkspaceID, table, rows, true, true, userdata.Place{ProjectID: a.ProjectID}); err != nil {
+		// What was sent is kept even when the person leaves at once.
+		ctx := context.WithoutCancel(r.Context())
+		if _, err := st.EnsureTableAt(ctx, a.WorkspaceID, table, rows, true, true, userdata.Place{ProjectID: a.ProjectID}); err != nil {
 			s.blockFailed(w, r, a, who, err)
 			return
 		}
-		if _, err := st.Insert(r.Context(), a.WorkspaceID, table, rows); err != nil {
+		if _, err := st.Insert(ctx, a.WorkspaceID, table, rows); err != nil {
 			s.blockFailed(w, r, a, who, err)
 			return
 		}
 	}
-	var output []domain.Item
-	if wf != "" {
-		item := domain.Item{"app": a.Slug, "form": b.ID}
-		for k, v := range values {
-			item[k] = v
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
-		defer cancel()
-		out, err := s.Engine.CallFromApp(ctx, a.WorkspaceID, wf, who.ID, []domain.Item{item})
-		if err != nil {
-			s.appWorkflowFailed(w, a, who, err)
-			return
-		}
-		output = out
+	if wf == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": propStr(b.Props, "success"), "output": ""})
+		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": propStr(b.Props, "success"), "output": firstText(output)})
+	item := domain.Item{"app": a.Slug, "form": b.ID}
+	for k, v := range values {
+		item[k] = v
+	}
+	s.runForApp(w, r, a, who, b, wf, item)
+}
+
+// appWait is how long the page of an app waits for the workflow behind a
+// form or a button. The workflow does not end with it.
+const appWait = 2 * time.Minute
+
+// runForApp runs the workflow behind a form or a button and answers the
+// person who is waiting: with what it gave, or that it goes on without them
+// ("running") when it takes longer or waits for somebody else.
+func (s *Server) runForApp(w http.ResponseWriter, r *http.Request, a domain.App, who opener, b domain.AppBlock, workflow string, item domain.Item) {
+	ctx, cancel := context.WithTimeout(r.Context(), appWait)
+	defer cancel()
+	run, err := s.Engine.RunFromApp(ctx, a.WorkspaceID, workflow, who.ID, item)
+	if err != nil {
+		s.appWorkflowFailed(w, a, who, err)
+		return
+	}
+	status := http.StatusOK
+	if !run.Ended {
+		status = http.StatusAccepted
+	}
+	writeJSON(w, status, map[string]any{"ok": true, "message": propStr(b.Props, "success"), "output": firstText(run.Output), "running": !run.Ended})
 }
 
 // pressButton runs the workflow a button block is bound to.
@@ -753,14 +770,7 @@ func (s *Server) pressButton(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests; try again in a minute")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
-	defer cancel()
-	out, err := s.Engine.CallFromApp(ctx, a.WorkspaceID, wf, who.ID, []domain.Item{{"app": a.Slug, "button": b.ID}})
-	if err != nil {
-		s.appWorkflowFailed(w, a, who, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": propStr(b.Props, "success"), "output": firstText(out)})
+	s.runForApp(w, r, a, who, b, wf, domain.Item{"app": a.Slug, "button": b.ID})
 }
 
 // appWorkflowFailed answers when the workflow behind a form or a button

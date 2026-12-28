@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -37,6 +38,12 @@ type Env struct {
 	Workflow  map[string]any              // $workflow
 	// Globals are extra names (a module's params, credential, response).
 	Globals map[string]any
+	// Origin is $("Step").item: the item of another step that the current one
+	// came from.
+	Origin func(step string) (map[string]any, error)
+	// Same is told, for an item that code returned and that is one of Items
+	// (sorted, picked, changed in place), which one.
+	Same func(out map[string]any, item int)
 }
 
 // Engine evaluates expressions and scripts.
@@ -226,8 +233,11 @@ func (e *Engine) RunCode(ctx context.Context, code string, env *Env, logf func(s
 	_ = console.Set("warn", logFn)
 	_ = rt.Set("console", console)
 	items := make([]any, len(env.Items))
+	at := make(map[uintptr]int, 2*len(env.Items)) // where each copy came from
 	for i, it := range env.Items {
-		items[i] = map[string]any{"json": DeepCopy(it)}
+		cp := DeepCopy(it)
+		item := map[string]any{"json": cp}
+		items[i], at[address(cp)], at[address(item)] = item, i, i
 	}
 	_ = rt.Set("items", items)
 	if env.JSON != nil {
@@ -249,15 +259,44 @@ func (e *Engine) RunCode(ctx context.Context, code string, env *Env, logf func(s
 	if p, ok := v.Export().(*goja.Promise); ok {
 		switch p.State() {
 		case goja.PromiseStateFulfilled:
-			return export(p.Result()), nil
+			v = p.Result()
 		case goja.PromiseStateRejected:
 			return nil, fmt.Errorf("%v", export(p.Result()))
 		default:
 			return nil, errors.New("the returned promise never resolved")
 		}
 	}
-	return export(v), nil
+	out := export(v)
+	if env.Same != nil && out != nil {
+		env.recognize(v.Export(), out, at)
+	}
+	return out, nil
 }
+
+// recognize tells Same which of the items code returned are the ones it got.
+// returned is what the code gave and out the same as plain values; at says
+// where among the items each copy the code worked on came from.
+func (env *Env) recognize(returned, out any, at map[uintptr]int) {
+	was, _ := returned.([]any)
+	is, _ := out.([]any)
+	for i := range min(len(was), len(is)) {
+		wrap, _ := was[i].(map[string]any)
+		inner, _ := wrap["json"].(map[string]any)
+		from, ok := at[address(wrap)]
+		if !ok {
+			if from, ok = at[address(inner)]; !ok {
+				continue
+			}
+		}
+		m, _ := is[i].(map[string]any)
+		env.Same(m, from)
+		if j, ok := m["json"].(map[string]any); ok {
+			env.Same(j, from)
+		}
+	}
+}
+
+func address(m map[string]any) uintptr { return reflect.ValueOf(m).Pointer() }
 
 func bindEnv(rt *goja.Runtime, env *Env) {
 	if env == nil {
@@ -293,16 +332,16 @@ func bindEnv(rt *goja.Runtime, env *Env) {
 	_ = input.Set("item", map[string]any{"json": j})
 	_ = rt.Set("$input", input)
 
-	nodes := map[string]any{}
-	for name, its := range env.Nodes {
-		nodes[name] = nodeView(its, env.ItemIndex)
+	nodes := rt.NewObject()
+	for name := range env.Nodes {
+		_ = nodes.DefineAccessorProperty(name, rt.ToValue(func() any { return env.step(rt, name) }), nil, goja.FLAG_TRUE, goja.FLAG_TRUE)
 	}
 	_ = rt.Set("$node", nodes)
 	_ = rt.Set("$", func(name string) any {
-		if its, ok := env.Nodes[name]; ok {
-			return nodeView(its, env.ItemIndex)
+		if _, ok := env.Nodes[name]; ok {
+			return env.step(rt, name)
 		}
-		panic(rt.NewTypeError(fmt.Sprintf("node %q has not run yet or does not exist", name)))
+		panic(failure(rt, "step %q has not run yet or does not exist", name))
 	})
 	_ = rt.Set("$vars", orEmpty(env.Vars))
 	_ = rt.Set("$env", orEmpty(env.EnvVars))
@@ -319,26 +358,45 @@ func bindEnv(rt *goja.Runtime, env *Env) {
 	}
 }
 
-func nodeView(items []map[string]any, idx int) map[string]any {
+// step is what an expression sees of another step.
+func (env *Env) step(rt *goja.Runtime, name string) *goja.Object {
+	items := env.Nodes[name]
 	first := map[string]any{}
 	if len(items) > 0 {
 		first = items[0]
-	}
-	cur := first
-	if idx < len(items) {
-		cur = items[idx]
 	}
 	all := make([]any, len(items))
 	for i, it := range items {
 		all[i] = map[string]any{"json": it}
 	}
-	return map[string]any{
-		"json":  first,
-		"item":  map[string]any{"json": cur},
-		"items": all,
-		"all":   func() any { return all },
-		"first": func() any { return map[string]any{"json": first} },
+	o := rt.NewObject()
+	_ = o.Set("json", first)
+	_ = o.Set("items", all)
+	_ = o.Set("all", func() any { return all })
+	_ = o.Set("first", func() any { return map[string]any{"json": first} })
+	_ = o.DefineAccessorProperty("item", rt.ToValue(func() any {
+		it := first
+		if env.Origin != nil {
+			var err error
+			if it, err = env.Origin(name); err != nil {
+				panic(failure(rt, "%v", err))
+			}
+		}
+		return map[string]any{"json": it}
+	}), nil, goja.FLAG_TRUE, goja.FLAG_FALSE)
+	return o
+}
+
+// failure is an error of ours as a script sees it: whoever reads it gets its
+// text and nothing else.
+func failure(rt *goja.Runtime, format string, args ...any) *goja.Object {
+	text := fmt.Sprintf(format, args...)
+	e, err := rt.New(rt.Get("Error"), rt.ToValue(text))
+	if err != nil { // the code has an Error of its own
+		return rt.NewTypeError("%s", text)
 	}
+	_ = e.Set("name", "")
+	return e
 }
 
 func orEmpty(m map[string]any) map[string]any {

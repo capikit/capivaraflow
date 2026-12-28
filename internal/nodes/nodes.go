@@ -181,6 +181,12 @@ type Descriptor struct {
 	// would do. Steps that change things and do not set it are skipped in
 	// a check run.
 	Check bool `json:"check,omitempty"`
+	// Resumes says the step only steers the run (a loop, a called workflow, a
+	// pause) and does everything through the engine, always in the same
+	// order. When the server is back after a stop, a run that waited enters
+	// such a step again and the engine repeats what it had answered, up to
+	// where the step was.
+	Resumes bool `json:"-"`
 	// Webhook says the trigger listens at a public address capivaraflow
 	// gives the workflow: "module" is /hooks/m/<workflow id> (a module's
 	// trigger, see HookTrigger), shown in the editor to paste at the service.
@@ -299,6 +305,19 @@ type Context interface {
 	// Audit records an action with an effect outside capivaraflow (a container
 	// created, an image removed…) in the project's audit trail.
 	Audit(action, target string, details map[string]any)
+}
+
+// From tells the run which items of its input a step made an item from (none:
+// from all of them together), so that $("Step").item in a later step finds its
+// way back. It needs no word when the step passes the item on as it is, gives
+// one item for each it got, in the same order, or goes through them with
+// PerItem.
+func From(c Context, out domain.Item, in ...domain.Item) {
+	if f, ok := c.(interface {
+		From(out domain.Item, in ...domain.Item)
+	}); ok {
+		f.From(out, in...)
+	}
 }
 
 // Node is a block type.

@@ -72,6 +72,33 @@ func TestFormatDate(t *testing.T) {
 	}
 }
 
+// A date nobody gave is not today, and one that cannot be read is said in
+// plain words.
+func TestDatesThatAreNotThere(t *testing.T) {
+	e := New(time.Second)
+	env := &Env{JSON: map[string]any{"empty": " ", "none": nil, "day": "31/12/2026", "typed": "2026-12-31T08:30", "yes": true}}
+	for _, expr := range []string{`$h.formatDate($json.gone, "DD/MM/YYYY")`, `$h.formatDate($json.empty, "DD")`, `$h.formatDate($json.none, "DD")`,
+		`$h.addDays($json.gone, 7)`, `$h.addHours($json.empty, 7)`, `$h.startOf($json.none, "month")`,
+		`$h.formatDate($h.addDays($json.gone, 7), "DD/MM/YYYY")`} {
+		if got, err := e.Eval(context.Background(), expr, env); err != nil || got != "" {
+			t.Errorf("%s = %v %v, want nothing", expr, got, err)
+		}
+	}
+	for _, expr := range []string{`$h.formatDate($json.day, "DD")`, `$h.addDays($json.yes, 1)`, `$h.startOf(new Date("x"), "day")`} {
+		_, err := e.Eval(context.Background(), expr, env)
+		if err == nil || !strings.Contains(err.Error(), "}}: cannot parse date ") || !strings.HasSuffix(err.Error(), "write it as 2026-12-31 or 2026-12-31T18:30:00Z") {
+			t.Errorf("%s: %v", expr, err)
+		}
+	}
+	if got, err := e.Eval(context.Background(), `$h.formatDate($json.typed, "DD/MM HH:mm")`, env); err != nil || got != "31/12 08:30" {
+		t.Errorf("a date and time as a form gives it: %v %v", got, err)
+	}
+	// Code that has an Error of its own still gets ours.
+	if _, err := e.RunCode(context.Background(), `Error = 1; return $h.addDays("x", 1)`, env, nil); err == nil || !strings.Contains(err.Error(), "cannot parse date") {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestTimeout(t *testing.T) {
 	e := New(50 * time.Millisecond)
 	_, err := e.Eval(context.Background(), "(() => { while(true){} })()", &Env{})

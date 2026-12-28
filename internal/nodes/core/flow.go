@@ -37,6 +37,7 @@ func loopNode() nodes.Node {
 		Description:   "Runs the steps connected to \"batch\" once per group of N items, then continues from \"done\" with everything they returned.",
 		Outputs:       []string{"done", "batch"},
 		BranchOutputs: []string{"batch"},
+		Resumes:       true,
 		Params: []nodes.ParamSpec{
 			{Name: "batchSize", Label: "Items per batch", Type: nodes.TNumber, Default: 10,
 				Description: "How many items go through the batch steps at a time (1 = one by one)."},
@@ -72,10 +73,9 @@ func loopNode() nodes.Node {
 		out := []domain.Item{}
 		for i := 0; i < len(in); i += n {
 			if i > 0 && pause > 0 {
-				select {
-				case <-time.After(time.Duration(math.Min(pause, 3600) * float64(time.Second))):
-				case <-c.Ctx().Done():
-					return nil, c.Ctx().Err()
+				d := time.Duration(math.Min(pause, 3600) * float64(time.Second))
+				if _, err := f.Suspend(nodes.WaitRequest{Kind: "time", Timeout: d}); err != nil && !errors.Is(err, nodes.ErrWaitTimeout) {
+					return nil, err
 				}
 			}
 			end := i + n
@@ -88,7 +88,9 @@ func loopNode() nodes.Node {
 					return nil, fmt.Errorf("batch %d: %w", i/n+1, err)
 				}
 				c.Log("batch %d failed: %v", i/n+1, err)
-				out = append(out, domain.Item{"error": err.Error(), "batch": i/n + 1})
+				failed := domain.Item{"error": err.Error(), "batch": i/n + 1}
+				nodes.From(c, failed, in[i:end]...)
+				out = append(out, failed)
 				continue
 			}
 			out = append(out, res...)
@@ -318,6 +320,7 @@ func waitNode() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "core.wait", DisplayName: "Wait", Category: "logic", Icon: "timer", Kind: nodes.KindLogic,
 		Description: "Pauses the run for a while, until a date and time, or until its resume address is called.",
+		Resumes:     true,
 		Params: []nodes.ParamSpec{
 			{Name: "mode", Label: "Wait", Type: nodes.TOptions, Default: "duration", NoExpr: true, Options: []nodes.Option{
 				{Value: "duration", Label: "For an amount of time"},
@@ -337,7 +340,7 @@ func waitNode() nodes.Node {
 		AgentHints: `Modes: "duration" ({"mode":"duration","amount":2,"unit":"hours"}), "until" ({"mode":"until","until":"{{ $json.sendAt }}","timezone":"America/Sao_Paulo"}; ` +
 			`a past date continues at once), "webhook" ({"mode":"webhook","timeout":24,"timeoutUnit":"hours"}): the run waits until anyone calls ` +
 			`{{ $execution.resumeUrl }} (any method; send that address in an earlier step, e.g. an e-mail). The call's data is added to each item as ` +
-			`"resume": {"body","query","headers","method"}; on timeout items get "resume": null. Waits survive no server restart and last at most 30 days.`,
+			`"resume": {"body","query","headers","method"}; on timeout items get "resume": null. Waits last at most 30 days and go on when the server restarts.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		in := c.Input()
 		mode, _ := c.Raw("mode").(string)
@@ -401,24 +404,10 @@ func waitNode() nodes.Node {
 			unit, _ := c.Raw("unit").(string)
 			d = unitDuration(amount, unit)
 		}
-		if d <= 0 {
-			return nodes.Main(in), nil
-		}
-		// Short pauses just sleep; longer ones pause the run (its time limit
-		// stops counting and it shows as waiting).
-		if d <= time.Minute {
-			select {
-			case <-time.After(d):
-			case <-c.Ctx().Done():
-				return nil, c.Ctx().Err()
-			}
-			return nodes.Main(in), nil
-		}
 		f, err := flowOf(c)
 		if err != nil {
 			return nil, err
 		}
-		c.Log("waiting until %s", time.Now().Add(d).UTC().Format(time.RFC3339))
 		if _, err := f.Suspend(nodes.WaitRequest{Kind: "time", Timeout: d}); err != nil && !errors.Is(err, nodes.ErrWaitTimeout) {
 			return nil, err
 		}
@@ -436,6 +425,7 @@ func approvalNode() nodes.Node {
 		Type: "core.approval", DisplayName: "Ask for approval", Category: "logic", Icon: "user-check", Kind: nodes.KindLogic,
 		Description: "Pauses the run until a person approves or rejects it on the approval page, then continues on the matching output.",
 		Risk:        nodes.RiskRead,
+		Resumes:     true,
 		Outputs:     []string{"approved", "rejected", "timeout"},
 		Params: []nodes.ParamSpec{
 			{Name: "title", Label: "Title", Type: nodes.TString, Placeholder: "Approval needed", Description: "Empty: a title in the visitor's language."},
