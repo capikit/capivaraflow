@@ -73,6 +73,7 @@ Change the names of the fields to yours.
 | One text or another | `{{ $if($json.qty > 20, 'Large', 'Small') }}` | Large |
 | Price times quantity | `{{ ($json.price * $json.qty).toFixed(2) }}` | 375.00 |
 | The same, with a comma | `{{ ($json.price * $json.qty).toFixed(2).replace('.', ',') }}` | 375,00 |
+| An amount of money | `{{ $json.total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) }}` | R$ 1.250,00 |
 | A sum with a number that came as text | `{{ Number($json.people) + 5 }}` | 35 |
 | Today's date | `{{ $h.formatDate($now, 'DD/MM/YYYY') }}` | 28/12/2026 |
 | The date a week later | `{{ $h.formatDate($h.addDays($json.day, 7), 'DD/MM/YYYY') }}` | 08/12/2026 |
