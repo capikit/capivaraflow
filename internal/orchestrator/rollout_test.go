@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/store"
 )
 
 // rolloutOf reads the application again (its revision changes) and returns
@@ -52,6 +53,22 @@ func waitLong(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+// hearsay asks how a version is doing while it is being given up on.
+type hearsay struct {
+	*store.Store
+	o     *Orchestrator
+	heard chan string
+}
+
+func (h hearsay) SetRevisionState(ctx context.Context, service string, number int, state, reason string) error {
+	if state == domain.RolloutFailed {
+		if svc, err := h.o.Get(ctx, "ws", "web"); err == nil {
+			h.heard <- h.o.Status(svc).Rollout.State
+		}
+	}
+	return h.Store.SetRevisionState(ctx, service, number, state, reason)
+}
+
 // An update whose new replica never becomes ready fails at its progress
 // deadline and goes back to the last revision that completed: the old
 // replica is kept (it matches again), the new one retired, and the rollback
@@ -59,7 +76,8 @@ func waitLong(t *testing.T, what string, cond func() bool) {
 func TestRolloutDeadlineRollsBack(t *testing.T) {
 	MinReady = 500 * time.Millisecond
 	t.Cleanup(func() { MinReady = 5 * time.Second })
-	o, eng, st := setup(t)
+	heard := make(chan string, 4)
+	o, eng, st := setup(t, func(o *Orchestrator) { o.store = hearsay{o.store.(*store.Store), o, heard} })
 	ctx := context.Background()
 	v1 := startGood(t, o, "web")
 	old := o.Status(v1).Replicas[0].ID
@@ -79,6 +97,11 @@ func TestRolloutDeadlineRollsBack(t *testing.T) {
 		_, ro := rolloutOf(t, o, "web")
 		return ro != nil && ro.State == domain.RolloutRolledBack
 	})
+	// Nobody heard that it failed before the version before was on its way
+	// back: whoever waits for the update hears both at once.
+	if state := <-heard; state != domain.RolloutProgressing {
+		t.Errorf("told too soon: %s", state)
+	}
 	cur, ro := rolloutOf(t, o, "web")
 	if cur.Revision != 3 || ro.RestoredFrom != 1 || ro.Refused != 2 || !strings.Contains(ro.Reason, "version 2") || cur.Health != nil ||
 		len(cur.Command) != 0 || cur.ProgressDeadlineSec != 2 {

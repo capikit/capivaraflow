@@ -369,7 +369,7 @@ var AppReference = `App files (capi apply -f app.yaml):
                                # people with a personal link) or public (anyone)
   description: Dollar and euro today
   icon: /api/v1/media/1f0c…    # optional: a square picture, for a phone's home screen
-                               # and the browser's tab (capi media list; or https://…)
+                               # and the browser's tab (capi app media list; or https://…)
   theme: { accent: "#0a84c6", mode: dark, headingFont: serif, radius: 8 }
   pages:
     - title: Quotes
