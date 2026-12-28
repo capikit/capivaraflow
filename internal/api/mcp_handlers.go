@@ -214,7 +214,7 @@ func mcpTools() []mcpTool {
 			Description: "Stops, starts or removes one running copy. A container puts its copies back: change the container with infra_action instead.",
 			InputSchema: obj(withWorkspace(map[string]any{"container": str("Container id or name"), "action": map[string]any{"type": "string", "enum": []string{"stop", "start", "remove"}}}), "container", "action")},
 		{Name: "get_quota", Title: "Read the workspace's quota", Annotations: read,
-			Description: "The workspace's quota (memory, CPUs, copies) and how much of it is in use. Check it before scaling up. Only an instance administrator changes it.",
+			Description: "The workspace's quota (memory, CPUs, copies) and how much of it is in use. Check it before scaling up. Only an administrator of the server changes it.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "plan_workflow", Title: "Show what publishing a workflow changes in the infrastructure", Annotations: read,
 			Description: "What publishing the workflow's draft would create or update in the infrastructure its steps declare, and what would be left running with no owner, without changing anything.",

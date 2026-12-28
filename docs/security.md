@@ -49,7 +49,7 @@ Updates (see [development.md](development.md#updates)):
   request file, the root updater with its checks, health wait and rollback. They only
   ever install the latest GitHub release from the configured repository, at most once
   a day per release, never a release that failed before, and only on a server
-  installed as a service. Changing the setting is for instance administrators (a
+  installed as a service. Changing the setting is for administrators of the server (a
   person in the panel or a capi key that is not read-only, never MCP) and is audited
   (`instance.update.settings`); each attempt and its outcome is audited with the
   system as the actor (`instance.update.auto`, `.ok`, `.failed`).
@@ -204,7 +204,7 @@ Authentication is in [`internal/auth`](../internal/auth):
   (`api`: REST and `capi`; `mcp`: the [MCP endpoint](mcp.md)) and may be
   read-only (only GET). Keys made before scopes have `api` only. No key can create or
   delete keys, change the password or add users (`signedIn` routes). An update of the
-  server may be asked for by an instance administrator's key of the `api` scope that is
+  server may be asked for by an administrator's key of the `api` scope that is
   not read-only (`capi admin update`), never through MCP: it only installs a
   release newer than the running one, from the configured repository, checked by its
   SHA-256, after a backup, and it is audited.
@@ -526,7 +526,7 @@ The choices that matter for safety:
 A server that is only reachable inside a private network (a home, an office, behind
 CGNAT) cannot answer the CA's HTTP or TLS challenges, so `acme.enabled` cannot give it a
 certificate. Settings → Server → *Domain and HTTPS* (`capi admin https`,
-`/api/v1/https`; instance administrators) does it through DNS instead:
+`/api/v1/https`; administrators of the server) does it through DNS instead:
 
 - The administrator has an account at a DNS service capivaraflow can write to: **DuckDNS**
   (free names under `duckdns.org`) or **deSEC** (a domain hosted there). They give
@@ -578,7 +578,7 @@ Workspace roles and their actions (`domain/user.go`):
 Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
 
 Workspace quotas (CPUs, memory and copies for its containers and jobs) are set
-only by instance administrators, so a workspace's owner cannot raise its own cap. An
+only by administrators of the server, so a workspace's owner cannot raise its own cap. An
 administrator sets the quota of any workspace, member or not, from the panel or with a
 `capi` key that is not read-only (never through MCP).
 ### Workspaces are the tenants
@@ -604,7 +604,7 @@ server's addresses, so addresses are handed out without leaking who has what:
   boundary against a hostile tenant.
 
 **The system workspace** (`domain.SystemWorkspaceID`, "system") is capivaraflow's own, as
-`kube-system` is a cluster's: it has no members, every instance administrator is its
+`kube-system` is a cluster's: it has no members, every administrator of the server is its
 owner (`Store.MemberRole`), and nobody else sees it. It holds what serves the whole
 server. The panel's domain is one of its domains (`to: panel`, only valid
 there): `public_host` in the configuration only seeds it the first time, and
@@ -668,7 +668,7 @@ work on the database directly, for when nobody can sign in as an administrator. 
 change is in the audit log (`user.*`). Accounts are not deleted: disabling is the way
 to take access away without losing what the person built.
 
-There is no open sign-up. An instance administrator creates an account (Settings, or
+There is no open sign-up. An administrator of the server creates an account (Settings, or
 `capi local user create` on the server) or makes an **invite**: a link that works once and
 for at most 30 days (`internal/api/invite_handlers.go`). No e-mail is sent; the
 administrator hands the link over. Whoever opens `/invite/<token>` chooses a name,

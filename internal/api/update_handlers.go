@@ -18,7 +18,7 @@ import (
 // ?refresh=1 looks it up again now.
 func (s *Server) updateStatus(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage updates")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage updates")
 		return
 	}
 	if s.Updates == nil {
@@ -32,7 +32,7 @@ func (s *Server) updateStatus(w http.ResponseWriter, r *http.Request) {
 // administrator approved. capivaraflow restarts when it is installed.
 func (s *Server) requestUpdate(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage updates")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage updates")
 		return
 	}
 	var in struct {
@@ -61,7 +61,7 @@ func (s *Server) requestUpdate(w http.ResponseWriter, r *http.Request) {
 // now instead of waiting for what still runs (up to exec.drain_timeout).
 func (s *Server) restartNow(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators restart the server")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server restart the server")
 		return
 	}
 	running, answering := s.Engine.Busy(), 0
@@ -93,7 +93,7 @@ func (s *Server) backupBeforeUpdate() func(context.Context) (string, error) {
 // at what time, when it looks next and how its last attempt ended.
 func (s *Server) autoUpdateStatus(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage updates")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage updates")
 		return
 	}
 	if s.AutoUpdate == nil {
@@ -109,7 +109,7 @@ func (s *Server) autoUpdateStatus(w http.ResponseWriter, r *http.Request) {
 // as before, every day at a time of day {mode, at: HH:MM}.
 func (s *Server) saveAutoUpdate(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage updates")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage updates")
 		return
 	}
 	var in update.AutoSettings
@@ -158,7 +158,7 @@ func (s *Server) saveAutoUpdate(w http.ResponseWriter, r *http.Request) {
 // with the one it runs. ?refresh=1 looks them up again now.
 func (s *Server) updateReleases(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage updates")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage updates")
 		return
 	}
 	if s.Updates == nil {

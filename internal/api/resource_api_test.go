@@ -501,7 +501,7 @@ func TestAdminDomains(t *testing.T) {
 		}
 	}
 	code, out, _ := doReq(t, "GET", s.server+"/api/v1/domains", s.editor, nil)
-	restWant(t, code, out, 403, "only instance administrators")
+	restWant(t, code, out, 403, "only administrators of the server")
 	code, out, _ = doReq(t, "GET", s.server+"/api/v1/domains", s.admin, nil)
 	restWant(t, code, out, 200, `"workspace":"Main"`, `"workspace":"Second"`)
 }

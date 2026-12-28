@@ -16,7 +16,7 @@ import (
 // holds every workspace (secrets stay sealed by the master key).
 func (s *Server) adminOnly(w http.ResponseWriter, r *http.Request) bool {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage backups")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage backups")
 		return false
 	}
 	if s.Backups == nil {

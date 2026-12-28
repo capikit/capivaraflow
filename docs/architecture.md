@@ -1002,7 +1002,7 @@ the record. A pull with a login that moves the name to another image clears the
 record. An image asked for by id is allowed when one of its names is. Names with no
 record (imported archives, images stored before records existed, images built by the
 server itself) are open. `container.VisibleImages` filters lists the same way:
-`GET /images` shows a member what the workspace may use and instance administrators,
+`GET /images` shows a member what the workspace may use and administrators of the server,
 who manage the store, everything; the *Container image* node lists and removes only
 the workspace's. The Docker engine keeps no such record: its daemon shares every
 image, as Docker does.

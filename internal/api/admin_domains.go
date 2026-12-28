@@ -17,7 +17,7 @@ type domainEverywhere struct {
 // included, for instance administrators.
 func (s *Server) listAllDomains(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators see every workspace")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server see every workspace")
 		return
 	}
 	list, in, err := s.Infra.AllDomains(r.Context())
