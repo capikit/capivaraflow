@@ -110,7 +110,12 @@
 		await tick();
 		// A window that is closing (the search, a phone's menu) still holds the page.
 		for (let i = 0; i < 30 && getComputedStyle(document.body).overflow === 'hidden'; i++) await new Promise(requestAnimationFrame);
-		document.getElementById(id)?.scrollIntoView();
+		// What folds above the heading at the same time (a phone's list of the
+		// headings) gives its room back a moment later: go there again.
+		for (let i = 0; i < 4; i++) {
+			document.getElementById(id)?.scrollIntoView();
+			await new Promise(requestAnimationFrame);
+		}
 	}
 
 	// Data blocks are read again while the page is open: every minute, or as

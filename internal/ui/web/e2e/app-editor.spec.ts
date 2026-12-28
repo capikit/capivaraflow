@@ -208,6 +208,9 @@ test.describe('app editor', () => {
 				await page.getByRole('button', { name: 'Page settings' }).click();
 				const panel = page.getByRole('complementary', { name: 'Page settings' });
 				await expect(panel.getByText('Filters of the page')).toBeVisible();
+				for (const field of ['Page title', 'Group in the menu', 'Read the data again']) {
+					expect((await panel.getByLabel(field, { exact: true }).boundingBox())!.height, field).toBeGreaterThan(39.5);
+				}
 				const round = page.getByRole('button', { name: 'Open the assistant' });
 				await expect
 					.poll(async () => (await round.boundingBox())!.y + (await round.boundingBox())!.height)
