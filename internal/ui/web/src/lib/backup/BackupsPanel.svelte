@@ -101,7 +101,7 @@
 				<br />
 				{t('backup.where', { dir: s.dir })}
 			</p>
-			<Button size="sm" onclick={make} disabled={s.running}>
+			<Button size="sm" class="max-sm:h-10" onclick={make} disabled={s.running}>
 				{#if s.running}<Spinner />{t('backup.making')}{:else}<Plus data-icon="inline-start" />{t('backup.make')}{/if}
 			</Button>
 		</div>
@@ -142,14 +142,14 @@
 							<Tip text={t('Download')}>
 								{#snippet trigger(tip)}<a
 										{...tip}
-										class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+										class={buttonVariants({ variant: 'ghost', size: 'icon-sm', class: 'max-sm:size-10' })}
 										href="/api/v1/backups/{encodeURIComponent(b.name)}"
 										download={b.name}
 										aria-label={t('Download')}><Download /></a
 									>{/snippet}
 							</Tip>
 							<Tip text={t('Delete')}>
-								{#snippet trigger(tip)}<Button {...tip} variant="ghost" size="icon-sm" aria-label={t('Delete')} onclick={() => remove(b)}>
+								{#snippet trigger(tip)}<Button {...tip} variant="ghost" size="icon-sm" class="max-sm:size-10" aria-label={t('Delete')} onclick={() => remove(b)}>
 										<Trash2 />
 									</Button>{/snippet}
 							</Tip>

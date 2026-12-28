@@ -79,7 +79,7 @@
 		{#snippet trigger(tip)}<button
 				{...tip}
 				type="button"
-				class="grid size-7 place-items-center rounded-md hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+				class="grid size-7 place-items-center rounded-md [@media(hover:none)]:size-10 hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
 				aria-label={label}
 				{disabled}
 				onclick={run}

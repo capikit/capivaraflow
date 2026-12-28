@@ -124,7 +124,7 @@ for (const mode of ['light', 'dark'] as const) {
 		await shot(page, 'room-box');
 	});
 
-	test(`a room says how many tokens each answer used (${mode})`, async ({ page }) => {
+	test(`a room says how many tokens each answer used (${mode})`, async ({ page, isMobile }) => {
 		await theme(page, mode);
 		const ws = await workspace(page);
 		const made = await page.request.post(`/api/v1/workspaces/${ws}/rooms`, { headers: H, data: { name: `Menu ${Date.now()}` } });
@@ -148,11 +148,12 @@ for (const mode of ['light', 'dark'] as const) {
 		await page.goto(`/rooms/${id}`);
 		await expect(page.getByText('Sundays pay for themselves')).toBeVisible();
 		await expect(page.getByText('1,290 tokens')).toBeVisible();
+		if (isMobile) expect((await page.getByRole('button', { name: 'Reply to' }).boundingBox())!.height).toBeGreaterThanOrEqual(40);
 		await noSidewaysScroll(page);
 		await shot(page, 'room-tokens');
 	});
 
-	test(`administrators see how full the server's disk is (${mode})`, async ({ page }) => {
+	test(`administrators see how full the server's disk is (${mode})`, async ({ page, isMobile }) => {
 		await theme(page, mode);
 		const GB = 1024 ** 3;
 		await page.goto('/settings/server#backups');
@@ -173,6 +174,7 @@ for (const mode of ['light', 'dark'] as const) {
 		const copies = page.getByRole('group', { name: 'Disk of the backups' });
 		await expect(copies.getByText('80.0 GB free of 100.0 GB')).toBeVisible();
 		await expect(copies.getByText('Almost full')).toHaveCount(0);
+		if (isMobile) expect((await page.getByRole('button', { name: 'Back up now' }).boundingBox())!.height).toBeGreaterThanOrEqual(40);
 		await copies.scrollIntoViewIfNeeded();
 		await noSidewaysScroll(page);
 		await shot(page, 'server-disk');
