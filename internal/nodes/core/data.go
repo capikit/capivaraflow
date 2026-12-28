@@ -55,9 +55,9 @@ func data() []nodes.Node {
 					Default: jsStarter, LanguageDefaults: codeStarters(), LanguageEditors: codeEditors()},
 			},
 			AgentHints: `language "javascript" (default, sandboxed, instant) or a container language: ` + codeLanguageList() + `. Prefer javascript unless the task needs another language or its libraries.
-JavaScript — mode "all": the code gets "items" (array of {json}; $json is the first item's json) and must return an array of {json} objects. Mode "each": gets "$json" / "item" and returns one object. Also available: $node, $("Node name"), $vars, $now, $h (uuid, sha256, base64, slug, formatDate, addDays, startOf), console.log. No network or filesystem access — use HTTP Request for APIs.
-Python and Node.js — same contract: globals "items" (list of {"json": …}), "item" (mode "each"), "nodes" (name -> list of {"json": …}), "vars", "execution", "workflow"; the code body must "return" the result; print()/console.log go to the execution log. Node.js also has require() for built-in modules and await.
-Other languages (shell, go, ruby, php, …) — a complete program: read the input from /capivaraflow/input.json ({"items":[…], "item":…, "vars":…}) and print the result as JSON on stdout; stderr goes to the log.
+JavaScript — mode "all": the code gets "items" (array of {json}; $json is the first item's json) and must return an array of {json} objects. Mode "each": gets "$json" / "item" and returns one object. Also available: $node, $("Step name"), $now, $h (uuid, sha256, base64, slug, formatDate, addDays, startOf), console.log. No network or filesystem access — use HTTP Request for APIs.
+Python and Node.js — same contract: globals "items" (list of {"json": …}), "item" (mode "each"), "nodes" (name -> list of {"json": …}), "execution", "workflow"; the code body must "return" the result; print()/console.log go to the execution log. Node.js also has require() for built-in modules and await.
+Other languages (shell, go, ruby, php, …) — a complete program: read the input from /capivaraflow/input.json ({"items":[…], "item":…}) and print the result as JSON on stdout; stderr goes to the log.
 Container languages have no network access and only the language's standard library.`,
 		}, func(c nodes.Context) (nodes.Result, error) {
 			code, _ := c.Raw("code").(string)
