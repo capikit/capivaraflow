@@ -1979,6 +1979,8 @@ export const dict: Record<string, [string, string, string]> = {
 	'Sign-ins': ['Sign-ins', 'Entradas', 'Entradas'],
 	Accounts: ['Accounts', 'Contas', 'Cuentas'],
 	'executions.none': ['No run is like this now.', 'Nenhuma execução está assim agora.', 'Ninguna ejecución está así ahora.'],
+	'room.tokens': ['{n} tokens', '{n} tokens', '{n} tokens'],
+	'room.tokens.of': ['This answer read {in} tokens and wrote {out}. A token is a piece of a word, and AI companies charge by them.', 'Esta resposta leu {in} tokens e escreveu {out}. Um token é um pedaço de palavra, e as empresas de IA cobram por eles.', 'Esta respuesta leyó {in} tokens y escribió {out}. Un token es un trozo de palabra, y las empresas de IA cobran por ellos.'],
 	'room.agent.example': ['Reviewer', 'Revisor', 'Revisor'],
 	'audit.member.leave': ['left the workspace', 'saiu do workspace', 'salió del espacio de trabajo'],
 	'audit.was': ['was “{name}”', 'era “{name}”', 'era “{name}”'],

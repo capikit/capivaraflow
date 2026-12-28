@@ -339,6 +339,8 @@ export interface RoomMessage {
 	id: string; roomId: string; seq: number; authorKind: 'person' | 'agent'; authorId: string; authorName: string;
 	provider?: string; model?: string; text: string; replyTo?: string; roundId?: string; kind: 'message' | 'comment' | 'task';
 	state?: RoomMessageState; error?: string; decision?: boolean; mentions?: string[]; taskId?: string; createdAt: string;
+	/** what an agent's answer used */
+	inputTokens?: number; outputTokens?: number;
 }
 export type RoomTaskState = 'assigned' | 'queued' | 'running' | 'done' | 'failed';
 export interface RoomTask {

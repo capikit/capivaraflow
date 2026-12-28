@@ -18,7 +18,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import StreamingText from '#lib/editor/StreamingText.svelte';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { t, i18n } from '#lib/i18n/index.svelte.js';
 	import MessageTime from '#lib/components/MessageTime.svelte';
 	import { cn } from '#lib/utils.js';
 	import type { RoomMessage, RoomTask } from '#lib/types.js';
@@ -54,6 +54,7 @@
 	} = $props();
 
 	const agent = $derived(m.authorKind === 'agent');
+	const count = (n = 0) => n.toLocaleString(i18n.locale);
 	const text = $derived(m.state === 'thinking' ? (live ?? '') : m.text);
 	const initials = $derived(
 		m.authorName
@@ -126,6 +127,13 @@
 						<ClipboardList />{t('task.' + task.state)}
 					</Badge>{/if}
 				<MessageTime at={m.createdAt} class="text-muted-foreground" />
+				{#if agent && (m.inputTokens || m.outputTokens)}
+					<Tip text={t('room.tokens.of', { in: count(m.inputTokens), out: count(m.outputTokens) })}>
+						{#snippet trigger(tip)}<span {...tip} class="text-muted-foreground">
+								{t('room.tokens', { n: count((m.inputTokens ?? 0) + (m.outputTokens ?? 0)) })}
+							</span>{/snippet}
+					</Tip>
+				{/if}
 			</div>
 			{#if quoted}
 				<div

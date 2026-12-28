@@ -123,4 +123,32 @@ for (const mode of ['light', 'dark'] as const) {
 			.toBeLessThanOrEqual(0);
 		await shot(page, 'room-box');
 	});
+
+	test(`a room says how many tokens each answer used (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		const ws = await workspace(page);
+		const made = await page.request.post(`/api/v1/workspaces/${ws}/rooms`, { headers: H, data: { name: `Menu ${Date.now()}` } });
+		expect(made.ok(), await made.text()).toBeTruthy();
+		const body = await made.json();
+		const id = (body.room ?? body).id;
+		// No AI model answers in the tests: the answer is made up here.
+		await page.route(/\/rooms\/[^/]+\/messages\?/, (r) =>
+			r.fulfill({
+				json: {
+					hasMore: false,
+					messages: [
+						{
+							id: 'm1', roomId: id, seq: 1, authorKind: 'agent', authorId: 'a1', authorName: 'Numbers', provider: 'ollama', model: 'small-model',
+							text: 'Sundays pay for themselves with 40 coffees.', kind: 'message', state: 'answered', inputTokens: 1234, outputTokens: 56, createdAt: new Date().toISOString()
+						}
+					]
+				}
+			})
+		);
+		await page.goto(`/rooms/${id}`);
+		await expect(page.getByText('Sundays pay for themselves')).toBeVisible();
+		await expect(page.getByText('1,290 tokens')).toBeVisible();
+		await noSidewaysScroll(page);
+		await shot(page, 'room-tokens');
+	});
 }
