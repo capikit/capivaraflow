@@ -10,7 +10,7 @@ func TestWhere(t *testing.T) {
 	for _, c := range []struct{ driver, dsn, want string }{
 		{"sqlite", "file:/srv/shop/capivaraflow.db?_pragma=foreign_keys(1)", "/srv/shop/capivaraflow.db"},
 		{"sqlite", ":memory:", "the sqlite database"},
-		{"postgres", "postgres://ana:made-up@db.example.com:5432/shop?sslmode=disable", "db.example.com:5432/shop"},
+		{"postgres", "postgres://ana:made-up@example.com:5432/shop?sslmode=disable", "example.com:5432/shop"},
 		{"postgres", "host=db.example.com password=made-up", "the postgres database"},
 		{"mysql", "ana:made-up@tcp(db.example.com:3306)/shop?parseTime=true", "db.example.com:3306/shop"},
 		{"mariadb", "made-up", "the mariadb database"},

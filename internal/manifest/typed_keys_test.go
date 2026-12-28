@@ -18,7 +18,7 @@ steps:
   - name: List
     type: http.request
     with:
-      url: "https://ana:example-pass@api.example.com/{{ $json.id }}?key=example-key&token={{ $env.TOKEN }}&next=1"
+      url: "https://ana:example-pass@example.com/{{ $json.id }}?key=example-key&token={{ $env.TOKEN }}&next=1"
       headers: [{ name: Authorization, value: Bearer example-key }, { name: Cookie, value: "" }]
       query: { access_token: example-key, pageToken: "{{ $json.next }}", max_tokens: "500", q: key }
   - name: Kept
