@@ -182,6 +182,7 @@ func (g *Desk) target(ctx context.Context, ws string, t resource.Target) (resour
 	}
 	isApp := false
 	if t.Kind == "" || t.Kind == "app" {
+		isApp = desk.IsComing(ctx, "app", t.Name)
 		if a, err := g.app(ctx, ws, t.Name); err == nil && a.Slug == t.Name {
 			isApp = true
 		} else if err != nil && !errors.Is(err, domain.ErrNotFound) {

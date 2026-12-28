@@ -87,11 +87,15 @@ func PlannedPorts(ctx context.Context, name string) ([]int, bool) {
 type comingKey struct{}
 
 // WithComing says what the file being applied is about to make, for a
-// firewall to name what comes after it.
-func WithComing(ctx context.Context, objs []resource.Object) context.Context {
+// firewall to name what comes after it. A dry run also knows of the apps
+// made together with it.
+func WithComing(ctx context.Context, objs []resource.Object, opt Opts) context.Context {
 	coming := map[string]bool{}
 	for _, o := range objs {
 		coming[o.Kind+"/"+o.Name] = true
+	}
+	for _, app := range opt.Apps {
+		coming["app/"+app] = opt.DryRun
 	}
 	return context.WithValue(ctx, comingKey{}, coming)
 }

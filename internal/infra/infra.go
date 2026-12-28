@@ -96,8 +96,19 @@ func (m *Manager) records() desk.Records { return desk.NewRecords(m.Store) }
 // workspace's secrets (see workload.AllowSecrets).
 func AllowSecrets(ctx context.Context) context.Context { return workload.AllowSecrets(ctx) }
 
-// SecretsAllowed reports whether ctx carries that mark.
+// AllowOnlySecrets is AllowSecrets for the secrets named and no other (see
+// workload.AllowOnlySecrets).
+func AllowOnlySecrets(ctx context.Context, names []string, why string) context.Context {
+	return workload.AllowOnlySecrets(ctx, names, why)
+}
+
+// SecretsAllowed reports whether ctx carries that mark, for every secret.
 func SecretsAllowed(ctx context.Context) bool { return workload.SecretsAllowed(ctx) }
+
+// NeedSecrets refuses the secrets that ctx carries no mark for.
+func NeedSecrets(ctx context.Context, names ...string) error {
+	return workload.NeedSecrets(ctx, names...)
+}
 
 // SecretsNeeded is the refusal of a change that reads new secrets.
 type SecretsNeeded = workload.SecretsNeeded
