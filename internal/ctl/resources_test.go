@@ -192,7 +192,8 @@ func TestHelpSaysWhatToWrite(t *testing.T) {
 		usage string
 		want  []string
 	}{
-		{usage("container", "edit"), []string{"--copies int ", "--cpus number ", "--port strings ", "--env KEY=value ", "--health path|JSON ",
+		{usage("container", "exec"), []string{"--env KEY=value "}},
+		{usage("container", "edit"), []string{"--set PATH=value ", "--label KEY=value ", "--copies int ", "--cpus number ", "--port strings ", "--env KEY=value ", "--health path|JSON ",
 			"--strategy rolling|recreate ", "--image string ", "--stopped  "}},
 		{usage("domain", "create"), []string{"--to name ", "--redirect string ", "--allow strings "}},
 		{usage("container", "visits"), []string{"--limit int ", "--since string "}},
@@ -203,7 +204,7 @@ func TestHelpSaysWhatToWrite(t *testing.T) {
 				t.Errorf("no %q in:\n%s", w, c.usage)
 			}
 		}
-		if strings.Contains(strings.ReplaceAll(strings.ReplaceAll(c.usage, "--set stringArray", ""), "--label stringArray", ""), "stringArray") {
+		if strings.Contains(c.usage, "stringArray") {
 			t.Errorf("a type nobody writes in:\n%s", c.usage)
 		}
 	}

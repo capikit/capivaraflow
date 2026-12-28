@@ -313,8 +313,8 @@ func fieldFlags(cmd *cobra.Command, k resource.Kind) func() (resource.Object, er
 		}
 		typed[f.Name] = typedFlag(cmd, f, help)
 	}
-	sets := cmd.Flags().StringArray("set", nil, "set any field by its path: health.readiness.path=/ready (repeat)")
-	labels := cmd.Flags().StringArray("label", nil, "a label, KEY=value (KEY- removes it; repeat)")
+	sets := cmd.Flags().StringArray("set", nil, "set any field by its path, `PATH=value`: health.readiness.path=/ready (repeat)")
+	labels := cmd.Flags().StringArray("label", nil, "a label, `KEY=value` (KEY- removes it; repeat)")
 	project := cmd.Flags().String("project", "", "the project it is in")
 	return func() (resource.Object, error) {
 		o := resource.Object{Kind: k.Name, Spec: map[string]any{}}
@@ -936,7 +936,7 @@ capi ` + k.Name + ` shell NAME -- COMMAND).`
 	cmd.Flags().StringVar(&which, "copy", "", "in this copy")
 	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as")
 	cmd.Flags().StringVarP(&workDir, "workdir", "w", "", "folder to run in")
-	cmd.Flags().StringArrayVarP(&env, "env", "e", nil, "variable, KEY=VALUE (repeat)")
+	cmd.Flags().StringArrayVarP(&env, "env", "e", nil, "variable, `KEY=value` (repeat)")
 	cmd.Flags().BoolVarP(&tty, "tty", "t", false, "give the command a terminal")
 	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "send what is typed here to the command too (piped input always goes; implied by -t)")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {

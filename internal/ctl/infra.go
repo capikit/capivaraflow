@@ -208,7 +208,7 @@ are typed; closed after 30 minutes with nothing typed).`,
 			return nil
 		},
 	}
-	cmd.Flags().StringArrayVarP(&env, "env", "e", nil, "environment variable, KEY=VALUE (repeatable)")
+	cmd.Flags().StringArrayVarP(&env, "env", "e", nil, "environment variable, `KEY=value` (repeatable)")
 	cmd.Flags().StringVarP(&workDir, "workdir", "w", "", "folder to run in (default: the container's)")
 	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as (default: the container's; root, a name or uid[:gid])")
 	cmd.Flags().BoolVarP(&tty, "tty", "t", false, "give the command a terminal joined to this one")
@@ -334,7 +334,7 @@ A .dockerignore in the folder leaves out the files it lists.`,
 	cmd.Flags().StringVarP(&tag, "tag", "t", "", "image name (becomes local/NAME)")
 	cmd.Flags().StringVarP(&file, "file", "f", "", "Dockerfile (default: FOLDER/Dockerfile)")
 	cmd.Flags().StringVar(&recipe, "recipe", "", "capivaraflow YAML recipe instead of a Dockerfile")
-	cmd.Flags().StringArrayVar(&buildArgs, "build-arg", nil, "ARG value, KEY=VALUE (repeatable)")
+	cmd.Flags().StringArrayVar(&buildArgs, "build-arg", nil, "ARG value, `KEY=value` (repeatable)")
 	cmd.Flags().BoolVar(&noCache, "no-cache", false, "run every step again")
 	return cmd
 }
