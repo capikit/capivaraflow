@@ -99,8 +99,7 @@ A domain also keeps a [list of its visitors](domains.md#see-who-came) for 14 day
 ### Change the master key
 
 1. On the server, run `sudo -i`.
-2. If your database is set in `capivaraflow.env`, type those lines here with `export` before each one and the value in single quotes. The next commands do not read that file.
-3. Paste these lines. They stop capivaraflow, make a new key, put it in place of the old one and start again:
+2. Paste these lines. They stop capivaraflow, make a new key, put it in place of the old one and start again:
 
 ```bash
 umask 077
@@ -113,9 +112,9 @@ CAPIVARAFLOW_MASTER_KEY_FILE=old.key CAPIVARAFLOW_NEW_MASTER_KEY_FILE=new.key ca
 capi local start
 ```
 
-4. Run `capi local status`. It ends with `answering at` and the address.
-5. Run `cat new.key` and copy that line to your password manager.
-6. Delete both files with `rm old.key new.key`.
+3. Run `capi local status`. It ends with `answering at` and the address.
+4. Run `cat new.key` and copy that line to your password manager.
+5. Delete both files with `rm old.key new.key`.
 
 When the line with `rotate-master-key` fails, nothing is replaced and the old key goes on working. The backups made before the change still need the old key, so keep it in your password manager too.
 

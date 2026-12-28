@@ -176,45 +176,53 @@ func New() *viper.Viper {
 	return v
 }
 
-// ReadFile loads configFile, or searches for capivaraflow.yaml in the current
-// directory, the user config directory and /etc/capivaraflow, then config.yaml in
-// the install prefix of the binary (/opt/capivaraflow/config.yaml). A missing file is
-// only an error when it was named explicitly.
+// ReadFile loads configFile, or the one FindFile finds, and the environment
+// file beside it (EnvFileName). A missing file is only an error when it was
+// named explicitly.
 func ReadFile(v *viper.Viper, configFile string) error {
 	if configFile == "" {
-		// Look for the file by its full name: viper's own search also accepts a
-		// file called just "capivaraflow", which is the binary itself when it is run
-		// from its own folder (./capivaraflow server start).
-		dirs := []string{"."}
-		if dir, err := os.UserConfigDir(); err == nil {
-			dirs = append(dirs, filepath.Join(dir, "capivaraflow"))
-		}
-		dirs = append(dirs, "/etc/capivaraflow")
-		// An installed binary (<prefix>/bin/capi) finds <prefix>/config.yaml,
-		// so admin commands on the server need no --config.
-		if exe, err := os.Executable(); err == nil {
-			if exe, err = filepath.EvalSymlinks(exe); err == nil && filepath.Base(filepath.Dir(exe)) == "bin" {
-				dirs = append(dirs, filepath.Dir(filepath.Dir(exe)))
-			}
-		}
-	search:
-		for _, d := range dirs {
-			for _, name := range []string{"capivaraflow.yaml", "capivaraflow.yml", "config.yaml"} {
-				if name == "config.yaml" && d != dirs[len(dirs)-1] {
-					continue
-				}
-				if st, err := os.Stat(filepath.Join(d, name)); err == nil && st.Mode().IsRegular() {
-					configFile = filepath.Join(d, name)
-					break search
-				}
-			}
-		}
-		if configFile == "" {
+		if configFile = FindFile(); configFile == "" {
 			return nil
 		}
 	}
 	v.SetConfigFile(configFile)
-	return v.ReadInConfig()
+	if err := v.ReadInConfig(); err != nil {
+		return err
+	}
+	return loadEnvFile(v)
+}
+
+// FindFile searches for capivaraflow.yaml in the current directory, the user
+// config directory and /etc/capivaraflow, then for config.yaml in the install
+// prefix of the binary (/opt/capivaraflow/config.yaml). It gives "" when there
+// is none.
+func FindFile() string {
+	// Look for the file by its full name: viper's own search also accepts a
+	// file called just "capivaraflow", which is the binary itself when it is run
+	// from its own folder (./capivaraflow server start).
+	dirs := []string{"."}
+	if dir, err := os.UserConfigDir(); err == nil {
+		dirs = append(dirs, filepath.Join(dir, "capivaraflow"))
+	}
+	dirs = append(dirs, "/etc/capivaraflow")
+	// An installed binary (<prefix>/bin/capi) finds <prefix>/config.yaml,
+	// so admin commands on the server need no --config.
+	if exe, err := os.Executable(); err == nil {
+		if exe, err = filepath.EvalSymlinks(exe); err == nil && filepath.Base(filepath.Dir(exe)) == "bin" {
+			dirs = append(dirs, filepath.Dir(filepath.Dir(exe)))
+		}
+	}
+	for _, d := range dirs {
+		for _, name := range []string{"capivaraflow.yaml", "capivaraflow.yml", "config.yaml"} {
+			if name == "config.yaml" && d != dirs[len(dirs)-1] {
+				continue
+			}
+			if st, err := os.Stat(filepath.Join(d, name)); err == nil && st.Mode().IsRegular() {
+				return filepath.Join(d, name)
+			}
+		}
+	}
+	return ""
 }
 
 // BindServeFlags registers the flags of the serve command and binds them.
