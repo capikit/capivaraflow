@@ -456,7 +456,8 @@ or `GET /api/v1/reference`):
 | `GET`, `PATCH`, `DELETE /infra/{kind}/{name}` | read (`?format=yaml`), change fields (merge patch), delete (refused while in use) |
 | `POST /infra/{kind}/{name}/actions/{action}` | an action `{args, dryRun}` |
 | `POST /infra/{kind}/actions/{action}` | an action of the whole kind (image `prune`, container `templates`) |
-| `GET .../logs`, `POST .../exec`, `GET .../exec`, `GET .../shell`, `GET .../port-forward` | streams and tunnels (the last three are WebSockets) |
+| `GET .../logs` | what the copies of a container (`?copy=`) or a run of a job (`?run=`, or its last) write; `?tail=`, `?follow=1`, `?format=json` for one JSON object on each line |
+| `POST .../exec`, `GET .../exec`, `GET .../shell`, `GET .../port-forward` | streams and tunnels (the last three are WebSockets) |
 | `GET /infra/events`, `GET /infra/usage` | event history; CPU and memory |
 | `GET /infra/orphans` | what workflows let go that nobody has taken |
 | `GET /infra/summary` | the overview: every kind counted by state (`ok`, `busy`, `bad`, `off`), the containers, and what failed with its reason |
@@ -605,8 +606,8 @@ The port must be in `routes.tcp_ports` (`30000-30999` by default; empty turns pu
 off) and no other container's; the system's own firewall, if there is one, may still need
 to let it in. `routes.tcp_host` chooses the address the ports listen on (every address by
 default). Each connection is kept as method `TCP`, with the bytes both ways and how long
-it lasted (`capi container visits db`), and the container's page says when its port
-could not be opened. Firewalls cover it too.
+it lasted (`capi container visits db`, or the **Access** tab of the container's page), and
+that page says when its port could not be opened. Firewalls cover it too.
 
 **The access log.** Every request that comes in through a domain is recorded: when, the
 method, host and path (without the query), the answer's status, how long it took, how many
@@ -676,8 +677,9 @@ mode: observe            # try it first; enforce is the default
   first, or change both in one file. `capi domain show`, `capi container show` and *the
   path to it* say who may come in, path by path when they are not all alike.
 - **Observe first.** `mode: observe` refuses nothing and counts what it would refuse.
-  The firewall's status shows the counts and the newest refusals (address, where, why),
-  so a rule can be watched on real traffic before it is switched to `enforce`.
+  The firewall's status (`capi infra firewall show NAME`, and its page) shows the counts
+  since the server started and the newest refusals (address, where, why), so a rule can be
+  watched on real traffic before it is switched to `enforce`.
 - **Lists that keep themselves current.** `hostnames` are resolved and `urls` fetched
   every `refreshMin` minutes (60 by default) and when the list changes; `capi infra
   addresses refresh NAME` does it now, for that list alone. A refresh that fails (the
