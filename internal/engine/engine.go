@@ -38,6 +38,8 @@ type Store interface {
 	SavePausedSteps(ctx context.Context, executionID string, put []domain.PausedStep, drop []string) error
 	DropPausedSteps(ctx context.Context, executionID string) error
 	DeleteNodeRuns(ctx context.Context, executionID string) error
+	// LastOutputs is what steps gave the last time they worked (fromhere.go).
+	LastOutputs(ctx context.Context, workflowID string, nodeIDs []string) (map[string]map[string][]domain.Item, error)
 	Setting(ctx context.Context, key string) (string, error)
 	SetSetting(ctx context.Context, key, value string) error
 	Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error)
@@ -239,7 +241,7 @@ func (e *Engine) Submit(ctx context.Context, ex *domain.Execution) error {
 		e.wait[ex.ID] = nil
 	}
 	e.mu.Unlock()
-	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.queued", map[string]any{"executionId": ex.ID, "mode": ex.Mode})
+	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.queued", map[string]any{"executionId": ex.ID, "mode": ex.Mode, "draft": ex.VersionID == nil})
 	e.enqueue(ex.ID)
 	return nil
 }
@@ -293,7 +295,7 @@ func (e *Engine) execute(parent context.Context, id string) {
 	started := time.Now()
 	ex.StartedAt = &started
 	_ = e.store.MarkExecutionRunning(parent, id, started)
-	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.started", map[string]any{"executionId": id, "mode": ex.Mode})
+	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.started", map[string]any{"executionId": id, "mode": ex.Mode, "draft": ex.VersionID == nil})
 	e.run(parent, ex, e.keeperFor(&ex))
 }
 
@@ -402,11 +404,17 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) (runs []dom
 	place := scopeOf(ctx)
 	place.follow = place.follow || follows(g)
 	begin := beginning(trigger, place.follow)
+	last, before, err := e.lastTime(ctx, ex)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	inputs := map[string]map[string]lot{}
 	for _, s := range starts {
-		inputs[s] = map[string]lot{"main": begin}
+		if inputs[s] = last; len(last) == 0 {
+			inputs[s] = map[string]lot{"main": begin}
+		}
 	}
-	runs, gave, err := e.runScope(inScope(ctx, place), ex, starts, inputs, nil, nil)
+	runs, gave, err := e.runScope(inScope(ctx, place), ex, starts, inputs, before, nil)
 	return runs, gave.items, within(begin.from, gave.from), err
 }
 
@@ -676,7 +684,7 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 	e.bus.Publish(topic, "node.finished", map[string]any{"executionId": ex.ID, "nodeId": node.ID, "status": run.Status,
 		"error": run.Error, "durationMs": run.DurationMs, "items": counts})
 	if err != nil {
-		return nodeResult{nodeID: node.ID, run: run, branch: branch, err: fmt.Errorf("node %q: %w", node.Name, err)}
+		return nodeResult{nodeID: node.ID, run: run, branch: branch, err: fmt.Errorf("step %q: %w", node.Name, err)}
 	}
 	return nodeResult{nodeID: node.ID, out: trail.lots(node.Name, out, from), run: run, branch: branch}
 }
@@ -806,7 +814,7 @@ func (e *Engine) checkPart(ex *domain.Execution, node domain.Node) string {
 func safeExecute(n nodes.Node, c nodes.Context) (out nodes.Result, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("node crashed: %v", r)
+			err = fmt.Errorf("the step crashed: %v", r)
 		}
 	}()
 	return n.Execute(c)

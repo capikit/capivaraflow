@@ -192,6 +192,14 @@ func (s *Server) scheduleNext(w http.ResponseWriter, r *http.Request) {
 	}
 	next := []time.Time{}
 	t := time.Now()
+	if zone := r.URL.Query().Get("timezone"); zone != "" { // the clock the line is read in
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			s.fail(w, r, domain.Invalid("timezone", fmt.Sprintf("%q is not a time zone: write it as America/Sao_Paulo", zone)))
+			return
+		}
+		t = t.In(loc)
+	}
 	for len(next) < n {
 		if t = sched.Next(t); t.IsZero() {
 			break

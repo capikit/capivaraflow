@@ -73,11 +73,30 @@ func (p *panelAt) Routes(context.Context, string) ([]domain.Route, error) {
 	return []domain.Route{{WorkspaceID: domain.SystemWorkspaceID, Host: string(*p), Path: "/", Panel: true}}, nil
 }
 
+// inMemory keeps settings while a test runs.
+type inMemory map[string]string
+
+func (m inMemory) Setting(_ context.Context, key string) (string, error) {
+	if v, ok := m[key]; ok {
+		return v, nil
+	}
+	return "", domain.ErrNotFound
+}
+
+func (m inMemory) SetSetting(_ context.Context, key, value string) error {
+	if value == "http://refused.lan" {
+		return domain.ErrUnavailable
+	}
+	m[key] = value
+	return nil
+}
+
 func addressApp(t *testing.T, cfg config.Config, cert keptCert) (*App, *panelAt) {
 	t.Helper()
 	log := slog.New(slog.DiscardHandler)
 	src := new(panelAt)
 	a := &App{Cfg: &cfg, Log: log, Routes: routing.New(src, routing.NoServices{}, log), DNSCert: &dnscert.Manager{Cache: cert, Log: log}}
+	a.reached.st, a.reached.log, a.reached.apps = inMemory{}, log, func(host string) bool { return host == "shop.example.com" }
 	a.DNSCert.URLs = a.dnsCertURLs
 	a.DNSCert.Load(t.Context(), &dnscert.Settings{Provider: "duckdns", Domain: dnsName})
 	a.setupRouteTLS(nil)
@@ -118,6 +137,42 @@ func TestLinksNameTheAddressInUse(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A server nobody gave a domain to writes its links with the address its
+// administrator opens the panel at.
+func TestLinksNameTheAddressOfTheAdministrator(t *testing.T) {
+	a, src := addressApp(t, config.Config{Address: "0.0.0.0", Port: "7731"}, madeCert(t))
+	a.DNSCert.Load(t.Context(), nil)
+	says := func(when, want string) {
+		t.Helper()
+		if got := a.publicURL(); got != want {
+			t.Errorf("%s: %s, want %s", when, got, want)
+		}
+	}
+	for _, own := range []string{"http://localhost:7731", "http://127.0.0.1:7731", "http://[::1]:7731", "https://shop.example.com", "http://refused.lan", "://", ""} {
+		a.reached.note(own)
+		says(own, "http://localhost:7731")
+	}
+	a.reached.note("http://192.168.0.20:7731")
+	says("the address an administrator uses", "http://192.168.0.20:7731")
+	a.reached.note("http://192.168.0.20:7731")
+	a.reached.note("http://10.8.0.2:7731")
+	says("another one at the same time", "http://192.168.0.20:7731")
+	a.reached.used = time.Now().Add(-time.Hour)
+	a.reached.note("http://10.8.0.2:7731")
+	says("another one an hour later", "http://10.8.0.2:7731")
+	a.reached.read, a.reached.base = false, ""
+	says("after a restart", "http://10.8.0.2:7731")
+	// A name of its own wins.
+	a.privPort = "443"
+	a.DNSCert.Load(t.Context(), &dnscert.Settings{Provider: "duckdns", Domain: dnsName})
+	says("the name of Domain and HTTPS", "https://"+dnsName)
+	*src = "panel.example.com"
+	if err := a.Routes.Reload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	says("the panel's domain", "https://panel.example.com")
 }
 
 func TestDNSNameSaysWhereItOpens(t *testing.T) {

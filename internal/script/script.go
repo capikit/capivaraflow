@@ -67,6 +67,7 @@ func newRuntime() *goja.Runtime {
 	}
 	guardMemory(rt)
 	installHelpers(rt)
+	installLocales(rt)
 	return rt
 }
 

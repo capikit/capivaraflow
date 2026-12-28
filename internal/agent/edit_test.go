@@ -76,6 +76,22 @@ func TestEditedMessageReplacesWhatFollowed(t *testing.T) {
 	}
 }
 
+// Who hears that a turn ended may send the next message at once, however long
+// what follows the turn takes.
+func TestTheNextMessageAfterTheEnd(t *testing.T) {
+	f := setup(t)
+	events, unsub := f.bus.Subscribe(eventbus.WorkflowTopic(f.wf.ID))
+	defer unsub()
+	ag := agent.New(f.st, f.eng, &scripted{}, f.bus, f.log)
+	opts := agent.Options{Mode: domain.AgentPlan, OnDone: func(error) { time.Sleep(50 * time.Millisecond) }}
+	for _, text := range []string{"first", "second", "third"} {
+		if _, err := ag.Send(*f.u, *f.wf, f.conv, text, opts); err != nil {
+			t.Fatalf("%s: %v", text, err)
+		}
+		waitFinished(t, events)
+	}
+}
+
 // A model that answers with nothing is asked again instead of ending the
 // turn in silence.
 func TestEmptyAnswerIsAskedAgain(t *testing.T) {

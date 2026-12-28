@@ -24,18 +24,22 @@ import (
 // SetMCPURL sets the URL where external agents reach the MCP endpoint.
 func (a *Agent) SetMCPURL(u string) { a.mcpURL = u }
 
-// SetPublicURL sets what says where people reach this server
-// (https://flows.example.com), so the links the assistant hands out are whole
-// and it never has to guess a domain.
-func (a *Agent) SetPublicURL(f func() string) { a.publicURL = f }
+// SetPublicURL tells the assistant where people reach this server
+// (https://flows.example.com), so the links it hands out are whole and it
+// never has to guess a domain. It is asked for each link, as an administrator
+// may give the server a domain while it runs.
+func (a *Agent) SetPublicURL(url func() string) { a.publicURL = url }
+
+// address is where people reach this server ("" when nobody said).
+func (a *Agent) address() string {
+	if a.publicURL == nil {
+		return ""
+	}
+	return strings.TrimSuffix(a.publicURL(), "/")
+}
 
 // link is the whole address of a path on this server.
-func (a *Agent) link(path string) string {
-	if a.publicURL == nil {
-		return path
-	}
-	return strings.TrimSuffix(a.publicURL(), "/") + path
-}
+func (a *Agent) link(path string) string { return a.address() + path }
 
 type mcpBinding struct {
 	r  *run

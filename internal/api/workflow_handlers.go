@@ -377,12 +377,20 @@ func (s *Server) publishWorkflow(r *http.Request, wf *domain.Workflow, message s
 			if reg := s.Engine.Registry(); nodes.Retired(n.Type) || reg.ShelvedModule(n.Type) != "" {
 				return v, nil, domain.Invalid("graph", fmt.Sprintf("step %q: %v", n.Name, reg.UnknownType(n.Type)))
 			}
-			return v, nil, domain.Invalid("graph", fmt.Sprintf("node %q uses an unknown type %s", n.Name, n.Type))
+			return v, nil, domain.Invalid("graph", fmt.Sprintf("step %q uses an unknown type %s", n.Name, n.Type))
 		}
 		// A setting the step cannot read, or code that does not parse, would
 		// run "successfully" without doing what was asked: refuse it here.
 		if probs := nodes.CheckParams(node.Descriptor(), n.Params); len(probs) > 0 && !n.Disabled {
 			return v, nil, domain.Invalid("graph", fmt.Sprintf("step %q: %s", n.Name, strings.Join(probs, "; ")))
+		}
+	}
+	if err := s.complete(r.Context(), wf.WorkspaceID, wf.Graph); err != nil {
+		return v, nil, err
+	}
+	if activate || wf.Active {
+		if err := s.addressesFree(r.Context(), userFrom(r).ID, *wf, wf.Graph); err != nil {
+			return v, nil, err
 		}
 	}
 	// Its infrastructure first: checked whole, then applied; a workflow
@@ -438,6 +446,16 @@ func (s *Server) activate(w http.ResponseWriter, r *http.Request) {
 	if in.Active && wf.PublishedVersionID == nil {
 		s.fail(w, r, domain.Invalid("active", "publish the workflow before activating it"))
 		return
+	}
+	if in.Active && !wf.Active {
+		v, err := s.Store.Version(r.Context(), *wf.PublishedVersionID)
+		if err == nil {
+			err = s.addressesFree(r.Context(), userFrom(r).ID, wf, v.Graph)
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if err := s.Store.SetWorkflowActive(r.Context(), wf.ID, in.Active); err != nil {
 		s.fail(w, r, err)
@@ -498,6 +516,7 @@ func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		StartNode   string         `json:"startNode"`
 		TriggerData map[string]any `json:"triggerData"`
+		UpTo        string         `json:"upTo"`  // the last step to run: what leads to it, and nothing after it
 		Check       bool           `json:"check"` // a check run: change nothing, answer with a plan
 	}
 	if !decodeOptional(w, r, &in) {
@@ -507,7 +526,23 @@ func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Invalid("graph", "add nodes before running the workflow"))
 		return
 	}
-	ex := &domain.Execution{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeManual, Graph: wf.Graph,
+	graph := wf.Graph
+	if in.UpTo != "" {
+		if graph.Node(in.UpTo) == nil {
+			s.fail(w, r, domain.Invalid("upTo", graph.NoStep(in.UpTo).Error()))
+			return
+		}
+		graph = s.Engine.UpTo(graph, in.UpTo)
+	}
+	if in.StartNode != "" {
+		n := graph.Node(in.StartNode)
+		if n == nil {
+			s.fail(w, r, domain.Invalid("startNode", graph.NoStep(in.StartNode).Error()))
+			return
+		}
+		in.StartNode = n.ID
+	}
+	ex := &domain.Execution{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeManual, Graph: graph,
 		StartNode: in.StartNode, TriggerData: in.TriggerData, Check: in.Check, CreatedBy: userFrom(r).ID}
 	if err := s.Engine.SubmitNow(r.Context(), ex); err != nil {
 		s.fail(w, r, err)

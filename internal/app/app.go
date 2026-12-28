@@ -91,6 +91,8 @@ type App struct {
 	// DNSCert keeps the certificate proved through DNS (HTTPS on a private
 	// network).
 	DNSCert *dnscert.Manager
+	// reached is the address an administrator opens the panel at.
+	reached reachedAt
 
 	// Ports 443 and 80 opened for the DNS name (see privateListeners): bound,
 	// and served once there is a handler.
@@ -309,6 +311,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	a := &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Rooms: rooms, Scheduler: sch,
 		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, Access: access, UserData: udata, Infra: im, Modules: mods, OAuth: oauth, Events: rec, Backups: backups, files: files}
 	a.DNSCert = a.setupDNSCert(ctx)
+	a.reached.st, a.reached.log, a.reached.apps = st, log, routes.RoutesOnly
 	eng.SetPublicURL(a.publicURL)
 	ag.SetPublicURL(a.publicURL)
 	return a, nil
@@ -443,7 +446,7 @@ func (a *App) Run(sig context.Context) error {
 	updates := a.updates(ctx)
 	autoUpdate := a.autoUpdates(ctx, updates)
 	apiSrv = api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, Rooms: a.Rooms, LLM: a.LLM, Scheduler: a.Scheduler,
-		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, PanelHost: a.panelHost, SecurePanel: securePanel(a.Cfg), TrustedProxies: a.Cfg.TrustedProxies, Version: Version, SPA: spa,
+		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, PanelHost: a.panelHost, Reached: a.reached.note, SecurePanel: securePanel(a.Cfg), TrustedProxies: a.Cfg.TrustedProxies, Version: Version, SPA: spa,
 		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, OAuth: a.OAuth, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
 		Media:   &media.Library{Dir: filepath.Join(a.Cfg.DataDir, "media"), Records: a.Store},
 		Closing: closing, Updates: updates, AutoUpdate: autoUpdate, Backups: a.Backups, HTTPS: a.DNSCert, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins,

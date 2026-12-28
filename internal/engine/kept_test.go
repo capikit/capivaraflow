@@ -520,7 +520,7 @@ func TestAStepCutByTheServerStopping(t *testing.T) {
 
 	s, id = cut("test.work", nil)
 	res := s.end(id)
-	if res.Status != domain.StatusError || !strings.Contains(res.Error, `node "Slow": the server stopped while this step was running`) || s.work() != "" {
+	if res.Status != domain.StatusError || !strings.Contains(res.Error, `step "Slow": the server stopped while this step was running`) || s.work() != "" {
 		t.Errorf("a step that changes things: %s %s, did %q", res.Status, res.Error, s.work())
 	}
 	if len(s.eng.Waits("ws", "")) != 0 || s.kept() != 0 {
@@ -554,7 +554,7 @@ func TestACallFromTheMiddleOfAStep(t *testing.T) {
 	waitFor(t, s.eng, "webhook")
 	child := waitFor(t, s.eng, "approval").ExecutionID
 	s.restart()
-	if res := s.end(id); res.Status != domain.StatusError || !strings.Contains(res.Error, `node "Agent"`) {
+	if res := s.end(id); res.Status != domain.StatusError || !strings.Contains(res.Error, `step "Agent"`) {
 		t.Errorf("ended as %s: %s", res.Status, res.Error)
 	}
 	if res, _ := s.st.Execution(context.Background(), "ws", child); res.Status != domain.StatusError || res.Error == "" {

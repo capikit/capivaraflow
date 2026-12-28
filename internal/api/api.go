@@ -106,6 +106,9 @@ type Deps struct {
 	// allowed to call it (agents send none).
 	MCP        bool
 	MCPOrigins []string
+	// Reached is told the address (https://host:port) an administrator of the
+	// server uses in the browser: links the server writes may need it.
+	Reached func(base string)
 	// LegalOperator and LegalContact say who runs this server, for the
 	// terms of use and the privacy notice.
 	LegalOperator, LegalContact string
@@ -618,6 +621,13 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		if s.Version != "" {
 			w.Header().Set(VersionHeader, s.Version)
 		}
+		if s.Reached != nil && viaCookie && user.IsAdmin {
+			scheme := "http://"
+			if s.secureRequest(r) {
+				scheme = "https://"
+			}
+			s.Reached(scheme + r.Host)
+		}
 		ctx := context.WithValue(r.Context(), ctxUser, user)
 		ctx = context.WithValue(ctx, ctxViaCookie, viaCookie)
 		ctx = context.WithValue(ctx, ctxAPIKey, key)
@@ -865,7 +875,10 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 // fail maps domain errors to HTTP responses.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var ve *domain.ValidationError
+	var no *refusal
 	switch {
+	case errors.As(err, &no):
+		no.write(w)
 	case errors.As(err, &ve):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid", "message": ve.Error(), "field": ve.Field}})
 	case errors.Is(err, domain.ErrInvalid):

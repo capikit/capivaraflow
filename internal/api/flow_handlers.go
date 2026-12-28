@@ -58,10 +58,12 @@ func (s *Server) resumeWebhook(w http.ResponseWriter, r *http.Request) {
 
 // publicForm finds a form: the published one at path, or with ?test=1 the
 // draft one (for building).
-func (s *Server) publicForm(ctx context.Context, path string, test bool) (scheduler.Form, bool) {
+func (s *Server) publicForm(r *http.Request, path string, test bool) (scheduler.Form, bool) {
 	if !test {
 		return s.Scheduler.Form(path)
 	}
+	ctx := r.Context()
+	u, _, _ := s.optionalUser(r)
 	wfs, err := s.Store.AllWorkflows(ctx)
 	if err != nil {
 		return scheduler.Form{}, false
@@ -69,6 +71,9 @@ func (s *Server) publicForm(ctx context.Context, path string, test bool) (schedu
 	for _, wf := range wfs {
 		for _, n := range wf.Graph.Nodes {
 			if n.Type == "trigger.form" && !n.Disabled && scheduler.NormalizePath(fmt.Sprint(n.Params["path"])) == path {
+				if role, err := s.Store.MemberRole(ctx, wf.WorkspaceID, u.ID); err != nil || !role.Can(domain.ActEdit) {
+					break
+				}
 				return scheduler.Form{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, NodeID: n.ID, Params: n.Params, Graph: wf.Graph}, true
 			}
 		}
@@ -80,12 +85,24 @@ func formPath(r *http.Request) (string, bool) {
 	return scheduler.NormalizePath(chi.URLParam(r, "*")), r.URL.Query().Get("test") == "1"
 }
 
+// formOf finds the form a request asks for, and answers when there is none.
+func (s *Server) formOf(w http.ResponseWriter, r *http.Request) (f scheduler.Form, path string, test, ok bool) {
+	path, test = formPath(r)
+	if _, signed, readOnly := s.optionalUser(r); test && (!signed || readOnly) {
+		// The form of a draft is for who builds it: the page asks to sign in.
+		writeError(w, http.StatusUnauthorized, "unauthorized", "sign in to test this form")
+		return f, path, test, false
+	}
+	if f, ok = s.publicForm(r, path, test); !ok {
+		writeError(w, http.StatusNotFound, "form_not_found", "no active workflow has a form at this address")
+	}
+	return f, path, test, ok
+}
+
 // getForm serves a form's definition to its public page.
 func (s *Server) getForm(w http.ResponseWriter, r *http.Request) {
-	path, test := formPath(r)
-	f, ok := s.publicForm(r.Context(), path, test)
+	f, _, test, ok := s.formOf(w, r)
 	if !ok {
-		writeError(w, http.StatusNotFound, "form_not_found", "no active workflow has a form at this address")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"form": core.FormFrom(f.Params), "test": test})
@@ -93,10 +110,8 @@ func (s *Server) getForm(w http.ResponseWriter, r *http.Request) {
 
 // sendForm checks a submission and starts the form's workflow with it.
 func (s *Server) sendForm(w http.ResponseWriter, r *http.Request) {
-	path, test := formPath(r)
-	f, ok := s.publicForm(r.Context(), path, test)
+	f, path, _, ok := s.formOf(w, r)
 	if !ok {
-		writeError(w, http.StatusNotFound, "form_not_found", "no active workflow has a form at this address")
 		return
 	}
 	if !s.appLimiter.allow("form|" + path + "|" + clientIP(r)) {
@@ -173,7 +188,7 @@ func approvals(waits []engine.Wait) []engine.Wait {
 func (s *Server) getApproval(w http.ResponseWriter, r *http.Request) {
 	execID := chi.URLParam(r, "exec")
 	if !s.Engine.CheckLinkToken(execID, chi.URLParam(r, "token")) {
-		writeError(w, http.StatusNotFound, "not_found", "unknown or expired approval address")
+		writeError(w, http.StatusNotFound, "approval_not_found", "unknown or expired approval address")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"executionId": execID, "approvals": approvals(s.Engine.Waits("", execID))})
@@ -218,7 +233,7 @@ func checkAnswer(wt engine.Wait, in answerInput, by string) (map[string]any, err
 func (s *Server) answerApproval(w http.ResponseWriter, r *http.Request) {
 	execID := chi.URLParam(r, "exec")
 	if !s.Engine.CheckLinkToken(execID, chi.URLParam(r, "token")) {
-		writeError(w, http.StatusNotFound, "not_found", "unknown or expired approval address")
+		writeError(w, http.StatusNotFound, "approval_not_found", "unknown or expired approval address")
 		return
 	}
 	var in answerInput

@@ -357,7 +357,7 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 		topic: topic, inspected: map[string]bool{}, did: &turnWork{}}
 	if prepare != nil {
 		if err := prepare(r); err != nil {
-			a.finishRun(conv.ID)
+			a.finishRun(conv.ID, nil)
 			cancel()
 			return err
 		}
@@ -371,7 +371,6 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 	}
 	go func() {
 		defer cancel()
-		defer a.finishRun(conv.ID)
 		a.bus.Publish(r.topic, "agent.started", map[string]any{"conversationId": conv.ID})
 		err := work(r)
 		if err == nil && len(r.asked) > 0 && r.wfID != "" {
@@ -390,10 +389,10 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 			payload["stopped"] = true
 		}
 		a.endTurn(turn.ID, err)
-		a.bus.Publish(r.topic, "agent.finished", payload)
 		if opts.OnDone != nil {
 			opts.OnDone(err)
 		}
+		a.finishRun(conv.ID, func() { a.bus.Publish(r.topic, "agent.finished", payload) })
 	}()
 	return nil
 }
@@ -436,10 +435,16 @@ func (a *Agent) Answering() int {
 	return n
 }
 
-func (a *Agent) finishRun(convID string) {
+// finishRun frees a conversation and says that its turn ended, in one go:
+// whoever hears it may send the next message, and the next turn cannot begin
+// before the end of this one was said.
+func (a *Agent) finishRun(convID string, say func()) {
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	delete(a.runs, convID)
-	a.mu.Unlock()
+	if say != nil {
+		say()
+	}
 }
 
 // Resolve answers a pending interaction (approval, question, credential).
@@ -581,8 +586,8 @@ func (r *run) contextNote() string {
 		}
 	}
 	server := ""
-	if u := r.a.link(""); u != "" {
-		server = "; this server's address: " + u
+	if at := r.a.address(); at != "" {
+		server = "; this server's address: " + at
 	}
 	return fmt.Sprintf("[context: mode=%s; workflow %q, revision %d, %s; nodes: %s; user: %s; now: %s%s]",
 		r.opts.Mode, wf.Name, wf.Revision, published, nodesTxt, r.user.Name, r.clock(time.Now()), server)

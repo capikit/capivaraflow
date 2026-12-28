@@ -2,15 +2,20 @@ package native
 
 import (
 	"bufio"
+	"encoding/base64"
 	"errors"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/mail"
+	"slices"
 	"strings"
 	"testing"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/netguard"
+	"capivaraflow/internal/nodes/core"
 )
 
 // mailServer accepts one message and hands over what it was given.
@@ -110,6 +115,79 @@ func TestEmailGoesOut(t *testing.T) {
 	body, _ := io.ReadAll(m.Body)
 	if !strings.Contains(string(body), "text/plain; charset=UTF-8\r\n\r\nOlá") || !strings.Contains(string(body), "<b>Olá</b>") {
 		t.Errorf("body:\n%s", body)
+	}
+}
+
+// Files that earlier steps made go with the message, whatever their names; a
+// message never goes without the file it should carry.
+func TestEmailWithFiles(t *testing.T) {
+	host, port, got := mailServer(t)
+	c := mailStep(map[string]any{"host": host, "port": port, "from": "shop@example.com"},
+		map[string]any{"to": "ana@example.com", "subject": "Report", "text": "Here it is", "attachments": "report, more.files"})
+	big := strings.Repeat("a long line, ", 40)
+	c.in = []domain.Item{{
+		"report": core.NewFile("relatório de março.csv", "text/csv; charset=utf-8", []byte(big)),
+		"more":   map[string]any{"files": []any{core.NewFile("note.txt", "text/plain\r\nBcc: eva@example.com", []byte("note")), core.NewFile("", "", []byte{0, 1, 2})}},
+	}}
+	res, err := emailSend().Execute(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := res["main"][0]; !slices.Equal(out["attachments"].([]string), []string{"relatório de março.csv", "note.txt", "file"}) {
+		t.Errorf("%v", out)
+	}
+	raw := <-got
+	if strings.Contains(raw, "\r\nBcc:") {
+		t.Errorf("sent:\n%s", raw)
+	}
+	_, data, _ := strings.Cut(raw, "DATA\r\n")
+	m, err := mail.ReadMessage(strings.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kind, params, err := mime.ParseMediaType(m.Header.Get("Content-Type"))
+	if err != nil || kind != "multipart/mixed" {
+		t.Fatalf("%s %v", kind, err)
+	}
+	parts := multipart.NewReader(m.Body, params["boundary"])
+	var names, texts []string
+	for {
+		p, err := parts.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.FileName() == "" {
+			b, _ := io.ReadAll(p)
+			if !strings.Contains(string(b), "Here it is") {
+				t.Errorf("text: %s", b)
+			}
+			continue
+		}
+		b, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		names, texts = append(names, p.FileName()), append(texts, string(b))
+	}
+	if !slices.Equal(names, []string{"relatório de março.csv", "note.txt", "file"}) || texts[0] != big || texts[1] != "note" {
+		t.Errorf("files: %q %q", names, texts)
+	}
+
+	c.check = true
+	if res, err = emailSend().Execute(c); err != nil || len(res["main"][0]["attachments"].([]string)) != 3 {
+		t.Errorf("check run: %v %v", res, err)
+	}
+	c.in = []domain.Item{{"report": "no file"}}
+	if _, err := emailSend().Execute(c); err == nil || !strings.Contains(err.Error(), `no file to attach in the field "report"`) {
+		t.Errorf("without the file: %v", err)
+	}
+	half := core.NewFile("half", "", make([]byte, core.FileMaxBytes/2+1))
+	c.in = []domain.Item{{"report": []any{half, half}}}
+	if _, err := emailSend().Execute(c); err == nil || !strings.Contains(err.Error(), "larger than 25 MB together") {
+		t.Errorf("too much: %v", err)
 	}
 }
 

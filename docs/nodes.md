@@ -204,7 +204,7 @@ attachments, HTTP uploads) should accept the path of such a field, and a node th
 files (downloads, incoming attachments) should output one. Files are kept in memory and in
 execution records, so these nodes cap them at 25 MB (`core.FileMaxBytes`). The HTTP call
 node already produces one with "Save the response as a file" (`asFile`: the name comes from
-`Content-Disposition` or the URL); uploads and e-mail attachments do not read file objects yet.
+`Content-Disposition` or the URL); Send e-mail attaches the ones its `attachments` setting names; uploads do not read file objects yet.
 
 ## Steps that steer the run
 

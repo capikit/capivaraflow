@@ -195,8 +195,8 @@ there becomes the site, and its other pages go only when the new ones are ready.
 | `fetch_url` | read documentation pages |
 | `delegate_task` | start a subagent |
 
-**Links are whole.** `Agent.SetPublicURL` gives the assistant the server's address (the
-panel's domain, else its own host and port). Tools that return an address (`list_apps`,
+**Links are whole.** `Agent.SetPublicURL` tells the assistant how to ask for the server's
+address (`app/address.go`: the same one that the links of approvals begin with). Tools that return an address (`list_apps`,
 `save_app`) return the full link, the hidden context note of each turn states the
 address, and the prompt forbids made-up domains: with a path alone, a model filled in a
 domain of its own.

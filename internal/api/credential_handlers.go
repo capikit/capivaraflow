@@ -13,6 +13,7 @@ import (
 	"capivaraflow/internal/llm"
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/oauthconn"
+	"capivaraflow/internal/store"
 )
 
 func (s *Server) listCredentials(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +112,12 @@ func (s *Server) getCredential(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	c.Data = nil
-	out := map[string]any{"credential": c, "fields": public}
+	uses, err := s.Store.ConnectionUses(r.Context(), c.WorkspaceID, c.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := map[string]any{"credential": c, "fields": public, "uses": uses}
 	if ct, ok := s.Engine.Registry().Credential(c.Type); ok && ct.OAuth != nil {
 		out["oauth"] = oauthconn.StatusOf(data)
 	}
@@ -178,12 +184,34 @@ func (s *Server) deleteCredential(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	uses, err := s.Store.ConnectionUses(r.Context(), wsID(r), id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if len(uses) > 0 && r.URL.Query().Get("confirm") != "1" {
+		// They would stop working, today or at the next run: whoever deletes
+		// it knows which ones first.
+		list := usesText(uses)
+		s.fail(w, r, &refusal{http.StatusConflict, "connection_used", fmt.Sprintf("steps use this connection and would stop working: %s; delete it with ?confirm=1", list),
+			map[string]any{"list": list}})
+		return
+	}
 	if err := s.Store.DeleteCredential(r.Context(), wsID(r), id); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "credential.delete", Target: id, TargetName: name})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// usesText names the workflows and their steps: "New orders (Tell the team, Save)".
+func usesText(uses []store.WorkflowUse) string {
+	out := make([]string, len(uses))
+	for i, u := range uses {
+		out[i] = u.Workflow + " (" + strings.Join(u.Steps, ", ") + ")"
+	}
+	return strings.Join(out, "; ")
 }
 
 // refuseInUse keeps a connection that applications or jobs read from being

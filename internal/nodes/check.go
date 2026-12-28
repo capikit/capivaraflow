@@ -127,3 +127,31 @@ func kindOf(v any) string {
 	}
 	return fmt.Sprintf("%T", v)
 }
+
+// Missing lists the settings a step cannot do without and that nobody filled
+// in: required ones that count with the other values and have no default.
+func Missing(d Descriptor, params map[string]any) []ParamSpec {
+	var out []ParamSpec
+	for _, p := range d.Params {
+		if !p.Required || !Counts(p, d.Params, params) {
+			continue
+		}
+		v, set := params[p.Name]
+		if !set || v == nil {
+			v = p.Default
+		}
+		empty := v == nil
+		switch x := v.(type) {
+		case string:
+			empty = strings.TrimSpace(x) == ""
+		case []any:
+			empty = len(x) == 0
+		case map[string]any:
+			empty = len(x) == 0
+		}
+		if empty {
+			out = append(out, p)
+		}
+	}
+	return out
+}

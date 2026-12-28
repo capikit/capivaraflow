@@ -3,6 +3,7 @@ package native
 import (
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/netguard"
 	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/nodes/core"
 )
 
 func emailSend() nodes.Node {
@@ -29,14 +31,16 @@ func emailSend() nodes.Node {
 			{Name: "subject", Label: "Subject", Type: nodes.TString, Required: true},
 			{Name: "text", Label: "Text body", Type: nodes.TString, Multiline: true},
 			{Name: "html", Label: "HTML body", Type: nodes.TString, Multiline: true},
+			{Name: "attachments", Label: "Files to attach", Type: nodes.TString, NoExpr: true, Placeholder: "file",
+				Description: "The field that holds the file, as Make a file gives it. For more than one, separate the fields with commas."},
 		},
-		AgentHints: `Sends one message per input item: join a list into one item first (core.aggregate, or table.query with output "list"). A check run sends nothing, needs no connection and returns the message as it would go. Example: {"to":"team@example.com","subject":"{{ $json.count }} new orders","text":"{{ $json.rows.map(r => r.customer + ": " + r.total).join(\"\\n\") }}"}. Outputs {"sent", "to", "subject"}, not the item it received: read earlier data with {{ $("Step").item.json.x }}.`,
+		AgentHints: `Sends one message per input item: join a list into one item first (core.aggregate, or table.query with output "list"). A check run sends nothing, needs no connection and returns the message as it would go. Example: {"to":"team@example.com","subject":"{{ $json.count }} new orders","text":"{{ $json.rows.map(r => r.customer + ": " + r.total).join(\"\\n\") }}"}. To attach a file, make it first (core.fileMake) and name its field: {"attachments":"file"}. Outputs {"sent", "to", "subject"}, not the item it received: read earlier data with {{ $("Step").item.json.x }}.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		_, cred, err := c.Credential()
 		if !c.Check() && (err != nil || cred == nil) {
 			return nil, errors.New("select an SMTP credential for this node")
 		}
-		out, err := perItem(c, 1, func(i int, _ domain.Item) ([]domain.Item, error) {
+		out, err := perItem(c, 1, func(i int, it domain.Item) ([]domain.Item, error) {
 			var say [4]string
 			for at, name := range []string{"to", "subject", "text", "html"} {
 				if say[at], err = c.String(name, i); err != nil {
@@ -44,6 +48,10 @@ func emailSend() nodes.Node {
 				}
 			}
 			to, subject, text, html := say[0], say[1], say[2], say[3]
+			files, err := attached(c, it)
+			if err != nil {
+				return nil, err
+			}
 			var rcpt []string
 			for _, a := range strings.Split(to, ",") {
 				if a = strings.TrimSpace(a); a != "" {
@@ -54,13 +62,21 @@ func emailSend() nodes.Node {
 				return nil, errors.New("no recipients")
 			}
 			if c.Check() {
-				return []domain.Item{{"changed": true, "action": "send an e-mail", "name": strings.Join(rcpt, ", "), "detail": subject,
-					"sent": false, "to": rcpt, "subject": subject, "text": text, "html": html}}, nil
+				plan := domain.Item{"changed": true, "action": "send an e-mail", "name": strings.Join(rcpt, ", "), "detail": subject,
+					"sent": false, "to": rcpt, "subject": subject, "text": text, "html": html}
+				if len(files) > 0 {
+					plan["attachments"] = fileNames(files)
+				}
+				return []domain.Item{plan}, nil
 			}
-			if err := sendMail(c.Ctx(), cred, rcpt, subject, text, html); err != nil {
+			if err := sendMail(c.Ctx(), cred, rcpt, subject, text, html, files); err != nil {
 				return nil, err
 			}
-			return []domain.Item{{"sent": true, "to": rcpt, "subject": subject}}, nil
+			sent := domain.Item{"sent": true, "to": rcpt, "subject": subject}
+			if len(files) > 0 {
+				sent["attachments"] = fileNames(files)
+			}
+			return []domain.Item{sent}, nil
 		})
 		if err != nil {
 			return nil, err
@@ -69,7 +85,94 @@ func emailSend() nodes.Node {
 	})
 }
 
-func sendMail(ctx context.Context, cred map[string]any, to []string, subject, text, html string) error {
+// attachment is a file that goes with a message.
+type attachment struct {
+	name, mimeType string
+	data           []byte
+}
+
+func fileNames(files []attachment) []string {
+	out := make([]string, len(files))
+	for i, f := range files {
+		out[i] = f.name
+	}
+	return out
+}
+
+// attached reads the files of an item that go with its message. A message that
+// speaks of a file and goes without it is worse than none: a field with no
+// file in it is an error.
+func attached(c nodes.Context, it domain.Item) ([]attachment, error) {
+	fields, _ := c.Raw("attachments").(string)
+	var out []attachment
+	total := 0
+	for _, field := range strings.Split(fields, ",") {
+		if field = strings.TrimSpace(field); field == "" {
+			continue
+		}
+		v := core.GetPath(it, field)
+		list, many := v.([]any)
+		if !many {
+			list = []any{v}
+		}
+		for _, one := range list {
+			data, name, mimeType, err := core.ReadFile(one)
+			if err != nil {
+				return nil, fmt.Errorf("there is no file to attach in the field %q (%w): make it in a step before this one, with Make a file", field, err)
+			}
+			if total += len(data); total > core.FileMaxBytes {
+				return nil, fmt.Errorf("the files to attach are larger than %d MB together", core.FileMaxBytes>>20)
+			}
+			if name == "" {
+				name = "file"
+			}
+			if kind, params, err := mime.ParseMediaType(mimeType); err != nil || mime.FormatMediaType(kind, params) == "" {
+				mimeType = "application/octet-stream"
+			} else {
+				mimeType = mime.FormatMediaType(kind, params)
+			}
+			out = append(out, attachment{name, mimeType, data})
+		}
+	}
+	return out, nil
+}
+
+// message writes an e-mail: its text and its HTML as two ways to read the same
+// thing, and the files after them.
+func message(from string, to []string, subject, text, html string, files []attachment) string {
+	mark := strconv.FormatInt(time.Now().UnixNano(), 36)
+	body, all := "capivaraflow-"+mark, "capivaraflow-files-"+mark
+	var b strings.Builder
+	fmt.Fprintf(&b, "Date: %s\r\nFrom: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\n", time.Now().Format(time.RFC1123Z), from, strings.Join(to, ", "),
+		mime.BEncoding.Encode("UTF-8", subject))
+	if len(files) > 0 {
+		fmt.Fprintf(&b, "Content-Type: multipart/mixed; boundary=%s\r\n\r\n--%s\r\n", all, all)
+	}
+	fmt.Fprintf(&b, "Content-Type: multipart/alternative; boundary=%s\r\n\r\n", body)
+	if text != "" || html == "" {
+		fmt.Fprintf(&b, "--%s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n", body, text)
+	}
+	if html != "" {
+		fmt.Fprintf(&b, "--%s\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n%s\r\n", body, html)
+	}
+	fmt.Fprintf(&b, "--%s--\r\n", body)
+	if len(files) == 0 {
+		return b.String()
+	}
+	for _, f := range files {
+		fmt.Fprintf(&b, "--%s\r\nContent-Type: %s\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: %s\r\n\r\n", all, f.mimeType,
+			mime.FormatMediaType("attachment", map[string]string{"filename": f.name}))
+		for s := base64.StdEncoding.EncodeToString(f.data); s != ""; {
+			line := s[:min(76, len(s))]
+			b.WriteString(line + "\r\n")
+			s = s[len(line):]
+		}
+	}
+	fmt.Fprintf(&b, "--%s--\r\n", all)
+	return b.String()
+}
+
+func sendMail(ctx context.Context, cred map[string]any, to []string, subject, text, html string, files []attachment) error {
 	host := credString(cred, "host")
 	port, _ := strconv.Atoi(credString(cred, "port"))
 	if port == 0 {
@@ -117,19 +220,7 @@ func sendMail(ctx context.Context, cred map[string]any, to []string, subject, te
 	if err != nil {
 		return err
 	}
-	boundary := "capivaraflow-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	var b strings.Builder
-	fmt.Fprintf(&b, "Date: %s\r\nFrom: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\n", time.Now().Format(time.RFC1123Z), from, strings.Join(to, ", "),
-		mime.BEncoding.Encode("UTF-8", subject))
-	fmt.Fprintf(&b, "Content-Type: multipart/alternative; boundary=%s\r\n\r\n", boundary)
-	if text != "" || html == "" {
-		fmt.Fprintf(&b, "--%s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n", boundary, text)
-	}
-	if html != "" {
-		fmt.Fprintf(&b, "--%s\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n%s\r\n", boundary, html)
-	}
-	fmt.Fprintf(&b, "--%s--\r\n", boundary)
-	if _, err := io.WriteString(w, b.String()); err != nil {
+	if _, err := io.WriteString(w, message(from, to, subject, text, html, files)); err != nil {
 		return err
 	}
 	if err := w.Close(); err != nil {
