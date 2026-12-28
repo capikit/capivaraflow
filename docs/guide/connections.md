@@ -21,7 +21,7 @@ You can also create it yourself:
 5. Choose **Test**, where there is one: capivaraflow signs in and leaves, without sending or changing anything. If it fails, the form says whether to look at the password or at the address.
 6. Choose **Save**. The connection appears in the list.
 
-![The list of connections, with the form to add a new one](../../internal/ui/web/static/guide/en/connections.webp)
+![The form of a new connection: its type, its name and what the service asks for](../../internal/ui/web/static/guide/en/connections.webp)
 
 | What you want | Type | Have at hand |
 |---|---|---|

@@ -151,6 +151,10 @@
 		"pt-BR": "Endereço do formulário",
 		"es": "Dirección del formulario"
 	},
+	"Address to call": {
+		"pt-BR": "Endereço para chamar",
+		"es": "Dirección a la que llamar"
+	},
 	"Addresses": {
 		"pt-BR": "Endereços",
 		"es": "Direcciones"

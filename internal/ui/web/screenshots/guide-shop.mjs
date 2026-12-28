@@ -4,7 +4,7 @@
 import { Database } from 'bun:sqlite';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, get } from 'node:http';
 import { createServer as listen } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -26,6 +26,8 @@ const env = {
 	CAPIVARAFLOW_PORT: String(port),
 	// The provider and the mail server played below.
 	CAPIVARAFLOW_OUTBOUND_ALLOW: '127.0.0.0/8',
+	// The visitors of the shop's address come from addresses of their own.
+	CAPIVARAFLOW_TRUSTED_PROXIES: '127.0.0.1',
 	CAPIVARAFLOW_MASTER_KEY_FILE: path.join(dir, 'master.key'),
 	CAPIVARAFLOW_NEW_PASSWORD: password
 };
@@ -38,7 +40,11 @@ const server = spawn('sh', ['../../../scripts/with-cgroup.sh', bin, 'local', 'ru
 /** What the server wrote, for when something goes wrong. */
 export const said = () => readFileSync(log, 'utf8');
 
+/** Takes away the shop's site: its containers go on running without the server. */
+let close = async () => {};
+
 export async function stop() {
+	await close().catch((e) => console.error(e));
 	mail.close();
 	model.closeAllConnections();
 	model.close();
@@ -118,31 +124,75 @@ export async function firstDay(api) {
 	return id;
 }
 
+/** A moment as the server's database writes it. */
+const stamp = (ms) => new Date(ms).toISOString().replace('T', ' ').replace('Z', '000+00:00');
+
+/** Changes what the server stored, in one of its databases. */
+function edit(file, change) {
+	const db = new Database(path.join(env.CAPIVARAFLOW_DATA_DIR, file));
+	db.run('PRAGMA busy_timeout = 5000');
+	change(db);
+	db.close();
+}
+
 /** Spreads over the last days what was made in a few seconds: the runs of a
  *  workspace and the rows of its tables, the newest a few minutes old. */
 function age(ws, tables) {
 	const ago = (i) => [4, 19, 47, 96, 168, 233, 1290, 1424, 1561, 1688, 2710, 2847, 2933][i] ?? 2933 + (i - 12) * 170;
-	const iso = (ms) => new Date(ms).toISOString();
-	const db = new Database(path.join(env.CAPIVARAFLOW_DATA_DIR, 'capivaraflow.db'));
-	db.run('PRAGMA busy_timeout = 5000');
-	const stamp = (ms) => iso(ms).replace('T', ' ').replace('Z', '000+00:00');
-	db.query('SELECT id, started_at s, finished_at f FROM executions WHERE workspace_id = ? ORDER BY created_at DESC').all(ws).forEach(({ id, s, f }, i) => {
-		const at = Date.now() - ago(i) * 60_000;
-		// As long as it took, or a little more: played services answer at once.
-		const took = f && s ? Math.max(Date.parse(f) - Date.parse(s), 0) + 180 + ((i * 211) % 900) : 0;
-		db.run('UPDATE executions SET created_at = ?1, started_at = ?1, finished_at = CASE WHEN finished_at IS NULL THEN NULL ELSE ?2 END WHERE id = ?3', [stamp(at), stamp(at + took), id]);
-	});
-	db.run('UPDATE workflows SET updated_at = ? WHERE workspace_id = ?', [stamp(Date.now() - 3 * 86_400_000), ws]);
-	db.close();
-	const rows = new Database(path.join(env.CAPIVARAFLOW_DATA_DIR, 'userdata', `${ws}.db`));
-	rows.run('PRAGMA busy_timeout = 5000');
-	for (const name of tables) {
-		rows.query(`SELECT id FROM "t_${name}" ORDER BY id DESC`).all().forEach(({ id }, i) => {
-			const at = iso(Date.now() - ago(i + 2) * 60_000);
-			rows.run(`UPDATE "t_${name}" SET created_at = ?1, updated_at = ?1 WHERE id = ?2`, [at, id]);
+	edit('capivaraflow.db', (db) => {
+		db.query('SELECT id, started_at s, finished_at f FROM executions WHERE workspace_id = ? ORDER BY created_at DESC').all(ws).forEach(({ id, s, f }, i) => {
+			const at = Date.now() - ago(i) * 60_000;
+			// As long as it took, or a little more: played services answer at once.
+			const took = f && s ? Math.max(Date.parse(f) - Date.parse(s), 0) + 180 + ((i * 211) % 900) : 0;
+			db.run('UPDATE executions SET created_at = ?1, started_at = ?1, finished_at = CASE WHEN finished_at IS NULL THEN NULL ELSE ?2 END WHERE id = ?3', [stamp(at), stamp(at + took), id]);
 		});
-	}
-	rows.close();
+		db.run('UPDATE workflows SET updated_at = ? WHERE workspace_id = ?', [stamp(Date.now() - 3 * 86_400_000), ws]);
+	});
+	edit(path.join('userdata', `${ws}.db`), (db) => {
+		for (const name of tables) {
+			db.query(`SELECT id FROM "t_${name}" ORDER BY id DESC`).all().forEach(({ id }, i) => {
+				const at = new Date(Date.now() - ago(i + 2) * 60_000).toISOString();
+				db.run(`UPDATE "t_${name}" SET created_at = ?1, updated_at = ?1 WHERE id = ?2`, [at, id]);
+			});
+		}
+	});
+}
+
+/** The shop's own site: a program in two copies (a small one, under the name
+ *  the guide's pages give it) and the address that leads to it, with visitors. */
+export async function site(api, ws) {
+	const call = caller(api);
+	const infra = `/workspaces/${ws}/infra`;
+	const small = 'traefik/whoami:latest';
+	const image = 'ghcr.io/harbor-coffee/shop:1.4';
+	await close(); // the one of the language before: an address belongs to one workspace
+	await call('POST', `${infra}/image`, { name: small });
+	await call('POST', `${infra}/image/${encodeURIComponent(small)}/actions/tag`, { args: { as: image } });
+	close = async () => {
+		close = async () => {};
+		await call('DELETE', `${infra}/domain/shop.localhost`);
+		await call('DELETE', `${infra}/container/shop`);
+		await wait(1500);
+	};
+	await call('POST', `${infra}/container`, { name: 'shop', image, port: 8080, copies: 2, health: '/health', memoryMb: 256, env: { WHOAMI_PORT_NUMBER: '8080' } });
+	await call('POST', `${infra}/domain`, { name: 'shop.localhost', to: { '/': 'shop' } });
+
+	const visit = (at, from) =>
+		new Promise((ok, no) => {
+			const headers = { Host: `shop.localhost:${port}`, 'X-Forwarded-For': `203.0.113.${from}` };
+			get({ host: '127.0.0.1', port, path: at, headers }, (r) => r.resume().on('end', () => ok(r.statusCode))).on('error', no);
+		});
+	await until('the shop', async () => (await visit('/health', 7)) === 200 && (await call('GET', `${infra}/container/shop`)).status?.state === 'ready');
+	const visits = [['/', 24], ['/menu', 24], ['/about', 61], ['/', 61], ['/menu', 61], ['/menu/coffee', 118], ['/', 118], ['/contact', 24], ['/menu', 140], ['/', 140]];
+	for (const [at, from] of visits) await visit(at, from);
+	const seen = () => call('POST', `${infra}/domain/shop.localhost/actions/logs`, { args: {} });
+	await until('the visits', async () => (await seen()).filter((v) => v.path !== '/health').length >= visits.length);
+	edit('capivaraflow.db', (db) => {
+		db.run("DELETE FROM route_access WHERE path = '/health'");
+		db.query('SELECT id FROM route_access WHERE workspace_id = ? ORDER BY at DESC').all(ws).forEach(({ id }, i) => {
+			db.run('UPDATE route_access SET at = ?, duration_ms = ?, bytes = ? WHERE id = ?', [stamp(Date.now() - (2 + i * i * 3) * 60_000), 6 + ((i * 17) % 40), 2100 + ((i * 7919) % 30_000), id]);
+		});
+	});
 }
 
 /** Fills a workspace with the shop of the examples, in one language. */
@@ -299,7 +349,7 @@ export async function shop(api, lang) {
 						{ type: 'stat', x: 4, y: 1, w: 4, h: 3, props: { label: w.waiting, table: w.quotesTable, op: 'count', where } },
 						{
 							type: 'table', x: 0, y: 4, w: 12, h: 8,
-							props: { title: w.lastQuotes, table: w.quotesTable, columns: [w.nameKey, w.phoneKey, w.needKey, w.answeredKey].join(', '), sort: 'id', desc: true, limit: 10, edit: true }
+							props: { title: w.lastQuotes, table: w.quotesTable, columns: [w.nameKey, { column: w.phoneKey, label: w.phone }, w.needKey, w.answeredKey], sort: 'id', desc: true, limit: 10, edit: true }
 						}
 					]
 				}

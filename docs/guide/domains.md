@@ -86,7 +86,11 @@ To choose who may open the address, see [Firewall](firewall.md). An app also has
 
 Every request is written down: when, from which address, what it asked for, the answer and how long it took. What comes after `?` is left out. The records are kept for 14 days, unless the server's settings say otherwise.
 
-On the domain's page, **Access** shows the last 24 hours in numbers, and the list of requests. With commands:
+On the domain's page, **Access** shows the last 24 hours in numbers, and the list of requests:
+
+![The page of an address, with its visits: when, what was asked for, how long it took and from where](../../internal/ui/web/static/guide/en/domain.webp)
+
+With commands:
 
 ```bash
 capi domain logs shop.example.com --since 1h --status 5xx

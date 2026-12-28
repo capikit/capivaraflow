@@ -39,6 +39,10 @@ to: shop
 
 On the screen, open **Infrastructure** → **Containers** and choose **New container**. Pick an image or a ready program in **Start from**, fill in the tabs you need, then choose **Review changes** and **Create**.
 
+The page of a container follows the way to it, from the address to each copy, and marks where it breaks:
+
+![The page of the container shop: the address that leads to it and its two copies, all of them well](../../internal/ui/web/static/guide/en/container.webp)
+
 For one container, a command is enough. This one waits until the program works, or says why it does not:
 
 ```bash

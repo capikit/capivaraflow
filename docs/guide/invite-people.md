@@ -39,7 +39,7 @@ The owner and the admins of a workspace can do this.
 3. Write the e-mail of the person's account and choose a role.
 4. Choose **Add member**. The name appears in the list.
 
-![The people of a workspace with their roles, and an invite link to send](../../internal/ui/web/static/guide/en/members.webp)
+![The people of a workspace, each with a role, and the box to add one more](../../internal/ui/web/static/guide/en/members.webp)
 
 Nobody is told about it, so tell the person yourself. They load the page again and choose your workspace at the top right.
 

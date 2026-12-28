@@ -13,7 +13,7 @@ import { chromium } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { dict } from '../src/lib/i18n/dict.ts';
-import { H, base, email, firstDay, password, play, said, shop, stop, until, wait } from './guide-shop.mjs';
+import { H, base, email, firstDay, password, play, said, shop, site, stop, until, wait } from './guide-shop.mjs';
 import { langs, of } from './guide-words.mjs';
 
 const out = path.resolve(process.env.SHOT_OUT ?? 'static/guide');
@@ -25,6 +25,7 @@ const only = asked.filter((a) => !langs.includes(a));
  *  in the column of a page. A screen with more in it asks for a wide one. */
 const size = { width: 1120, height: 700 };
 const wide = { width: 1280, height: 760 };
+const tall = { width: 1120, height: 960 };
 
 /** Each picture: the screen, and what to do there before it is taken. */
 const pictures = {
@@ -115,6 +116,20 @@ const pictures = {
 	members: async ({ page }) => {
 		await page.goto('/settings/workspace');
 		await page.getByText('Bruno Reis').first().scrollIntoViewIfNeeded();
+	},
+
+	// These two run a program (traefik/whoami is downloaded): the last ones.
+	container: async ({ page, api, ids }) => {
+		await site(api, ids.ws);
+		await page.goto('/infra/container/shop');
+		await page.getByText('shop.localhost').first().waitFor();
+	},
+	domain: async ({ page, ids, api, t }) => {
+		if (only.length && !only.includes('container')) await site(api, ids.ws);
+		await page.goto('/infra/domain/shop.localhost');
+		await page.getByRole('tab', { name: t('infra.access') }).click();
+		await page.setViewportSize(tall);
+		await page.getByText('/menu/coffee').locator('visible=true').first().waitFor();
 	}
 };
 
@@ -181,7 +196,7 @@ try {
 	console.error(e, said().split('\n').slice(-15).join('\n'));
 	failed++;
 } finally {
-	await browser.close();
 	await stop();
+	await browser.close();
 }
 process.exit(failed ? 1 : 0);

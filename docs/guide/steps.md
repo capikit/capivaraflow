@@ -113,6 +113,7 @@ These act on the programs of your server.
 | Step | In files | What it does |
 |---|---|---|
 | **Get the code** | `git.fetch` | Brings the files of a repository to a volume |
+| **Apply files** | `infra.apply` | Makes the workspace as the files of a folder say. See [Deploy from git](deploy-from-git.md) |
 | **Build image** | `image.build` | Builds an image and waits for the end |
 | **Infrastructure action** | `infra.action` | Restarts a container, takes it back to an earlier version, runs a job |
 | **Run job** | `job.run` | Runs a job and goes on with its result |

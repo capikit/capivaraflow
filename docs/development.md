@@ -264,7 +264,8 @@ The pages of `docs/guide` show pictures too, one of each per language of the int
 `internal/ui/web/static/guide/<language>`. One command takes them all. It starts a server
 of its own in a temporary folder, fills it with a made-up shop in each language
 (`screenshots/guide-shop.mjs`; the words are in `guide-words.mjs`), plays the AI provider
-and the mail server, and stops everything at the end:
+and the mail server, and stops everything at the end. The pictures `container` and `domain`
+run a small program, `traefik/whoami`, which is downloaded:
 
 ```bash
 make build
