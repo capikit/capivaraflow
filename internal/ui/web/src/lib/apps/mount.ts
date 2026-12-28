@@ -14,6 +14,14 @@ interface Mount {
 /** The app this page was opened through a route for, if any. */
 export const mounted: Mount | null = meta?.content ? { id: meta.content, base: (meta.dataset.base ?? '/').replace(/\/+$/, '') } : null;
 
+/** The page was opened from the home screen, in a window of its own. */
+const onHomeScreen = () =>
+	typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true);
+
+/** The app has the window to itself, at an address of its own or on a home
+ *  screen: the panel, with its editor and its sign-in page, is elsewhere. */
+export const alone = !!mounted || onHomeScreen();
+
 const parts = (path: string) => path.split('/').filter(Boolean);
 /** The same part of an address, written with or without %XX. */
 const same = (a: string, b: string) => {

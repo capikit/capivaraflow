@@ -113,7 +113,7 @@
 		class="fixed right-4 md:right-6 md:bottom-6 {dock.spotlight
 			? 'dock-spotlight pointer-events-none z-[60]'
 			: 'z-30'}"
-		style:bottom={mobile.current ? `calc(${lift} + env(safe-area-inset-bottom))` : undefined}
+		style:bottom={mobile.current ? `calc(${dock.lift || lift} + env(safe-area-inset-bottom))` : undefined}
 		data-tour="dock"
 	>
 		<Tip text={t(dock.waiting ? 'dock.waiting' : 'dock.open')} side="left">

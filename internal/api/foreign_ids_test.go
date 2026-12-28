@@ -75,6 +75,7 @@ func (f *ctlFixture) tenant(t *testing.T, name string, u *domain.User) *tenant {
 	x.ids["/executions/{id}"] = e.ID
 	app := make("/apps/{app}", "/apps", map[string]any{"name": name + " app"})
 	make("/links/{link}", "/apps/"+app+"/links", map[string]any{"label": name})
+	x.ids["/versions/{version}"] = "1" // an app's versions go by number
 	room := make("/rooms/{rid}", "/rooms", map[string]any{"name": name + " room"})
 	make("/participants/{pid}", "/rooms/"+room+"/participants", map[string]any{"name": name, "providerId": x.ids["/providers/{id}"], "model": "m"})
 	msg := &domain.RoomMessage{RoomID: room, AuthorKind: "person", AuthorID: u.ID, AuthorName: name, Text: name, Kind: "message"}
@@ -216,7 +217,8 @@ func TestObjectsStayInTheirWorkspace(t *testing.T) {
 					}
 					p = strings.Replace(p, seg, strings.TrimSuffix(seg, param)+url.PathEscape(id), 1)
 				}
-				if ok && !(from > 0 && strings.HasPrefix(path, "/tables/")) { // rows count from 1 in each table
+				// Rows count from 1 in each table, and versions in each app.
+				if ok && !(from > 0 && (strings.HasPrefix(path, "/tables/") || strings.Contains(path, "/versions/{version}"))) {
 					tries = append(tries, p)
 				}
 			}

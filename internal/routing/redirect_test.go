@@ -92,6 +92,10 @@ func TestADomainKeptForLaterShowsNothing(t *testing.T) {
 	if r.publicAllowed(httptest.NewRequest("GET", "http://later.example.com/", nil)) {
 		t.Error("the public ports answer at a name that leads nowhere")
 	}
+	// A link cannot name a wildcard: public_host stays the name in them.
+	if own := r.PanelDomain(); own != "flows.example.net" {
+		t.Errorf("links to the panel name %q", own)
+	}
 }
 
 // What keeps a person in capivaraflow or in an app is between them and it: a

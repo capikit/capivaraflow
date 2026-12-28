@@ -41,9 +41,12 @@ func TestVisitorsDoNotGetTheSourceOfAPage(t *testing.T) {
 	if _, whole := do("GET", apps+"/"+app.ID, token, nil); !strings.Contains(whole, "guide/opening-hours") {
 		t.Errorf("who writes the app reads: %s", whole)
 	}
-	for who, token := range map[string]string{"a visitor": "", "a member": token} {
-		status, page := do("GET", "/apps/"+app.ID, token, nil)
-		if status != 200 || !strings.Contains(page, "The first coffee.") || strings.Contains(page, "opening-hours") {
+	for who, c := range map[string]struct {
+		token string
+		whole bool
+	}{"a visitor": {"", false}, "who writes it": {token, true}} {
+		status, page := do("GET", "/apps/"+app.ID, c.token, nil)
+		if status != 200 || !strings.Contains(page, "The first coffee.") || strings.Contains(page, "opening-hours") != c.whole {
 			t.Errorf("%s reads: %d %s", who, status, page)
 		}
 	}

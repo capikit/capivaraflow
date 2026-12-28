@@ -169,6 +169,10 @@ func (s *SPA) ServeApp(w http.ResponseWriter, r *http.Request, appID, base strin
 	at := strings.ReplaceAll((&url.URL{Path: base}).EscapedPath(), "&", "%26")
 	note := `<meta name="capivaraflow-app" content="` + html.EscapeString(appID) + `" data-base="` + at + `">`
 	out := bytes.Replace(under(s.index, at), []byte("<head>"), []byte("<head>"+note), 1)
+	// On the home screen of a phone it is this app, not the panel. With
+	// credentials: the server only names an app to who may open it.
+	out = manifestRE.ReplaceAllLiteral(out, []byte(`<link rel="manifest" crossorigin="use-credentials" href="`+
+		strings.TrimSuffix(at, "/")+`/api/v1/apps/`+html.EscapeString(appID)+`/manifest.webmanifest">`))
 	if s.About != nil {
 		if name, description := s.About(r.Context(), appID, upath); name != "" {
 			out = titleRE.ReplaceAllLiteral(out, []byte(aboutApp(name, description)))
@@ -186,14 +190,11 @@ func (s *SPA) ServeApp(w http.ResponseWriter, r *http.Request, appID, base strin
 var manifestRE = regexp.MustCompile(`<link rel="manifest"[^>]*>`)
 
 // under is the page as it is for an app under a path of a domain that others
-// share: it takes the interface's files from under that path too. The manifest
-// is about the whole domain (it says where an installed page starts), so it
-// stays out.
+// share: it takes the interface's files from under that path too.
 func under(page []byte, at string) []byte {
 	if at == "/" {
 		return page
 	}
-	page = manifestRE.ReplaceAllLiteral(page, nil)
 	return []byte(strings.NewReplacer(
 		`"/_app/`, `"`+at+`/_app/`,
 		`"/apple-touch-icon.png"`, `"`+at+`/apple-touch-icon.png"`,

@@ -112,6 +112,44 @@ func TestRouter(t *testing.T) {
 	}
 }
 
+// An app at a path of a domain is whole under it: its page, its data, the files
+// they need, signing in and the icon of a phone's home screen. The rest of the
+// name belongs to others: nothing of capivaraflow answers there.
+func TestAppAtAPathOfADomain(t *testing.T) {
+	rr := New(routes{{Name: "promo", Host: "promo.example.com", Path: "/promo", App: "landing", AppID: "landing"}}, NoServices{}, quietLog())
+	rr.AppPage = func(w http.ResponseWriter, r *http.Request, id, base string) {
+		io.WriteString(w, "page "+r.URL.Path+" of "+id+" at "+base)
+	}
+	if err := rr.Reload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	h := rr.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		base, _ := AppBase(r.Context())
+		io.WriteString(w, "capivaraflow "+r.URL.Path+" under "+base)
+	}))
+	public := rr.PublicHTTP(h)
+	server := func(p string) string { return "capivaraflow " + p + " under /promo" }
+	for path, want := range map[string]string{
+		"/promo": "page / of landing at /promo", "/promo/prices": "page /prices of landing at /promo", "/promo/icon-512.png": "page /icon-512.png of landing at /promo",
+		"/promo/_app/start.js": server("/_app/start.js"), "/promo/api/v1/apps/landing": server("/api/v1/apps/landing"),
+		"/promo/api/v1/apps/landing/manifest.webmanifest": server("/api/v1/apps/landing/manifest.webmanifest"),
+		"/promo/api/v1/media/abc":                         server("/api/v1/media/abc"), "/promo/api/v1/auth/login": server("/api/v1/auth/login"),
+		"/promo/api/v1/apps/other": "", "/promo/api/v1/auth/me": "", "/promo/api/v1/workspaces": "",
+		"/": "", "/login": "", "/other": "", "/_app/start.js": "", "/icon-512.png": "", "/api/v1/apps/landing": "", "/api/v1/auth/login": "", "/apps/landing": "",
+	} {
+		for name, handler := range map[string]http.Handler{"own port": h, "public port": public} {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest("GET", "http://promo.example.com"+path, nil))
+			if got := w.Body.String(); (want == "") != (w.Code == http.StatusNotFound) || (want != "" && got != want) {
+				t.Errorf("%s on the %s: %d %q, want %q", path, name, w.Code, got, want)
+			}
+		}
+	}
+	if _, ok := AppBase(t.Context()); ok {
+		t.Error("a request at capivaraflow's own address is under no path")
+	}
+}
+
 // copies is an application with several copies: each connection goes to the
 // next one, which does with it what it does.
 type copies struct {

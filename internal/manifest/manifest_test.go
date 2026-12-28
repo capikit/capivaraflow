@@ -546,6 +546,7 @@ func TestTableFile(t *testing.T) {
 // key that does not exist is reported.
 func TestAppFileSectionsRoundTrip(t *testing.T) {
 	src := []byte(`app: Shop
+icon: /api/v1/media/1f0c2d3e4a5b6c7d8e9f1f0c2d3e4a5b
 theme: { accent: "#0a84c6", mode: dark, headingFont: serif, radius: 4 }
 pages:
   - title: Home
@@ -576,7 +577,7 @@ pages:
 	p := b.Pages[0]
 	if len(p.Sections) != 2 || p.Sections[0].Style.Width != "full" || *p.Sections[0].Style.Padding != 64 ||
 		p.Sections[0].Blocks[0].Style.Size != "xl" || p.Sections[0].Blocks[0].Style.VAlign != "middle" || *p.Sections[0].Style.MinHeight != 420 || b.Theme.HeadingFont != "serif" || *b.Theme.Radius != 4 ||
-		p.Refresh != 30 || len(p.Filters) != 2 || p.Filters[1].Table != "orders" {
+		p.Refresh != 30 || len(p.Filters) != 2 || p.Filters[1].Table != "orders" || b.Icon != "/api/v1/media/1f0c2d3e4a5b6c7d8e9f1f0c2d3e4a5b" {
 		t.Fatalf("round trip lost data:\n%s", out)
 	}
 	if _, err := ParseApp([]byte("app: X\npages: [{title: A, sections: [{style: {colour: red}, blocks: []}]}]")); err == nil {

@@ -195,4 +195,9 @@ func TestDocsAndProjectsTools(t *testing.T) {
 	if err != nil || docs == "" || saved.ProjectID != docs {
 		t.Fatalf("app in project %q, want Docs %q (%v)", saved.ProjectID, docs, err)
 	}
+	// Every page was saved apart; for whoever asked, it was one change.
+	versions, err := f.st.AppVersions(ctx, saved.ID)
+	if err != nil || len(versions) != 1 || versions[0].Source != domain.RevisionAssistant || versions[0].Actor != f.u.ID || len(versions[0].Changes.Added) != 3 {
+		t.Fatalf("versions of what the assistant built in one go: %+v (%v)", versions, err)
+	}
 }

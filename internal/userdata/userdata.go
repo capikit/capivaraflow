@@ -1502,6 +1502,9 @@ func (t Table) where(fs []Filter) (string, []any, error) {
 				}
 			}
 			switch {
+			case c.Type == Boolean && (op == "eq" || op == "ne"):
+				// What nobody turned on is off, as its switch shows.
+				parts = append(parts, "COALESCE("+col+", 0) "+sym+" ?")
 			case op == "ne":
 				parts = append(parts, "("+col+" <> ? OR "+col+" IS NULL)")
 			case c.Type == Date && op != "eq":
@@ -1538,6 +1541,9 @@ func (t Table) where(fs []Filter) (string, []any, error) {
 				}
 				q[i] = "?"
 				args = append(args, v)
+			}
+			if c.Type == Boolean {
+				col = "COALESCE(" + col + ", 0)"
 			}
 			parts = append(parts, col+" IN ("+strings.Join(q, ",")+")")
 		case "empty":

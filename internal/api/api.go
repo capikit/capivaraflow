@@ -205,6 +205,7 @@ func (s *Server) Handler() http.Handler {
 		// Apps as their visitors see them; each handler checks access itself.
 		r.Get("/media/{id}", s.serveMedia) // by its unguessable id; public apps show pictures to visitors
 		r.Get("/apps/{app}", s.serveApp)
+		r.Get("/apps/{app}/manifest.webmanifest", s.appManifest)
 		r.Post("/apps/{app}/enter", s.enterApp)
 		r.Get("/apps/{app}/blocks/{block}/data", s.blockData)
 		r.Get("/apps/{app}/filters/{filter}/options", s.filterOptions)
@@ -399,6 +400,10 @@ func (s *Server) Handler() http.Handler {
 				r.Put("/apps/{app}", s.need(domain.ActEdit, s.saveApp))
 				r.Delete("/apps/{app}", s.need(domain.ActEdit, s.deleteApp))
 				r.Post("/apps/{app}/move", s.need(domain.ActEdit, s.moveApp))
+				r.Post("/apps/{app}/preview", s.need(domain.ActView, s.previewApp))
+				r.Get("/apps/{app}/versions", s.need(domain.ActView, s.listAppVersions))
+				r.Get("/apps/{app}/versions/{version}", s.need(domain.ActView, s.getAppVersion))
+				r.Post("/apps/{app}/versions/{version}/restore", s.need(domain.ActEdit, s.restoreAppVersion))
 				r.Get("/apps/{app}/links", s.need(domain.ActEdit, s.listAppLinks))
 				r.Post("/apps/{app}/links", s.need(domain.ActEdit, s.createAppLink))
 				r.Delete("/apps/{app}/links/{link}", s.need(domain.ActEdit, s.deleteAppLink))

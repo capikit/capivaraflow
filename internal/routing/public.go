@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/mholt/acmez/v3"
 
@@ -32,6 +33,8 @@ type TLSOptions struct {
 	// its port (443 leaves it out of redirects).
 	HTTPS     bool
 	HTTPSPort string
+	// HTTPPort is the port of the public HTTP listener; empty without one.
+	HTTPPort string
 }
 
 // PrivateCerts is the wildcard certificate kept by internal/dnscert.
@@ -56,25 +59,31 @@ func (r *Router) ui(host string) bool {
 }
 
 // panelDomains are the domains people open the panel at: those that lead to
-// it now, or public_host while none does. Called with r.mu held.
+// it now, or public_host while none does. A wildcard that leads to it is no
+// name to give people, and stands beside them. Called with r.mu held.
 func (r *Router) panelDomains() []string {
-	var out []string
+	var out, wild []string
 	for _, rt := range r.routes {
-		if h := normHost(rt.Host); rt.Panel && h != "" && !slices.Contains(out, h) {
+		h := normHost(rt.Host)
+		switch {
+		case !rt.Panel || h == "" || slices.Contains(out, h) || slices.Contains(wild, h):
+		case rt.Wildcard():
+			wild = append(wild, h)
+		default:
 			out = append(out, h)
 		}
 	}
 	if len(out) == 0 && r.tls.UIHost != "" {
 		out = append(out, r.tls.UIHost)
 	}
-	return out
+	return append(out, wild...)
 }
 
 // PanelDomain is the domain people open the panel at, "" without one.
 func (r *Router) PanelDomain() string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	if own := r.panelDomains(); len(own) > 0 {
+	if own := r.panelDomains(); len(own) > 0 && !strings.HasPrefix(own[0], "*.") {
 		return own[0]
 	}
 	return ""
@@ -99,6 +108,13 @@ func (r *Router) PanelNames() []string {
 func (r *Router) SetHTTPS(port string) {
 	r.mu.Lock()
 	r.tls.HTTPS, r.tls.HTTPSPort = true, port
+	r.mu.Unlock()
+}
+
+// SetHTTP records the port of a public HTTP listener started after SetTLS.
+func (r *Router) SetHTTP(port string) {
+	r.mu.Lock()
+	r.tls.HTTPPort = port
 	r.mu.Unlock()
 }
 

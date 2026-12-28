@@ -887,6 +887,10 @@
 		"pt-BR": "Concordo, continuar",
 		"es": "De acuerdo, continuar"
 	},
+	"Icon": {
+		"pt-BR": "Ícone",
+		"es": "Icono"
+	},
 	"If it fails, try again": {
 		"pt-BR": "Se falhar, tentar de novo",
 		"es": "Si falla, volver a intentar"

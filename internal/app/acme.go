@@ -105,6 +105,9 @@ func (a *App) setupRouteTLS(certs *certReloader) *routing.Certs {
 	if _, port, err := net.SplitHostPort(a.Cfg.HTTPSAddr); err == nil {
 		opts.HTTPSPort = port
 	}
+	if _, port, err := net.SplitHostPort(a.Cfg.HTTPAddr); err == nil {
+		opts.HTTPPort = port
+	}
 	if certs != nil {
 		opts.Manual = certs.get
 	}

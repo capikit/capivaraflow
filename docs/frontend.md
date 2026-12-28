@@ -332,7 +332,8 @@ real*. Clicking a step's name selects it on the canvas.
 with a copy button). The app page (`routes/apps/[slug]/[[page]]`) trades the `#key=` of
 a link for a cookie before it asks for the app, removes it from the address, tries again
 on `hashchange` (a link pasted into a tab already at the app's address), and shows
-"opens with a personal link" on `403 app_link`.
+"opens with a personal link" on `403 app_link`. A link leads to the app's own
+domain when it has one (`url` in the answer), and to `/apps/<id>` of the panel otherwise.
 
 ## Connections
 
@@ -519,6 +520,13 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
   On a path of a domain that others share, the app reaches the server under that path: an
   address of the API that does not go through `lib/api.ts` (a picture, a video, a download)
   passes through `ownHref()`;
+- on a phone's home screen an app is itself: `standFor()` (`lib/apps/homescreen.ts`) puts its
+  name, icon and manifest in the head while a page shows it, and gives the panel's back
+  afterwards. Where the app has the window to itself (`alone` in `mount.ts`: at an address
+  of its own, or opened from the home screen) the page signs people in and out and has no
+  *Edit*;
+- the page an editor opens has the blocks as they were saved; everybody else's have only
+  what they are drawn from, and `ready` says whether a block has all it needs (`needs.ts`);
 - in a text, `[Title](/path)` is a page of the app and `[Title](#the-heading)` a heading of the
   page, resolved for visitors by `lib/apps/links.ts` (they open in place; every other link
   opens in a new tab). The server checks them by the same rule (`domain.SlugOf`);
@@ -559,8 +567,25 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
   keeps undo and redo as snapshots, `clipboard.svelte.ts` the copied block and
   style, `templates.ts` the ready-made sections. Keys: Ctrl+Z, Ctrl+Shift+Z, Ctrl+C,
   Ctrl+V, Ctrl+D, Delete.
-- The editor saves half a second after each change (or by hand, see autosave) and
-  bumps a version, which makes blocks reload their data.
+- What the assistant saves while the editor is open enters its history as one step for each
+  message of the person (`dock.turns`), however many times it saved. *Versions*
+  (`AppVersions.svelte`) lists what the app was, draws the version chosen with
+  `AppPageView`, for looking only (`AppVersionView`), and goes back to it: one more step of
+  Undo.
+- On a phone the editor's header has the name, *Save*, *Undo*, *Add* and *More* (the rest),
+  and the settings are docked below the page. While they are open the assistant's button
+  goes above them (`dock.lift`).
+- A setting that names a column has the type `column` (`ColumnPicker`): a list of the
+  columns of the block's table or, for the page's filters, of every table on the page
+  (`provideColumns` in `lib/data/columns.ts`); a name that is not there yet can be typed.
+  A filter is saved once it has its column.
+- The editor saves half a second after each change (or by hand, see autosave). Its
+  canvas never waits for that: with `provideSource(preview(…))` (`source.ts`,
+  `preview.ts`) blocks and filters read for the page on the screen instead of the saved
+  app; only a video waits for the save, since a file is played from the saved app.
+- A block is asked for only when it has what it needs (`needs.ts`); until then it says
+  what is still to be chosen. Each block sits in a `<svelte:boundary>`: one that cannot
+  be drawn shows `BlockFailed` in its place and the rest of the page stays.
 
 ### Sites to read
 

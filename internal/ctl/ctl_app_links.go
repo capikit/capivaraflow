@@ -20,7 +20,8 @@ func appLinksCmd() *cobra.Command {
 		Long: `An app whose access is "restricted" opens for the workspace's members and for
 whoever holds one of its personal links. Each person gets their own link, with
 no account or password, and one can be taken back without touching the others.
-The link is printed once, when it is made: only a hash of its key is stored.`,
+The link is printed once, when it is made: only a hash of its key is stored. It
+leads to the app's own domain when it has one.`,
 		Example: `  capi app link orders
   capi app link create orders --for "Maria"
   capi app link delete orders 01a2...`,
@@ -66,6 +67,7 @@ The link is printed once, when it is made: only a hash of its key is stored.`,
 			var out struct {
 				Link domain.AppLink `json:"link"`
 				Path string         `json:"path"`
+				URL  string         `json:"url"` // at the app's own domain
 			}
 			path, err := c.appPath(cmd.Context(), args[0])
 			if err != nil {
@@ -74,7 +76,10 @@ The link is printed once, when it is made: only a hash of its key is stored.`,
 			if err := c.Do(cmd.Context(), "POST", path+"/links", map[string]any{"label": who}, &out); err != nil {
 				return err
 			}
-			fmt.Printf("Link for %s (not shown again):\n%s%s\n", out.Link.Label, strings.TrimRight(c.Server, "/"), out.Path)
+			if out.URL == "" {
+				out.URL = strings.TrimRight(c.Server, "/") + out.Path
+			}
+			fmt.Printf("Link for %s (not shown again):\n%s\n", out.Link.Label, out.URL)
 			return nil
 		},
 	}

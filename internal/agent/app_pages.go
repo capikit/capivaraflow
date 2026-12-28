@@ -76,7 +76,9 @@ func (r *run) saveAppPage(in map[string]any) (any, error) {
 // storeApp saves an app, records it and answers with its address, its pages
 // and what is worth another look.
 func (r *run) storeApp(a domain.App, action string) (any, error) {
-	out, err := r.a.store.SaveApp(r.ctx, a)
+	// The pages of one turn are one version of the app.
+	ctx := domain.WithRevisionInfo(r.ctx, domain.RevisionInfo{Source: domain.RevisionAssistant, Actor: r.user.ID})
+	out, err := r.a.store.SaveApp(ctx, a)
 	if err != nil {
 		return nil, fmt.Errorf("%w (app_guide says how an app is written)", err)
 	}

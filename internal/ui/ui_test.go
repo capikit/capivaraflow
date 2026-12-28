@@ -73,14 +73,14 @@ func TestServeAppMarksThePage(t *testing.T) {
 			t.Errorf("the page of an app on a path asks for %s", m[1])
 		}
 	}
-	if !strings.Contains(body, `assets: "/shop%20%26%20m%C3%A1s"`) || strings.Contains(body, "manifest") {
+	if !strings.Contains(body, `assets: "/shop%20%26%20m%C3%A1s"`) || !strings.Contains(body, `href="/shop%20%26%20m%C3%A1s/api/v1/apps/a&#34;b/manifest.webmanifest"`) {
 		t.Errorf("the page of an app on a path: %.3000s", body)
 	}
 	if got := w.Header().Get("Content-Security-Policy"); got != pagePolicy(w.Body.Bytes()) || got == s.csp {
 		t.Errorf("the policy is not the page's own: %s", got)
 	}
 	w = httptest.NewRecorder()
-	if s.ServeApp(w, httptest.NewRequest("GET", "/", nil), "a", "/"); !strings.Contains(w.Body.String(), `"/_app/`) || w.Header().Get("Content-Security-Policy") != s.csp {
+	if s.ServeApp(w, httptest.NewRequest("GET", "/", nil), "a", "/"); !strings.Contains(w.Body.String(), `"/_app/`) || !strings.Contains(w.Body.String(), `href="/api/v1/apps/a/manifest.webmanifest"`) || w.Header().Get("Content-Security-Policy") != s.csp {
 		t.Errorf("an app with a domain of its own: %.300s", w.Body.String())
 	}
 	w = httptest.NewRecorder()

@@ -907,6 +907,7 @@ are under capi infra.`,
   capi app move prices --project Finance
   capi app show prices > prices.yaml
   capi apply -f prices.yaml
+  capi app versions prices
   capi app delete prices --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -971,7 +972,7 @@ personal link (capi app link). public: anyone with the address.`,
 			return nil
 		},
 	}
-	cmd.AddCommand(appLinksCmd(), access)
+	cmd.AddCommand(appLinksCmd(), access, appVersionsCmd(), appRestoreCmd())
 	cmd.AddCommand(&cobra.Command{
 		Use:     "get APP",
 		Short:   "Print an app as a YAML file (the format apply takes)",

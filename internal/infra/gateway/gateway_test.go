@@ -125,7 +125,7 @@ func TestDomainSaysWhetherItsContainerAnswers(t *testing.T) {
 	}
 	// What the file being applied says of a domain comes before what is stored.
 	file := desk.WithComing(ctx, []resource.Object{leads("both.example.com", "web"), leads("new.example.com", map[string]any{"/": "web", "/a": "web"}),
-		{Kind: "domain", Name: "web.example.com", Spec: map[string]any{"tls": "off"}}, leads("bad.example.com", 7)})
+		{Kind: "domain", Name: "web.example.com", Spec: map[string]any{"tls": "off"}}, leads("bad.example.com", 7)}, desk.Opts{})
 	for name, want := range map[string]string{"both.example.com": "[/] true <nil>", "new.example.com": "[/ /a] true <nil>", "web.example.com": "[/] true <nil>"} {
 		if got := paths(file, "ws", name); got != want {
 			t.Errorf("the paths of %s in a file: %s, want %s", name, got, want)
@@ -284,7 +284,7 @@ func TestADomainRedirects(t *testing.T) {
 			want: "a.example.com to b.example.com to c.example.com to a.example.com"},
 		{obj: sends("a.example.com", "b.example.com"), file: []resource.Object{sends("b.example.com", "c.example.com"), sends("c.example.com", "b.example.com")}},
 	} {
-		err := k.Save(desk.WithComing(ctx, c.file), "ws", c.obj, nil, desk.Opts{DryRun: true})
+		err := k.Save(desk.WithComing(ctx, c.file, desk.Opts{}), "ws", c.obj, nil, desk.Opts{DryRun: true})
 		if c.want == "" && err != nil || c.want != "" && (!errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), c.want)) {
 			t.Errorf("%s to %v with %v: %v, want %q", c.obj.Name, c.obj.Spec["redirect"], c.file, err, c.want)
 		}
@@ -308,7 +308,7 @@ func TestADomainRedirects(t *testing.T) {
 		t.Errorf("visitors go round: %+v", o.Status)
 	}
 	// A file that says where a domain goes on to has its one path.
-	file := desk.WithComing(ctx, []resource.Object{sends("new.example.com", "example.com")})
+	file := desk.WithComing(ctx, []resource.Object{sends("new.example.com", "example.com")}, desk.Opts{})
 	if paths, ok, err := g.Paths(file, "ws", "new.example.com"); fmt.Sprint(paths, ok, err) != "[/] true <nil>" {
 		t.Errorf("the paths of one in a file: %v %v %v", paths, ok, err)
 	}

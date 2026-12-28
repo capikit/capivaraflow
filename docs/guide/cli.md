@@ -87,6 +87,7 @@ Each thing also has actions of its own, such as `run`, `publish` and `restart`. 
 | Import a spreadsheet saved as CSV | `capi table import quotes quotes.csv --create` |
 | Save a table as CSV | `capi table export quotes -o quotes.csv` |
 | Choose who opens an app | `capi app access quotes internal` |
+| See how an app was before, and go back | `capi app versions quotes`, then `capi app restore quotes 3` |
 | Make a personal link to an app | `capi app link create quotes --for "Bruno Reis"` |
 
 ## Programs, addresses and jobs

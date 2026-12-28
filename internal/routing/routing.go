@@ -427,11 +427,11 @@ func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Ro
 		http.NotFound(w, req)
 		return
 	}
+	req = req.WithContext(context.WithValue(req.Context(), appBaseKey{}, rt.Path)) // a copy: the log writes the address as it was asked
 	if rt.Path != "/" {
 		p = "/" + strings.Trim(strings.TrimPrefix(domain.CleanPath(p), rt.Path), "/")
 		asked := *req.URL
 		asked.Path, asked.RawPath = p, ""
-		req = req.WithContext(req.Context()) // a copy: the log writes the address as it was asked
 		req.URL = &asked
 	}
 	// The panel's address of the app also works on a domain that is all its.
@@ -451,6 +451,16 @@ func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Ro
 	default:
 		http.Redirect(w, req, "/apps/"+rt.AppID, http.StatusFound)
 	}
+}
+
+type appBaseKey struct{}
+
+// AppBase is the path an app is under at the domain a request for it came
+// through, "/" when the domain is all its, or false when it came through
+// capivaraflow's own address (/apps/<id>).
+func AppBase(ctx context.Context) (string, bool) {
+	base, ok := ctx.Value(appBaseKey{}).(string)
+	return base, ok
 }
 
 // appFile reports whether p is one capivaraflow serves itself for an app's

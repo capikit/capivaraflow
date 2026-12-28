@@ -2,6 +2,7 @@
 	import { cn } from '#lib/utils.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { AppBlock } from '#lib/types.js';
+	import BlockFailed from './BlockFailed.svelte';
 	import BlockView from './BlockView.svelte';
 	import { blockStyle, boxed, hiddenOn } from './style.js';
 	import type { AppDevice } from '#lib/types.js';
@@ -97,6 +98,14 @@
 	}
 </script>
 
+{#snippet view(b: AppBlock)}
+	<!-- One block that cannot be drawn does not take the page with it. -->
+	<svelte:boundary onerror={(e) => console.error(e)}>
+		<BlockView {slug} block={b} {version} {query} />
+		{#snippet failed(_, retry)}<BlockFailed block={b} {retry} />{/snippet}
+	</svelte:boundary>
+{/snippet}
+
 {#if device === 'phone'}
 <!-- Phones: one column in reading order. -->
 <div class="flex flex-col gap-3">
@@ -108,7 +117,7 @@
 			{...attrs(b)}
 			data-block={b.id}
 		>
-			<BlockView {slug} block={b} {version} {query} />
+			{@render view(b)}
 			{#if editable}
 				<button class="absolute inset-0 cursor-pointer" aria-label={t('Select block')} onclick={() => (selected = b.id)}></button>
 			{/if}
@@ -141,7 +150,7 @@
 			data-block={b.id}
 		>
 			<div class={cn('app-inner', grows(b) ? 'h-full' : 'size-full overflow-hidden [contain:size]')}>
-				<BlockView {slug} block={b} {version} {query} />
+				{@render view(b)}
 			</div>
 			{#if editable}
 				<div

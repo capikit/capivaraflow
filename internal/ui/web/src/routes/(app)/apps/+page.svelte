@@ -154,9 +154,13 @@
 						<ContextMenu.Trigger>
 							{#snippet child({ props })}
 								<Item.Root {...props} variant="outline" class="bg-card">
-									<Item.Media variant="icon" class="text-layer-apps">
-										<LayoutDashboard />
-									</Item.Media>
+									{#if a.icon}
+										<Item.Media variant="image" class="size-8"><img src={a.icon} alt="" loading="lazy" /></Item.Media>
+									{:else}
+										<Item.Media variant="icon" class="text-layer-apps">
+											<LayoutDashboard />
+										</Item.Media>
+									{/if}
 									<Item.Content class="min-w-32 flex-1">
 										<Item.Title class="block w-full truncate">{a.name}</Item.Title>
 										<Item.Description class="truncate">

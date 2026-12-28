@@ -56,6 +56,31 @@ func TestAppNormalizeRejects(t *testing.T) {
 	}
 }
 
+func TestPlainName(t *testing.T) {
+	for name, title := range map[string]string{
+		"due_date": "Due date", "orders": "Orders", "número_do_pedido": "Número do pedido", "__total__": "Total", "Já com título": "Já com título", "": "", "_": "",
+	} {
+		if got := PlainName(name); got != title {
+			t.Errorf("PlainName(%q) = %q, want %q", name, got, title)
+		}
+	}
+}
+
+func TestAppIcon(t *testing.T) {
+	for icon, ok := range map[string]bool{
+		"": true, " /api/v1/media/abc ": true, "https://example.com/sign.png": true,
+		"javascript:alert(1)": false, "data:image/png;base64,AAAA": false, "sign.png": false, "https://example.com/" + strings.Repeat("a", 2000): false,
+	} {
+		a := App{Name: "Harbor Coffee", Icon: icon}
+		if err := a.Normalize(); (err == nil) != ok {
+			t.Errorf("icon %.40q: %v", icon, err)
+		}
+		if ok && a.Icon != strings.TrimSpace(icon) {
+			t.Errorf("icon %q is kept as %q", icon, a.Icon)
+		}
+	}
+}
+
 func TestSlugOf(t *testing.T) {
 	for in, want := range map[string]string{"Fábrica de Vídeos!": "fabrica-de-videos", "  ": "app", "A--B": "a-b"} {
 		if got := SlugOf(in); got != want {

@@ -1,0 +1,221 @@
+import type { Browser, Page } from '@playwright/test';
+import { test, expect, noSidewaysScroll } from './fixtures';
+import { H, shop, shot } from './apps';
+
+// What the people an app is made for get: the page as it is drawn, and an
+// icon of the app itself on the home screen of their phone.
+
+/** A person who is not signed in, on the screen of the project. */
+async function visitor(browser: Browser, baseURL: string | undefined, colorScheme: 'light' | 'dark' = 'light') {
+	const context = await browser.newContext({ baseURL, colorScheme, storageState: { cookies: [], origins: [] } });
+	return { context, page: await context.newPage() };
+}
+
+/** What a phone reads when the page is put on its home screen. */
+async function onHomeScreen(page: Page) {
+	const cdp = await page.context().newCDPSession(page);
+	const { url, errors, data } = await cdp.send('Page.getAppManifest');
+	await cdp.detach();
+	return { url, errors, manifest: JSON.parse(data ?? '{}'), title: await page.locator('meta[name=apple-mobile-web-app-title]').getAttribute('content') };
+}
+
+const block = (type: string, at: [number, number, number, number], props: object, more: object = {}) => ({ type, x: at[0], y: at[1], w: at[2], h: at[3], props, ...more });
+
+test('the home screen of a phone gets the app, with its name and icon', async ({ page, browser, baseURL }) => {
+	const s = await shop(page, () => [{ title: 'Home', path: '', blocks: [block('heading', [0, 0, 12, 2], { text: 'Welcome in' })] }], { access: 'public' });
+	const v = await visitor(browser, baseURL);
+	try {
+		await v.page.goto(`/apps/${s.id}`);
+		await expect(v.page.getByRole('heading', { name: 'Welcome in' })).toBeVisible();
+		const plain = await onHomeScreen(v.page);
+		expect(plain.errors).toEqual([]);
+		expect(plain.title).toBe('Harbor Coffee');
+		expect(plain.manifest).toMatchObject({ name: 'Harbor Coffee', short_name: 'Harbor Coffee', start_url: `/apps/${s.id}`, scope: `/apps/${s.id}`, display: 'standalone' });
+		expect(plain.manifest.icons.map((i: { src: string }) => i.src)).toContain('/icon-512.png');
+
+		// Its own icon, chosen in the settings: a picture that is not square
+		// becomes one.
+		await page.goto(`/apps/${s.id}/edit`);
+		await page.getByRole('button', { name: 'App settings' }).click();
+		await page.getByLabel('Icon', { exact: true }).fill('/icon-192.png');
+		await page.getByLabel('Icon', { exact: true }).press('Tab');
+		await expect.poll(async () => (await s.saved()).icon).toBe('/icon-192.png');
+		const wide = await page.evaluate(async () => {
+			const c = Object.assign(document.createElement('canvas'), { width: 300, height: 120 });
+			const draw = c.getContext('2d')!;
+			draw.fillStyle = '#7c4a2d';
+			draw.fillRect(0, 0, 300, 120);
+			return c.toDataURL('image/png').split(',')[1];
+		});
+		await page.getByRole('dialog').getByRole('button', { name: 'Choose or upload a picture' }).click();
+		await page.locator('input[type=file]').setInputFiles({ name: 'sign.png', mimeType: 'image/png', buffer: Buffer.from(wide, 'base64') });
+		await expect.poll(async () => (await s.saved()).icon).toMatch(/^\/api\/v1\/media\//);
+		let icon = '';
+		await expect
+			.poll(async () => {
+				icon = (await s.saved()).icon;
+				return page.evaluate(async (src) => {
+					const img = await createImageBitmap(await (await fetch(src)).blob());
+					return `${img.width}x${img.height}`;
+				}, icon);
+			})
+			.toBe('512x512');
+		await expect(page.getByLabel('Icon', { exact: true })).toHaveValue(icon);
+		await page.getByLabel('Icon', { exact: true }).scrollIntoViewIfNeeded();
+		await shot(page, 'app-icon');
+
+		await v.page.reload();
+		await expect(v.page.locator('link[rel=apple-touch-icon]')).toHaveAttribute('href', icon);
+		await expect(v.page.locator('link[rel=icon]')).toHaveAttribute('href', icon);
+		expect((await onHomeScreen(v.page)).manifest.icons).toEqual([{ src: icon, sizes: '512x512', type: 'image/png' }]);
+
+		// The list of apps shows it, and the panel is itself again.
+		await page.goto('/apps');
+		await expect(page.locator(`img[src="${icon}"]`)).toBeVisible();
+		await page.goto(`/apps/${s.id}`);
+		await expect(page.locator('meta[name=apple-mobile-web-app-title]')).toHaveAttribute('content', 'Harbor Coffee');
+		await page.getByRole('link', { name: 'Edit' }).click();
+		await expect(page.locator('meta[name=apple-mobile-web-app-title]')).toHaveAttribute('content', 'capivaraflow');
+		await expect(page.locator('link[rel=manifest]')).toHaveAttribute('href', '/manifest.webmanifest');
+	} finally {
+		await v.context.close();
+		await s.remove();
+	}
+});
+
+test('a personal link still opens the app from the home screen', async ({ page, browser, baseURL }) => {
+	const s = await shop(page, () => [{ title: 'Home', path: '', blocks: [block('heading', [0, 0, 12, 2], { text: 'Orders of the week' })] }], { access: 'restricted' });
+	const v = await visitor(browser, baseURL);
+	try {
+		const { path, key } = await (await page.request.post(`${s.api}/apps/${s.id}/links`, { headers: H, data: { label: 'Ana Lima' } })).json();
+		await v.page.goto(path);
+		await expect(v.page.getByRole('heading', { name: 'Orders of the week' })).toBeVisible();
+		const phone = await onHomeScreen(v.page);
+		expect(phone.errors).toEqual([]);
+		expect(phone.manifest.name).toBe('Harbor Coffee');
+		expect(JSON.stringify(phone.manifest)).not.toContain(key);
+		// What the icon opens is this address, in a window with the same person.
+		const icon = await v.context.newPage();
+		await icon.goto(phone.manifest.start_url);
+		await expect(icon.getByRole('heading', { name: 'Orders of the week' })).toBeVisible();
+	} finally {
+		await v.context.close();
+		await s.remove();
+	}
+});
+
+// Names under localhost lead to this machine in the browser too: the whole
+// way of an app with a domain, at the domain and at a path of one.
+for (const at of ['', '/shop']) {
+	test(`an app at ${at ? 'a path of a domain' : 'its own domain'} is given to people there`, async ({ page, browser, baseURL, isMobile }) => {
+		const s = await shop(
+			page,
+			(table) => [
+				{
+					title: 'Home',
+					path: '',
+					blocks: [block('heading', [0, 0, 12, 2], { text: 'Orders of the week' }), block('table', [0, 2, 12, 6], { table, title: 'Orders' })]
+				}
+			],
+			{ access: 'restricted' }
+		);
+		const host = `harbor-${s.id.slice(-8)}${at ? '-path' : ''}.localhost`;
+		const home = `http://${host}:${new URL(baseURL!).port}`;
+		const { slug } = await s.saved();
+		const domain = `${s.api}/infra/domain`;
+		const made = await page.request.post(domain, { headers: H, data: { name: host, to: at ? { [at]: `app/${slug}` } : `app/${slug}` } });
+		expect(made.ok(), await made.text()).toBeTruthy();
+		const v = await visitor(browser, baseURL);
+		try {
+			// The settings say the address, and the link made there leads to it.
+			await page.goto(`/apps/${s.id}/edit`);
+			await page.getByRole('button', { name: 'App settings' }).click();
+			const settings = page.getByRole('dialog');
+			await expect(settings.getByText(home + at, { exact: true })).toBeVisible();
+			await settings.getByLabel('Who is it for?').fill('Ana Lima');
+			await settings.getByRole('button', { name: 'Create link' }).click();
+			const link = settings.getByText(`${home}${at || '/'}#key=`);
+			await expect(link).toBeVisible();
+			await settings.getByText('Address', { exact: true }).scrollIntoViewIfNeeded();
+			if (!at) await shot(page, 'app-domain');
+
+			await v.page.goto((await link.textContent())!.trim());
+			await expect(v.page.getByRole('heading', { name: 'Orders of the week' })).toBeVisible();
+			await expect(v.page.getByRole('cell', { name: 'Cheese bread' })).toBeVisible();
+			await expect(v.page).toHaveURL(home + (at || '/'));
+			const phone = await onHomeScreen(v.page);
+			expect(phone.errors).toEqual([]);
+			expect(phone.manifest).toMatchObject({ name: 'Harbor Coffee', start_url: at || '/', scope: at || '/' });
+			// The icons it names are there too.
+			for (const icon of phone.manifest.icons) expect((await v.page.request.get(home + icon.src)).ok()).toBeTruthy();
+		} finally {
+			await v.context.close();
+			await page.request.delete(`${domain}/${host}`, { headers: H });
+			await s.remove();
+		}
+	});
+}
+
+// The icon opens a window with no address bar: an app for members asks who
+// they are there, instead of leaving for the panel.
+test('an app for members on a home screen signs people in itself', async ({ page, browser, baseURL }) => {
+	const s = await shop(page, () => [{ title: 'Home', path: '', blocks: [block('heading', [0, 0, 12, 2], { text: 'Orders of the week' })] }]);
+	const v = await visitor(browser, baseURL);
+	try {
+		await v.page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+		await v.page.goto(`/apps/${s.id}`);
+		await expect(v.page.getByRole('heading', { name: 'Sign in to open this app' })).toBeVisible();
+		await expect(v.page).toHaveURL(new RegExp(`/apps/${s.id}$`));
+	} finally {
+		await v.context.close();
+		await s.remove();
+	}
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+	test(`a visitor sees every block, and what is not ready yet (${scheme})`, async ({ page, browser, baseURL }) => {
+		const s = await shop(
+			page,
+			(table) => [
+				{
+					title: 'Home',
+					path: '',
+					filters: [{ kind: 'select', column: 'item', table }, { kind: 'period', column: 'created_at' }],
+					blocks: [
+						block('stat', [0, 0, 4, 3], { table }),
+						block('gauge', [4, 0, 4, 5], { table, max: 4 }),
+						block('button', [8, 0, 4, 2], { label: 'Call the shop', workflow: 'nobody' }),
+						block('chart', [0, 5, 6, 7], { table, x: 'item', y: 'amount', kind: 'bar' }),
+						block('table', [6, 5, 6, 7], { table, title: 'Orders', columns: 'item, amount' }),
+						block('list', [0, 12, 6, 6], { table, title: 'Last ones', titleColumn: 'item', meta: 'amount' }),
+						block('chart', [6, 12, 6, 6], { table }),
+						block('text', [0, 18, 12, 2], { text: 'Written for later' }, { style: { hide: ['desktop', 'tablet', 'phone'] } })
+					]
+				}
+			],
+			{ access: 'public' }
+		);
+		const v = await visitor(browser, baseURL, scheme);
+		const errors: string[] = [];
+		v.page.on('pageerror', (e) => errors.push(e.message));
+		try {
+			await v.page.goto(`/apps/${s.id}`);
+			await expect(v.page.getByRole('cell', { name: 'Cheese bread' })).toBeVisible();
+			await expect(v.page.getByText('This part of the page is not ready yet.')).toHaveCount(1);
+			await expect(v.page.getByRole('button', { name: 'Call the shop' })).toBeEnabled();
+			await expect(v.page.getByText('Written for later')).toHaveCount(0);
+			await noSidewaysScroll(v.page);
+			await shot(v.page, `visitor-${scheme}`);
+			if (process.env.SHOTS) await v.page.screenshot({ path: `${process.env.SHOTS}/${page.viewportSize()!.width < 640 ? 'phone' : 'desktop'}-visitor-${scheme}-whole.png`, fullPage: true });
+			// The filter takes its choices from the table, whose name stays here.
+			await v.page.getByLabel('Item', { exact: true }).click();
+			await v.page.getByRole('option', { name: 'Espresso' }).click();
+			await expect(v.page.getByRole('cell', { name: 'Cheese bread' })).toHaveCount(0);
+			await expect(v.page.getByRole('cell', { name: 'Espresso' })).toBeVisible();
+			expect(errors).toEqual([]);
+		} finally {
+			await v.context.close();
+			await s.remove();
+		}
+	});
+}

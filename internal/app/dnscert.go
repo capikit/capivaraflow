@@ -125,7 +125,9 @@ func (a *App) privateListeners() {
 		a.privPort = "443"
 		a.Routes.SetHTTPS("443")
 		if a.Cfg.HTTPAddr == "" {
-			a.privHTTP, _ = listen(webHTTP, a.Log)
+			if a.privHTTP, _ = listen(webHTTP, a.Log); a.privHTTP != nil {
+				a.Routes.SetHTTP("80")
+			}
 		}
 	}
 	if a.publicHandler == nil {

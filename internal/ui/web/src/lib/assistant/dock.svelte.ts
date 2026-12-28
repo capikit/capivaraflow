@@ -62,6 +62,11 @@ class Dock {
 	// Counts the changes the workspace assistant saved (a workflow, an app, a
 	// table, infrastructure): screens that show them load again (onAssistantChange).
 	changes = $state(0);
+	// Counts the messages it worked on: what it changes about one is one change.
+	turns = 0;
+	// Room for a panel a screen has at its bottom on a phone (a CSS length, ''
+	// when there is none): the button stays above it.
+	lift = $state('');
 	// The tour's step about the dock lights the button up.
 	spotlight = $state(false);
 	private unsub: (() => void) | null = null;
@@ -93,6 +98,7 @@ class Dock {
 			wsPath('/assistant/events'),
 			(ev) => {
 				chat.onEvent(ev);
+				if (ev.type === 'agent.started') this.turns++;
 				if (ev.type === 'agent.tool' && ev.data?.status === 'done' && SAVES.has(ev.data?.name)) this.changes++;
 			},
 			() => void chat.resync()

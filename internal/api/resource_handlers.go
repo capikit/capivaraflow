@@ -608,7 +608,7 @@ func errorBody(err error) map[string]any {
 	var ve *domain.ValidationError
 	switch {
 	case errors.As(err, &ve):
-		return map[string]any{"code": "invalid", "message": err.Error(), "field": ve.Field} // with the object of the file
+		return map[string]any{"code": "invalid", "message": err.Error(), "field": ve.Field}
 	case statusOf(err) == http.StatusNotFound:
 		return map[string]any{"code": "not_found", "message": err.Error()}
 	case statusOf(err) == http.StatusInternalServerError:

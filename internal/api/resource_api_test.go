@@ -433,7 +433,7 @@ func TestResourceApplyDiff(t *testing.T) {
 	restWant(t, code, body, 400, `"error"`, `"code":"invalid"`)
 	// The error says which object of the file it is about.
 	code, body = s.restDo(t, "POST", "/infra/diff", s.viewer, `{"yaml":"kind: volume\nname: more\nsizeMb: plenty\n"}`)
-	restWant(t, code, body, 400, `"message":"volume/more: sizeMb: `, `"field":"sizeMb"`)
+	restWant(t, code, body, 400, `"resource":"volume/more"`, `"message":"sizeMb: `, `"field":"sizeMb"`)
 	// And one that runs no containers says so, not "something went wrong".
 	code, body = s.restDo(t, "POST", "/infra/diff", s.viewer, `{"yaml":"kind: container\nname: shop\nimage: shop:1\n"}`)
 	restWant(t, code, body, 503, `"code":"unavailable"`, "cannot run containers")

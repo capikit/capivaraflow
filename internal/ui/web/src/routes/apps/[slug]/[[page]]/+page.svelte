@@ -12,7 +12,8 @@
 	import { cn } from '#lib/utils.js';
 	import AppPageView from '#lib/apps/AppPageView.svelte';
 	import { themeClass, themeStyle } from '#lib/apps/style.js';
-	import { appHref, mounted } from '#lib/apps/mount.js';
+	import { alone, appHref } from '#lib/apps/mount.js';
+	import { standFor } from '#lib/apps/homescreen.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { innerLink, provideLinks, provideSite } from '#lib/apps/links.js';
 	import ReadingView from '#lib/apps/ReadingView.svelte';
@@ -70,8 +71,11 @@
 				missing = needsLink ? t('app.links.needed') : e instanceof ApiError ? e.message : t('error.generic');
 			});
 	});
-	// At an address of its own the app is only the app: editing belongs to the
-	// panel (/apps/<id> there keeps the button), and the page itself signs out.
+	// A phone that puts the page on its home screen gets this app.
+	$effect(() => (app ? standFor(app) : undefined));
+	// Where the app has the window to itself (alone), editing belongs to the
+	// panel (/apps/<id> in a browser keeps the button), and the page itself
+	// signs in and out.
 	async function signOut() {
 		await api.post('/auth/logout').catch(() => {});
 		app = null;
@@ -177,10 +181,10 @@
 								<RefreshCw />
 							</Button>{/snippet}
 					</Tip>
-					{#if app.canEdit && !mounted}<a href="/apps/{app.id}/edit" class={buttonVariants({ variant: 'outline', size: 'sm' })}>
+					{#if app.canEdit && !alone}<a href="/apps/{app.id}/edit" class={buttonVariants({ variant: 'outline', size: 'sm' })}>
 							<Pencil data-icon="inline-start" />{t('Edit')}
 						</a>{/if}
-					{#if mounted && app.signedIn}
+					{#if alone && app.signedIn}
 						<Tip text={t('Sign out')}>
 							{#snippet trigger(tip)}<Button variant="ghost" size="icon-sm" onclick={signOut} aria-label={t('Sign out')} {...tip}>
 									<LogOut />

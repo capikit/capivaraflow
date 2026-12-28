@@ -318,7 +318,8 @@ leave out the leading `capi`.
 | `table export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
 | `app`, `app show APP`, `app access APP internal\|restricted\|public`, `app delete APP` | low-code apps, by name, slug or id: list with each app's project (`--project NAME`, `--project none`); the `app:` file; who can open it; delete | `GET /apps[?project=]`, `GET`/`PUT`/`DELETE /apps/{id}` |
 | `app move APP` | `--project NAME` or `--no-project`; the slug, address and links stay | `POST /apps/{id}/move` (`projectId`) |
-| `app link APP`, `app link create APP --for NAME`, `app link delete APP ID` | personal links to a restricted app: list; make one (printed once); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
+| `app link APP`, `app link create APP --for NAME`, `app link delete APP ID` | personal links to a restricted app: list; make one (printed once; at the app's own domain when it has one); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
+| `app versions APP`, `app restore APP VERSION` | the versions kept of an app: who changed it, when, from where and what; make it again what it was in one (as a new version: its address, short name and who can open it stay) | `GET /apps/{id}/versions[/{n}]`, `POST /apps/{id}/versions/{n}/restore` |
 | `app media`, `app media upload FILE`, `app media delete ID [--yes]` | the pictures the workspace's apps use; deleting asks first | `GET`/`POST /media`, `DELETE /media/{id}` |
 
 ### Integrations
@@ -440,6 +441,7 @@ same verbs over `/infra/{kind}`.
 | apps and infrastructure: "Move to…" (another project) | `POST /apps/{id}/move`, `PATCH /infra/{kind}/{name}` (`project`) | `capi app move`, `capi <kind> edit NAME --project NAME`, `project:` in a file |
 | the project selector (what the panel shows) | `?projectId=ID` on `GET /workflows`; `?project=ID\|NAME\|none` on `GET /tables`, `/apps`, `/infra/{kind}` | `--project` on the matching list command |
 | apps: personal links (restricted access) | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` | `capi app link [create\|delete]` |
+| apps: versions, look at one, go back to it | `GET /apps/{id}/versions[/{n}]`, `POST /apps/{id}/versions/{n}/restore` | `capi app versions`, `capi app restore` |
 | apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `capi app media [upload\|delete]` |
 | apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `capi table row create\|edit\|delete` (the table itself) |
 | activity log, CSV | `GET /audit[?format=csv]` | `capi workspace audit [-o csv]` |
@@ -452,7 +454,8 @@ the same slug, or leaves it alone when it is already as the file says. One that 
 with `table:` creates the table or adds the columns it lacks, never removing anything;
 its optional `project:` (by name) and `folder:` (a path in that project) place a new
 table and move an existing one there, while a file without them leaves the table where
-it is. An `app:` file's `project:` works the same way for the app. The `workflow:` of a
+it is. An `app:` file's `project:` works the same way for the app. `icon:` is the address of a picture (`capi app media` lists the workspace's) that
+stands for the app on a phone's home screen. The `workflow:` of a
 form or a button is the workflow's name, like everywhere in these files (its id works
 too); the server keeps the id, so renaming the workflow breaks nothing. `capi export --kind table NAME` writes one back. `capi explain app` and `explain table` print
 the formats and every block (`internal/manifest/resources.go`).
