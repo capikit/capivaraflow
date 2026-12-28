@@ -13,7 +13,8 @@
 	import { themeClass, themeStyle } from '#lib/apps/style.js';
 	import { appHref, mounted } from '#lib/apps/mount.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import { innerLink, provideLinks } from '#lib/apps/links.js';
+	import { innerLink, provideLinks, provideSite } from '#lib/apps/links.js';
+	import ReadingView from '#lib/apps/ReadingView.svelte';
 	import AppSignIn from '#lib/apps/AppSignIn.svelte';
 	import AskDialogs from '#lib/ask/AskDialogs.svelte';
 	import { allowZoom } from '#lib/zoom.js';
@@ -85,6 +86,7 @@
 	provideLinks((href) =>
 		app ? innerLink(href, app.pages.map((p) => p.path), (path) => appHref(app!.id, path)) : undefined
 	);
+	provideSite(() => (app ? { pages: app.pages, address: (path) => appHref(app!.id, path) } : undefined));
 	// The page's content arrives after the address was opened, so a link to a
 	// heading is followed once the heading is there.
 	$effect(() => {
@@ -109,7 +111,7 @@
 			? `${current.title} · ${app.name}`
 			: (app?.name ?? 'capivaraflow')}</title
 	>
-	{#if app?.description}<meta name="description" content={app.description} />{/if}
+	{#if current?.summary || app?.description}<meta name="description" content={current?.summary || app?.description} />{/if}
 </svelte:head>
 
 <div class="app-root min-h-dvh {themeClass(app?.theme)}" style={themeStyle(app?.theme)}>
@@ -126,6 +128,8 @@
 		<div class="mx-auto flex max-w-6xl flex-col gap-4 p-6">
 			<Skeleton class="h-10 w-64" /><Skeleton class="h-64 w-full" />
 		</div>
+	{:else if app.theme.layout === 'docs'}
+		<ReadingView {app} {current} {version} onsignout={signOut} />
 	{:else}
 		<header class="border-b">
 			<div class={cn('mx-auto flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6', many ? 'max-w-7xl' : 'max-w-6xl')}>

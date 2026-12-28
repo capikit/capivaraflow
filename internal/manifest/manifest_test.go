@@ -444,6 +444,47 @@ pages:
 	}
 }
 
+// A site to read keeps its layout, and each page its group and what it is about.
+func TestAppFileOfASiteToRead(t *testing.T) {
+	src := `app: Handbook
+theme:
+  layout: docs
+pages:
+  - title: Home
+    blocks:
+      - type: pages
+        x: 0
+        y: 0
+        w: 12
+        h: 1
+        with:
+          groups:
+            - name: Every day
+              text: What happens each morning.
+  - title: Opening
+    path: opening
+    group: Every day
+    summary: From the door to the first coffee.
+    blocks:
+      - {type: text, x: 0, y: 0, w: 12, h: 1, with: {text: Hello}}
+`
+	a, err := ParseApp([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := ExportApp(a, asIs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ParseApp(out)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if p := b.Pages[1]; b.Theme.Layout != "docs" || p.Group != "Every day" || p.Summary != "From the door to the first coffee." || b.Pages[0].AllBlocks()[0].Props["groups"] == nil {
+		t.Errorf("lost on the way:\n%s", out)
+	}
+}
+
 func asIs(id string) string { return id }
 
 // A file names the workflow a step or a button runs: ids are of one server.

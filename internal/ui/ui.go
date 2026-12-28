@@ -32,9 +32,9 @@ type SPA struct {
 	built    time.Time
 	// index is the page every address of the interface gets.
 	index []byte
-	// About names an app and says what it is about, for its page; empty when
-	// it is not for everyone.
-	About func(ctx context.Context, appID string) (name, description string)
+	// About names a page of an app (by its path, "" is the home page) and says
+	// what it is about; empty when the app is not for everyone.
+	About func(ctx context.Context, appID, path string) (name, description string)
 	// csp is the Content-Security-Policy of the interface's page.
 	csp string
 }
@@ -166,7 +166,8 @@ func (s *SPA) ServeApp(w http.ResponseWriter, r *http.Request, appID, base strin
 	note := `<meta name="capivaraflow-app" content="` + html.EscapeString(appID) + `" data-base="` + html.EscapeString(base) + `">`
 	out := bytes.Replace(s.index, []byte("<head>"), []byte("<head>"+note), 1)
 	if s.About != nil {
-		if name, description := s.About(r.Context(), appID); name != "" {
+		path := strings.Trim(strings.TrimPrefix(r.URL.Path, strings.TrimRight(base, "/")), "/")
+		if name, description := s.About(r.Context(), appID, path); name != "" {
 			out = titleRE.ReplaceAllLiteral(out, []byte(aboutApp(name, description)))
 		}
 	}

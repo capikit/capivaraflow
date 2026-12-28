@@ -6,6 +6,7 @@
 import { Marked, type Tokens } from 'marked';
 import DOMPurify from 'dompurify';
 import { t } from '#lib/i18n/index.svelte.js';
+import { plain } from './textparts.js';
 
 function esc(s: string) {
 	return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -13,6 +14,10 @@ function esc(s: string) {
 
 /** How the text being rendered reaches its own headings and pages, if it can. */
 let own: { anchor: (text: string) => string; link: (href: string) => string | undefined } | undefined;
+
+/** The kinds of a note set apart: a quote that begins with [!TIP], as many
+ *  Markdown readers write it. */
+const NOTES: Record<string, string> = { note: 'note', info: 'note', tip: 'tip', important: 'warning', warning: 'warning', caution: 'danger', danger: 'danger' };
 
 const md = new Marked({
 	gfm: true,
@@ -33,10 +38,27 @@ const md = new Marked({
 		code({ text, lang }: Tokens.Code) {
 			const name = (lang ?? '').trim().split(/\s+/)[0];
 			return (
-				`<div class="md-code"><div class="md-code-head"><span>${esc(name)}</span>` +
+				`<div class="md-code"><div class="md-code-head"><span>${/^(text|plain|txt|plaintext)$/i.test(name) ? '' : esc(name)}</span>` +
 				`<button type="button" data-copy-code>${esc(t('Copy'))}</button></div>` +
-				`<pre><code>${esc(text)}</code></pre></div>`
+				`<pre><code data-lang="${esc(name.toLowerCase())}">${esc(text)}</code></pre></div>`
 			);
+		},
+		blockquote(this: { parser: { parse(tokens: Tokens.Generic[]): string } }, quote: Tokens.Blockquote) {
+			const m = /^\s*\[!(\w+)\][ \t]*(?:\n|$)/.exec(quote.text);
+			const kind = NOTES[m?.[1].toLowerCase() ?? ''];
+			if (!kind) return `<blockquote>${this.parser.parse(quote.tokens)}</blockquote>`;
+			const body = this.parser.parse(md.lexer(quote.text.slice(m![0].length)));
+			return `<div class="md-note" data-note="${kind}"><p class="md-note-title">${esc(t('note.' + kind))}</p>${body}</div>`;
+		},
+		// A list that goes on after a picture or a block of code keeps counting.
+		list(this: { listitem(item: Tokens.ListItem): string }, list: Tokens.List) {
+			const items = list.items.map((i) => this.listitem(i)).join('');
+			if (!list.ordered) return `<ul>${items}</ul>`;
+			const from = Number(list.start) || 1;
+			return `<ol${from === 1 ? '' : ` start="${from}"`} style="--from: ${from - 1}">${items}</ol>`;
+		},
+		image({ href, text }: Tokens.Image) {
+			return `<img src="${esc(href)}" alt="${esc(text)}" loading="lazy">`;
 		},
 		// A wide table scrolls inside its own box instead of widening the chat.
 		table(this: { parser: { parseInline(tokens: Tokens.Generic[]): string } }, token: Tokens.Table) {
@@ -62,30 +84,26 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 	}
 });
 
-/** The words of a heading, without its marks. */
-function plain(tokens: Tokens.Generic[]): string {
-	return tokens.map((x) => (x.tokens ? plain(x.tokens) : (x.text ?? ''))).join('');
-}
+const REFUSED = ['style', 'form', 'input', 'textarea', 'select', 'iframe', 'video', 'audio'];
 
 /** within: for a text that is part of a site, how its headings are named and
- *  its links to other parts of the site resolved (those open in place). */
-export function markdown(src: string, within?: typeof own): string {
+ *  its links to other parts of the site resolved (those open in place).
+ *  pictures: the text was written by whoever makes the site, so the pictures
+ *  it names are loaded. What a model says in a chat never loads one: asking
+ *  for its address would tell somebody else what was in the conversation. */
+export function markdown(src: string, within?: typeof own, pictures = false): string {
 	own = within;
 	try {
-		return render(src);
+		const html = md.parse(src ?? '', { async: false }) as string;
+		return DOMPurify.sanitize(html, {
+			USE_PROFILES: { html: true },
+			FORBID_TAGS: pictures ? REFUSED : [...REFUSED, 'img'],
+			ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#|\/)/i,
+			ADD_ATTR: ['data-copy-code', 'target']
+		});
 	} finally {
 		own = undefined;
 	}
-}
-
-function render(src: string): string {
-	const html = md.parse(src ?? '', { async: false }) as string;
-	return DOMPurify.sanitize(html, {
-		USE_PROFILES: { html: true },
-		FORBID_TAGS: ['style', 'form', 'input', 'textarea', 'select', 'iframe', 'video', 'audio', 'img'],
-		ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#|\/)/i,
-		ADD_ATTR: ['data-copy-code', 'target']
-	});
 }
 
 /** Svelte action for a container of rendered Markdown: makes the copy

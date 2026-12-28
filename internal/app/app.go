@@ -311,13 +311,25 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, Access: access, UserData: udata, Infra: im, Modules: mods, OAuth: oauth, Events: rec, Backups: backups}, nil
 }
 
-// aboutApp is the name and description of an app anyone may open.
-func (a *App) aboutApp(ctx context.Context, id string) (name, description string) {
+// aboutApp is the title and description of a page of an app anyone may open.
+func (a *App) aboutApp(ctx context.Context, id, path string) (name, description string) {
 	app, err := a.Store.AppByID(ctx, id)
 	if err != nil || app.Access != "public" {
 		return "", ""
 	}
-	return app.Name, app.Description
+	name, description = app.Name, app.Description
+	for _, p := range app.Pages {
+		if p.Path != path {
+			continue
+		}
+		if p.Path != "" && p.Title != app.Name {
+			name = p.Title + " · " + app.Name
+		}
+		if p.Summary != "" {
+			description = p.Summary
+		}
+	}
+	return name, description
 }
 
 // Run starts workers, triggers and the HTTP server until ctx is canceled.

@@ -36,7 +36,7 @@
 	// them faded, so they can still be selected.
 	const visible = (b: AppBlock) => editable || !hiddenOn(b.style, device);
 	// Blocks that normally have no card around them.
-	const bare = ['heading', 'text', 'button', 'image', 'video', 'divider', 'spacer'];
+	const bare = ['heading', 'text', 'pages', 'button', 'image', 'video', 'divider', 'spacer'];
 	const attrs = (b: AppBlock) => ({
 		'data-plain': b.style?.frame === 'plain' || (boxed(b.style) && b.style?.frame !== 'card') ? '' : undefined,
 		'data-card': b.style?.frame === 'card' && bare.includes(b.type) && !boxed(b.style) ? '' : undefined,
@@ -51,7 +51,7 @@
 	// Blocks of words take the room their content needs: the rows under them
 	// stretch, so a long text is never cut or scrolled inside its box. The
 	// others keep the box that was drawn (a chart or a table fills it).
-	const grows = (b: AppBlock) => b.type === 'text' || b.type === 'heading' || (b.type === 'card' && !b.props?.image);
+	const grows = (b: AppBlock) => ['text', 'heading', 'pages'].includes(b.type) || (b.type === 'card' && !b.props?.image);
 	let grid = $state<HTMLElement>();
 	let drag = $state<{ id: string; mode: 'move' | 'resize'; sx: number; sy: number; orig: AppBlock; now: AppBlock } | null>(null);
 

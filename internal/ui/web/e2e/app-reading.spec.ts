@@ -1,0 +1,222 @@
+import { test, expect, workspace, noSidewaysScroll, theme } from './fixtures';
+import type { Page } from '@playwright/test';
+
+const H = { 'X-Requested-With': 'capivaraflow' };
+const text = (t: string, y = 0) => ({ type: 'text', x: 0, y, w: 12, h: 1, props: { text: t } });
+const filler = (n: number) => Array.from({ length: n }, (_, i) => `Something worth saying, number ${i + 1}, in a line long enough to wrap on a phone.`).join('\n\n');
+
+const OPENING = `# Opening the shop
+
+What to do before the first customer.
+
+## Turn on the machine
+
+1. Press the button and wait ten minutes:
+
+   \`\`\`yaml
+   machine: on   # it warms up
+   \`\`\`
+
+![The machine, with its button lit](/icon-512.png)
+
+2. Taste the first cup.
+
+> [!TIP]
+> Clean the filter first.
+
+${filler(12)}
+
+### If it does not start
+
+Check the plug, then see [who delivers](/apps/SLUG/beans#suppliers).
+
+## Count the till
+
+${filler(6)}`;
+
+const BEANS = `Who sells to us.
+
+${filler(12)}
+
+## Suppliers
+
+| Name | Day |
+|---|---|
+| Açaí Farm | Monday |
+
+${filler(12)}`;
+
+/** A handbook with a home page, two groups and three pages. */
+async function handbook(page: Page) {
+	const ws = await workspace(page);
+	const slug = `handbook-${Date.now()}`;
+	const r = await page.request.post(`/api/v1/workspaces/${ws}/apps`, {
+		headers: H,
+		data: {
+			name: 'Harbor handbook',
+			slug,
+			theme: { layout: 'docs' },
+			pages: [
+				{
+					title: 'Home',
+					path: '',
+					blocks: [
+						{ type: 'heading', x: 0, y: 0, w: 12, h: 1, props: { text: 'How the shop works', subtitle: 'For who opens, sells and closes.' } },
+						{ type: 'pages', x: 0, y: 1, w: 12, h: 1, props: { groups: [{ name: 'Every day', text: 'From the door to the till.' }, { name: 'Purchases' }] } }
+					]
+				},
+				{ title: 'Opening the shop', path: 'opening', group: 'Every day', summary: 'Before the first customer.', blocks: [text(OPENING.replace('SLUG', slug))] },
+				{ title: 'Buying beans', path: 'beans', group: 'Purchases', summary: 'Who sells and when they deliver.', blocks: [text(BEANS)] },
+				{ title: 'Closing', path: 'closing', group: 'Every day', summary: 'After the last one.', blocks: [text('Lock the door.')] }
+			]
+		}
+	});
+	expect(r.ok(), await r.text()).toBeTruthy();
+	const { id } = await r.json();
+	return { id, remove: () => page.request.delete(`/api/v1/workspaces/${ws}/apps/${slug}`, { headers: H }) };
+}
+
+const search = (page: Page) => page.getByRole('dialog', { name: 'Search the pages' });
+
+for (const mode of ['light', 'dark'] as const) {
+	test(`a site to read is found by its index, its menu and its search (${mode})`, async ({ page, isMobile }) => {
+		await theme(page, mode);
+		const { id, remove } = await handbook(page);
+		try {
+			await page.goto(`/apps/${id}`);
+			await expect(page.getByRole('heading', { level: 1, name: 'How the shop works' })).toBeVisible();
+			await noSidewaysScroll(page);
+			const shot = (name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/reading-${isMobile ? 'phone' : 'desktop'}-${mode}-${name}.png` }) : null);
+			await shot('home');
+
+			// The index: the groups in the order the block gives, each page with its summary.
+			const daily = page.getByRole('region', { name: 'Every day' });
+			await expect(daily.getByText('From the door to the till.')).toBeVisible();
+			await expect(daily.getByRole('link')).toHaveText([/Opening the shop\s*Before the first customer/, /Closing/]);
+			await daily.getByRole('link', { name: /Closing/ }).click();
+			await expect(page).toHaveURL(new RegExp(`/apps/${id}/closing$`));
+			await expect(page.getByRole('heading', { level: 1, name: 'Closing' })).toBeVisible();
+
+			// The menu: at the side, or in a window on a phone.
+			if (isMobile) {
+				await page.getByRole('banner').getByRole('button', { name: 'Pages', exact: true }).click();
+				await expect(search(page).getByRole('option', { name: 'Closing' }).or(search(page).getByRole('link', { name: 'Closing' })).first()).toHaveAttribute('aria-current', 'page');
+				await shot('menu');
+				await search(page).getByText('Opening the shop').click();
+			} else {
+				const menu = page.getByRole('navigation', { name: 'Pages' });
+				await expect(menu.getByRole('link', { name: 'Closing' })).toHaveAttribute('aria-current', 'page');
+				await menu.getByRole('link', { name: 'Opening the shop' }).click();
+			}
+			await expect(page).toHaveURL(new RegExp(`/apps/${id}/opening$`));
+			// The title is there once, though the text repeats it.
+			await expect(page.getByRole('heading', { name: 'Opening the shop' })).toHaveCount(1);
+			await noSidewaysScroll(page);
+			await shot('page');
+
+			// The search: a word without its accent leads to the heading that has it.
+			if (isMobile) await page.getByRole('banner').getByRole('button', { name: 'Search the pages' }).click();
+			else await page.keyboard.press('Control+k');
+			await page.getByPlaceholder('Search the pages').fill('acai');
+			await expect(search(page).getByText('Açaí', { exact: true })).toBeVisible();
+			await shot('search');
+			await page.keyboard.press('Enter');
+			await expect(page).toHaveURL(/\/beans#h-suppliers$/);
+			await expect(search(page)).toBeHidden();
+			await expect(page.getByRole('heading', { name: 'Suppliers' })).toBeInViewport();
+			if (isMobile) await page.getByRole('banner').getByRole('button', { name: 'Search the pages' }).click();
+			else await page.keyboard.press('/');
+			await page.getByPlaceholder('Search the pages').fill('zebra');
+			await expect(search(page).getByText('No page has these words.', { exact: false })).toBeVisible();
+			await search(page).getByRole('button', { name: 'Close' }).click();
+			await expect(search(page)).toBeHidden();
+		} finally {
+			await remove();
+		}
+	});
+}
+
+test('a page to read shows its headings, code, notes and pictures', async ({ page, isMobile }) => {
+	const { id, remove } = await handbook(page);
+	try {
+		await page.goto(`/apps/${id}/opening`);
+		// On this page: at the side, or folded under the title.
+		if (isMobile) await page.getByRole('button', { name: 'On this page' }).click();
+		const parts = page.getByRole('navigation', { name: 'On this page' });
+		await expect(parts.getByRole('link')).toHaveText(['Turn on the machine', 'If it does not start', 'Count the till']);
+		await parts.getByRole('link', { name: 'If it does not start' }).click();
+		const heading = page.getByRole('heading', { name: 'If it does not start' });
+		await expect(heading).toBeInViewport();
+		// Under the bar at the top, not behind it.
+		expect((await heading.boundingBox())!.y).toBeGreaterThan((await page.getByRole('banner').boundingBox())!.height);
+		if (!isMobile) await expect(parts.getByRole('link', { name: 'If it does not start' })).toHaveAttribute('aria-current', 'location');
+
+		// Written with the address of the app itself, a link stays in the site.
+		await page.getByRole('link', { name: 'who delivers' }).click();
+		await expect(page).toHaveURL(new RegExp(`/apps/${id}/beans#h-suppliers$`));
+		await expect(page.getByRole('heading', { name: 'Suppliers' })).toBeInViewport();
+
+		await page.goto(`/apps/${id}/opening`);
+		await expect(page.locator('.hljs-attr')).toHaveText('machine:');
+		await expect(page.locator('.md-note')).toContainText('Clean the filter first.');
+		await expect(page.locator('.md-note')).toContainText('Tip');
+		// The steps go on counting after the picture.
+		await expect(page.locator('.prose-app ol').nth(1)).toHaveAttribute('start', '2');
+		const picture = page.getByRole('button', { name: 'Enlarge the picture: The machine, with its button lit' });
+		await picture.focus();
+		await page.keyboard.press('Enter');
+		const large = page.getByRole('dialog', { name: 'The machine, with its button lit' });
+		await expect(large.getByRole('img')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(large).toBeHidden();
+		await picture.click();
+		await expect(large).toBeVisible();
+		await page.keyboard.press('Escape');
+
+		// The next page follows the menu, and the last one has none.
+		const beside = page.getByRole('navigation', { name: 'Previous and next page' });
+		await expect(beside.getByRole('link')).toHaveText([/Next\s*Closing/]);
+		await beside.getByRole('link', { name: /Closing/ }).click();
+		await expect(beside.getByRole('link')).toHaveText([/Previous\s*Opening the shop/, /Next\s*Buying beans/]);
+	} finally {
+		await remove();
+	}
+});
+
+test('a site to read changes its colours and helps who arrives at an old address', async ({ page }) => {
+	const { id, remove } = await handbook(page);
+	try {
+		await page.goto(`/apps/${id}/moved`);
+		await expect(page.getByText('Page not found')).toBeVisible();
+		await page.getByRole('main').getByRole('button', { name: 'Search the pages' }).click();
+		await expect(search(page)).toBeVisible();
+		await page.keyboard.press('Escape');
+		await page.goto(`/apps/${id}/closing`);
+		const toggle = page.getByRole('button', { name: /^(Light|Dark) mode$/ });
+		await expect(toggle).toBeVisible();
+		const offered = await toggle.getAttribute('aria-label');
+		await toggle.click();
+		await expect(toggle).not.toHaveAccessibleName(offered!);
+		await expect(page.locator('html')).toHaveClass(offered === 'Dark mode' ? /dark/ : /light/);
+	} finally {
+		await remove();
+	}
+});
+
+test('the editor makes an app a site to read', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'the panels of the editor are tested on a desktop; a phone opens the same ones');
+	const ws = await workspace(page);
+	const r = await page.request.post(`/api/v1/workspaces/${ws}/apps`, {
+		headers: H,
+		data: { name: `Manual ${Date.now()}`, pages: [{ title: 'Home', path: '', blocks: [{ type: 'pages', x: 0, y: 0, w: 12, h: 2 }] }, { title: 'Prices', path: 'prices', blocks: [text('What each thing costs.')] }] }
+	});
+	const { id, slug } = await r.json();
+	try {
+		await page.goto(`/apps/${id}/edit`);
+		// The index of pages is drawn as visitors see it.
+		await expect(page.locator('.app-root').getByRole('link', { name: 'Prices' })).toBeVisible();
+		await page.goto(`/apps/${id}/edit?page=prices`);
+	} finally {
+		await page.request.delete(`/api/v1/workspaces/${ws}/apps/${slug}`, { headers: H });
+	}
+});

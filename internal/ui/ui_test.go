@@ -79,16 +79,24 @@ func TestServeAppSaysWhatItIs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.About = func(_ context.Context, id string) (string, string) {
+	asked := ""
+	s.About = func(_ context.Context, id, path string) (string, string) {
+		asked = path
 		if id != "open" {
 			return "", ""
 		}
 		return "Shop <1>", `The "best" $1`
 	}
-	page := func(id string) string {
+	at := func(id, base, address string) string {
 		w := httptest.NewRecorder()
-		s.ServeApp(w, httptest.NewRequest("GET", "/", nil), id, "/")
+		s.ServeApp(w, httptest.NewRequest("GET", address, nil), id, base)
 		return w.Body.String()
+	}
+	page := func(id string) string { return at(id, "/", "/") }
+	for address, base := range map[string]string{"/prices": "/", "/shop/prices/": "/shop"} {
+		if at("open", base, address); asked != "prices" {
+			t.Errorf("%s under %s is the page %q", address, base, asked)
+		}
 	}
 	got := page("open")
 	for _, want := range []string{"<title>Shop &lt;1&gt;</title>", `name="description" content="The &#34;best&#34; $1"`, `og:title`} {

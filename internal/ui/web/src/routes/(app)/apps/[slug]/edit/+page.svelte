@@ -56,6 +56,7 @@
 	import AppLinks from '#lib/apps/AppLinks.svelte';
 	import { Link2 } from '@lucide/svelte';
 	import { BLOCKS, BLOCK_GROUPS, blockKind } from '#lib/apps/blocks.js';
+	import { provideSite } from '#lib/apps/links.js';
 	import { TEMPLATES, fromTemplate, type SectionTemplate } from '#lib/apps/templates.js';
 	import { History } from '#lib/apps/history.svelte.js';
 	import { clip, copyBlock } from '#lib/apps/clipboard.svelte.js';
@@ -124,6 +125,8 @@
 	});
 
 	const current = $derived(app?.pages.find((p) => p.id === pageId) ?? app?.pages[0]);
+	// The index of pages is drawn here too; its links lead nowhere while editing.
+	provideSite(() => (app ? { pages: app.pages, address: () => '#' } : undefined));
 	const section = $derived(current?.sections.find((s) => s.id === sectionId));
 	const block = $derived(current?.sections.flatMap((s) => s.blocks).find((b) => b.id === selected));
 	const editable = $derived(can('edit'));

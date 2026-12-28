@@ -46,6 +46,9 @@ func TestAppNormalizeRejects(t *testing.T) {
 		"unknown shadow":             {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "text", Style: AppStyle{Shadow: "huge"}}}}}},
 		"filter without column":      {Name: "x", Pages: []AppPage{{Filters: []AppFilter{{Kind: "select"}}}}},
 		"odd refresh":                {Name: "x", Pages: []AppPage{{Refresh: 7}}},
+		"unknown layout":             {Name: "x", Theme: AppTheme{Layout: "magazine"}},
+		"a group that is a text":     {Name: "x", Pages: []AppPage{{Group: strings.Repeat("a", 61)}}},
+		"a summary that is a page":   {Name: "x", Pages: []AppPage{{Summary: strings.Repeat("a", 301)}}},
 	} {
 		if err := a.Normalize(); err == nil {
 			t.Errorf("%s: expected an error", name)
@@ -103,6 +106,46 @@ func TestAppSectionsAndFilters(t *testing.T) {
 	b, page, ok := a.Block(p.Sections[1].Blocks[1].ID)
 	if !ok || b.Type != "card" || len(page.Filters) != 2 {
 		t.Fatalf("block lookup: %+v %v", b, ok)
+	}
+}
+
+// A site to read: the pages say their group and what they are about.
+func TestAppOfPagesToRead(t *testing.T) {
+	a := App{Name: "Handbook", Theme: AppTheme{Layout: AppLayoutDocs}, Pages: []AppPage{{Title: "Home", Blocks: []AppBlock{{Type: "pages"}}},
+		{Title: "Opening", Path: "opening", Group: " Every day ", Summary: "From the door\n to the  first coffee."}}}
+	if err := a.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	if p := a.Pages[1]; p.Group != "Every day" || p.Summary != "From the door to the first coffee." {
+		t.Errorf("group and summary: %q %q", p.Group, p.Summary)
+	}
+}
+
+// A link to a page of the same app is kept as the app reads it at any address;
+// the address of the app itself would lead nowhere on a domain of its own.
+func TestAppLinksToItself(t *testing.T) {
+	a := App{ID: "01a2b7bd-7c57-7175-8f47-15b07faf9a3a", Name: "Handbook", Slug: "handbook", Pages: []AppPage{{Title: "Home", Blocks: []AppBlock{
+		{Type: "card", Props: map[string]any{"title": "/apps/handbook", "link": "/apps/handbook/opening#the-till"}},
+		{Type: "button", Props: map[string]any{"link": "/apps/01a2b7bd-7c57-7175-8f47-15b07faf9a3a"}},
+		{Type: "button", Props: map[string]any{"link": "/apps/handbook/edit"}},
+		{Type: "button", Props: map[string]any{"link": "/apps/handbook-2/opening"}},
+		{Type: "text", Props: map[string]any{"text": "See [one](/apps/handbook/opening), [home](/apps/handbook), [here](/apps/handbook#x), [edit](/apps/handbook/edit), [other](/apps/handbook-2/a); its address is /apps/handbook/opening."}},
+	}}}}
+	if err := a.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	bs := a.Pages[0].AllBlocks()
+	for i, want := range []string{"/opening#the-till", "/", "/apps/handbook/edit", "/apps/handbook-2/opening"} {
+		if got := bs[i].Props["link"]; got != want {
+			t.Errorf("link %d = %q, want %q", i, got, want)
+		}
+	}
+	if got := bs[0].Props["title"]; got != "/apps/handbook" {
+		t.Errorf("the words of a card changed: %q", got)
+	}
+	want := "See [one](/opening), [home](/), [here](/#x), [edit](/apps/handbook/edit), [other](/apps/handbook-2/a); its address is /apps/handbook/opening."
+	if got := bs[4].Props["text"]; got != want {
+		t.Errorf("text:\n%s\nwant\n%s", got, want)
 	}
 }
 

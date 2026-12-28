@@ -5,6 +5,7 @@ import {
 	Table2,
 	ChartLine,
 	List,
+	ListTree,
 	ClipboardList,
 	MousePointerClick,
 	Image,
@@ -126,6 +127,27 @@ export const BLOCKS: BlockKind[] = [
 				type: 'string',
 				multiline: true,
 				description: 'block.text.help'
+			}
+		]
+	},
+	{
+		type: 'pages',
+		label: 'Index of pages',
+		description: 'block.pages',
+		icon: ListTree,
+		group: 'basic',
+		size: { w: 12, h: 4 },
+		props: {},
+		settings: [
+			{
+				name: 'groups',
+				label: 'Groups',
+				type: 'collection',
+				description: 'block.pages.groups',
+				fields: [
+					{ name: 'name', label: 'Group', type: 'string' },
+					{ name: 'text', label: 'Text', type: 'string' }
+				]
 			}
 		]
 	},

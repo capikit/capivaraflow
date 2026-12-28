@@ -6,7 +6,7 @@
 	import { timezone } from '#lib/data/days.js';
 	import AppGrid from './AppGrid.svelte';
 	import FilterBar from './FilterBar.svelte';
-	import { deviceOf, hiddenOn, sectionStyle, widthClass } from './style.js';
+	import { boxed, deviceOf, hiddenOn, sectionStyle, widthClass } from './style.js';
 	import './apps.css';
 
 	// One page of an app: its filters, then its sections one under the other,
@@ -20,6 +20,7 @@
 		section = $bindable(''),
 		version = 0,
 		device = 'auto',
+		flush = false,
 		onchange,
 		onadd
 	}: {
@@ -33,6 +34,9 @@
 		version?: number;
 		/** The screen to draw for; auto follows the width the page has. */
 		device?: AppDevice | 'auto';
+		/** Something around the page already gives it its width and margins:
+		 *  only a section with a background or a border keeps its own. */
+		flush?: boolean;
 		onchange?: (sections: AppSection[]) => void;
 		/** Asked to add a block to a section (the editor's empty sections). */
 		onadd?: (sectionId: string) => void;
@@ -56,7 +60,13 @@
 		onchange?.(page.sections.map((s) => (s.id === sec.id ? { ...s, blocks } : s)));
 	}
 	const shown = $derived(page.sections.filter((s) => editable || (!hiddenOn(s.style, screen) && s.blocks.length)));
-	const pad = $derived(screen === 'phone' ? 'px-4' : 'px-6');
+	const pad = $derived(flush ? '' : screen === 'phone' ? 'px-4' : 'px-6');
+	/** The room a section keeps around its blocks. */
+	function room(sec: AppSection) {
+		const own = sec.style?.padding !== undefined && sec.style?.padding !== null;
+		if (flush && boxed(sec.style)) return cn('px-4 sm:px-6', !own && 'py-5');
+		return cn(pad, !own && (flush ? 'pb-5' : 'py-5'));
+	}
 </script>
 
 <div bind:clientWidth={width}>
@@ -86,7 +96,7 @@
 					}
 				: undefined}
 		>
-			<div class={cn('mx-auto w-full', widthClass(sec.style), pad, sec.style?.padding === undefined || sec.style?.padding === null ? 'py-5' : '')}>
+			<div class={cn('mx-auto w-full', flush ? 'max-w-none' : widthClass(sec.style), room(sec))}>
 				{#if editable && !sec.blocks.length}
 					<button
 						class="flex h-24 w-full items-center justify-center gap-2 rounded-[var(--radius-panel)] border border-dashed text-sm text-muted-foreground hover:bg-ring/8 hover:text-foreground"

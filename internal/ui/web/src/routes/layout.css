@@ -703,7 +703,8 @@
 .prose-agent blockquote {
 	margin: 0.4em 0 0.7em; padding: 0.1em 0 0.1em 0.8em; border-left: 3px solid var(--border); color: var(--muted-foreground);
 }
-.prose-agent code { font-family: var(--font-mono); font-size: 0.86em; background: var(--muted); padding: 0.12em 0.35em; border-radius: 4px; }
+/* Code is for typing too: -- must not be drawn as one long dash. */
+.prose-agent code { font-variant-ligatures: none; font-family: var(--font-mono); font-size: 0.86em; background: var(--muted); padding: 0.12em 0.35em; border-radius: 4px; }
 .prose-agent .md-code { margin: 0.5em 0 0.8em; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--muted); }
 .prose-agent .md-code-head {
 	display: flex; align-items: center; justify-content: space-between; gap: 0.5em;

@@ -2,6 +2,7 @@
 	import { Plus, Trash2 } from '@lucide/svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -29,6 +30,16 @@
 	<Field.Field>
 		<Field.FieldLabel for="pg-title">{t('Page title')}</Field.FieldLabel>
 		<Input id="pg-title" class="h-8" value={page.title} onchange={(e) => e.currentTarget.value.trim() && onchange({ title: e.currentTarget.value.trim() })} />
+	</Field.Field>
+	<Field.Field>
+		<Field.FieldLabel for="pg-group">{t('Group in the menu')}</Field.FieldLabel>
+		<Input id="pg-group" class="h-8" maxlength={60} value={page.group ?? ''} onchange={(e) => onchange({ group: e.currentTarget.value.trim() })} />
+		<Field.FieldDescription>{t('page.group.help')}</Field.FieldDescription>
+	</Field.Field>
+	<Field.Field>
+		<Field.FieldLabel for="pg-summary">{t('What the page is about')}</Field.FieldLabel>
+		<Textarea id="pg-summary" rows={2} maxlength={300} value={page.summary ?? ''} onchange={(e) => onchange({ summary: e.currentTarget.value.trim() })} />
+		<Field.FieldDescription>{t('page.summary.help')}</Field.FieldDescription>
 	</Field.Field>
 	<Field.Field>
 		<Field.FieldLabel for="pg-refresh">{t('Read the data again')}</Field.FieldLabel>

@@ -30,6 +30,8 @@
 	import { Download } from '@lucide/svelte';
 	import { cn } from '#lib/utils.js';
 	import { anchorOf, useLinks } from './links.js';
+	import { enrich } from './enrich.js';
+	import SiteIndex from './SiteIndex.svelte';
 	import { choicesOf } from './choices.js';
 
 	// Draws one block of an app page. Blocks bound to a table ask the server
@@ -220,13 +222,15 @@
 		{#if p.subtitle}<p class="text-muted-foreground">{p.subtitle}</p>{/if}
 	</div>
 {:else if block.type === 'text'}
-	<div class="prose-app prose-agent text-pretty" use:mdActions>{@html markdown(p.text ?? '', within)}</div>
+	<div class="prose-app prose-agent text-pretty" use:mdActions use:enrich={p.text}>{@html markdown(p.text ?? '', within, true)}</div>
+{:else if block.type === 'pages'}
+	<SiteIndex groups={p.groups} />
 {:else if block.type === 'divider'}
 	<div class="app-row flex h-full items-center"><Separator /></div>
 {:else if block.type === 'spacer'}
 	<div class="h-full" aria-hidden="true"></div>
 {:else if block.type === 'card'}
-	<Card.Root class="gap-3 {p.image ? 'h-full overflow-hidden pt-0' : 'h-full'}">
+	<Card.Root class="relative gap-3 {p.image ? 'h-full overflow-hidden pt-0' : 'h-full'}">
 		{#if p.image}
 			<img src={safeHref(p.image)} alt="" class="max-h-[55%] min-h-0 w-full flex-1 object-cover" loading="lazy" />
 		{/if}
@@ -236,10 +240,10 @@
 		</Card.Header>
 		{#if p.text || p.link}
 			<Card.Content class="flex flex-col gap-3">
-				{#if p.text}<div class="prose-app prose-agent text-pretty text-muted-foreground" use:mdActions>{@html markdown(p.text, within)}</div>{/if}
+				{#if p.text}<div class="prose-app prose-agent text-pretty text-muted-foreground" use:mdActions use:enrich={p.text}>{@html markdown(p.text, within, true)}</div>{/if}
 				{#if p.link}
 					<div class="app-row flex">
-						<a href={linkTo(p.link)} class="text-sm font-medium text-primary underline-offset-4 hover:underline">{p.linkLabel || t('Open')}</a>
+						<a href={linkTo(p.link)} class="card-link text-sm font-medium text-primary underline-offset-4 hover:underline" aria-label={p.linkLabel ? undefined : t('Open') + ': ' + (p.title ?? '')}>{p.linkLabel || t('Open')}</a>
 					</div>
 				{/if}
 			</Card.Content>
