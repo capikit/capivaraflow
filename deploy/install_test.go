@@ -113,3 +113,27 @@ func TestInstallerChecksWhoSigned(t *testing.T) {
 		})
 	}
 }
+
+// On a system that keeps a list of the programs that may run containers, an
+// installation for one person says how to put capi on it.
+func TestInstallerSaysHowToAllowContainers(t *testing.T) {
+	if runtime.GOOS != "linux" || os.Getuid() == 0 {
+		t.Skip("installs in a home folder, on Linux")
+	}
+	dir := t.TempDir()
+	files := map[string]string{"capi-new": "#!/bin/sh\necho v1.2.3\n", "listed": "1\n", "open": "0\n"}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for list, want := range map[string]bool{"listed": true, "open": false, "none": false} {
+		home := t.TempDir()
+		cmd := exec.Command("sh", "install.sh", "--binary", filepath.Join(dir, "capi-new"))
+		cmd.Env = append(os.Environ(), "HOME="+home, "CAPIVARAFLOW_USERNS="+filepath.Join(dir, list))
+		out, err := cmd.CombinedOutput()
+		if said := strings.Contains(string(out), "sudo "+home+"/.capivaraflow/bin/capi local allow-containers"); err != nil || said != want {
+			t.Errorf("%s: said %v, %v\n%s", list, said, err, out)
+		}
+	}
+}

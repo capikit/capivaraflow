@@ -29,7 +29,13 @@ The first line installs the command `capi` for you only. The second makes the ma
 
 When it says `capivaraflow is running`, open `http://127.0.0.1:7731` in your browser and [create your account](#create-your-account). Press Ctrl+C in the terminal to stop it. To go on another day, run the last line again: what you made is in `~/.capivaraflow/data`.
 
-On recent versions of Ubuntu, this trial may not run programs: **Infrastructure** says **Containers are unavailable on this server**. The installation on a server, below, sets up what they need.
+Recent versions of Ubuntu let only the programs on a list run containers. The installer then prints one more line, which puts capi on that list. Type it before the last one:
+
+```bash
+sudo ~/.capivaraflow/bin/capi local allow-containers
+```
+
+Without it the trial works, but **Infrastructure** says **Containers are unavailable on this server**. An installation on a server, below, does this by itself.
 
 ## Install it on a server
 

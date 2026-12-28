@@ -324,7 +324,7 @@ func credsWork(ctx context.Context) bool {
 // appArmor: Ubuntu 23.10+ blocks unprivileged user namespaces unless a
 // profile allows them; the built-in container engine needs them.
 func (in *Installer) appArmor(ctx context.Context) {
-	if !exists("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") {
+	if !exists(restricted) {
 		return
 	}
 	if _, err := exec.LookPath("apparmor_parser"); err != nil {

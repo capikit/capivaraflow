@@ -181,7 +181,38 @@ ends that wait.`,
 	logs.Flags().BoolVarP(&follow, "follow", "f", false, "keep printing new lines")
 	logs.Flags().IntVarP(&lines, "lines", "n", 50, "how many recent lines")
 
-	root.AddCommand(install, uninstall,
+	var take bool
+	allow := &cobra.Command{
+		Use:   "allow-containers",
+		Short: "Let this capi run containers where the system keeps a list of who may (Ubuntu 23.10 and later)",
+		Long: `Ubuntu 23.10 and later let only the programs on a list run containers as a
+normal user. "sudo capi local install" puts the server on it. This does the same for
+a capi that you installed only for yourself, to try capivaraflow on your computer with
+"capi local run": it writes an AppArmor profile that names this program, and loads
+it. Nothing changes for other programs.`,
+		Example: `  sudo ~/.capivaraflow/bin/capi local allow-containers
+  sudo ~/.capivaraflow/bin/capi local allow-containers --remove`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			self, err := os.Executable()
+			if err != nil {
+				return err
+			}
+			if self, err = filepath.EvalSymlinks(self); err != nil {
+				return err
+			}
+			if os.Geteuid() != 0 {
+				return fmt.Errorf("this changes the system, so it needs root: sudo %s local allow-containers", self)
+			}
+			if take {
+				return l.DenyContainers(cmd.Context(), self, cmd.OutOrStdout())
+			}
+			return l.AllowContainers(cmd.Context(), self, cmd.OutOrStdout())
+		},
+	}
+	allow.Flags().BoolVar(&take, "remove", false, "take it off the list again")
+
+	root.AddCommand(install, uninstall, allow,
 		simple("start", "Start capivaraflow", func(ctx context.Context) error { return l.Start(ctx, os.Stdout) }),
 		simple("stop", "Stop capivaraflow (its containers keep running and are adopted again)", systemctl("stop")),
 		restart,

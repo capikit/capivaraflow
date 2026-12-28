@@ -15,7 +15,7 @@ controls servers. **Every command says what it acts on**:
 | Work (the sections of the panel) | `workflow` (with `execution` and `assistant`), `table`, `app` (with `links` and `media`), `infra` (one group per kind, plus `status`, `events`, `top`, `orphans`, `containers`), `room` | the current context's server, with its API key |
 | Your keys, the workspace and the server | `key`: your API keys; `workspace`: what belongs to one workspace (`connection`, `provider`, `member`, `project`, `folder`, `quota`, `audit`), `admin`: the whole server (`update`, `user`, `invite`, `backup`, `https`, `module`, `manifest`) | the current context's server |
 | Files and reference | `apply`, `diff`, `export`, `explain`, `api`; `module` (`new`, `check`): write a module | the current context's server; `module` only files of this machine |
-| This machine | `local`: `update`, the service (`install`, `uninstall`, `start`, `stop`, `restart`, `enable`, `disable`, `status`, `logs`), `run` (in the foreground), `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `recover`, `restore` | this machine: its config file and database |
+| This machine | `local`: `update`, the service (`install`, `uninstall`, `start`, `stop`, `restart`, `enable`, `disable`, `status`, `logs`), `run` (in the foreground), `allow-containers`, `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `recover`, `restore` | this machine: its config file and database |
 
 `capi version` prints this capi's version and the server's.
 
@@ -235,6 +235,7 @@ or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
 | `capi local update [VERSION]`, `capi local update list [--all]` | this machine's capi, or its server when it runs one (above) |
 | `sudo capi local install` | turns this machine into a server: a systemd service under `/opt/capivaraflow` (what `deploy/install.sh --server` runs); run it again after replacing the binary. `--address` and `--port` (first install), `--public-ports`, `--docker`, `--no-start` |
 | `sudo capi local uninstall` | removes the service and the binary and keeps the data; `--purge` deletes everything (`--yes`) |
+| `sudo ~/.capivaraflow/bin/capi local allow-containers` | for a capi installed for one person, to try `capi local run`: puts it on the list of the programs that Ubuntu 23.10 and later let run containers (an AppArmor profile for this program alone); `--remove` takes it off. A server does not need it |
 | `sudo capi local start\|stop\|restart`, `capi local enable\|disable` | the service. `restart` (and `start`) applies what changed in `config.yaml` and `capivaraflow.env`, addresses and ports included, and refuses a file the server would not start with; `restart --now` does not wait for running work, also when a restart is already waiting |
 | `capi local status`, `capi local logs` | the service and whether the API answers; its log (`-f`, `-n N`) |
 | `capi local run` | the server in the foreground, without a service (`--port`, `--address`, `--data-dir`, `--master-key-file`, `--http-addr`, `--https-addr`, `--workers`, `--container-engine`) |

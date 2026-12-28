@@ -396,7 +396,10 @@ checkout it uses the build next to it (`dist/capi`). It is POSIX `sh`, and runs 
   free range from 100000. Containers then have users 0..65535 (`USER postgres`, apt's
   `_apt` work); without them they still run, with root as their only user.
 - On Ubuntu 23.10+ (`kernel.apparmor_restrict_unprivileged_userns`) it installs an
-  AppArmor profile that allows user namespaces for the binary.
+  AppArmor profile that allows user namespaces for the binary. A binary installed for one
+  person (`~/.capivaraflow/bin`, `capi local run`) needs one of its own, which only root can
+  write: `install.sh` and the server's log say so and give the command
+  (`capi local allow-containers`, `internal/service/apparmor.go`).
 - The service runs `/opt/capivaraflow/bin/capi local run --config /opt/capivaraflow/config.yaml`.
   To change a setting, edit `config.yaml` (or put secrets in `capivaraflow.env`), check it
   with `sudo capi local config validate` and `sudo capi local restart`, which refuses a

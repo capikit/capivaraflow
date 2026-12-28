@@ -112,7 +112,7 @@ WantedBy=multi-user.target
 // The service user cannot replace its own binary: the app writes the approved
 // version to UpdateRequest, and this root unit installs it.
 var updateUnitTmpl = template.Must(template.New("update").Parse(`[Unit]
-Description=Install an capi local recover approved in the app
+Description=Install the capivaraflow update approved in the app
 After=network-online.target
 Wants=network-online.target
 
@@ -132,6 +132,18 @@ include <tunables/global>
 profile capivaraflow {{.Bin}} flags=(unconfined) {
   userns,
   include if exists <local/capivaraflow>
+}
+`))
+
+// tryOutTmpl is the profile of a program somebody installed for themselves
+// ("capi local run"): AllowContainers.
+var tryOutTmpl = template.Must(template.New("tryout").Parse(`# Lets capivaraflow's built-in container engine create user namespaces.
+# Written by "capi local allow-containers"; "--remove" takes it out.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile "{{.Name}}" "{{.Bin}}" flags=(unconfined) {
+  userns,
 }
 `))
 

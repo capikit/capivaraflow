@@ -22,8 +22,9 @@ func TestUnitFile(t *testing.T) {
 	if !HasPublicPorts(p) || !strings.Contains(string(p), "LoadCredential=master_key:"+KeyPlain) {
 		t.Error("plain key or public ports missing")
 	}
-	if !strings.Contains(string(Default.UpdateUnitFile()), "--request /opt/capivaraflow/data/update/request") {
-		t.Error("update unit")
+	if up := string(Default.UpdateUnitFile()); !strings.Contains(up, "--request /opt/capivaraflow/data/update/request") ||
+		!strings.Contains(up, "Description=Install the capivaraflow update approved in the app\n") {
+		t.Errorf("update unit:\n%s", up)
 	}
 }
 
