@@ -17,6 +17,7 @@ import (
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/nodes/core"
 	"capivaraflow/internal/store"
+	"capivaraflow/internal/wallcron"
 )
 
 // Store is what the scheduler reads.
@@ -78,7 +79,7 @@ type Scheduler struct {
 	sub   Submitter
 	log   *slog.Logger
 	mu    sync.RWMutex
-	cron  *cron.Cron
+	cron  *wallcron.Cron
 	hooks map[string]Webhook    // path -> route
 	mods  map[string]ModuleHook // "<workflow id>" and "<workflow id>/<node id>" -> module trigger
 	forms map[string]Form       // path -> hosted form
@@ -148,7 +149,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	c := cron.New()
+	c := wallcron.New()
 	hooks := map[string]Webhook{}
 	forms := map[string]Form{}
 	mods := map[string]ModuleHook{}

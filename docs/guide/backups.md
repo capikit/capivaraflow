@@ -36,7 +36,7 @@ A backup is only useful together with the [master key](install.md#keep-a-copy-of
 
 ## When they are made and how many are kept
 
-A new server makes one every day at 03:00, by its own clock, and keeps the newest 7. It also makes one before each update. They are in `/opt/capivaraflow/data/backups`.
+A new server makes one every day at 03:00, by its own clock, and keeps the newest 7. A computer that was asleep at that time makes it when it wakes up. It also makes one before each update. They are in `/opt/capivaraflow/data/backups`.
 
 To change this, open **Settings** → **Server** → **Backups**, choose **How often** and **Time (server clock)**, and fill in how long to keep them:
 

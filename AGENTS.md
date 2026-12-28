@@ -266,6 +266,7 @@ internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, N
 internal/crypto         envelope-encryption vault
 internal/auth           password hashing, session and API-key tokens
 internal/scheduler      trigger activation: cron, webhooks, hosted forms, polling of feeds, mailboxes and module triggers that ask for news (poll.go), longer waits for a schedule that keeps failing (failing.go)
+internal/wallcron       the cron runner of everything on a schedule (workflows, jobs, backups): by the clock on the wall, also on a machine that slept; use it instead of cron.New
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
 internal/api            REST /api/v1, SSE, webhooks (hook_handlers.go: module triggers' /hooks/m/), /mcp for external agents (mcp_handlers.go) and its browser sign-in (mcp_oauth.go: OAuth 2.1 metadata, registration, consent, tokens that are API keys), /api/mcp/agent for the assistant
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)

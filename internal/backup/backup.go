@@ -31,6 +31,7 @@ import (
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/oci"
+	"capivaraflow/internal/wallcron"
 )
 
 // Format is the version of the archive layout.
@@ -91,7 +92,8 @@ type Manager struct {
 	OnDone func(info Info, trigger string, err error)
 
 	mu   sync.Mutex // one backup at a time
-	cron *cron.Cron
+	cron *wallcron.Cron
+	job  cron.EntryID
 
 	state    sync.Mutex
 	since    time.Time // when the backup being made started (zero: none)
@@ -551,8 +553,8 @@ func (m *Manager) apply(set Settings) error {
 	if set.Schedule == "" {
 		return nil
 	}
-	c := cron.New()
-	_, err := c.AddFunc(set.Schedule, func() {
+	c := wallcron.New()
+	job, err := c.AddFunc(set.Schedule, func() {
 		if err := m.Begin("schedule", nil); err != nil {
 			m.Log.Warn("scheduled backup skipped", "error", err)
 		}
@@ -562,7 +564,7 @@ func (m *Manager) apply(set Settings) error {
 	}
 	c.Start()
 	m.state.Lock()
-	m.cron = c
+	m.cron, m.job = c, job
 	m.state.Unlock()
 	return nil
 }
@@ -576,15 +578,12 @@ func (m *Manager) Start(schedule string) error {
 // Next is when the next scheduled backup runs (zero when off).
 func (m *Manager) Next() time.Time {
 	m.state.Lock()
-	c := m.cron
+	c, job := m.cron, m.job
 	m.state.Unlock()
 	if c == nil {
 		return time.Time{}
 	}
-	for _, e := range c.Entries() {
-		return e.Next
-	}
-	return time.Time{}
+	return c.Next(job)
 }
 
 // Stop ends the schedule.

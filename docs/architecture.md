@@ -1093,7 +1093,10 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
   an interval ("every N minutes", and the checks of feeds and mailboxes) counts from
   when it was first seen (`every.go`), not from the last reload, and a schedule's start
   is kept in `trigger_states`, so publishing another workflow or restarting the server
-  does not push the next run back;
+  does not push the next run back. Everything on a schedule (these, jobs, backups) runs
+  through [`internal/wallcron`](../internal/wallcron), which looks at the clock again every
+  minute: timers stand still while a machine is suspended, and what came due meanwhile
+  runs once when it wakes up;
 - **module triggers**: `/hooks/m/<workflow id>` takes a service's signed calls for an
   active workflow whose trigger comes from a module (handshake, signature, events script,
   filters, deduplication in `trigger_events`, one queued run per event);
