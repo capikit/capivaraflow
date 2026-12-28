@@ -59,6 +59,7 @@ var Keys = []Key{
 	{Name: "workers", Default: 8, NoZero: true, Help: "how many runs of workflows go on at the same time; the others wait their turn. A run that waits for a time, a call or an approval does not count"},
 	{Name: "secure_cookies", Default: false, Unset: true, Help: "mark session cookies Secure (and send HSTS). Left out, capivaraflow does it by itself when it serves HTTPS and for requests to public_host; true does it for every address (behind an HTTPS proxy), false never (public_host served over plain HTTP)"},
 	{Name: "auto_migrate", Default: true, Help: "apply database migrations on start"},
+	{Name: "paused", Default: false, Help: "start nothing by itself: no schedules, no runs that waited their turn, no containers, no automatic backups or updates, and the name of Domain and HTTPS is not pointed here. To look at a copy of a server (a restored backup) that must not do its work a second time; what a person or a call starts still runs"},
 	{Name: "docker_host", Default: "unix:///var/run/docker.sock", Help: "Docker daemon address, used when container_engine is docker (or auto without the built-in engine)"},
 	{Name: "container_engine", Default: "auto", Help: "engine for capivaraflow's own containers; auto uses the built-in one when the kernel allows it", Values: []string{"auto", "builtin", "docker", "off"}},
 	{Name: "allowed_env", Default: []string{}, Help: "host environment variables workflows may read as $env"},

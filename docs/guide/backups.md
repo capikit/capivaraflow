@@ -124,13 +124,13 @@ Try one before you need it, on a computer with Linux and [capi](cli.md#install-i
 
 ```bash
 CAPIVARAFLOW_DATA_DIR=~/restore-test capi local restore capivaraflow-20261228-030000.tar.gz
-CAPIVARAFLOW_DATA_DIR=~/restore-test CAPIVARAFLOW_CONTAINER_ENGINE=off capi local run --master-key-file ~/capivaraflow.key --port 7732
+CAPIVARAFLOW_DATA_DIR=~/restore-test capi local run --paused --master-key-file ~/capivaraflow.key --port 7732
 ```
 
 Open `http://127.0.0.1:7732`, sign in and look for your tables and workflows. Press Ctrl+C to stop it and delete the folder `restore-test`.
 
 > [!WARNING]
-> This copy works like the real server: its schedules run, and may write to your clients again. Disconnect the computer from the network before the second line.
+> Do not leave out `--paused`. With it, nothing starts by itself: no schedules, no containers. Without it, this copy does the work of the real server a second time, and may write to your clients again.
 
 ## When it does not work
 

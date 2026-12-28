@@ -1280,6 +1280,13 @@ goes on running keeps the folders it opened, which are then the ones set aside: 
 restore ends them first (`container.StopUsing`, by their stop signal and time, helpers'
 volumes counted), and the next start of the server finds them ended and starts them again.
 
+A copy of a server is opened with `paused` (`capi local run --paused`): nothing starts by
+itself. The scheduler registers only what waits to be called (webhooks, forms), the engine
+leaves the queue of the last stop alone, there is no container engine, and scheduled backups,
+automatic updates, the manifests folder and the DNS name of Domain and HTTPS stay off. What a
+person or a call starts runs. `GET /auth/me` says `paused`, which the panel shows on every
+screen and `capi status` beside the version.
+
 ## User data
 
 The data users keep is not capivaraflow's: [`internal/userdata`](../internal/userdata) keeps

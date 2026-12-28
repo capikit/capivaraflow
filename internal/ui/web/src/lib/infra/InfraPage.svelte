@@ -5,7 +5,7 @@
 	import { CircleAlert, Server } from '@lucide/svelte';
 	import { api } from '#lib/api.js';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import { wsPath, ws } from '#lib/session.svelte.js';
+	import { session, wsPath, ws } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { ContainerInfo, UsageReport } from '#lib/types.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -110,7 +110,7 @@
 			<Alert.Root class="mt-6">
 				<CircleAlert />
 				<Alert.Title>{t('infra.unavailable.title')}</Alert.Title>
-				<Alert.Description>{t('infra.unavailable.body')}</Alert.Description>
+				<Alert.Description>{t(session.paused ? 'infra.unavailable.paused' : 'infra.unavailable.body')}</Alert.Description>
 			</Alert.Root>
 		{:else if status?.limitsNote}
 			<Alert.Root class="mt-6">

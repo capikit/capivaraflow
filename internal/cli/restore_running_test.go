@@ -115,3 +115,44 @@ func TestRestoreGivesRunningContainersTheirFilesBack(t *testing.T) {
 	m.call("DELETE", "/workspaces/"+ws+"/infra/container/shop", nil)
 	stop()
 }
+
+// A copy of a server opened with --paused can be looked at: its programs stay
+// off, and it says so. Opened without it, they start.
+func TestPausedCopy(t *testing.T) {
+	key := crypto.GenerateKey()
+	from := newMachine(t)
+	eng := containertest.EngineAt(t, filepath.Join(from.data, "containers"))
+	stop := from.start(key)
+	ws := from.signUp()
+	if err := eng.ImageStore().Tag(containertest.Image, "local/shop", ws); err != nil {
+		t.Fatal(err)
+	}
+	from.call("POST", "/workspaces/"+ws+"/infra/container", map[string]any{"kind": "container", "name": "shop", "image": "local/shop"})
+	from.inside(ws, "shop", "cat", "/proc/self/comm")
+	if me := from.call("GET", "/auth/me", nil); me["paused"] != nil {
+		t.Errorf("a server that works says it is paused: %v", me["paused"])
+	}
+	file := from.backup()
+	from.call("DELETE", "/workspaces/"+ws+"/infra/container/shop", nil)
+	stop()
+
+	to := newMachine(t)
+	to.env(key)
+	if err := capi(t.Context(), "local", "restore", file, "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	stop = to.start(key, "--paused")
+	to.signIn()
+	if me := to.call("GET", "/auth/me", nil); me["paused"] != true {
+		t.Errorf("a paused server says %v", me["paused"])
+	}
+	if running, _ := filepath.Glob(filepath.Join(to.data, "containers", "run", "*")); len(running) > 0 {
+		t.Errorf("a paused server started %v", running)
+	}
+	stop()
+	stop = to.start(key)
+	to.signIn()
+	to.inside(ws, "shop", "cat", "/proc/self/comm")
+	to.call("DELETE", "/workspaces/"+ws+"/infra/container/shop", nil)
+	stop()
+}

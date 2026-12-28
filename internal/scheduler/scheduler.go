@@ -96,6 +96,9 @@ type Scheduler struct {
 	// Poller finds the trigger that asks its service for news (a module's,
 	// nodes.PollTrigger), or nil.
 	Poller func(typ string) nodes.PollTrigger
+	// Paused leaves out what starts a workflow by itself (its schedules, and
+	// the steps that look for news); calls and forms are answered.
+	Paused bool
 	// asks: the active workflows with such a trigger, by step type.
 	asks map[string]map[string]bool
 	// timed: the schedules of each active workflow.
@@ -173,7 +176,11 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 				mods[aw.Workflow.ID+"/"+n.ID] = h
 				continue
 			}
-			if s.Poller != nil && s.Poller(n.Type) != nil {
+			news := s.Poller != nil && s.Poller(n.Type) != nil
+			if s.Paused && (news || n.Type == "trigger.schedule" || n.Type == "trigger.email" || n.Type == "trigger.feed") {
+				continue
+			}
+			if news {
 				aw, n := aw, n
 				// Each check may wait for news (long polling), so the tick only
 				// starts the next one: they arrive within a second or two.

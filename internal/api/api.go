@@ -84,6 +84,8 @@ type Deps struct {
 	Media *media.Library
 	// ContainerNote explains limits that are not enforced.
 	ContainerNote string
+	// Paused: nothing starts by itself on this server (paused in its settings).
+	Paused bool
 	// Closing is closed when the server shuts down, so live event streams end
 	// at once instead of holding the shutdown until it times out.
 	Closing <-chan struct{}

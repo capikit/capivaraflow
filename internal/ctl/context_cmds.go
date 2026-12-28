@@ -28,6 +28,7 @@ type contextStatus struct {
 	Admin      bool              `json:"admin,omitempty"`
 	Reachable  bool              `json:"reachable"`
 	Version    string            `json:"version,omitempty"`
+	Paused     bool              `json:"paused,omitempty"` // nothing starts by itself on it
 	Error      string            `json:"error,omitempty"`
 	// Latest is set when the server reports a newer release (only
 	// administrators are told).
@@ -61,6 +62,7 @@ func probe(ctx context.Context, e contextEntry) contextStatus {
 			IsAdmin bool   `json:"isAdmin"`
 		} `json:"user"`
 		Workspaces []workspace `json:"workspaces"`
+		Paused     bool        `json:"paused"`
 	}
 	if err := c.Do(ctx, "GET", "/auth/me", nil, &me); err != nil {
 		var apiErr *APIError
@@ -76,7 +78,7 @@ func probe(ctx context.Context, e contextEntry) contextStatus {
 		}
 		return st
 	}
-	st.Reachable, st.Admin, st.Version = true, me.User.IsAdmin, c.LastVersion
+	st.Reachable, st.Admin, st.Version, st.Paused = true, me.User.IsAdmin, c.LastVersion, me.Paused
 	st.Account = me.User.Email
 	if st.Account == "" {
 		st.Account = me.User.Name
@@ -162,6 +164,9 @@ func printStatus(t *table, list []contextStatus) {
 	newest, spaces := "", 0
 	for _, s := range list {
 		version, upd := cmp.Or(s.Error, s.Version, "unknown"), ""
+		if s.Paused {
+			version += " (paused)"
+		}
 		if s.UpdateAvailable {
 			upd = s.Latest + " available"
 		}

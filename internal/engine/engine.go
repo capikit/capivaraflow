@@ -62,6 +62,9 @@ type Options struct {
 	// CodeTimeout bounds one container Code run (default 5 minutes).
 	CodeTimeout time.Duration
 	EnvVars     map[string]any
+	// Paused leaves the runs that waited their turn at the last stop where
+	// they are; new ones run.
+	Paused bool
 }
 
 // Engine runs executions.
@@ -138,7 +141,7 @@ func (e *Engine) Start(ctx context.Context) {
 	if n, err := e.store.FailInterruptedExecutions(ctx); err == nil && n > 0 {
 		e.log.Warn("marked interrupted executions as failed", "count", n)
 	}
-	if ids, err := e.store.QueuedExecutionIDs(ctx); err == nil {
+	if ids, err := e.store.QueuedExecutionIDs(ctx); err == nil && !e.opts.Paused {
 		for _, id := range ids {
 			e.enqueue(id)
 		}

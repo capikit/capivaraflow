@@ -146,6 +146,12 @@ func TestConfigureAndRetentionByAge(t *testing.T) {
 	if next := m.Next(); saved.Schedule != "30 2 * * 0" || saved.KeepDays != 10 || !next.After(time.Now()) || next.Weekday() != time.Sunday || next.Format("15:04") != "02:30" {
 		t.Fatalf("saved %+v, next %v", saved, next)
 	}
+	// A paused server keeps the settings and makes none by itself.
+	m.Paused = true
+	if err := m.Configure(context.Background(), saved); err != nil || !m.Next().IsZero() || m.Settings().Schedule != "30 2 * * 0" {
+		t.Fatalf("paused: %v, next %v, %+v", err, m.Next(), m.Settings())
+	}
+	m.Paused = false
 	if err := m.Configure(context.Background(), Settings{KeepDays: 10}); err != nil || !m.Next().IsZero() {
 		t.Fatalf("turning the schedule off: %v, next %v", err, m.Next())
 	}

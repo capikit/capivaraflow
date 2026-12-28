@@ -117,6 +117,7 @@ plain HTTP. How each certificate is shows on the domain's page and in
 | Memory of containers without a limit (built-in engine) | `containers.default_memory_mb` (`auto`: the machine less a reserve of 15%, at least 512 MB; `off`; or megabytes) |
 | Uploads into volumes | `containers.volume_upload_max_mb` (512): largest file one upload writes into a volume |
 | Build contexts | `containers.build_context_max_mb` (1024): largest build context an image build may upload, and the most its files may add up to once unpacked |
+| Look at a copy of a server | `--paused` (`paused`): nothing starts by itself (schedules, runs that waited, containers, automatic backups and updates, the manifests folder), so a restored backup does not do the real server's work again |
 | Docker engine | `docker_host` (default the local socket), used by `container_engine: docker`; Docker steps use a *Docker host* connection |
 | Management port and domains | `routes.own_port` (`auto`): whether domains also answer on capivaraflow's own port. `auto`: only while no public listener (`http_addr`, `https_addr`) is set, so a server with public ports keeps its own port for the panel alone; `always`; `never`. The panel always answers there at the machine's own addresses |
 | Roles | `roles.assistant` (`together`) and `roles.worker` (`process`, with `roles.worker_memory_mb`): `process` runs the assistant's model loop, or the workflow steps that only compute, in a process of its own that the server starts and restarts; what that process cannot take runs in the server |

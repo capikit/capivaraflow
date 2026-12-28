@@ -73,7 +73,7 @@ var reference = []endpoint{
 	{"Account", "POST", "/auth/login", "public", "sign in; sets the session cookie"},
 	{"Connections", "GET", "/oauth/callback", "public", "where an outside service sends the person back after they give a connection access (?state&code); single-use state, then a redirect to Connections"},
 	{"Account", "POST", "/auth/logout", "signedIn", "sign out"},
-	{"Account", "GET", "/auth/me", "signedIn", "the signed-in user"},
+	{"Account", "GET", "/auth/me", "signedIn", "the signed-in user and their workspaces; paused: true on a server where nothing starts by itself (its setting paused)"},
 	{"Account", "PATCH", "/auth/me", "person", "change your name, language or password, or mark the first-visit tour as seen (welcomed)"},
 	{"Workspaces", "GET", "/workspaces", "signedIn", "workspaces you belong to"},
 	{"Workspaces", "POST", "/workspaces", "signedIn", "create a workspace {name}"},

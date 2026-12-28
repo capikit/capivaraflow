@@ -238,7 +238,7 @@ or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
 | `sudo ~/.capivaraflow/bin/capi local allow-containers` | for a capi installed for one person, to try `capi local run`: puts it on the list of the programs that Ubuntu 23.10 and later let run containers (an AppArmor profile for this program alone); `--remove` takes it off. A server does not need it |
 | `sudo capi local start\|stop\|restart`, `capi local enable\|disable` | the service. `restart` (and `start`) applies what changed in `config.yaml` and `capivaraflow.env`, addresses and ports included, and refuses a file the server would not start with; `restart --now` does not wait for running work, also when a restart is already waiting |
 | `capi local status`, `capi local logs` | the service and whether the API answers; its log (`-f`, `-n N`) |
-| `capi local run` | the server in the foreground, without a service (`--port`, `--address`, `--data-dir`, `--master-key-file`, `--http-addr`, `--https-addr`, `--workers`, `--container-engine`) |
+| `capi local run` | the server in the foreground, without a service (`--port`, `--address`, `--data-dir`, `--master-key-file`, `--http-addr`, `--https-addr`, `--workers`, `--container-engine`; `--paused` to look at a copy of a server, with nothing starting by itself) |
 | `capi local config init\|validate\|show\|example` | the config file: write one, check it, what is in effect, the defaults (see [development.md](development.md#configuration)) |
 | `capi local migrate`, `capi local migrate status` | apply the pending database migrations; list them |
 | `capi local user create\|invite\|password\|list\|disable\|enable\|admin` | accounts, straight in the database (the way back in when nobody can sign in) |
@@ -259,7 +259,7 @@ leave out the leading `capi`.
 | `login URL` | sign in through the browser and save a context (`--name`, `--workspace`, `--with-token`, `--insecure`); it becomes the current one, for all your workspaces | `POST /cli-auth`, `GET /auth/me` |
 | `logout [NAME]` | forget a context (default: the current one); the key itself is revoked in the panel | none |
 | `use NAME` | switch the workspace, the server (`local`: this machine's) or both (`SERVER/WORKSPACE`), without a new login; alone, the same as `status` | `GET /workspaces` |
-| `status` | your servers (current, name, address, account, version, update available; unreachable ones too) and the workspaces of each; then this capi's version; `-o json\|yaml` | `GET /auth/me`, `GET /update` (administrators) |
+| `status` | your servers (current, name, address, account, version, whether it is paused, update available; unreachable ones too) and the workspaces of each; then this capi's version; `-o json\|yaml` | `GET /auth/me`, `GET /update` (administrators) |
 | `admin update [VERSION]` | update the current context's server to the latest or a newer release, after a question naming the target (`--yes`, `--timeout`, `--now`); `--auto` (with `--days`) sets or shows the schedule of automatic updates | `GET /update`, `GET /update/releases`, `POST /update` |
 | `admin update list` | the releases that server can install, newest first (installed and newer marked): the newer ones, the installed one and the 3 before it; `--all` lists every one; `-o json\|yaml` always lists every one | `GET /update/releases` |
 | `version` | this capi's version, and the current context's server's | `GET /auth/me` |

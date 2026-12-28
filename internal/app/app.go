@@ -211,7 +211,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	opts := engine.Options{
 		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, EnvVars: envVars,
-		Containers: ctrs, Runtimes: script.RuntimeMap(runtimes), UserData: udata}
+		Containers: ctrs, Runtimes: script.RuntimeMap(runtimes), UserData: udata, Paused: cfg.Paused}
 	var orch *orchestrator.Orchestrator
 	var runner *jobs.Runner
 	var dialer routing.Dialer = routing.NoServices{}
@@ -238,6 +238,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	ag.SetMCPURL("http://" + net.JoinHostPort(mcpHost, cfg.Port) + "/api/mcp/agent")
 	sch := scheduler.New(st, eng, log)
+	sch.Paused = cfg.Paused
 	sch.Secrets = eng.CredentialData
 	sch.IsHook = func(typ string) bool {
 		n, ok := reg.Get(typ)
@@ -291,7 +292,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	ag.SetInfra(im)
 	backups := &backup.Manager{DataDir: cfg.DataDir, Dir: cfg.BackupDir, Keep: cfg.BackupKeep, Volumes: cfg.BackupVolumes,
-		Driver: st.Driver(), Version: Version, Snap: snapshots{st: st, ud: udata}, Log: log}
+		Driver: st.Driver(), Version: Version, Snap: snapshots{st: st, ud: udata}, Log: log, Paused: cfg.Paused}
 	if nat, ok := ctrs.(*container.Native); ok {
 		backups.VolumesDir = filepath.Join(cfg.DataDir, "containers", "volumes")
 		backups.PackVolume = nat.PackVolume
@@ -442,14 +443,14 @@ func (a *App) Run(sig context.Context) error {
 		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, OAuth: a.OAuth, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
 		Media:   &media.Library{Dir: filepath.Join(a.Cfg.DataDir, "media"), Records: a.Store},
 		Closing: closing, Updates: updates, AutoUpdate: autoUpdate, Backups: a.Backups, HTTPS: a.DNSCert, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins,
-		LegalOperator: a.Cfg.LegalOperator, LegalContact: a.Cfg.LegalContact})
+		LegalOperator: a.Cfg.LegalOperator, LegalContact: a.Cfg.LegalContact, Paused: a.Cfg.Paused})
 	// The visitor's address (from a trusted proxy's X-Forwarded-For) is
 	// known before routes: their access log and applications see it.
 	a.Routes.AppPage = func(w http.ResponseWriter, r *http.Request, appID, base string) {
 		apiSrv.PageHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { spa.ServeApp(w, r, appID, base) })).ServeHTTP(w, r)
 	}
 	handler := apiSrv.RealIP(a.Routes.Wrap(apiSrv.Handler()))
-	if manifests != nil {
+	if manifests != nil && !a.Cfg.Paused {
 		go manifests.Run(ctx) // after Handler: it applies files through the API
 	}
 	go a.keepCtlFile(ctx, certs != nil)
@@ -471,7 +472,9 @@ func (a *App) Run(sig context.Context) error {
 	a.publicHandler = handler
 	a.privMu.Unlock()
 	a.privateListeners()
-	go a.DNSCert.Run(ctx)
+	if !a.Cfg.Paused { // the name stays with the server this is a copy of
+		go a.DNSCert.Run(ctx)
+	}
 	// Without a certificate of its own, capivaraflow's port answers HTTP and
 	// HTTPS: the DNS certificate, when there is one, serves the second.
 	mainLn, err := listen(srv.Addr, a.Log)
@@ -589,7 +592,9 @@ func (a *App) autoUpdates(ctx context.Context, k *update.Checker) *update.Auto {
 	if d := au.Defaults.Normalize(); d.Validate() != nil {
 		a.Log.Warn("update.auto / update.auto_schedule / update.auto_at are not valid; only notifying", "error", d.Validate())
 	}
-	go au.Run(ctx)
+	if !a.Cfg.Paused {
+		go au.Run(ctx)
+	}
 	return au
 }
 
@@ -615,6 +620,10 @@ func (a *App) maintenance(ctx context.Context) {
 // docker_host.
 func containerEngine(cfg *config.Config, log *slog.Logger) (container.Engine, error) {
 	mode := strings.ToLower(strings.TrimSpace(cfg.ContainerEngine))
+	if cfg.Paused {
+		log.Warn("this server is paused: schedules, containers, waiting runs and automatic backups and updates do not start by themselves")
+		return nil, nil
+	}
 	switch mode {
 	case "off", "none", "disabled":
 		log.Info("containers are disabled")

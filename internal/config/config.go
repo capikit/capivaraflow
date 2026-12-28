@@ -70,6 +70,8 @@ type Config struct {
 	CodeRuntimesErr error // set when code_runtimes could not be read
 	AllowedEnvVars  []string
 	AutoMigrate     bool
+	// Paused: nothing starts by itself (a copy of a server, opened to look at).
+	Paused          bool
 	DefaultLLMModel string
 	AnthropicAPIKey string
 	OpenAIAPIKey    string
@@ -230,7 +232,8 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	fs.String("address", "127.0.0.1", "address to listen on")
 	fs.String("port", "7731", "port to listen on")
 	fs.String("data-dir", "", "directory for the SQLite database and files (default: /opt/capivaraflow/data for root, ~/.capivaraflow/data for anyone else)")
-	fs.Int("workers", 8, "number of workflow worker goroutines")
+	fs.Int("workers", 8, "how many runs of workflows go on at the same time")
+	fs.Bool("paused", false, "start nothing by itself (schedules, waiting runs, containers, automatic backups and updates): to look at a copy of a server")
 	fs.String("container-engine", "auto", "engine for capivaraflow's containers: auto (built-in when the kernel allows it), builtin, docker or off")
 	fs.String("http-addr", "", "public HTTP listener for the domains, e.g. :80")
 	fs.String("https-addr", "", "public HTTPS listener for the domains, e.g. :443")
@@ -239,6 +242,7 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	_ = v.BindPFlag("port", fs.Lookup("port"))
 	_ = v.BindPFlag("data_dir", fs.Lookup("data-dir"))
 	_ = v.BindPFlag("workers", fs.Lookup("workers"))
+	_ = v.BindPFlag("paused", fs.Lookup("paused"))
 	_ = v.BindPFlag("master_key_file", fs.Lookup("master-key-file"))
 	_ = v.BindPFlag("container_engine", fs.Lookup("container-engine"))
 	_ = v.BindPFlag("http_addr", fs.Lookup("http-addr"))
@@ -291,6 +295,7 @@ func Load(v *viper.Viper) *Config {
 		DefaultMemoryMB:      v.GetString("containers.default_memory_mb"),
 		VolumeUploadMaxMB:    v.GetInt("containers.volume_upload_max_mb"),
 		AutoMigrate:          v.GetBool("auto_migrate"),
+		Paused:               v.GetBool("paused"),
 		DefaultLLMModel:      v.GetString("llm.default_model"),
 		RoomParallel:         v.GetInt("llm.room_parallel"),
 		AnthropicAPIKey:      v.GetString("llm.anthropic_api_key"),

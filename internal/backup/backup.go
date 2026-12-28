@@ -88,6 +88,7 @@ type Manager struct {
 	Version    string
 	Snap       Snapshotter
 	Log        *slog.Logger
+	Paused     bool // none is made on the schedule
 	// OnDone is told about each finished backup (audit), err nil on success.
 	OnDone func(info Info, trigger string, err error)
 
@@ -550,7 +551,7 @@ func (m *Manager) apply(set Settings) error {
 	m.schedule, m.Keep, m.KeepDays = set.Schedule, set.Keep, set.KeepDays
 	m.cron = nil
 	m.state.Unlock()
-	if set.Schedule == "" {
+	if set.Schedule == "" || m.Paused {
 		return nil
 	}
 	c := wallcron.New()

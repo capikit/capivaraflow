@@ -42,7 +42,7 @@ type NoServices struct{}
 
 // DialService always fails.
 func (NoServices) DialService(context.Context, string, string, int) (net.Conn, error) {
-	return nil, errors.New("applications need containers, which are unavailable on this server")
+	return nil, errors.New("containers cannot run on this server: it may be paused, container_engine may be off, or the system lacks what they need (see its log)")
 }
 
 // Router matches requests against the routes. Its zero routes match nothing.

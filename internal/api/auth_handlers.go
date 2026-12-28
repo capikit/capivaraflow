@@ -210,7 +210,11 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": u, "workspaces": wss})
+	out := map[string]any{"user": u, "workspaces": wss}
+	if s.Paused {
+		out["paused"] = true
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // workspacesOf lists the workspaces a user is a member of and, for an
