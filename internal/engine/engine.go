@@ -230,7 +230,7 @@ func (e *Engine) Submit(ctx context.Context, ex *domain.Execution) error {
 		e.wait[ex.ID] = nil
 	}
 	e.mu.Unlock()
-	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.queued", map[string]any{"executionId": ex.ID, "mode": ex.Mode})
+	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.queued", map[string]any{"executionId": ex.ID, "mode": ex.Mode, "draft": ex.VersionID == nil})
 	e.enqueue(ex.ID)
 	return nil
 }
@@ -284,7 +284,7 @@ func (e *Engine) execute(parent context.Context, id string) {
 	started := time.Now()
 	ex.StartedAt = &started
 	_ = e.store.MarkExecutionRunning(parent, id, started)
-	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.started", map[string]any{"executionId": id, "mode": ex.Mode})
+	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.started", map[string]any{"executionId": id, "mode": ex.Mode, "draft": ex.VersionID == nil})
 	e.run(parent, ex, e.keeperFor(&ex))
 }
 
