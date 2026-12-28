@@ -435,6 +435,10 @@
 		"pt-BR": "Confirmar tarefa",
 		"es": "Confirmar tarea"
 	},
+	"Connect account": {
+		"pt-BR": "Conectar conta",
+		"es": "Conectar cuenta"
+	},
 	"Connect again": {
 		"pt-BR": "Conectar de novo",
 		"es": "Conectar de nuevo"
@@ -1182,6 +1186,10 @@
 	"Node settings": {
 		"pt-BR": "Configurações do nó",
 		"es": "Ajustes del nodo"
+	},
+	"Not connected": {
+		"pt-BR": "Não conectada",
+		"es": "Sin conectar"
 	},
 	"Not installed": {
 		"pt-BR": "Não instalado",

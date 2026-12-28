@@ -78,3 +78,23 @@ func TestMembersAndTheOwner(t *testing.T) {
 		t.Fatalf("recorded: %s", got)
 	}
 }
+
+// Whoever may not do something is told who may.
+func TestTheAnswerSaysWhoMay(t *testing.T) {
+	f := ctlServer(t)
+	_, admin := memberOf(t, f, "ana@example.com", domain.RoleAdmin)
+	_, editor := memberOf(t, f, "bruno@example.com", domain.RoleEditor)
+	_, viewer := memberOf(t, f, "carla@example.com", domain.RoleViewer)
+	base := f.server + "/api/v1/workspaces/" + f.ws
+	for _, c := range []struct{ key, method, path, says string }{
+		{viewer, "POST", "/workflows", "an editor, an admin or the owner can do this"},
+		{editor, "DELETE", "/credentials/any", "only an admin or the owner of the workspace"},
+		{editor, "POST", "/members", "only an admin or the owner of the workspace"},
+		{admin, "POST", "/providers", "only the owner of the workspace"},
+	} {
+		code, body := send(t, c.method, base+c.path, `{}`, map[string]string{"Authorization": "Bearer " + c.key})
+		if code != http.StatusForbidden || !strings.Contains(body, c.says) {
+			t.Errorf("%s %s: %d %s", c.method, c.path, code, body)
+		}
+	}
+}

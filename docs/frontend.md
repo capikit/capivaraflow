@@ -596,5 +596,5 @@ own pieces and its layer's wire colour. The app layout opens it on a person's fi
 (`user.welcomed` is false; never over an editor) and the account menu opens it again
 ("Tour of capivaraflow"). Closing it any way sets `welcomed` through `PATCH /auth/me`, so it
 is per account, not per browser. The last step offers what the person can actually do:
-connect an AI provider (workspace admins, when there is none), create a first automation
+connect an AI provider (the owner of the workspace, when there is none), create a first automation
 (editors) or just look around. Texts are `welcome.*` in `dict.ts`.

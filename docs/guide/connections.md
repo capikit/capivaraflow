@@ -46,6 +46,8 @@ Some services, such as the ones from Google and Microsoft, do not take a passwor
 5. Choose **Save and connect account**. The page of the service opens.
 6. Allow the access. You come back to **Connections** and see **Account connected**.
 
+Somebody with the role **Editor** fills in the form and chooses **Save**. The connection waits in the list as **Not connected**, until an admin or the owner opens it and chooses **Connect account**.
+
 capivaraflow renews the access by itself when the service lets it. When it cannot, the step that uses the connection fails and says to connect the account again: open the connection and choose **Connect again**.
 
 ## Use it in a step

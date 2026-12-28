@@ -283,6 +283,7 @@
 										<Button
 											variant="ghost"
 											size="icon-sm"
+											class="max-sm:size-10"
 											onclick={() => delProvider(p.id, p.name)}
 											aria-label={t('Delete')}
 										>
@@ -373,6 +374,8 @@
 						<Plus data-icon="inline-start" />{t('Add provider')}
 					</Button>
 				{/if}
+			{:else}
+				<p class="mt-3 text-xs text-muted-foreground">{t('providers.owner')}</p>
 			{/if}
 		{/snippet}
 
@@ -447,7 +450,7 @@
 						{:else}
 							<OptionSelect
 								size="sm"
-								class="w-auto"
+								class="w-auto max-sm:data-[size=sm]:h-10"
 								aria-label={t('Role')}
 								value={m.role}
 								options={['admin', 'editor', 'viewer'].map((r) => ({
@@ -459,6 +462,7 @@
 							<Button
 								variant="ghost"
 								size="icon-sm"
+								class="max-sm:size-10"
 								onclick={() => removeMember(m)}
 								aria-label={t('Delete')}
 							>
@@ -579,6 +583,7 @@
 							<Button
 								variant="ghost"
 								size="icon-sm"
+								class="max-sm:size-10"
 								onclick={() => delKey(k)}
 								aria-label={t('Delete')}
 							>

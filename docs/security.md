@@ -470,7 +470,7 @@ Servers that worked before may need one of these settings:
 - **A model server on this machine** (Ollama at `http://localhost:11434`, a provider on
   loopback, `llm.ollama_base_url`): add its address, e.g.
   `outbound.allow: [127.0.0.1/32, "::1"]` (or `localhost`). Providers are guarded too,
-  including those a workspace administrator adds in Settings and the ones from the
+  including those a workspace's owner adds in Settings and the ones from the
   server's environment.
 - **Containers that call the LAN or another service of this server** (a database installed
   on the machine): the same two settings apply to them.
@@ -603,7 +603,7 @@ owner (`Store.MemberRole`), and nobody else sees it. It holds what serves the wh
 server. The panel's domain is one of its domains (`to: panel`, only valid
 there): `public_host` in the configuration only seeds it the first time, and
 from then on the domain wins. The panel's own port keeps answering whatever the domains
-say, so a wrong one never locks the administrator out. `GET /api/v1/routes` lists
+say, so a wrong one never locks the administrator out. `GET /api/v1/domains` lists
 where the domains of every workspace lead, for administrators.
 
 **Domains belong to one workspace.** The first workspace that uses a domain owns its

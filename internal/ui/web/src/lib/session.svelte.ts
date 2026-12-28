@@ -19,11 +19,13 @@ export function ws(): Workspace | undefined {
 	return session.workspaces.find((w) => w.id === session.wsId);
 }
 
+/** What the person may do in this workspace, as the server decides it
+ *  (rolePerms, internal/domain/user.go): what it refuses is not offered. */
 export function can(action: 'view' | 'edit' | 'credentials' | 'members' | 'workspace'): boolean {
 	const role = ws()?.role;
 	if (!role) return false;
 	const rank = { viewer: 0, editor: 1, admin: 2, owner: 3 }[role];
-	const need = { view: 0, edit: 1, credentials: 2, members: 2, workspace: 2 }[action];
+	const need = { view: 0, edit: 1, credentials: 2, members: 2, workspace: 3 }[action];
 	return rank >= need;
 }
 

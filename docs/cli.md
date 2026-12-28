@@ -385,7 +385,7 @@ Invites follow the same rule: making one needs a person (Settings in the panel, 
 `capi local user invite --for NAME --days 7` on the server, which prints the link's path);
 `capi admin invite` lists them and `capi admin invite delete ID` cancels one.
 
-`GET /api/v1/routes` lists the routes of every workspace, capivaraflow's own (the
+`GET /api/v1/domains` lists the domains of every workspace, capivaraflow's own (the
 system workspace, which holds the panel's domain) included; instance administrators only.
 
 ## Parity: panel action, REST endpoint, command

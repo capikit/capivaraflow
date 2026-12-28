@@ -69,8 +69,8 @@
 							<div class="flex flex-wrap gap-x-3 text-xs text-muted-foreground"><span>{type?.displayName ?? c.type}</span><span>{relTime(c.createdAt)}</span>{#if c.connected === false}<span class="text-destructive">{t('Not connected')}</span>{/if}</div>
 						</div>
 						{#if can('credentials')}
-							<Button variant="ghost" size="icon-sm" onclick={() => (editing = c)} aria-label={t('Edit')}><Pencil /></Button>
-							<Button variant="ghost" size="icon-sm" onclick={() => remove(c)} aria-label={t('Delete')}><Trash2 /></Button>
+							<Button variant="ghost" size="icon-sm" class="max-sm:size-10" onclick={() => (editing = c)} aria-label={t('Edit')}><Pencil /></Button>
+							<Button variant="ghost" size="icon-sm" class="max-sm:size-10" onclick={() => remove(c)} aria-label={t('Delete')}><Trash2 /></Button>
 						{/if}
 					</li>
 					{/snippet}</ContextMenu.Trigger>

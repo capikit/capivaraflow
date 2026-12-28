@@ -619,11 +619,19 @@ func (s *Server) workspace(next http.Handler) http.Handler {
 	})
 }
 
+// whoMay says who can do what a role does not allow.
+var whoMay = map[domain.Action]string{
+	domain.ActEdit:            "your role in this workspace only looks; an editor, an admin or the owner can do this",
+	domain.ActManageCreds:     "only an admin or the owner of the workspace can do this",
+	domain.ActManageMembers:   "only an admin or the owner of the workspace can do this",
+	domain.ActManageWorkspace: "only the owner of the workspace can do this",
+}
+
 func (s *Server) need(a domain.Action, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		role, _ := r.Context().Value(ctxRole).(domain.Role)
 		if !role.Can(a) {
-			writeError(w, http.StatusForbidden, "forbidden", "your role does not allow this action")
+			writeError(w, http.StatusForbidden, "forbidden", whoMay[a])
 			return
 		}
 		h(w, r)

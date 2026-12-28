@@ -6,7 +6,7 @@
 	import { ShieldCheck } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
-	import { session, wsPath } from '#lib/session.svelte.js';
+	import { session, wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { Credential, OAuthStatus } from '#lib/types.js';
@@ -67,7 +67,9 @@
 	);
 
 	// Connections that sign in to an account: after saving, the person is
-	// sent to the service to give access and comes back to Connections.
+	// sent to the service to give access and comes back to Connections. An
+	// editor may save one, and somebody who manages connections signs in.
+	const mayConnect = $derived(can('credentials'));
 	let account = $state<OAuthStatus | null>(null);
 	const callback = `${location.origin}/api/v1/oauth/callback`;
 	async function authorize(id: string) {
@@ -97,7 +99,7 @@
 						name: credName || ct?.displayName,
 						data
 					});
-			if (ct?.oauth && (!edit || (e.submitter as HTMLElement | null)?.dataset.connect)) {
+			if (ct?.oauth && mayConnect && (!edit || (e.submitter as HTMLElement | null)?.dataset.connect)) {
 				await authorize(edit?.id ?? c.id);
 				return; // the browser is leaving for the service
 			}
@@ -114,7 +116,7 @@
 <!-- Inside a height-limited container (a dialog) only the fields scroll;
      the buttons stay in view. -->
 <form class="flex min-h-0 flex-col gap-4" onsubmit={save}>
-	<div class="-mx-1 grid min-h-0 gap-4 overflow-y-auto px-1 pb-1">
+	<div class="-mx-1 grid min-h-0 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto px-1 pb-1">
 		{#if !edit && !type && choices.length > 1}
 			<Field.Field>
 				<Field.FieldLabel for="ct">{t('Type')}</Field.FieldLabel>
@@ -148,7 +150,7 @@
 			{/each}
 		{/if}
 		{#if ct?.oauth}
-			<div class="grid gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+			<div class="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
 				<div class="flex items-center justify-between gap-2">
 					<span class="font-medium">{t('Account')}</span>
 					{#if edit}
@@ -166,11 +168,12 @@
 				<p class="text-xs text-pretty text-muted-foreground">{t('oauth.callback')}</p>
 				<div class="flex items-center gap-2">
 					<code class="min-w-0 flex-1 truncate rounded-md border bg-background px-2 py-1.5 font-mono text-xs">{callback}</code>
-					<Button variant="outline" size="icon-sm" type="button" onclick={copyCallback} aria-label={t('Copy')}><Copy /></Button>
+					<Button variant="outline" size="icon-sm" class="max-sm:size-10" type="button" onclick={copyCallback} aria-label={t('Copy')}><Copy /></Button>
 				</div>
 				{#if ct.oauth.help}<p class="text-xs text-pretty text-muted-foreground">{ct.oauth.help}</p>{/if}
+				{#if !mayConnect}<p class="text-xs text-pretty">{t('oauth.askAdmin')}</p>{/if}
 				{#if edit && account?.connected}
-					<div><Button variant="ghost" size="sm" type="button" onclick={disconnect}><Unlink data-icon="inline-start" />{t('Disconnect account')}</Button></div>
+					<div><Button variant="ghost" size="sm" class="max-sm:h-10" type="button" onclick={disconnect}><Unlink data-icon="inline-start" />{t('Disconnect account')}</Button></div>
 				{/if}
 			</div>
 		{/if}
@@ -185,18 +188,18 @@
 	</div>
 	{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
 	<div class="flex justify-end gap-2">
-		{#if oncancel}<Button variant="ghost" type="button" onclick={oncancel}>
+		{#if oncancel}<Button variant="ghost" type="button" class="max-sm:h-10" onclick={oncancel}>
 				{t('Cancel')}
 			</Button>{/if}
-		{#if ct?.oauth && edit}
-			<Button type="submit" variant="outline" disabled={busy || loading}>{t('Save')}</Button>
-			<Button type="submit" data-connect="1" disabled={busy || loading}>
+		{#if ct?.oauth && mayConnect && edit}
+			<Button type="submit" variant="outline" class="max-sm:h-10" disabled={busy || loading}>{t('Save')}</Button>
+			<Button type="submit" data-connect="1" class="max-sm:h-10" disabled={busy || loading}>
 				<Link2 data-icon="inline-start" />{account?.connected ? t('Connect again') : t('Connect account')}
 			</Button>
-		{:else if ct?.oauth}
-			<Button type="submit" disabled={busy || loading}><Link2 data-icon="inline-start" />{t('Save and connect account')}</Button>
+		{:else if ct?.oauth && mayConnect}
+			<Button type="submit" class="max-sm:h-10" disabled={busy || loading}><Link2 data-icon="inline-start" />{t('Save and connect account')}</Button>
 		{:else}
-			<Button type="submit" disabled={busy || loading}>{t('Save')}</Button>
+			<Button type="submit" class="max-sm:h-10" disabled={busy || loading}>{t('Save')}</Button>
 		{/if}
 	</div>
 </form>
