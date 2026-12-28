@@ -341,12 +341,18 @@ func TestResourceAuditArgs(t *testing.T) {
 	}
 }
 
-// Logs follow only containers; port-forward reaches only copies,
+// Logs come from containers and jobs; port-forward reaches only copies,
 // containers and services; exec, shell and port-forward need a copy.
 func TestResourceStreamsRefused(t *testing.T) {
 	s := restServer(t)
-	code, body := s.restDo(t, "GET", "/infra/job/nightly/logs", s.viewer, "")
-	restWant(t, code, body, 400, "logs to follow come from containers")
+	code, body := s.restDo(t, "GET", "/infra/volume/files/logs", s.viewer, "")
+	restWant(t, code, body, 400, "logs to follow come from containers and jobs")
+	code, body = s.restDo(t, "GET", "/infra/job/nightly/logs", s.viewer, "")
+	restWant(t, code, body, 404, "not found")
+	code, body = s.restDo(t, "POST", "/infra/job", s.editor, `{"name":"nightly","image":"alpine:3.20"}`)
+	restWant(t, code, body, 200)
+	code, body = s.restDo(t, "GET", "/infra/job/nightly/logs?format=json", s.viewer, "")
+	restWant(t, code, body, 404, "job nightly has not run yet")
 	// No orchestrator here: the error says so in the body.
 	code, body = s.restDo(t, "GET", "/infra/container/web/logs?tail=99999", s.viewer, "")
 	if code != 404 && !strings.Contains(body, "error:") {
@@ -425,6 +431,12 @@ func TestResourceApplyDiff(t *testing.T) {
 	restWant(t, code, body, 400, `"results"`, `"name":"more"`, `"error"`, `"code":"invalid"`)
 	code, body = s.restDo(t, "POST", "/infra/diff", s.viewer, partial)
 	restWant(t, code, body, 400, `"error"`, `"code":"invalid"`)
+	// The error says which object of the file it is about.
+	code, body = s.restDo(t, "POST", "/infra/diff", s.viewer, `{"yaml":"kind: volume\nname: more\nsizeMb: plenty\n"}`)
+	restWant(t, code, body, 400, `"message":"volume/more: sizeMb: `, `"field":"sizeMb"`)
+	// And one that runs no containers says so, not "something went wrong".
+	code, body = s.restDo(t, "POST", "/infra/diff", s.viewer, `{"yaml":"kind: container\nname: shop\nimage: shop:1\n"}`)
+	restWant(t, code, body, 503, `"code":"unavailable"`, "cannot run containers")
 	code, body = s.restDo(t, "POST", "/infra/diff", s.viewer, `{"yaml":"kind: gizmo\nname: x\n"}`)
 	if code < 400 || !strings.Contains(body, `"error"`) {
 		t.Fatalf("an unknown kind: %d %s", code, body)
@@ -459,6 +471,8 @@ func TestResourceErrorMapping(t *testing.T) {
 		{fmt.Errorf("x: %w", domain.ErrNotFound), 404, "not_found"},
 		{fmt.Errorf("x: %w", domain.ErrConflict), 409, "conflict"},
 		{fmt.Errorf("x: %w", domain.ErrForbidden), 403, "forbidden"},
+		{fmt.Errorf("x: %w", domain.ErrUnavailable), 503, "restarting"},
+		{fmt.Errorf("x: %w", infra.ErrUnavailable), 503, "unavailable"},
 		{errors.New("disk on fire"), 500, "internal"},
 	}
 	for _, c := range cases {

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra"
 	"capivaraflow/internal/infra/resource"
+	"capivaraflow/internal/infra/workload"
 	"capivaraflow/internal/llm"
 	"capivaraflow/internal/store"
 )
@@ -304,25 +306,33 @@ func auditArgs(args map[string]any) map[string]any {
 	return out
 }
 
-// followResourceLogs streams logs as text lines until the client leaves
-// (?follow=1), or answers the last ones (?tail=N, ?copy=name).
+// followResourceLogs answers the last lines of a container's copies or of a
+// job's run (?tail=N, ?copy=NAME, ?run=ID) and with ?follow=1 goes on with
+// those that come, until the client leaves or the run ends.
 func (s *Server) followResourceLogs(w http.ResponseWriter, r *http.Request) {
 	k, ok := s.resourceKind(w, r)
 	if !ok {
 		return
 	}
-	if k.Name != "container" {
-		s.fail(w, r, domain.Invalid("kind", "logs to follow come from containers; a job's are its runs' (action logs)"))
+	follow := s.Infra.Workloads().FollowLogs
+	switch k.Name {
+	case "container":
+	case "job":
+		follow = s.Infra.Workloads().FollowRun
+	default:
+		s.fail(w, r, domain.Invalid("kind", "logs to follow come from containers and jobs"))
 		return
 	}
 	q := r.URL.Query()
-	tail, _ := strconv.Atoi(q.Get("tail"))
-	if tail <= 0 || tail > 5000 {
-		tail = 200
+	v := workload.LogView{Which: cmp.Or(q.Get("copy"), q.Get("run")), Follow: q.Get("follow") == "1" || q.Get("follow") == "true", JSON: q.Get("format") == "json"}
+	if v.Tail, _ = strconv.Atoi(q.Get("tail")); v.Tail <= 0 || v.Tail > 5000 {
+		v.Tail = 200
 	}
-	follow := q.Get("follow") == "1" || q.Get("follow") == "true"
 	ctx := r.Context()
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if v.JSON {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
 	fl, _ := w.(http.Flusher)
@@ -331,12 +341,17 @@ func (s *Server) followResourceLogs(w http.ResponseWriter, r *http.Request) {
 			fl.Flush()
 		}
 	}
-	err := s.Infra.Workloads().FollowLogs(ctx, wsID(r), resourceName(r), q.Get("copy"), tail, follow, w, flush)
-	if err != nil && ctx.Err() == nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			s.fail(w, r, err)
-			return
-		}
+	err := follow(ctx, wsID(r), resourceName(r), v, w, flush)
+	if err == nil || ctx.Err() != nil {
+		return
+	}
+	var ve *domain.ValidationError
+	switch why, missing := strings.CutPrefix(err.Error(), domain.ErrNotFound.Error()+": "); {
+	case missing: // a job that never ran, a run it does not have
+		writeError(w, http.StatusNotFound, "not_found", why)
+	case errors.Is(err, domain.ErrNotFound), errors.As(err, &ve):
+		s.fail(w, r, err)
+	default:
 		fmt.Fprintf(w, "error: %s\n", err)
 	}
 }
@@ -544,7 +559,7 @@ func statusOf(err error) int {
 		return http.StatusConflict
 	case errors.Is(err, llm.ErrNoProvider):
 		return http.StatusConflict
-	case errors.Is(err, domain.ErrUnavailable):
+	case errors.Is(err, domain.ErrUnavailable), errors.Is(err, infra.ErrUnavailable):
 		return http.StatusServiceUnavailable
 	case errors.Is(err, domain.ErrForbidden):
 		return http.StatusForbidden
@@ -560,13 +575,15 @@ func errorBody(err error) map[string]any {
 	var ve *domain.ValidationError
 	switch {
 	case errors.As(err, &ve):
-		return map[string]any{"code": "invalid", "message": ve.Error(), "field": ve.Field}
+		return map[string]any{"code": "invalid", "message": err.Error(), "field": ve.Field} // with the object of the file
 	case statusOf(err) == http.StatusNotFound:
 		return map[string]any{"code": "not_found", "message": err.Error()}
 	case statusOf(err) == http.StatusInternalServerError:
 		return map[string]any{"code": "internal", "message": "something went wrong; check the server logs"}
 	case errors.Is(err, llm.ErrNoProvider):
 		return map[string]any{"code": "no_provider", "message": err.Error()}
+	case errors.Is(err, infra.ErrUnavailable):
+		return map[string]any{"code": "unavailable", "message": err.Error()}
 	case statusOf(err) == http.StatusForbidden:
 		return map[string]any{"code": "forbidden", "message": "not allowed"}
 	case statusOf(err) == http.StatusUnauthorized:

@@ -263,19 +263,19 @@ func TestWorkloadLifecycle(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	flushed := 0
-	if err := m.Workloads().FollowLogs(ctx, ws, "web", reps[0], 10, false, &buf, func() { flushed++ }); err != nil || buf.String() != reps[0]+" | listening\n" || flushed != 1 {
+	if err := m.Workloads().FollowLogs(ctx, ws, "web", workload.LogView{Which: reps[0], Tail: 10}, &buf, func() { flushed++ }); err != nil || buf.String() != reps[0]+" | listening\n" || flushed != 1 {
 		t.Fatalf("follow logs: %q %d %v", buf.String(), flushed, err)
 	}
 	buf.Reset()
 	fctx, fcancel := context.WithTimeout(ctx, 1500*time.Millisecond)
-	if err := m.Workloads().FollowLogs(fctx, ws, "web", "", 0, true, &buf, func() {}); err != nil || strings.Count(buf.String(), "| listening") != 2 {
+	if err := m.Workloads().FollowLogs(fctx, ws, "web", workload.LogView{Follow: true}, &buf, func() {}); err != nil || strings.Count(buf.String(), "| listening") != 2 {
 		t.Fatalf("follow logs of the container: %q %v", buf.String(), err)
 	}
 	fcancel()
-	if err := m.Workloads().FollowLogs(ctx, ws, "nope", "", 0, false, &buf, func() {}); !errors.Is(err, domain.ErrNotFound) {
+	if err := m.Workloads().FollowLogs(ctx, ws, "nope", workload.LogView{}, &buf, func() {}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("follow a missing container: %v", err)
 	}
-	if err := m.Workloads().FollowLogs(ctx, ws, "web", "nope", 0, false, &buf, func() {}); !errors.Is(err, domain.ErrNotFound) {
+	if err := m.Workloads().FollowLogs(ctx, ws, "web", workload.LogView{Which: "nope"}, &buf, func() {}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("follow a missing copy: %v", err)
 	}
 
@@ -469,6 +469,7 @@ func TestWorkloadSaveErrors(t *testing.T) {
 		obj  resource.Object
 		want string
 	}{
+		"volume unnamed":     {resource.Object{Kind: "job", Name: "j", Spec: map[string]any{"image": "x:1", "volumes": []any{"/data"}}}, "/data: say which volume, like data:/data"},
 		"missing volume":     {copy(map[string]any{"volumes": []any{"data:/data"}}), "no volume \"data\""},
 		"relative mount":     {copy(map[string]any{"volumes": []any{map[string]any{"volume": "data", "path": "rel"}}}), "absolute path"},
 		"volume and folder":  {copy(map[string]any{"volumes": []any{map[string]any{"volume": "data", "hostPath": "/srv", "path": "/data"}}}), "not both"},
@@ -543,7 +544,7 @@ func TestWorkloadSaveErrors(t *testing.T) {
 	if _, err := m.Workloads().CopyContainer(ctx, ws, "p", "x"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("copy container without an engine: %v", err)
 	}
-	if err := m.Workloads().FollowLogs(ctx, ws, "p", "", 0, false, io.Discard, func() {}); !errors.Is(err, ErrUnavailable) {
+	if err := m.Workloads().FollowLogs(ctx, ws, "p", workload.LogView{}, io.Discard, func() {}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("follow without an engine: %v", err)
 	}
 	if _, err := m.Workloads().Dial(ctx, ws, "p", 0); err == nil {
