@@ -177,7 +177,9 @@ const lookEvery = 100 * time.Millisecond
 // WaitOrPause blocks until the run ends or until all that is left of it is
 // waiting for somebody, for a call or for a date that is further away than
 // soon. It returns the run as it is then, with the steps it waits at (its own
-// or of a workflow it called; none when it ended).
+// or of a workflow it called; none when it ended). A run the server did not
+// begin before it had to stop ends the wait too (domain.ErrUnavailable): it
+// begins when the server is back.
 func (e *Engine) WaitOrPause(ctx context.Context, workspaceID, id string, soon time.Duration) (domain.Execution, []Wait, error) {
 	ended := make(chan struct{})
 	e.mu.Lock()
@@ -200,8 +202,13 @@ func (e *Engine) WaitOrPause(ctx context.Context, workspaceID, id string, soon t
 		case <-tick.C:
 		}
 		l := e.liveRun(id)
-		if l == nil {
-			continue // not started yet, or just ended
+		if l == nil { // not started yet, or just ended
+			if e.Draining() {
+				if ex, err := e.store.Execution(ctx, workspaceID, id); err == nil && ex.Status == domain.StatusQueued {
+					return ex, nil, domain.ErrUnavailable
+				}
+			}
+			continue
 		}
 		waits, moves := l.resting(soon)
 		if len(waits) > 0 && moves == seen {

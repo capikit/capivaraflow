@@ -1278,6 +1278,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'Select block': ['Select block', 'Selecionar bloco', 'Seleccionar bloque'],
 	'Send another': ['Send another', 'Enviar outro', 'Enviar otro'],
 	'Sent.': ['Sent.', 'Enviado.', 'Enviado.'],
+	'app.goesOn': ['The work goes on by itself. You can close this page.', 'O trabalho continua sozinho. Você já pode fechar esta página.', 'El trabajo sigue solo. Ya puedes cerrar esta página.'],
 	'Set the image address': ['Set the image address', 'Informe o endereço da imagem', 'Indica la dirección de la imagen'],
 	'Short text': ['Short text', 'Texto curto', 'Texto corto'],
 	Show: ['Show', 'Mostrar', 'Mostrar'],

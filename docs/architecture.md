@@ -1389,9 +1389,12 @@ address), served by the embedded UI.
   table and columns are created when missing, in the app's project) and/or runs its
   workflow. A `select` field offers its `options` and takes no other answer. A button
   (`…/press`) runs its workflow. Both name the workflow by name or id (the id is what is
-  stored), and call `Engine.CallFromApp`, which runs the
-  published version from its `trigger.called` step; a `message` field in the
-  output is shown to the visitor.
+  stored), and call `Engine.RunFromApp`, which queues a run of the published version
+  from its `trigger.called` step. It is a run like any other: it goes on when the page
+  is closed, it can be stopped, a restart waits for it, and one that fails calls the
+  workflow's error workflow. The page waits two minutes at most, and not at all for a
+  run whose rest waits for somebody: then the answer is `202` with `running: true`.
+  When the run ended, a `message` field in the output is shown to the visitor.
 - Forms and buttons are limited to 20 requests a minute per app and address.
 
 ## Other packages

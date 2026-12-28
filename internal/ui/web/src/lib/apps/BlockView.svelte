@@ -171,7 +171,7 @@
 		sending = true;
 		try {
 			const r = await submitForm(slug, block.id, $state.snapshot(values));
-			sent = r.output || r.message || t('Sent.');
+			sent = r.output || r.message || t(r.running ? 'app.goesOn' : 'Sent.');
 			values = {};
 		} catch (err) {
 			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
@@ -195,7 +195,7 @@
 		pressing = true;
 		try {
 			const r = await pressButton(slug, block.id);
-			toast.success(r.output || r.message || t('Done.'));
+			toast.success(r.running ? t('app.goesOn') : r.output || r.message || t('Done.'));
 		} catch (err) {
 			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
 		} finally {

@@ -83,8 +83,11 @@ type Engine struct {
 	cancel map[string]context.CancelFunc
 	wait   map[string][]chan struct{}
 	live   map[string]*liveRun // the runs under way (live.go)
-	flow   flowState
-	wg     sync.WaitGroup
+	// outputs is what the last steps of a run produced, of the runs whose
+	// starter waits for it (RunFromApp).
+	outputs map[string][]domain.Item
+	flow    flowState
+	wg      sync.WaitGroup
 	// draining: start no more executions (see Drain); drainWait is how long
 	// the server waits for running work and whether someone cut that short.
 	draining  atomic.Bool
@@ -119,7 +122,7 @@ func New(reg *nodes.Registry, js *script.Engine, store Store, bus *eventbus.Bus,
 		opts.Timeout = 30 * time.Minute
 	}
 	return &Engine{reg: reg, js: js, store: store, bus: bus, vault: vault, llm: llm, opts: opts, log: log,
-		queue: make(chan string, 4096), slots: newSlots(opts.Workers), cancel: map[string]context.CancelFunc{}, wait: map[string][]chan struct{}{}, live: map[string]*liveRun{}}
+		queue: make(chan string, 4096), slots: newSlots(opts.Workers), cancel: map[string]context.CancelFunc{}, wait: map[string][]chan struct{}{}, live: map[string]*liveRun{}, outputs: map[string][]domain.Item{}}
 }
 
 // Registry exposes the node registry.
@@ -275,7 +278,12 @@ func (e *Engine) execute(parent context.Context, id string) {
 	topic := eventbus.WorkflowTopic(ex.WorkflowID)
 	e.bus.Publish(topic, "execution.started", map[string]any{"executionId": id, "mode": ex.Mode})
 
-	runs, _, runErr := e.runGraph(ctx, &ex)
+	runs, out, runErr := e.runGraph(ctx, &ex)
+	e.mu.Lock()
+	if _, asked := e.outputs[id]; asked {
+		e.outputs[id] = out
+	}
+	e.mu.Unlock()
 
 	status := domain.StatusSuccess
 	msg := ""

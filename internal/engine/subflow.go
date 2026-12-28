@@ -97,14 +97,59 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 	return out, nil
 }
 
-// appVersion marks a call made by an app: like a production run, it only
-// runs the callee's published version.
-var appVersion = "app"
+// AppRun is a run an app started, as whoever waits for its answer sees it.
+type AppRun struct {
+	ExecutionID string
+	// Ended is false when the run goes on without whoever started it: it
+	// waits for somebody else, for a date, or takes longer than they do.
+	Ended  bool
+	Output []domain.Item // what its last steps produced
+}
 
-// CallFromApp runs a published workflow of the workspace on behalf of an app
-// block (a form being sent, a button being pressed) and returns the items
-// its last steps produced. The workflow starts at its trigger.called step.
-func (e *Engine) CallFromApp(ctx context.Context, workspaceID, workflowID, userID string, items []domain.Item) ([]domain.Item, error) {
-	parent := &domain.Execution{WorkspaceID: workspaceID, CreatedBy: userID, VersionID: &appVersion}
-	return e.callWorkflow(ctx, parent, workflowID, items)
+// RunFromApp runs a published workflow of the workspace on behalf of an app
+// block (a form being sent, a button being pressed), from its trigger.called
+// step. It is a run like any other: once started it goes on to its end, and
+// ctx only says how long somebody waits for the answer.
+func (e *Engine) RunFromApp(ctx context.Context, workspaceID, workflowID, userID string, item domain.Item) (AppRun, error) {
+	start := context.WithoutCancel(ctx)
+	wf, err := e.store.Workflow(start, workspaceID, workflowID)
+	if err != nil {
+		return AppRun{}, fmt.Errorf("workflow %q not found in this workspace", workflowID)
+	}
+	if wf.PublishedVersionID == nil {
+		return AppRun{}, fmt.Errorf("workflow %q is not published yet", wf.Name)
+	}
+	v, err := e.store.Version(start, *wf.PublishedVersionID)
+	if err != nil {
+		return AppRun{}, fmt.Errorf("load published version of %q: %w", wf.Name, err)
+	}
+	ex := &domain.Execution{ID: domain.NewID(), WorkspaceID: workspaceID, WorkflowID: wf.ID, VersionID: wf.PublishedVersionID,
+		Mode: domain.ModeSubflow, Graph: v.Graph, CreatedBy: userID, TriggerData: item}
+	e.mu.Lock()
+	e.outputs[ex.ID] = nil
+	e.mu.Unlock()
+	defer func() {
+		e.mu.Lock()
+		delete(e.outputs, ex.ID)
+		e.mu.Unlock()
+	}()
+	if err := e.Submit(start, ex); err != nil {
+		return AppRun{}, err
+	}
+	run := AppRun{ExecutionID: ex.ID}
+	soon := time.Duration(0)
+	if until, ok := ctx.Deadline(); ok {
+		soon = time.Until(until)
+	}
+	res, waits, err := e.WaitOrPause(ctx, workspaceID, ex.ID, soon)
+	if err != nil || len(waits) > 0 {
+		return run, nil // the answer comes too late for them, the work does not
+	}
+	if res.Status != domain.StatusSuccess {
+		return run, fmt.Errorf("workflow %q failed: %s", wf.Name, res.Error)
+	}
+	e.mu.Lock()
+	run.Ended, run.Output = true, e.outputs[ex.ID]
+	e.mu.Unlock()
+	return run, nil
 }

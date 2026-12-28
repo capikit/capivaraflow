@@ -87,7 +87,7 @@ A **Button** has **Workflow to run** too. **Ask before running** shows a questio
 
 A workflow used here starts with the step **When called by another workflow** and is published. If its last step gives a value called `message`, the person reads it on the page.
 
-The workflow has two minutes to finish. The person should keep the page open until the answer shows, because closing it can stop the work halfway.
+The work goes on even when the person closes the page. The page waits two minutes for the answer. If the workflow takes longer, or waits for somebody's approval, the page says that the work goes on by itself.
 
 ## Filters at the top
 
