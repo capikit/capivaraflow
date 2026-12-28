@@ -148,7 +148,7 @@ func httpRequest() nodes.Node {
 			}
 			resp, err := client.Do(req)
 			if err != nil {
-				return nil, err
+				return nil, nodes.CallError(err)
 			}
 			defer resp.Body.Close()
 			raw, err := io.ReadAll(io.LimitReader(resp.Body, 50<<20))
