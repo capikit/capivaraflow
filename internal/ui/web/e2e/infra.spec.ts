@@ -658,7 +658,10 @@ for (const mode of ['light', 'dark'] as const) {
 			r.fulfill({ json: [{ kind: 'firewall', name: 'staff', status: { state: 'ready', summary: 'guards everything that comes in', message: 'latest: …', details: refused } }] })
 		);
 		await page.goto('/infra/firewall');
-		await expect(page.getByText('Refused since the server started: 3').filter({ visible: true })).toBeVisible();
+		const line = page.getByText('Refused since the server started: 3').filter({ visible: true });
+		await line.scrollIntoViewIfNeeded();
+		await noSidewaysScroll(page);
+		await shot(page, `firewall-list-${mode}`);
 
 		const name = `keys-${mode}-${test.info().project.name}-${Date.now() % 100000}`;
 		const r = await page.request.post(`/api/v1/workspaces/${await workspace(page)}/infra/secret`, {
@@ -736,8 +739,10 @@ test('the infrastructure screens speak Portuguese to who reads it', async ({ pag
 	);
 	await page.goto('/infra/job');
 	for (const said of ['Última execução: sucesso', 'Ainda não rodou', 'Última execução: falhou (pausado)']) {
-		await expect(page.getByText(said, { exact: true }).filter({ visible: true })).toBeVisible();
+		await page.getByText(said, { exact: true }).filter({ visible: true }).scrollIntoViewIfNeeded();
 	}
+	await noSidewaysScroll(page);
+	await shot(page, 'jobs-portuguese');
 	await page.getByRole('button', { name: 'Novo job' }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByRole('button', { name: 'Fechar' }).click();
