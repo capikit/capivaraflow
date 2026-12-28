@@ -175,7 +175,7 @@
 						{/if}
 						<Input
 							aria-label={q.question}
-							placeholder={q.placeholder ?? (q.options?.length ? '…' : '')}
+							placeholder={q.placeholder || (q.options?.length ? t('ask.other') : '')}
 							value={typeof answers[q.id] === 'string' &&
 							!q.options?.includes(answers[q.id] as string)
 								? answers[q.id]

@@ -315,6 +315,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'ask.answers.timeout': ['the time runs out', 'o tempo acaba', 'se acaba el tiempo'],
 	'ask.answers.call': ['the call arrives', 'a chamada chega', 'llega la llamada'],
 	'ask.infra': ['The assistant wants to change the infrastructure', 'O assistente quer alterar a infraestrutura', 'El asistente quiere cambiar la infraestructura'],
+	'ask.other': ['Or write your answer', 'Ou escreva a sua resposta', 'O escribe tu respuesta'],
 	'ask.table': ['The assistant wants to delete columns of the table “{name}”', 'O assistente quer apagar colunas da tabela “{name}”', 'El asistente quiere borrar columnas de la tabla “{name}”'],
 	'ask.table.d': ['{columns}. What {n} rows hold there is lost.', '{columns}. O que {n} linhas guardam ali se perde.', '{columns}. Lo que {n} filas guardan ahí se pierde.'],
 	'ask.run': ['The assistant wants to run a test with real side effects', 'O assistente quer rodar um teste com efeitos reais', 'El asistente quiere ejecutar una prueba con efectos reales'],

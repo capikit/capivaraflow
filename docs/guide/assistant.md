@@ -10,6 +10,8 @@ The assistant builds, changes, tests and explains, in a conversation in your own
 | The round button at the bottom right of every page | Anything about what is on the screen: this app, this table, this run |
 | The same button inside a workflow | The conversation of that workflow, which stays with it |
 
+On a computer, the conversation opens over the right side of the page. Its X closes it, and so does a click anywhere else: the work goes on without it.
+
 The conversations are yours. Other people of the workspace have their own and do not read yours. For a conversation that a whole team shares with several assistants, see [Agent rooms](rooms.md).
 
 If you see **Connect an AI provider**, the assistant has no model to think with yet: see [AI models](models.md).

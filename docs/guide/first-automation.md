@@ -52,10 +52,11 @@ You can also fill in the form yourself before you publish it. The first step of 
 
 Until you publish, the form is a draft, and its address says that there is no form there.
 
-1. Press **Publish**, at the top. On a phone, it is the arrow that points up. The switch **Active** turns on: from now on, each form sent starts the workflow.
-2. Open the address of the form, from the assistant's last message. Fill it in as a customer would, and send it. The page answers **Thank you! Your answer was sent.**
-3. Open **Data** and choose the table `quotes`. Your answer is in the last row.
-4. Open **History**. The run is at the top, with **Succeeded**. Press it to see what each step did.
+1. Close the conversation with its X. It lies over the buttons at the top, and nothing in it is lost: the round button opens it again.
+2. Press **Publish**, at the top. On a phone, it is the arrow that points up. The switch **Active** turns on: from now on, each form sent starts the workflow.
+3. Open the address of the form, from the assistant's last message. Fill it in as a customer would, and send it. The page answers **Thank you! Your answer was sent.**
+4. Open **Data** and choose the table `quotes`. Your answer is in the last row.
+5. Open **History**. The run is at the top, with **Succeeded**. Press it to see what each step did.
 
 ![The table of quotes, with one row for each answer](../../internal/ui/web/static/guide/en/table.webp)
 
