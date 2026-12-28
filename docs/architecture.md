@@ -250,7 +250,9 @@ Steps that steer the run itself reach the engine through the optional interface
   waiting runs like running ones. `$execution.resumeUrl` and `$execution.approvalUrl`
   give the links, whole (`internal/app/address.go`, asked for each one): the panel's own
   domain, else the name of *Domain and HTTPS* once the network can open it, else the
-  listen address.
+  listen address. Whoever may answer (edit, and not a read-only key) reads them whole in a
+  run's data, in `/waits` and in the assistant's test runs; the others read the same data
+  with the token left out (`asReader`, `internal/api/flow_handlers.go`).
 - **What a run did so far** (`engine/live.go`). The stored run gets its steps when it
   ends; until then `Engine.Execution` adds the ones it finished and the ones it is at
   (`running` or `waiting`), so a run that waits days for somebody shows what it did

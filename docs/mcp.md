@@ -148,7 +148,8 @@ and the agent use it (see below).
   MCP (`mcp`), or both, as chosen when it is created. MCP access is never granted by
   default.
 - **Read-only keys** see only the read tools, and the REST API refuses any change
-  made with them (any method other than GET).
+  made with them (any method other than GET). What they read of a run that waits comes
+  without the address that answers it.
 - **Same rules as the panel.** Every tool calls the REST API internally with the same
   key, so authentication, workspace roles (viewers cannot change anything), validation
   and the audit log are the same code. Actions appear in the activity log as made

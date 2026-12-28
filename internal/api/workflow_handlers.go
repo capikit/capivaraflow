@@ -567,7 +567,8 @@ func (s *Server) getConversation(of conversationOf) http.HandlerFunc {
 		if len(turns) > 0 && (turns[0].Status == domain.TurnFailed || turns[0].Status == domain.TurnInterrupted) {
 			lastError = turns[0].Error
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"conversation": conv, "messages": msgs, "busy": s.Agent.Busy(conv.ID),
+		// Its test runs are in the messages.
+		s.writeRun(w, r, map[string]any{"conversation": conv, "messages": msgs, "busy": s.Agent.Busy(conv.ID),
 			"pending": pending, "lastError": lastError, "turns": turns})
 	}
 }
@@ -676,7 +677,7 @@ func (s *Server) clearConversation(of conversationOf) http.HandlerFunc {
 // the person whose conversation it is.
 func (s *Server) assistantEvents(w http.ResponseWriter, r *http.Request) {
 	if _, conv, ok := s.workspaceConversation(w, r); ok {
-		s.stream(w, r, eventbus.ConversationTopic(conv.ID))
+		s.stream(w, r, eventbus.ConversationTopic(conv.ID), asReader)
 	}
 }
 
@@ -721,7 +722,7 @@ func (s *Server) getExecution(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ex.Graph = s.redactGraph(ex.Graph)
-	writeJSON(w, http.StatusOK, ex)
+	s.writeRun(w, r, ex)
 }
 
 func (s *Server) stopExecution(w http.ResponseWriter, r *http.Request) {
@@ -744,12 +745,13 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.stream(w, r, eventbus.WorkflowTopic(wf.ID))
+	s.stream(w, r, eventbus.WorkflowTopic(wf.ID), asReader)
 }
 
 // stream sends a topic's events as server-sent events until the client
-// leaves or the server shuts down.
-func (s *Server) stream(w http.ResponseWriter, r *http.Request, topic string) {
+// leaves or the server shuts down; as, when given, is what the caller gets of
+// each.
+func (s *Server) stream(w http.ResponseWriter, r *http.Request, topic string, as func(*http.Request, []byte) []byte) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeError(w, http.StatusInternalServerError, "no_stream", "streaming unsupported")
@@ -765,6 +767,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, topic string) {
 	defer cancelAll()
 	send := func(ev eventbus.Event) {
 		if b, err := json.Marshal(ev); err == nil {
+			if as != nil {
+				b = as(r, b)
+			}
 			fmt.Fprintf(w, "data: %s\n\n", b)
 			flusher.Flush()
 		}

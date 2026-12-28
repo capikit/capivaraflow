@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -17,6 +18,7 @@ import (
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/nodes/core"
 	"capivaraflow/internal/scheduler"
+	"capivaraflow/internal/store"
 )
 
 // Paused runs (waits and approvals), hosted forms and the resume address of
@@ -243,6 +245,38 @@ func (s *Server) answerApproval(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusConflict, "answered", "this question was already answered or timed out")
 }
 
+// mayAnswer reports whether the caller may answer a paused run: someone who
+// edits the workspace, and not through a read-only key.
+func mayAnswer(r *http.Request) bool {
+	role, _ := r.Context().Value(ctxRole).(domain.Role)
+	key, _ := r.Context().Value(ctxAPIKey).(*store.APIKey)
+	return role.Can(domain.ActEdit) && (key == nil || !key.ReadOnly)
+}
+
+// answerAddress finds the addresses that answer a paused run (engine.Links),
+// written as they are or inside another address.
+var answerAddress = regexp.MustCompile(`((?:/|%2[Ff])(?:approval|webhook-resume)(?:/|%2[Ff])[0-9A-Za-z-]+(?:/|%2[Ff]))[0-9a-f]{40}`)
+
+// asReader is what the caller gets of a run's data. A run is answered by
+// whoever has its address, and steps pass that address on (an e-mail, a log):
+// who may only look reads it without its last part.
+func asReader(r *http.Request, data []byte) []byte {
+	if mayAnswer(r) {
+		return data
+	}
+	return answerAddress.ReplaceAll(data, []byte("${1}…"))
+}
+
+// writeRun sends what comes from runs, as the caller may read it.
+func (s *Server) writeRun(w http.ResponseWriter, r *http.Request, v any) {
+	data, err := json.Marshal(v)
+	if !s.succeeded(w, r, err) {
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(append(asReader(r, data), '\n'))
+}
+
 // listWaits lists the paused steps of the workspace (?execution= narrows).
 // Members who may answer also get the run's links, to pass them on.
 func (s *Server) listWaits(w http.ResponseWriter, r *http.Request) {
@@ -250,17 +284,16 @@ func (s *Server) listWaits(w http.ResponseWriter, r *http.Request) {
 		engine.Wait
 		Links *nodes.RunLinks `json:"links,omitempty"`
 	}
-	role, _ := r.Context().Value(ctxRole).(domain.Role)
 	out := []listed{}
 	for _, wt := range s.Engine.Waits(wsID(r), r.URL.Query().Get("execution")) {
 		l := listed{Wait: wt}
-		if role.Can(domain.ActEdit) {
+		if mayAnswer(r) {
 			links := s.Engine.Links(wt.ExecutionID)
 			l.Links = &links
 		}
 		out = append(out, l)
 	}
-	writeJSON(w, http.StatusOK, out)
+	s.writeRun(w, r, out)
 }
 
 // answerWait answers a paused step as a member: approves or rejects an

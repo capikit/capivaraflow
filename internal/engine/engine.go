@@ -393,7 +393,7 @@ func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []st
 			total += len(items)
 		}
 		if !isStart[id] && total == 0 {
-			now := time.Now()
+			now := time.Now().UTC()
 			skipped := domain.NodeRun{ExecutionID: ex.ID, NodeID: id, NodeName: node.Name, Status: domain.StatusSkipped,
 				StartedAt: now, FinishedAt: &now, Input: []domain.Item{}, Output: map[string][]domain.Item{}}
 			runs = append(runs, skipped)
@@ -549,7 +549,7 @@ func capItems(items []domain.Item) []domain.Item {
 
 func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.Node, in map[string][]domain.Item, outputs map[string][]domain.Item) nodeResult {
 	topic := eventbus.WorkflowTopic(ex.WorkflowID)
-	start := time.Now()
+	start := time.Now().UTC()
 	e.bus.Publish(topic, "node.started", map[string]any{"executionId": ex.ID, "nodeId": node.ID})
 	run := domain.NodeRun{ExecutionID: ex.ID, NodeID: node.ID, NodeName: node.Name, StartedAt: start, Input: capItems(in["main"])}
 	if run.Input == nil || len(run.Input) == 0 {
@@ -563,7 +563,7 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 	run.Check = e.checkPart(ex, node)
 	ended := liveOf(ctx).begin(run)
 	out, err := e.callNode(ctx, ex, node, in, outputs, logs, &branch)
-	end := time.Now()
+	end := time.Now().UTC()
 	run.Logs = logs.lines()
 	run.FinishedAt = &end
 	run.DurationMs = end.Sub(start).Milliseconds()
