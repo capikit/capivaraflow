@@ -220,7 +220,7 @@ func (r *Router) TLSStatus(rt domain.Route) *domain.CertStatus {
 		return &st
 	}
 	if rt.Wildcard() {
-		return &domain.CertStatus{State: "error", Error: "a wildcard is served over HTTPS with a certificate proved through DNS (dns_cert) or capivaraflow's own (tls.cert_file) covering it; until then it answers on plain HTTP"}
+		return &domain.CertStatus{State: "error", Error: "every name under a domain needs one certificate for them all: from Settings > Server > Domain and HTTPS (capi admin https), which proves the name through DNS, or one of your own (tls.cert_file). Until then it answers over plain HTTP"}
 	}
 	if o.ACME == nil {
 		return &domain.CertStatus{State: "disabled"}

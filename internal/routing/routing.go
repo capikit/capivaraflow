@@ -43,7 +43,7 @@ type NoServices struct{}
 
 // DialService always fails.
 func (NoServices) DialService(context.Context, string, string, int) (net.Conn, error) {
-	return nil, errors.New("applications need containers, which are unavailable on this server")
+	return nil, errors.New("this server cannot run containers")
 }
 
 // Router matches requests against the routes. Its zero routes match nothing.
@@ -628,7 +628,7 @@ func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 		}},
 		ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
 			r.log.Warn("domain", "domain", rt.Name, "error", err)
-			http.Error(w, "The application behind this address is not answering. Its owner can check it on capivaraflow's Infrastructure page.", http.StatusBadGateway)
+			http.Error(w, "The program behind this address is not answering. Its owner can see why on capivaraflow's Infrastructure page.", http.StatusBadGateway)
 		},
 	}
 }
