@@ -396,9 +396,10 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   running the step, one that called it, or any that applies files. The files are read
   through an `os.Root` of the folder, links are not followed, and their number and size
   are limited. Each change is in the activity with the workflow, the run and the person.
-  Within that, whoever may push to the repository decides what runs in the workspace and
-  which connections its workflows use, as an editor does: protect the branch the trigger
-  listens to.
+  Within that, whoever may push to the repository (or write in the volume, as editors may)
+  decides what runs in the workspace, which connections its workflows use and which
+  programs get the secrets named: protect the branch the trigger listens to, and name only
+  the secrets its programs need.
 - **HSTS**: capivaraflow's own pages and API send `Strict-Transport-Security:
   max-age=31536000` (no `includeSubDomains`) only on a request that is HTTPS: TLS on
   capivaraflow's own listener, `X-Forwarded-Proto: https` from a trusted proxy (the same

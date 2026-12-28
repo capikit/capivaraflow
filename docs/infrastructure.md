@@ -786,9 +786,9 @@ only a program's image but the program itself: its port, its variables, its doma
   what that person may do in the workspace at that moment. When they left or may only
   look, the step fails until someone else publishes the workflow. What a workflow manages
   is refused, as by hand.
-- **Secrets.** Whoever changes the repository decides what the files say, so a file
-  changes or gives a program only the secrets named in `secrets`, and only when the
-  person is an owner or admin. A program keeps those it reads already. A run that the
+- **Secrets.** Whoever changes the repository, or the files in the volume, decides what
+  they say, so a file changes or gives a program only the secrets named in `secrets`, and
+  only when the person is an owner or admin. A program keeps those it reads already. A run that the
   assistant started uses none.
 - **Workflows.** Files do not change a workflow that is running the step, one that called
   it, nor any workflow that has a step like this one: a person applies those
