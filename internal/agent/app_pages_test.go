@@ -145,38 +145,6 @@ func TestAppNotes(t *testing.T) {
 	}
 }
 
-// The answer to a save counts what is left to read, until nothing is.
-func TestDocsLeft(t *testing.T) {
-	r := &run{}
-	if got := r.docsLeft(); got != "" {
-		t.Errorf("nothing was read: %q", got)
-	}
-	read := func(in map[string]any) {
-		t.Helper()
-		if _, err := r.productDocs(in); err != nil {
-			t.Fatal(err)
-		}
-	}
-	read(map[string]any{}) // the list is not reading
-	if got := r.docsLeft(); got != "" {
-		t.Errorf("only the list was read: %q", got)
-	}
-	secs := docSections(docPages()["cli"])
-	read(map[string]any{"page": "cli", "section": secs[0]})
-	got := r.docsLeft()
-	if !strings.Contains(got, "Pages not read: agent, infrastructure") || !strings.Contains(got, "cli (1 of") || strings.Contains(got, "left: "+secs[0]) {
-		t.Errorf("got %q", got)
-	}
-	for name := range userDocs {
-		for i := range docParts(docPages()[name]) {
-			read(map[string]any{"page": name, "part": float64(i + 1)})
-		}
-	}
-	if got := r.docsLeft(); got != "" {
-		t.Errorf("everything was read: %q", got)
-	}
-}
-
 // Blocks written without "props", with YAML's "with" or without places are
 // read as they were meant; a text block that says nothing is refused.
 func TestShapePage(t *testing.T) {
@@ -223,77 +191,6 @@ func TestShapePage(t *testing.T) {
 	}
 	if err := wordless([]domain.AppPage{{Title: "P", Blocks: []domain.AppBlock{{Type: "divider"}, block("text", 0, 1, "x")}}}); err != nil {
 		t.Error(err)
-	}
-}
-
-// A page about a documentation page is compared with what was read of it.
-func TestDocsThin(t *testing.T) {
-	r := &run{}
-	site := func(text string) domain.App {
-		return domain.App{Pages: []domain.AppPage{
-			{Title: "Home", Sections: []domain.AppSection{{Blocks: []domain.AppBlock{block("text", 0, 1, "Welcome")}}}},
-			{Title: "CLI", Path: "cli", Sections: []domain.AppSection{{Blocks: []domain.AppBlock{block("text", 0, 1, text)}}}},
-		}}
-	}
-	if got := r.docsThin(site("short")); got != "" {
-		t.Errorf("nothing was read: %q", got)
-	}
-	for i := range docParts(docPages()["cli"]) {
-		if _, err := r.productDocs(map[string]any{"page": "cli", "part": float64(i + 1)}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := r.docsThin(site("short")); !strings.Contains(got, "/cli (5 characters, from ") || !strings.Contains(got, "at least 6000") || strings.Contains(got, "Home") {
-		t.Errorf("got %q", got)
-	}
-	if got := r.docsThin(site(strings.Repeat("word ", 1300))); got != "" {
-		t.Errorf("a full page: %q", got)
-	}
-}
-
-// A turn that wrote a site of the documentation goes back once for each page
-// left out or only summarised; a turn about one subject, a subagent and a
-// site that holds its pages in full end as they are.
-func TestDocsNext(t *testing.T) {
-	page := func(path string, n int) domain.AppPage {
-		return domain.AppPage{Title: path, Path: path, Sections: []domain.AppSection{{Blocks: []domain.AppBlock{block("text", 0, 1, strings.Repeat("a", n))}}}}
-	}
-	r := &run{docsSite: &domain.App{Pages: []domain.AppPage{page("infra", 700)}}}
-	for i, n := range []string{"agent", "cli", "nodes"} {
-		r.noteRead(n, []string{"x"})
-		if got := r.docsNext(); got != "" {
-			t.Fatalf("after %d pages read: %q", i+1, got)
-		}
-	}
-	r.noteRead("infrastructure", []string{"x"})
-	r.sub = &subState{}
-	if got := r.docsNext(); got != "" {
-		t.Fatalf("a subagent: %q", got)
-	}
-	r.sub = nil
-	var all []string
-	for range len(userDocs) {
-		all = append(all, r.docsNext())
-	}
-	text := strings.Join(all, "\n")
-	for _, want := range []string{`/infra holds 700 characters of the documentation page "infrastructure"`, "/infra (same path)", `no page of the site has the path of the documentation page "security"`, "at least 6000 characters"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("missing %q in:\n%s", want, text)
-		}
-	}
-	if got := r.docsNext(); got != "" {
-		t.Errorf("asked again: %q", got)
-	}
-	full := &domain.App{}
-	for n := range userDocs {
-		full.Pages = append(full.Pages, page(n, fullPage))
-	}
-	r.docsSite, r.docsAsked = full, nil
-	if got := r.docsNext(); got != "" {
-		t.Errorf("a full site: %q", got)
-	}
-	if aboutDoc("", "cli") || aboutDoc("in", "infrastructure") || !aboutDoc("cli-commands", "cli") {
-		t.Error("which page is about which documentation page")
 	}
 }
 

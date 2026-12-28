@@ -21,6 +21,8 @@ func TestRead(t *testing.T) {
 		Items:    2,
 		Texts: []string{"Keep the orders of Harbor Coffee in a table.", "Open Data and choose orders.", "Press Add row.", "The table", "Paste a whole row at once.",
 			"Column", "What it holds", "total", "The price", "paid", "Yes or no", "See https://example.com too."},
+		Said: []string{"Keep the orders of . in a table.", "Open . and choose . .", "Press . .", "The table", "Paste a whole . at once.",
+			"Column", "What it holds", ".", "The price", ".", "Yes or no", "See https://example.com too."},
 	}
 	if !reflect.DeepEqual(p, want) {
 		t.Errorf("got\n%+v\nwant\n%+v", p, want)

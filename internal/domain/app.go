@@ -78,6 +78,10 @@ type AppPage struct {
 	Group    string       `json:"group,omitempty"`
 	Summary  string       `json:"summary,omitempty"`
 	Sections []AppSection `json:"sections"`
+	// Source is what the assistant wrote the page from, with marks of that
+	// text and of the page, so that a page whose source changed can be written
+	// again and one that somebody changed is left alone.
+	Source string `json:"source,omitempty"`
 	// Filters are controls at the top of the page that narrow what its data
 	// blocks show (a period, a choice, a search).
 	Filters []AppFilter `json:"filters,omitempty"`
@@ -306,6 +310,9 @@ func (a *App) Normalize() error {
 		}
 		paths[p.Path] = true
 		p.Group, p.Summary = strings.TrimSpace(p.Group), strings.Join(strings.Fields(p.Summary), " ")
+		if p.Source = strings.TrimSpace(p.Source); len(p.Source) > 200 {
+			return Invalid("pages", fmt.Sprintf("page %q: source has at most 200 characters", p.Title))
+		}
 		if len([]rune(p.Group)) > 60 || len([]rune(p.Summary)) > 300 {
 			return Invalid("pages", fmt.Sprintf("page %q: a group has at most 60 characters and a summary 300", p.Title))
 		}

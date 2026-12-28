@@ -1,6 +1,7 @@
 package mdpage
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -149,6 +150,49 @@ func outside(page string, f func(line string) string) string {
 	return out.String()
 }
 
+// Code writes a page with f applied to what it has of code: what is between
+// ` ` in a sentence, and each block, whose text f gets with the language
+// written after its marks ("" for the code of a sentence).
+func Code(page string, f func(info, code string) string) string {
+	var out, block strings.Builder
+	info := ""
+	eachLine(page, func(line string, at place) {
+		switch at {
+		case prosePlace:
+			out.WriteString(codeSpan.ReplaceAllStringFunc(line, func(m string) string {
+				n := len(m) - len(strings.TrimLeft(m, "`"))
+				return m[:n] + f("", m[n:len(m)-n]) + m[len(m)-n:]
+			}))
+		case fenceOpens:
+			info = strings.TrimSpace(fenceLine.FindStringSubmatch(strings.TrimRight(line, "\r\n"))[2])
+			block.Reset()
+			out.WriteString(line)
+		case inFence:
+			block.WriteString(line)
+		case fenceCloses:
+			out.WriteString(f(cmp.Or(info, "text"), block.String()))
+			out.WriteString(line)
+			block.Reset()
+		}
+	})
+	out.WriteString(block.String()) // a block that never closed
+	return out.String()
+}
+
+// Prose is what a page says in sentences: its text without code, without what
+// is in bold and without addresses.
+func Prose(page string) string {
+	var out strings.Builder
+	eachLine(page, func(line string, at place) {
+		if at != prosePlace {
+			return
+		}
+		line = boldMark.ReplaceAllString(codeSpan.ReplaceAllString(line, " "), " ")
+		out.WriteString(linkMark.ReplaceAllString(line, "$2"))
+	})
+	return out.String()
+}
+
 // Links writes a page with other addresses: f gives, for each address of a
 // link or a picture outside code, the one to put in its place.
 func Links(page string, f func(picture bool, words, to string) string) string {
@@ -190,7 +234,7 @@ var boldMark = regexp.MustCompile(`\*\*[^*\n]+\*\*`)
 // characters, so each can be written at once.
 func Parts(md string, max int) []string {
 	var out []string
-	for _, p := range split(md) {
+	for _, p := range Sections(md) {
 		if n := len(out); n > 0 && len(out[n-1])+len(p) <= max {
 			out[n-1] += p
 			continue

@@ -31,6 +31,7 @@ type Page struct {
 	Names    []string // texts in bold
 	Items    int      // items of its lists
 	Texts    []string // its paragraphs, items and cells without marks: what a person reads
+	Said     []string // the same with a stop in the place of names and code, which are the same in every language
 	Before   string   // what comes before the first heading
 }
 
@@ -94,6 +95,7 @@ func Read(md string) Page {
 			t := strings.TrimSpace(noteMark.ReplaceAllString(words(n, src), ""))
 			if t != "" {
 				p.Texts = append(p.Texts, t)
+				p.Said = append(p.Said, strings.TrimSpace(noteMark.ReplaceAllString(said(n, src), "")))
 			}
 			if len(p.Headings) == 0 {
 				before.WriteString(t + "\n")
@@ -130,11 +132,20 @@ func lines(n ast.Node, src []byte) string {
 }
 
 // words is what a person reads of a node: its text without marks.
-func words(n ast.Node, src []byte) string {
+func words(n ast.Node, src []byte) string { return read(n, src, false) }
+
+// said is words with a stop in the place of what is in bold and of code.
+func said(n ast.Node, src []byte) string { return read(n, src, true) }
+
+func read(n ast.Node, src []byte, said bool) string {
 	var b strings.Builder
 	var walk func(ast.Node)
 	walk = func(n ast.Node) {
 		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+			if e, ok := c.(*ast.Emphasis); said && (c.Kind() == ast.KindCodeSpan || ok && e.Level == 2) {
+				b.WriteString(". ")
+				continue
+			}
 			switch c := c.(type) {
 			case *ast.Text:
 				b.Write(c.Value(src))

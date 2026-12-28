@@ -45,7 +45,7 @@ Rules:
 // compactWorkspaceTools are those of a compact run with no workflow open.
 var compactWorkspaceTools = map[string]bool{
 	"list_workflows": true, "list_executions": true, "get_execution": true, "list_tables": true, "query_table": true, "create_table": true,
-	"list_apps": true, "get_app": true, "app_guide": true, "save_app": true, "save_app_page": true, "product_docs": true, "list_projects": true, "create_project": true,
+	"list_apps": true, "get_app": true, "app_guide": true, "save_app": true, "save_app_page": true, "product_docs": true, "write_site": true, "list_projects": true, "create_project": true,
 	"infra_overview": true, "list_infra": true, "get_infra": true, "infra_kinds": true, "apply_infra": true, "ask_user": true,
 }
 
@@ -53,7 +53,7 @@ const compactWorkspacePrompt = `You are the assistant of a capivaraflow workspac
 
 - Answer from the tools, never from a guess. If a tool finds nothing or fails, say so; never make up a cause.
 - Why a workflow failed: list_executions with its name, then read the error; get_execution shows a step's data.
-- About capivaraflow itself: product_docs, one section at a time.
+- About capivaraflow itself: product_docs, one section at a time. A site with its documentation: write_site.
 - A screen or a site is an app: read app_guide once, then save_app. A site: access public, save_app with the home page, then save_app_page once per subject; its own domain is a kind: domain (apply_infra) with to: app/SLUG, made after the app.
 - Infrastructure is YAML: read infra_kinds for a kind before writing it with apply_infra.
 - Look at what exists before creating. When a project is named, create it if missing and put everything in it.

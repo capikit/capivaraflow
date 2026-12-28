@@ -12,9 +12,10 @@ import (
 // never seen a server and the ones who run it: the other pages of this folder
 // are for those who change its code. guide/README.md lists its pages in
 // reading order, in groups; guide/names.json has the translations of the
-// names on the screen the guide mentions.
+// names on the screen the guide mentions, and guide/terms.json the word each
+// language uses for each idea.
 //
-//go:embed guide/*.md guide/names.json
+//go:embed guide/*.md guide/names.json guide/terms.json
 var guideFiles embed.FS
 
 // GuidePage is one page of the guide.
@@ -88,4 +89,22 @@ var ScreenNames = sync.OnceValue(func() map[string]map[string]string {
 	out := map[string]map[string]string{}
 	_ = json.Unmarshal(b, &out)
 	return out
+})
+
+// GuideWords are the words a page of the guide is written with in another
+// language, by language ("pt-BR", "es").
+type GuideWords struct {
+	// Terms is the word for each idea ("workflow" → "fluxo"): the one the
+	// screens use, always the same.
+	Terms map[string]map[string]string `json:"terms"`
+	// Examples are the names of the made-up tables, workflows and columns the
+	// examples use ("quotes" → "orcamentos"), in the text and in the code.
+	Examples map[string]map[string]string `json:"examples"`
+}
+
+// Words are the words of the guide in other languages.
+var Words = sync.OnceValue(func() (w GuideWords) {
+	b, _ := guideFiles.ReadFile("guide/terms.json")
+	_ = json.Unmarshal(b, &w)
+	return w
 })

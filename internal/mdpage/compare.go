@@ -14,27 +14,41 @@ import (
 // everything is there. translated: the two are in different languages, so a
 // sentence that is the same in both was forgotten.
 func Lacks(from, page string, translated bool) []string {
-	var out []string
-	a, b := split(from), split(page)
-	if la, lb := titles(a), titles(b); !sameLevels(a, b) {
-		out = append(out, fmt.Sprintf("the headings are not those of the source, which has %d: %s; the page has %d: %s", len(la), strings.Join(la, " / "), len(lb), strings.Join(lb, " / ")))
-		// Without the same parts, what each holds cannot be compared: the
-		// page is looked at as a whole.
-		a, b = []string{from}, []string{page}
+	whole, parts := Compare(from, page, translated)
+	if whole != "" {
+		// Without the same headings what each section holds cannot be
+		// compared: the page is looked at as one.
+		return append([]string{whole}, lacks(Read(from), Read(page), translated)...)
 	}
-	for i := range a {
-		x, y := Read(a[i]), Read(b[i])
+	var out []string
+	sections := Sections(page)
+	for i, p := range parts {
 		at := ""
-		if len(a) > 1 {
-			if at = "before the first heading: "; len(y.Headings) > 0 {
-				at = fmt.Sprintf("under %q: ", y.Headings[0].Text)
+		if len(parts) > 1 {
+			if at = "before the first heading: "; len(Read(sections[i]).Headings) > 0 {
+				at = fmt.Sprintf("under %q: ", Read(sections[i]).Headings[0].Text)
 			}
 		}
-		for _, p := range lacks(x, y, translated) {
-			out = append(out, at+p)
+		for _, l := range p {
+			out = append(out, at+l)
 		}
 	}
 	return out
+}
+
+// Compare is Lacks section by section: what is wrong with each, in the order
+// of Sections. whole says that the page has not the headings of its source,
+// and then the sections are not compared.
+func Compare(from, page string, translated bool) (whole string, parts [][]string) {
+	a, b := Sections(from), Sections(page)
+	if la, lb := titles(a), titles(b); !sameLevels(a, b) {
+		return fmt.Sprintf("the headings are not those of the source, which has %d: %s; the page has %d: %s", len(la), strings.Join(la, " / "), len(lb), strings.Join(lb, " / ")), nil
+	}
+	parts = make([][]string, len(a))
+	for i := range a {
+		parts[i] = lacks(Read(a[i]), Read(b[i]), translated)
+	}
+	return "", parts
 }
 
 func lacks(a, b Page, translated bool) (out []string) {
@@ -86,8 +100,9 @@ func lacks(a, b Page, translated bool) (out []string) {
 	return out
 }
 
-// split cuts a page at its headings, each part beginning with its own.
-func split(md string) []string {
+// Sections cuts a page at its headings, each section beginning with its own.
+// Together they are the page.
+func Sections(md string) []string {
 	var parts []string
 	var cur strings.Builder
 	eachLine(md, func(line string, at place) {
@@ -207,8 +222,8 @@ var sentenceEnd = regexp.MustCompile(`[.!?:;]\s+`)
 // untranslated are the sentences the page has as the source does. Names and
 // code are the same everywhere, so only what has several plain words counts.
 func untranslated(a, b Page) (out []string) {
-	have := strings.ToLower(strings.Join(b.Texts, "\n"))
-	for _, t := range a.Texts {
+	have := strings.ToLower(strings.Join(b.Said, "\n"))
+	for _, t := range a.Said {
 		for _, s := range sentenceEnd.Split(t, -1) {
 			if s = strings.Trim(s, " .!?:;"); plainWords(s) >= 5 && strings.Contains(have, strings.ToLower(s)) {
 				out = append(out, s)

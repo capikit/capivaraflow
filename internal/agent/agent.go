@@ -185,14 +185,12 @@ type run struct {
 	// they got from their type), and which operations of the last patch did.
 	unnamed    map[string]string
 	unnamedOps map[int]bool
-	pausedTest string    // a test run of this turn that waits for somebody
-	did        *turnWork // what the turn did, for the look over it before it ends
-	request    string    // what the person wrote to start the turn
-	docsMu     sync.Mutex
-	docsRead   map[string]map[string]bool // product_docs pages read in this turn -> their sections
-	docsSite   *domain.App                // the app saved last in this turn
-	docsAsked  map[string]bool            // documentation pages the turn was sent back for
-	guideRead  atomic.Bool                // the app guide was given in this turn
+	pausedTest string      // a test run of this turn that waits for somebody
+	did        *turnWork   // what the turn did, for the look over it before it ends
+	request    string      // what the person wrote to start the turn
+	guideRead  atomic.Bool // the app guide was given in this turn
+	siteMu     sync.Mutex
+	site       *siteOwed // a site this turn began and did not finish
 	openMu     sync.Mutex
 	opened     string    // the workflow the workspace assistant has open
 	place      string    // the project this turn made or named last
@@ -658,7 +656,7 @@ func (r *run) call(c llm.Part) (string, bool) {
 	if !ok {
 		return "unknown tool " + c.Name, true
 	}
-	if c.Name == "delegate_task" {
+	if c.Name == "delegate_task" || c.Name == "write_site" { // they tell how they are going
 		input["_callId"] = c.ID
 	}
 	out, err := h(input)

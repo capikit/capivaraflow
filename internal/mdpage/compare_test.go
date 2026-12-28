@@ -1,46 +1,12 @@
 package mdpage
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 
 	"capivaraflow/docs"
+	"capivaraflow/internal/mdpage/mdpagetest"
 )
-
-// other writes a page in a made-up language: every word of what people read is
-// changed, and nothing else is.
-func other(md string) string {
-	word := regexp.MustCompile(`[\p{L}]+`)
-	keep := regexp.MustCompile("\\]\\([^)]*\\)|https?://\\S+|[\\w.]+@[\\w.]+|\\[![A-Z]+\\]|\\*\\*[^*]+\\*\\*|\x00|&[a-z]+;")
-	var out strings.Builder
-	info := ""
-	eachLine(md, func(line string, at place) {
-		switch {
-		case at == fenceOpens:
-			info = strings.TrimSpace(fenceLine.FindStringSubmatch(strings.TrimRight(line, "\n"))[2])
-		case at == inFence:
-			if code, note := bare(info, strings.TrimRight(line, "\n")); note != "" {
-				line = code + word.ReplaceAllString(note, "${0}ez") + "\n"
-			}
-		case at == prosePlace:
-			line = outside(line, func(l string) string {
-				var kept []string
-				l = keep.ReplaceAllStringFunc(l, func(m string) string {
-					kept = append(kept, m)
-					return "\x01"
-				})
-				l = word.ReplaceAllString(l, "${0}ez")
-				for _, k := range kept {
-					l = strings.Replace(l, "\x01", k, 1)
-				}
-				return l
-			})
-		}
-		out.WriteString(line)
-	})
-	return out.String()
-}
 
 // The pages of the user guide, written in another language word by word, have
 // everything their sources have; and mending changes nothing in them.
@@ -49,14 +15,8 @@ func TestWholePagesPass(t *testing.T) {
 		if g.Text == "" {
 			continue
 		}
-		page := other(g.Text)
-		var left []string
-		for _, p := range Lacks(g.Text, page, true) {
-			if !strings.Contains(p, "not translated") { // a request to copy, which other leaves as it is
-				left = append(left, p)
-			}
-		}
-		if len(left) > 0 {
+		page := mdpagetest.Other(g.Text)
+		if left := Lacks(g.Text, page, true); len(left) > 0 {
 			t.Errorf("%s: %s", g.Name, strings.Join(left, "\n  "))
 		}
 		if got := Mend(g.Text, page); strings.TrimSpace(got) != strings.TrimSpace(page) {
@@ -180,6 +140,40 @@ func TestLinksWordsNames(t *testing.T) {
 	want := "See [Tables!](/tables#add) and `[x](no.md)` in **DATA** or `**no**`.\n\n```md\n[y](no.md) **no**\n```\n\n![p](/pictures/p.webp)\n"
 	if got != want {
 		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestCodeAndProse(t *testing.T) {
+	md := "The table `quotes` in **Data**, see [Tables](tables.md).\n\n```bash\ncapi table show quotes\n```\n\n```\nquotes\n```\n"
+	var infos []string
+	got := Code(md, func(info, code string) string {
+		infos = append(infos, info)
+		return strings.ReplaceAll(code, "quotes", "orders")
+	})
+	if want := strings.ReplaceAll(md, "quotes", "orders"); got != want {
+		t.Errorf("got\n%s", got)
+	}
+	if strings.Join(infos, ",") != ",bash,text" {
+		t.Errorf("languages %q", infos)
+	}
+	if got := Code("```bash\nnever closed\n", func(_, c string) string { return c + "!" }); got != "```bash\nnever closed\n" {
+		t.Errorf("a block that never closes: %q", got)
+	}
+	if got := strings.Join(strings.Fields(Prose(md)), " "); got != "The table in , see Tables." {
+		t.Errorf("prose %q", got)
+	}
+}
+
+// Each section is compared with its own, and a page without the headings of
+// its source is not cut in sections.
+func TestCompare(t *testing.T) {
+	whole, parts := Compare(source, strings.Replace(written, "**Add row**", "Add row", 1), true)
+	if whole != "" || len(parts) != 3 || len(parts[0])+len(parts[2]) != 0 || len(parts[1]) != 1 {
+		t.Errorf("whole %q, parts %q", whole, parts)
+	}
+	whole, parts = Compare(source, strings.Replace(written, "## Pelo terminal", "### Pelo terminal", 1), true)
+	if whole == "" || parts != nil {
+		t.Errorf("another level: whole %q, parts %q", whole, parts)
 	}
 }
 

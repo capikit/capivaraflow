@@ -90,6 +90,7 @@ type AppPage struct {
 	Path     string           `yaml:"path,omitempty"`
 	Group    string           `yaml:"group,omitempty"`
 	Summary  string           `yaml:"summary,omitempty"`
+	Source   string           `yaml:"source,omitempty"`
 	Refresh  int              `yaml:"refresh,omitempty"`
 	Filters  []map[string]any `yaml:"filters,omitempty"`
 	Blocks   []AppBlock       `yaml:"blocks,omitempty"`
@@ -177,7 +178,7 @@ func ParseApp(data []byte) (domain.App, error) {
 		return out, nil
 	}
 	for _, p := range f.Pages {
-		page := domain.AppPage{Title: p.Title, Path: p.Path, Group: p.Group, Summary: p.Summary, Refresh: p.Refresh}
+		page := domain.AppPage{Title: p.Title, Path: p.Path, Group: p.Group, Summary: p.Summary, Source: p.Source, Refresh: p.Refresh}
 		for _, fl := range p.Filters {
 			var df domain.AppFilter
 			if err := loose("filter", jsonSafe(fl), &df); err != nil {
@@ -233,7 +234,7 @@ func ExportApp(a domain.App, workflowName func(id string) string) ([]byte, error
 		return out
 	}
 	for _, p := range a.Pages {
-		page := AppPage{Title: p.Title, Path: p.Path, Group: p.Group, Summary: p.Summary, Refresh: p.Refresh}
+		page := AppPage{Title: p.Title, Path: p.Path, Group: p.Group, Summary: p.Summary, Source: p.Source, Refresh: p.Refresh}
 		for _, fl := range p.Filters {
 			m := tight(fl)
 			delete(m, "id")

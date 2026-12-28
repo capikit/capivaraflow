@@ -123,12 +123,13 @@ func TestDocsAndProjectsTools(t *testing.T) {
 	model := &scripted{turns: []llm.Message{
 		{Role: "assistant", Parts: []llm.Part{
 			call("d1", "product_docs", map[string]any{}),
-			call("d2", "product_docs", map[string]any{"page": "cli.md", "part": 2}),
+			call("d2", "product_docs", map[string]any{"page": "reference/cli.md", "part": 2}),
 			call("d3", "product_docs", map[string]any{"page": "nope"}),
 			call("d4", "product_docs", map[string]any{"page": "vision", "part": 99}),
-			call("d5", "product_docs", map[string]any{"page": "cli"}),
+			call("d5", "product_docs", map[string]any{"page": "reference/cli"}),
 			call("d6", "product_docs", map[string]any{"page": "cli", "section": "no such heading"}),
 			call("d7", "product_docs", map[string]any{"page": "security-review", "section": "what ci checks"}),
+			call("d8", "product_docs", map[string]any{"page": "guide/first-steps"}),
 		}},
 		{Role: "assistant", Parts: []llm.Part{call("p1", "create_project", map[string]any{"name": "Docs", "description": "the guide"})}},
 		{Role: "assistant", Parts: []llm.Part{
@@ -166,8 +167,8 @@ func TestDocsAndProjectsTools(t *testing.T) {
 		all.WriteString(string(m.Parts) + "\n")
 	}
 	got := all.String()
-	for _, want := range []string{`infrastructure`, `\"parts\":`, `There is no page \\\"nope\\\"`, `has `, `\"sections\":[`, `has no section`, `check-private`, `\"created\":true`, `\"existed\":true`,
-		`Pages not read: `, `Read in part: cli (`, `no project \"Nowhere\"`, `nothing was saved yet`, `leads nowhere: no page has the path /nowhere`, `save_app creates it with its first page`, `has no blocks`, `give it a title`, `block without text`, `\"saved\":\"guide\"`, `\"apps\":1`} {
+	for _, want := range []string{`reference/infrastructure: `, `\"parts\":`, `There is no page \\\"nope\\\"`, `has `, `\"sections\":[`, `has no section`, `check-private`, `first-steps: First steps. Sign in`, `Choose **Entrar**`, `\"created\":true`, `\"existed\":true`,
+		`no project \"Nowhere\"`, `nothing was saved yet`, `leads nowhere: no page has the path /nowhere`, `save_app creates it with its first page`, `has no blocks`, `give it a title`, `block without text`, `\"saved\":\"guide\"`, `\"apps\":1`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the conversation lacks %s", want)
 		}
