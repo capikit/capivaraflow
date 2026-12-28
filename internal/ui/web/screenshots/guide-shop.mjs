@@ -47,6 +47,7 @@ export async function stop() {
 		server.kill('SIGTERM');
 		await Promise.race([gone, wait(15_000)]);
 	}
+	spawnSync('chmod', ['-R', 'u+rwX', dir]); // folders of its containers that nobody may enter
 	rmSync(dir, { recursive: true, force: true });
 }
 export const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));

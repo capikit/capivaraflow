@@ -201,9 +201,9 @@
 							{@const c = view.counts}
 							<!-- What else the project holds: each opens its page showing this project. -->
 							<p class="mt-1 flex flex-wrap gap-x-3 text-sm text-muted-foreground">
-								<a class="hover:text-foreground hover:underline" href="/data?project={id}" onclick={() => setScope(id)}>{t(c.tables === 1 ? '1 table' : '{n} tables', { n: c.tables })}</a>
-								<a class="hover:text-foreground hover:underline" href="/apps?project={id}" onclick={() => setScope(id)}>{t(c.apps === 1 ? '1 app' : '{n} apps', { n: c.apps })}</a>
-								<a class="hover:text-foreground hover:underline" href="/infra?project={id}" onclick={() => setScope(id)}>{t(c.infra === 1 ? '1 infrastructure resource' : '{n} infrastructure resources', { n: c.infra })}</a>
+								<a class="touch-area relative hover:text-foreground hover:underline" href="/data?project={id}" onclick={() => setScope(id)}>{t(c.tables === 1 ? '1 table' : '{n} tables', { n: c.tables })}</a>
+								<a class="touch-area relative hover:text-foreground hover:underline" href="/apps?project={id}" onclick={() => setScope(id)}>{t(c.apps === 1 ? '1 app' : '{n} apps', { n: c.apps })}</a>
+								<a class="touch-area relative hover:text-foreground hover:underline" href="/infra?project={id}" onclick={() => setScope(id)}>{t(c.infra === 1 ? '1 infrastructure resource' : '{n} infrastructure resources', { n: c.infra })}</a>
 							</p>
 						{/if}
 					</div>

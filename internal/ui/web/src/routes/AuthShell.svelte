@@ -22,8 +22,8 @@
 		</div>
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
 			<span>{t('Self-hosted and open source')}</span>
-			<a href="/legal/terms" class="underline-offset-4 hover:underline">{t('Terms of use')}</a>
-			<a href="/legal/privacy" class="underline-offset-4 hover:underline">{t('Privacy and cookies')}</a>
+			<a href="/legal/terms" class="touch-area relative underline-offset-4 hover:underline">{t('Terms of use')}</a>
+			<a href="/legal/privacy" class="touch-area relative underline-offset-4 hover:underline">{t('Privacy and cookies')}</a>
 		</div>
 	</main>
 	<!-- The mascot waves from a night-blue panel, under a soft sky-blue light:

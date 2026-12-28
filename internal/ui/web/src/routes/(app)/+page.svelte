@@ -193,13 +193,13 @@
 		{/if}
 	</section>
 
-	<section class="px-4 pt-10 pb-16 sm:px-8">
+	<section class="px-4 pt-10 pb-24 sm:px-8">
 		<div class="flex items-center gap-2.5">
 			<h2 class="section-title">{t('Projects')}</h2>
 			<span class="text-[14px] text-muted-foreground tabular-nums">{projects ? cards.length : ''}</span>
-			<div class="flex-1"></div>
 			{#if can('edit')}
-				<Button variant="outline" size="sm" onclick={() => (newProject = true)}><Plus data-icon="inline-start" />{t('New project')}</Button>
+				<!-- Beside the title: the assistant's round button is on the right. -->
+				<Button variant="outline" size="sm" class="ml-1.5 max-md:h-10" onclick={() => (newProject = true)}><Plus data-icon="inline-start" />{t('New project')}</Button>
 			{/if}
 		</div>
 		{#if projects === null}

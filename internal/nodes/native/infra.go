@@ -35,7 +35,7 @@ func sshCommand() nodes.Node {
 			return nil, err
 		}
 		if cred == nil {
-			return nil, errors.New("select an SSH credential for this node")
+			return nil, errors.New("select an SSH connection for this step")
 		}
 		timeout := time.Duration(intParam(c, "timeout", 120)) * time.Second
 		failOnErr, _ := c.Bool("failOnError", 0)

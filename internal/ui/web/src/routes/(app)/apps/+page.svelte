@@ -6,6 +6,7 @@
 	import { toast } from 'svelte-sonner';
 	import { Plus, LayoutDashboard, Pencil, ExternalLink, Trash2, Globe, Lock, Link2, Ellipsis, Users, FolderInput } from '@lucide/svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import AccessChoice from '#lib/apps/AccessChoice.svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
@@ -14,7 +15,6 @@
 	import * as Item from '#lib/components/ui/item/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
@@ -236,23 +236,7 @@
 						autocomplete="off"
 					/>
 				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel>{t('Who can open it')}</Field.FieldLabel>
-					<ToggleGroup.Root type="single" variant="outline" orientation="vertical" bind:value={access} class="w-full">
-						<ToggleGroup.Item value="internal" class="w-full justify-start">
-							<Lock />{t('Members only')}
-						</ToggleGroup.Item>
-						<ToggleGroup.Item value="restricted" class="w-full justify-start">
-							<Link2 />{t('Personal links')}
-						</ToggleGroup.Item>
-						<ToggleGroup.Item value="public" class="w-full justify-start">
-							<Globe />{t('Anyone with the link')}
-						</ToggleGroup.Item>
-					</ToggleGroup.Root>
-					<Field.FieldDescription>
-						{t('app.access.' + access)}
-					</Field.FieldDescription>
-				</Field.Field>
+				<AccessChoice value={access} onchange={(v) => (access = v)} />
 				{#if error}<Field.FieldError>{error}</Field.FieldError>{/if}
 				<Dialog.Footer>
 					<Button variant="outline" type="button" onclick={() => (open = false)}>

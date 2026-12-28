@@ -77,8 +77,8 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Member | A person who takes part in a workspace. |
 | Model | The artificial intelligence that reads and writes text. The assistant needs [one to think with](models.md). |
 | Module | Another name for an integration. |
-| Node | The word that error messages use for a step. |
-| Owner | The person who created a workspace. There is one in each. |
+| Node | The word that the REST API uses for a step. |
+| Owner | The person a workspace belongs to: who created it, or somebody [it was passed on to](workspaces.md#leave-a-workspace-or-pass-it-on). There is one in each. |
 
 ## P to S
 

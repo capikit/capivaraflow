@@ -729,6 +729,24 @@
 .group\/msg:hover .msg-actions, .group\/msg:focus-within .msg-actions { opacity: 1; }
 @media (hover: none) { .msg-actions { opacity: 1; } }
 
+/* A finger needs 40 px. On a touch screen the shared controls are at least
+   that high (pointer-coarse:min-h-10), and what stays smaller (a button in a
+   toolbar, a link in a list) also answers in the space around it. The control
+   has to be positioned (relative, absolute…). */
+@utility touch-area {
+	@media (pointer: coarse) {
+		&::after {
+			content: '';
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			width: max(100%, 2.5rem);
+			height: max(100%, 2.5rem);
+			transform: translate(-50%, -50%);
+		}
+	}
+}
+
 /* Every main page (Automations, Data, Apps, Infrastructure…) starts its
    content at the same place with the same title, so moving between them
    does not shift the page. */

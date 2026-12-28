@@ -108,7 +108,7 @@ func TestKindsAreNamedInTheInterface(t *testing.T) {
 	}
 	dict := string(raw)
 	for _, k := range Kinds() {
-		for _, key := range []string{"kind." + k.Name, "kind." + k.Name + ".plural", "kind." + k.Name + ".help"} {
+		for _, key := range []string{"kind." + k.Name, "kind." + k.Name + ".plural", "kind." + k.Name + ".help", "kind." + k.Name + ".new", "kind." + k.Name + ".none"} {
 			if !strings.Contains(dict, `"`+key+`":`) {
 				t.Errorf("dict.ts has no %s", key)
 			}

@@ -190,6 +190,13 @@ drag goes through only when an element under the finger can still scroll that wa
 their scroll at their ends (`overscroll-contain`). `e2e/phone-touch.spec.ts` drags a
 finger with real touch events.
 
+A finger needs 40 px. The shared controls see to it on a touch screen, so a screen gets
+it by using them: fields, selects, tabs, toggles and the items of menus and lists are at
+least that high (`pointer-coarse:min-h-10`), and buttons and menu triggers, which keep
+their size in a toolbar, also answer in the space around them (`touch-area`, a utility in
+`layout.css`). A raw `<button>` or a link in a list takes `touch-area relative`; a link
+inside a sentence needs nothing.
+
 ### Following the newest message
 
 The assistant's panel and the rooms share `lib/chat/stick-to-bottom.svelte.ts`: a

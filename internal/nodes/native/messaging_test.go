@@ -196,7 +196,7 @@ func TestEmailWithFiles(t *testing.T) {
 func TestEmailInACheckRun(t *testing.T) {
 	params := map[string]any{"to": "ana@example.com", "subject": "{{ $json.n }} pedidos", "text": "Olá"}
 	c := mailStep(nil, params)
-	if _, err := emailSend().Execute(c); err == nil || !strings.Contains(err.Error(), "select an SMTP credential") {
+	if _, err := emailSend().Execute(c); err == nil || !strings.Contains(err.Error(), "select an e-mail connection") {
 		t.Errorf("for real, without a connection: %v", err)
 	}
 	c.check = true

@@ -239,17 +239,20 @@ func (c *nodeContext) Credential() (string, map[string]any, error) {
 		return c.containerLogin(name)
 	}
 	cred, err := c.eng.store.Credential(c.ctx, c.ex.WorkspaceID, c.node.Credential)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", nil, errors.New("the connection of this step was deleted: choose another one")
+	}
 	if err != nil {
-		return "", nil, fmt.Errorf("credential %s not found", c.node.Credential)
+		return "", nil, fmt.Errorf("read the connection: %w", err)
 	}
 	if len(c.desc.Credentials) > 0 {
 		if !slices.Contains(c.desc.Credentials, cred.Type) {
-			return "", nil, fmt.Errorf("credential %q has type %s, but this node accepts %v", cred.Name, cred.Type, c.desc.Credentials)
+			return "", nil, fmt.Errorf("the connection %q has type %s, but this step accepts %v", cred.Name, cred.Type, c.desc.Credentials)
 		}
 	}
 	data := map[string]any{}
 	if err := c.eng.vault.DecryptJSON(c.ctx, cred.WorkspaceID, cred.Data, &data); err != nil {
-		return "", nil, fmt.Errorf("decrypt credential: %w", err)
+		return "", nil, fmt.Errorf("read the connection: %w", err)
 	}
 	if c.eng.resolve != nil {
 		if data, err = c.eng.resolve(c.ctx, cred, data); err != nil {

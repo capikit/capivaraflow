@@ -27,7 +27,7 @@
 				{...tip}
 				aria-label={`${t('Project')}: ${label}`}
 				class={cn(
-					'flex min-w-0 items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 data-[state=open]:bg-accent',
+					'touch-area relative flex min-w-0 items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 data-[state=open]:bg-accent',
 					variant === 'rail'
 						? 'h-9 w-full gap-3 px-[15px] text-[13px] whitespace-nowrap'
 						: 'max-w-32 gap-1.5 px-2 py-1 text-sm md:h-9 md:max-w-56 md:gap-2 md:rounded-lg md:border md:px-3 md:text-foreground'

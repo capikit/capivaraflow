@@ -14,6 +14,8 @@
 	import { nodeType } from '#lib/session.svelte.js';
 	import { catColor } from '#lib/node-meta.js';
 	import { can } from '#lib/session.svelte.js';
+	import { dock } from '#lib/assistant/dock.svelte.js';
+	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 
 	const ui = editorUI();
 	const ed = ui.ed;
@@ -221,6 +223,18 @@
 	// not open as a row of tiny boxes.
 	const readable = 0.8;
 	let placed = $state(false);
+	const mobile = new IsMobile();
+	// The assistant's panel lies over the right of the canvas: the flow goes in
+	// the part that is left. On a phone it covers the whole screen, for a while.
+	function covered(el: Element | null): number {
+		if (!el || !dock.open || mobile.current) return 0;
+		const { right, width } = el.getBoundingClientRect();
+		return Math.max(0, Math.min(right - (window.innerWidth - dock.width), width - 360));
+	}
+	function fitAll(options: { maxZoom: number; duration: number }) {
+		const right = 64 + covered(document.querySelector('.svelte-flow'));
+		return flow.fitView({ padding: { top: '64px', bottom: '64px', left: '64px', right: `${right}px` }, ...options });
+	}
 	function openView(duration = 0, tries = 0) {
 		const el = document.querySelector('.svelte-flow');
 		const steps = nodes.filter((n) => !isNote(n.id));
@@ -230,11 +244,12 @@
 			return;
 		}
 		placed = true;
-		if (!el || !steps.length) return flow.fitView({ padding: '64px', maxZoom: 1, duration });
-		const { width: W, height: H } = el.getBoundingClientRect();
+		if (!el || !steps.length) return fitAll({ maxZoom: 1, duration });
+		const { width, height: H } = el.getBoundingClientRect();
+		const W = width - covered(el);
 		const b = flow.getNodesBounds(steps);
 		const fit = Math.min((W - 128) / Math.max(b.width, 1), (H - 128) / Math.max(b.height, 1));
-		if (fit >= readable) return flow.fitView({ padding: '64px', maxZoom: 1, duration });
+		if (fit >= readable) return fitAll({ maxZoom: 1, duration });
 		// The first step: one nothing leads into (a trigger), leftmost.
 		const fed = new Set(ed.graph.edges.map((e) => e.target));
 		const first = [...steps].sort((a, z) => a.position.x - z.position.x).find((n) => !fed.has(n.id)) ?? steps[0];
@@ -244,7 +259,7 @@
 	}
 
 	export function center() {
-		flow.fitView({ padding: '64px', maxZoom: 1.1, duration: 250 });
+		fitAll({ maxZoom: 1.1, duration: 250 });
 	}
 
 	/** Lays the flow out (on the server) and fits it on screen once it is drawn. */

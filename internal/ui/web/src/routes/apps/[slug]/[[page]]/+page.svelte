@@ -156,7 +156,7 @@
 	{:else}
 		<header class="border-b">
 			<div class={cn('mx-auto flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6', many ? 'max-w-7xl' : 'max-w-6xl')}>
-				<a href={appHref(app.id)} class="font-display text-lg font-semibold tracking-tight">
+				<a href={appHref(app.id)} class="touch-area relative font-display text-lg font-semibold tracking-tight">
 					{app.name}
 				</a>
 				{#if app.pages.length > 1 && !many}

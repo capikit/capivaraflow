@@ -378,7 +378,7 @@
 		<!-- One bar across the top: the mark on the left; the project, the
 		     workspace and the account menu on the right. -->
 		<header class="flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 md:h-16 md:gap-3 md:px-5">
-			<a href="/" class="flex items-center gap-2.5" aria-label="capivaraflow">
+			<a href="/" class="touch-area relative flex items-center gap-2.5" aria-label="capivaraflow">
 				<Logo class="size-7 md:size-8" />
 				<span class="font-display text-[16px] font-semibold tracking-tight">capivaraflow</span>
 			</a>

@@ -28,7 +28,7 @@
 			{@const outs = outputsOf(nt, n)}
 			<li class="min-w-0">
 				{#if nt?.kind === 'trigger'}
-					<div class="mb-1 flex items-center gap-1 text-[12px] font-medium" style:color={color}><Zap class="size-3" />{t('Starts the flow')}</div>
+					<div class="mb-1 flex items-center gap-1 text-[12px] font-medium" style:color={color}><Zap class="size-3" />{t('steps.starts')}</div>
 				{/if}
 				<button
 					class={cn(

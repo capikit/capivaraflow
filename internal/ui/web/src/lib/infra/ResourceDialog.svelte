@@ -132,7 +132,7 @@
 			<Dialog.Title>
 				{resource
 					? t('infra.edit.title', { kind: t(`kind.${kind.name}`), name: resource.name })
-					: t('infra.new', { kind: t(`kind.${kind.name}`) })}
+					: t(`kind.${kind.name}.new`)}
 			</Dialog.Title>
 			<Dialog.Description>{t(`kind.${kind.name}.help`)}</Dialog.Description>
 		</Dialog.Header>

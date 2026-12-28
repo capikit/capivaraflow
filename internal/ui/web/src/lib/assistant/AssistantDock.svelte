@@ -70,7 +70,7 @@
      the screen usable: people watch what the assistant changes. -->
 {#if dock.open && dock.chat}
 	<div
-		class="fixed inset-y-0 right-0 z-40 flex max-w-full flex-col border-l bg-card shadow-2xl max-md:inset-x-0 max-md:border-l-0 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]"
+		class="fixed inset-y-0 right-0 z-40 flex max-w-full flex-col border-l bg-card shadow-2xl outline-none max-md:inset-x-0 max-md:border-l-0 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]"
 		style:width={mobile.current ? undefined : `${dock.width}px`}
 		role="dialog"
 		aria-modal="false"

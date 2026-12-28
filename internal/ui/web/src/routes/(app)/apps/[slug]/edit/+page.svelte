@@ -53,6 +53,7 @@
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import SaveControl from '#lib/components/SaveControl.svelte';
 	import { autosave, guardUnsaved } from '#lib/autosave.svelte.js';
+	import AccessChoice from '#lib/apps/AccessChoice.svelte';
 	import AppPageView from '#lib/apps/AppPageView.svelte';
 	import BlockSettings from '#lib/apps/BlockSettings.svelte';
 	import BlockSize from '#lib/apps/BlockSize.svelte';
@@ -826,35 +827,13 @@
 							<MediaPicker id="a-icon" value={app.icon ?? ''} onchange={setIcon} />
 							<Field.FieldDescription>{t('app.icon.help')}</Field.FieldDescription>
 						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel>{t('Who can open it')}</Field.FieldLabel>
-							<ToggleGroup.Root
-								type="single"
-								variant="outline"
-								orientation="vertical"
-								value={app.access}
-								onValueChange={(v) => {
-									if (v && app) {
-										app.access = v as App['access'];
-										changed();
-									}
-								}}
-								class="w-full"
-							>
-								<ToggleGroup.Item value="internal" class="w-full justify-start">
-									<Lock />{t('Members only')}
-								</ToggleGroup.Item>
-								<ToggleGroup.Item value="restricted" class="w-full justify-start">
-									<Link2 />{t('Personal links')}
-								</ToggleGroup.Item>
-								<ToggleGroup.Item value="public" class="w-full justify-start">
-									<Globe />{t('Anyone with the link')}
-								</ToggleGroup.Item>
-							</ToggleGroup.Root>
-							<Field.FieldDescription>
-								{t('app.access.' + app.access)}
-							</Field.FieldDescription>
-						</Field.Field>
+						<AccessChoice
+							value={app.access}
+							onchange={(v) => {
+								app!.access = v;
+								changed();
+							}}
+						/>
 						{#if app.access === 'restricted'}
 							<Field.Field>
 								<Field.FieldLabel>{t('Personal links')}</Field.FieldLabel>

@@ -158,6 +158,8 @@
 	}
 
 	const empty = $derived(ready && ed.graph.nodes.length === 0);
+	// On a phone, the canvas is there but not in view: nothing in it is reached.
+	const behind = $derived(mobileView !== 'canvas' && !(empty && mobileView === 'steps'));
 	const published = $derived(!!ed.wf?.publishedVersionId);
 	// A workflow that something starts (a time, a form, a message, a call) only
 	// runs on its own once published and active; say so, since otherwise
@@ -373,7 +375,7 @@
 		<header class="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3">
 			<a
 				href="/"
-				class="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-accent"
+				class="touch-area relative flex items-center gap-2 rounded-md px-1 py-1 hover:bg-accent"
 				aria-label={t('Workflows')}
 			>
 				<Logo class="size-7" />
@@ -403,7 +405,7 @@
 				</nav>
 			{/if}
 			<input
-				class="min-w-16 flex-1 truncate rounded-md border-0 bg-transparent px-1.5 py-1 text-[15px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0"
+				class="min-w-16 flex-1 truncate rounded-md border-0 bg-transparent px-1.5 py-1 text-[15px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0 pointer-coarse:h-10"
 				value={ed.wf?.name}
 				disabled={!editable}
 				onchange={(e) => ed.rename(e.currentTarget.value)}
@@ -557,7 +559,7 @@
 			<div class="relative min-h-0 flex-1">
 				<!-- An empty workflow has no steps to list: the Steps view shows the
 				     stage's starter (describe it, or add a step by hand) instead. -->
-				<div class="absolute inset-0" class:invisible={mobileView !== 'canvas' && !(empty && mobileView === 'steps')}>
+				<div class="absolute inset-0" class:invisible={behind} inert={behind}>
 					{@render stage()}
 				</div>
 				{#if mobileView === 'steps' && !empty}

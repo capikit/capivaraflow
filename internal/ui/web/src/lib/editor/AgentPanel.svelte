@@ -625,7 +625,7 @@
 		{#snippet trigger(tip)}<button
 				{...tip}
 				type="button"
-				class="grid size-7 place-items-center rounded-md hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+				class="touch-area relative grid size-7 place-items-center rounded-md hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
 				aria-label={label}
 				{disabled}
 				onclick={run}
@@ -661,7 +661,7 @@
 			<Tip text={t('Close')}>
 				{#snippet trigger(tip)}<button
 						{...tip}
-						class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent"
+						class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent pointer-coarse:size-10"
 						onclick={onhide}
 						aria-label={t('Close')}
 					>
@@ -672,7 +672,7 @@
 		{#if view === 'assistant'}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
-					class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent"
+					class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent pointer-coarse:size-10"
 					aria-label={t('More')}
 				>
 					<MoreHorizontal class="size-4" />
@@ -909,7 +909,7 @@
 				>
 					<button
 						type="button"
-						class="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
+						class="touch-area relative flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
 						aria-label={t('Model')}
 						onclick={() =>
 							session.providers.length ? openModels() : (location.href = providersLink)}
@@ -925,7 +925,7 @@
 					{#if session.providers.length}
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger
-								class="flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
+								class="touch-area relative flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
 								aria-label={t('chat.effort') + ': ' + t('effort.' + (conv.effort || 'default'))}
 							>
 								<Brain class="size-3.5" /><span class="hidden @[19rem]:inline">
@@ -957,7 +957,7 @@
 					<DropdownMenu.Root>
 						{@const ModeIcon = modeIcons[conv.mode]}
 						<DropdownMenu.Trigger
-							class="flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
+							class="touch-area relative flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
 							aria-label={t('Mode') + ': ' + t('mode.' + conv.mode)}
 						>
 							<ModeIcon class="size-3.5" /><span class="hidden @[15rem]:inline">

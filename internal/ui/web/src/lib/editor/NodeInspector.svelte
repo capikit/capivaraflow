@@ -491,7 +491,7 @@
 			</span>
 			<div class="min-w-0 flex-1">
 				<input
-					class="-mx-1 w-full truncate rounded-md border-0 bg-transparent px-1 py-0 text-[15px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0"
+					class="-mx-1 w-full truncate rounded-md border-0 bg-transparent px-1 py-0 text-[15px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0 pointer-coarse:h-10"
 					bind:value={name}
 					onblur={saveName}
 					onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}

@@ -137,7 +137,7 @@
 							>
 								{e.workflowName || '—'}
 							</a>
-							<StatusDot status={e.status} label />
+							<span class="text-xs text-muted-foreground"><StatusDot status={e.status} label /></span>
 						</div>
 						<div class="mt-0.5 flex gap-2 text-xs text-muted-foreground">
 							<span>{relTime(e.createdAt)}</span>

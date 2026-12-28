@@ -79,24 +79,23 @@ Keep this file out of the folder `deploy`: a workflow does not change itself.
 
 The workflow is created as a draft. Open it on the screen and finish it there:
 
-1. Open the first step and write a long password in **Secret**. Copy it: the git host needs the same one.
+1. Open the first step. Choose your **Git host**, and write a long password in **Secret**. Copy the password: the git host needs the same one, and calls without it are refused.
 2. If the repository is private, open **Get the code** and choose the + beside **Connection**. The type is `Bearer token`, and the token is an access token of your git host that may read this repository.
-3. Choose **Publish**.
+3. If you run the git host yourself, choose it in **Git host** of **Get the code** too.
+4. Choose **Publish**.
 
 > [!NOTE]
 > The files are applied in the name of whoever published the workflow, with what that person may do. If they leave the workspace, somebody else publishes it again.
 
 ## 3. Tell the git host
 
-The address to call is the one of your server with `/webhook/` and the path of the first step, here `https://example.com/webhook/shop-code`. In the page of the repository:
+Open the first step again and copy **Address for the webhook at the git host**. It is the address of your server with `/webhook/` and the path of the step, here `https://example.com/webhook/shop-code`. Then, in the page of the repository:
 
 | Git host | Where | What to fill in |
 |---|---|---|
 | GitHub | `Settings`, `Webhooks`, `Add webhook` | The address in `Payload URL`, `application/json` in `Content type`, and the password in `Secret` |
 | GitLab | `Settings`, `Webhooks`, `Add new webhook` | The address in `URL`, the password in `Secret token`, and `Push events` |
 | Gitea, Forgejo | `Settings`, `Webhooks`, `Add webhook` | The address in `Target URL`, `application/json`, and the password in `Secret` |
-
-In **Git host**, in the first step, choose the same one.
 
 ## 4. Send something
 
@@ -113,7 +112,9 @@ Whoever can push to the repository decides what runs in your workspace. Two limi
 - A file gives a program only the passwords you name. Write them in the step, in **Secrets the files may use**, and an owner or an admin publishes the workflow. The passwords themselves never go in the repository: see [Volumes and secrets](volumes-and-secrets.md).
 - Taking a file out of the repository deletes nothing. To delete a container or a domain, do it on the screen or with `capi`.
 
-All the files are checked before anything changes. If one of them has a mistake, nothing is touched, and the step says which file and why.
+Each **Apply files** checks all its files before it changes anything. If one has a mistake, the step touches nothing, and says which file and why. The version that was working goes on working.
+
+To find such a mistake before the image is made, put one more **Apply files** right after **Get the code**. Give it the folder `src/deploy` and switch on **Only say what would change**.
 
 ## When something goes wrong
 

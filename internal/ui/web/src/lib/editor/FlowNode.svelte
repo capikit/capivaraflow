@@ -57,7 +57,7 @@
 				style:background="color-mix(in oklch, {color} 16%, var(--card))"
 				style:color
 			>
-				<Zap class="size-3" />{t('Starts the flow')}
+				<Zap class="size-3" />{t('steps.starts')}
 			</span>
 			<Tip text={t('Execute from here')}>
 				{#snippet trigger(tip)}<button

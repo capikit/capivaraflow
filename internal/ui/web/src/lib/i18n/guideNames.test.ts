@@ -18,11 +18,11 @@ describe('names on the screen in the guide', () => {
 		expect(problems.map((p) => p.name)).toEqual(['Settingz']);
 	});
 
-	test('the button that makes a new thing has the name of its kind', () => {
-		expect(names(['New container', 'New domain'])).toEqual({
+	test('the button that makes a new thing agrees with the name of its kind', () => {
+		expect(names(['New container', 'New network'])).toEqual({
 			found: {
 				'New container': { 'pt-BR': 'Novo contêiner', es: 'Nuevo contenedor' },
-				'New domain': { 'pt-BR': 'Novo domínio', es: 'Nuevo dominio' }
+				'New network': { 'pt-BR': 'Nova rede', es: 'Nueva red' }
 			},
 			problems: []
 		});

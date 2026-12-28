@@ -38,7 +38,7 @@ func emailSend() nodes.Node {
 	}, func(c nodes.Context) (nodes.Result, error) {
 		_, cred, err := c.Credential()
 		if !c.Check() && (err != nil || cred == nil) {
-			return nil, errors.New("select an SMTP credential for this node")
+			return nil, errors.New("select an e-mail connection for this step")
 		}
 		out, err := perItem(c, 1, func(i int, it domain.Item) ([]domain.Item, error) {
 			var say [4]string

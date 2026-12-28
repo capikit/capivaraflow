@@ -8,8 +8,8 @@
 		"es": "Un mensaje sin @ lo responden"
 	},
 	"A secret or config is missing": {
-		"pt-BR": "Falta um segredo ou configuração",
-		"es": "Falta un secreto o una configuración"
+		"pt-BR": "Falta um secret ou config",
+		"es": "Falta un secret o una config"
 	},
 	"A volume is full": {
 		"pt-BR": "Um volume está cheio",
@@ -91,6 +91,10 @@
 		"pt-BR": "Adicionar",
 		"es": "Añadir"
 	},
+	"Add a path": {
+		"pt-BR": "Adicionar um caminho",
+		"es": "Añadir una ruta"
+	},
 	"Add agent": {
 		"pt-BR": "Adicionar agente",
 		"es": "Añadir agente"
@@ -132,12 +136,20 @@
 		"es": "Añadir sección"
 	},
 	"Add step": {
-		"pt-BR": "Adicionar etapa",
+		"pt-BR": "Adicionar passo",
 		"es": "Añadir paso"
 	},
 	"Address": {
 		"pt-BR": "Endereço",
 		"es": "Dirección"
+	},
+	"Address for the webhook at the git host": {
+		"pt-BR": "Endereço para o webhook no servidor git",
+		"es": "Dirección para el webhook en el servidor git"
+	},
+	"Address of the form": {
+		"pt-BR": "Endereço do formulário",
+		"es": "Dirección del formulario"
 	},
 	"Addresses": {
 		"pt-BR": "Endereços",
@@ -175,6 +187,10 @@
 		"pt-BR": "Todo o período",
 		"es": "Todo el período"
 	},
+	"All workflows": {
+		"pt-BR": "Todos os fluxos",
+		"es": "Todos los flujos"
+	},
 	"Allow": {
 		"pt-BR": "Permitir",
 		"es": "Permitir"
@@ -206,6 +222,10 @@
 	"App settings": {
 		"pt-BR": "Configurações do app",
 		"es": "Ajustes de la app"
+	},
+	"Apply files": {
+		"pt-BR": "Aplicar arquivos",
+		"es": "Aplicar archivos"
 	},
 	"Approve": {
 		"pt-BR": "Aprovar",
@@ -246,6 +266,10 @@
 	"At most": {
 		"pt-BR": "No máximo",
 		"es": "Como máximo"
+	},
+	"At set times": {
+		"pt-BR": "Em horários marcados",
+		"es": "A horas fijas"
 	},
 	"Authorize": {
 		"pt-BR": "Autorizar",
@@ -531,13 +555,13 @@
 		"pt-BR": "Crie sua conta",
 		"es": "Crea tu cuenta"
 	},
-	"Cron expression": {
-		"pt-BR": "Expressão cron",
-		"es": "Expresión cron"
-	},
 	"Current password": {
 		"pt-BR": "Senha atual",
 		"es": "Contraseña actual"
+	},
+	"Custom (cron)": {
+		"pt-BR": "Personalizado (cron)",
+		"es": "Personalizado (cron)"
 	},
 	"DNS service": {
 		"pt-BR": "Serviço de DNS",
@@ -574,6 +598,10 @@
 	"Delete": {
 		"pt-BR": "Excluir",
 		"es": "Eliminar"
+	},
+	"Delete anyway": {
+		"pt-BR": "Excluir mesmo assim",
+		"es": "Eliminar de todos modos"
 	},
 	"Delete folder": {
 		"pt-BR": "Excluir pasta",
@@ -719,10 +747,6 @@
 		"pt-BR": "A cada X minutos",
 		"es": "Cada X minutos"
 	},
-	"Executions": {
-		"pt-BR": "Execuções",
-		"es": "Ejecuciones"
-	},
 	"Expand list": {
 		"pt-BR": "Expandir lista",
 		"es": "Expandir lista"
@@ -838,6 +862,10 @@
 	"Go back to this one": {
 		"pt-BR": "Voltar para esta",
 		"es": "Volver a esta"
+	},
+	"Go back to this version": {
+		"pt-BR": "Voltar para esta versão",
+		"es": "Volver a esta versión"
 	},
 	"Go on if it still fails": {
 		"pt-BR": "Continuar se ainda falhar",
@@ -966,6 +994,10 @@
 	"Input": {
 		"pt-BR": "Entrada",
 		"es": "Entrada"
+	},
+	"Insert a step here": {
+		"pt-BR": "Inserir um passo aqui",
+		"es": "Insertar un paso aquí"
 	},
 	"Install": {
 		"pt-BR": "Instalar",
@@ -1255,9 +1287,9 @@
 		"pt-BR": "Ninguém",
 		"es": "Nadie"
 	},
-	"Node settings": {
-		"pt-BR": "Configurações do nó",
-		"es": "Ajustes del nodo"
+	"Nobody is asked for this answer": {
+		"pt-BR": "Ninguém recebe este pedido",
+		"es": "Nadie recibe esta petición"
 	},
 	"Not connected": {
 		"pt-BR": "Não conectada",
@@ -1307,6 +1339,10 @@
 		"pt-BR": "Só as linhas em que",
 		"es": "Solo las filas donde"
 	},
+	"Only say what would change": {
+		"pt-BR": "Só dizer o que mudaria",
+		"es": "Solo decir qué cambiaría"
+	},
 	"Only these branches": {
 		"pt-BR": "Somente estes branches",
 		"es": "Solo estas ramas"
@@ -1326,6 +1362,10 @@
 	"Open the assistant": {
 		"pt-BR": "Abrir o assistente",
 		"es": "Abrir el asistente"
+	},
+	"Open the form": {
+		"pt-BR": "Abrir o formulário",
+		"es": "Abrir el formulario"
 	},
 	"Open the room": {
 		"pt-BR": "Abrir a sala",
@@ -1459,9 +1499,9 @@
 		"pt-BR": "Publicar alterações",
 		"es": "Publicar cambios"
 	},
-	"Published but inactive: the schedule or web address does not start it yet.": {
-		"pt-BR": "Publicado, mas inativo: a agenda ou o endereço web ainda não disparam o fluxo.",
-		"es": "Publicado pero inactivo: el horario o la dirección web aún no lo inician."
+	"Published but switched off: nothing starts it.": {
+		"pt-BR": "Publicado, mas desligado: nada o inicia.",
+		"es": "Publicado pero apagado: nada lo inicia."
 	},
 	"Published port": {
 		"pt-BR": "Porta publicada",
@@ -1527,6 +1567,10 @@
 		"pt-BR": "Receita",
 		"es": "Receta"
 	},
+	"Redirect to": {
+		"pt-BR": "Redirecionar para",
+		"es": "Redirigir a"
+	},
 	"Redis: read or write": {
 		"pt-BR": "Redis: ler ou gravar",
 		"es": "Redis: leer o escribir"
@@ -1582,6 +1626,10 @@
 	"Rename or delete columns": {
 		"pt-BR": "Renomear ou excluir colunas",
 		"es": "Renombrar o eliminar columnas"
+	},
+	"Repeat the last answers": {
+		"pt-BR": "Repetir as últimas respostas",
+		"es": "Repetir las últimas respuestas"
 	},
 	"Repeat the password": {
 		"pt-BR": "Repita a senha",
@@ -1642,6 +1690,10 @@
 	"Run for real": {
 		"pt-BR": "Rodar de verdade",
 		"es": "Ejecutar de verdad"
+	},
+	"Run from here": {
+		"pt-BR": "Executar a partir daqui",
+		"es": "Ejecutar desde aquí"
 	},
 	"Run job": {
 		"pt-BR": "Executar job",
@@ -1751,6 +1803,10 @@
 		"pt-BR": "Secrets",
 		"es": "Secrets"
 	},
+	"Secrets the files may use": {
+		"pt-BR": "Secrets que os arquivos podem usar",
+		"es": "Secrets que los archivos pueden usar"
+	},
 	"See module": {
 		"pt-BR": "Ver módulo",
 		"es": "Ver módulo"
@@ -1855,12 +1911,12 @@
 		"pt-BR": "Iniciar o fluxo",
 		"es": "Iniciar el flujo"
 	},
-	"Starts the flow": {
-		"pt-BR": "Início do fluxo",
-		"es": "Inicio del flujo"
+	"Starts the workflow": {
+		"pt-BR": "Inicia o fluxo",
+		"es": "Inicia el flujo"
 	},
 	"Step": {
-		"pt-BR": "Etapa",
+		"pt-BR": "Passo",
 		"es": "Paso"
 	},
 	"Steps": {
@@ -1987,6 +2043,14 @@
 		"pt-BR": "A última execução falhou",
 		"es": "La última ejecución falló"
 	},
+	"The latest refusals": {
+		"pt-BR": "As últimas recusas",
+		"es": "Los últimos rechazos"
+	},
+	"The panel (capivaraflow's own pages)": {
+		"pt-BR": "O painel (as páginas do próprio capivaraflow)",
+		"es": "El panel (las páginas del propio capivaraflow)"
+	},
 	"The path to it": {
 		"pt-BR": "O caminho até ele",
 		"es": "El camino hasta él"
@@ -2031,9 +2095,9 @@
 		"pt-BR": "Esta semana",
 		"es": "Esta semana"
 	},
-	"This workflow only runs on its own once published and active. Until then, only test runs happen.": {
-		"pt-BR": "Este fluxo só roda sozinho depois de publicado e ativado. Até lá, só rodam os testes.",
-		"es": "Este flujo solo corre solo cuando está publicado y activo. Hasta entonces, solo corren las pruebas."
+	"This workflow only runs on its own once published. Until then, only test runs happen.": {
+		"pt-BR": "Este fluxo só roda sozinho depois de publicado. Até lá, só rodam os testes.",
+		"es": "Este flujo solo se ejecuta por su cuenta cuando está publicado. Hasta entonces, solo se ejecutan las pruebas."
 	},
 	"Time (server clock)": {
 		"pt-BR": "Horário (relógio do servidor)",
@@ -2054,6 +2118,10 @@
 	"To": {
 		"pt-BR": "Para",
 		"es": "Para"
+	},
+	"To test this draft": {
+		"pt-BR": "Para testar este rascunho",
+		"es": "Para probar este borrador"
 	},
 	"Token": {
 		"pt-BR": "Token",
@@ -2251,8 +2319,12 @@
 		"pt-BR": "não",
 		"es": "no"
 	},
+	"none of them": {
+		"pt-BR": "nenhum deles",
+		"es": "ninguno"
+	},
 	"or add the first step yourself": {
-		"pt-BR": "ou adicione a primeira etapa você mesmo",
+		"pt-BR": "ou adicione você mesmo o primeiro passo",
 		"es": "o añade el primer paso tú mismo"
 	},
 	"rejected": {

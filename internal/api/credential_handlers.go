@@ -51,7 +51,7 @@ func (s *Server) createCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	ct, ok := s.Engine.Registry().Credential(in.Type)
 	if !ok {
-		s.fail(w, r, domain.Invalid("type", "unknown credential type"))
+		s.fail(w, r, domain.Invalid("type", "unknown connection type"))
 		return
 	}
 	if strings.TrimSpace(in.Name) == "" {

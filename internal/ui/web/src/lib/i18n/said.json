@@ -299,7 +299,7 @@
     "Muitos envios. Tente de novo em um minuto",
     "Demasiados envíos. Inténtalo de nuevo en un minuto"
   ],
-  "unknown credential type": [
+  "unknown connection type": [
     "Este tipo de conexão não existe neste servidor",
     "Este tipo de conexión no existe en este servidor"
   ],
