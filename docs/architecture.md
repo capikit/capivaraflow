@@ -1272,9 +1272,13 @@ Backups, `PUT /backups/settings`, `capi admin backup settings`), they are kept a
 instance setting, and `backup.schedule` / `backup.keep` in the configuration are only
 what a new server starts with. Restoring is offline
 (`capi local restore FILE`, as the server's user): it refuses while the server answers,
-reads the whole file first (a damaged one changes nothing), moves what it
+reads the whole file first (a damaged one changes nothing), stops the containers that use a
+volume of the backup, moves what it
 replaces to `data_dir/before-restore-<time>` and extracts, refusing paths that leave the
-data directory and never following symlinks.
+data directory and never following symlinks. Containers outlive the server, and one that
+goes on running keeps the folders it opened, which are then the ones set aside: so the
+restore ends them first (`container.StopUsing`, by their stop signal and time, helpers'
+volumes counted), and the next start of the server finds them ended and starts them again.
 
 ## User data
 

@@ -68,6 +68,9 @@ func (*VolumeRestorer) Move(string, string) error { return ErrUnsupported }
 // Unpack is never called: there is no restorer here.
 func (*VolumeRestorer) Unpack(string, io.Reader) error { return ErrUnsupported }
 
+// StopUsing has nothing to stop: only the built-in engine keeps volumes here.
+func StopUsing(string, []string) ([]string, error) { return nil, nil }
+
 // PackVolume is not available without the built-in engine.
 func (n *Native) PackVolume(context.Context, string, io.Writer) error { return ErrUnsupported }
 

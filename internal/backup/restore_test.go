@@ -147,6 +147,24 @@ func TestRestoreVolumesThroughTools(t *testing.T) {
 	if _, _, err := Restore(p, data, vols, Tools{Volumes: f}); err == nil || !strings.Contains(err.Error(), "no room") {
 		t.Errorf("a failed volume: %v", err)
 	}
+	f.fail = nil
+
+	// What uses the volumes stops before they move; when it does not, they stay.
+	was := len(f.moved)
+	busy := errors.New("db did not stop")
+	release := func(volumes []string) error {
+		if len(f.moved) != was || strings.Join(volumes, " ") != "v" {
+			t.Errorf("stopping what uses %v after %d moves", volumes, len(f.moved)-was)
+		}
+		return busy
+	}
+	if _, aside, err := Restore(p, data, vols, Tools{Volumes: f, Release: release}); !errors.Is(err, busy) || aside != "" || len(f.moved) != was {
+		t.Errorf("a program that goes on: %v, moved to %q", err, aside)
+	}
+	busy = nil
+	if _, _, err := Restore(p, data, vols, Tools{Volumes: f, Release: release}); err != nil || len(f.moved) == was {
+		t.Errorf("after they stopped: %v, %d moves", err, len(f.moved)-was)
+	}
 
 	s := &volumeStream{}
 	if err := s.add(".", &tar.Header{Typeflag: tar.TypeDir}, nil); err != nil {

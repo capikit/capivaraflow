@@ -184,22 +184,7 @@ func TestBackupBringsAServerBack(t *testing.T) {
 		}
 		from.call("POST", "/workspaces/"+ws+"/infra/container", map[string]any{"kind": "container", "name": "shop", "image": "local/shop", "stopped": true})
 	}
-	from.call("POST", "/backups", nil)
-	var file string
-	for range 100 {
-		b := from.call("GET", "/backups", nil)
-		if e := str(b, "lastError"); e != "" {
-			t.Fatal(e)
-		}
-		if items, _ := b["backups"].([]any); len(items) > 0 {
-			file = filepath.Join(from.data, "backups", str(items[0].(map[string]any), "name"))
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	if file == "" {
-		t.Fatal("no backup was made")
-	}
+	file := from.backup()
 
 	// While the server runs, and with a damaged file, nothing is touched.
 	from.env(key)
