@@ -218,10 +218,10 @@ func (r *Router) match(host, path string) (domain.Route, bool) {
 	return domain.Route{}, false
 }
 
-// routesOnly reports whether host is a name routes answer at and the panel
+// RoutesOnly reports whether host is a name routes answer at and the panel
 // does not: some route has it, none of them is the panel's, and it is not
 // one of capivaraflow's own names.
-func (r *Router) routesOnly(host string) bool {
+func (r *Router) RoutesOnly(host string) bool {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
@@ -255,7 +255,7 @@ func (r *Router) Wrap(next http.Handler) http.Handler {
 			// A name that only routes use has nothing of capivaraflow on it: a
 			// path no route covers is not found, instead of showing the panel
 			// (and its API) on the same origin as somebody's application.
-			if r.routesOnly(req.Host) {
+			if r.RoutesOnly(req.Host) {
 				http.NotFound(w, req)
 				return
 			}

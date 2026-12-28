@@ -72,9 +72,10 @@ type Options struct {
 	// CodeTimeout bounds one container Code run (default 5 minutes).
 	CodeTimeout time.Duration
 	EnvVars     map[string]any
-	// PublicURL is where people reach capivaraflow (https://flows.example.com),
-	// used for the links of paused runs; empty gives paths.
-	PublicURL string
+	// PublicURL says where people reach capivaraflow (https://flows.example.com),
+	// for the links to approve or resume a run. It is asked for each link: an
+	// administrator may give the server a domain while it runs.
+	PublicURL func() string
 }
 
 // Engine runs executions.

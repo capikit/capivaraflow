@@ -98,6 +98,9 @@ type Deps struct {
 	// allowed to call it (agents send none).
 	MCP        bool
 	MCPOrigins []string
+	// Reached is told the address (https://host:port) an administrator of the
+	// server uses in the browser: links the server writes may need it.
+	Reached func(base string)
 	// PublicHost is public_host: when set, the address MCP sign-in names
 	// in its metadata (https://PublicHost); otherwise the one the agent used.
 	PublicHost string
@@ -600,6 +603,13 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		// when it is older; anonymous ones never do.
 		if s.Version != "" {
 			w.Header().Set(VersionHeader, s.Version)
+		}
+		if s.Reached != nil && viaCookie && user.IsAdmin {
+			scheme := "http://"
+			if s.secureRequest(r) {
+				scheme = "https://"
+			}
+			s.Reached(scheme + r.Host)
 		}
 		ctx := context.WithValue(r.Context(), ctxUser, user)
 		ctx = context.WithValue(ctx, ctxViaCookie, viaCookie)

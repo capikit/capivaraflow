@@ -14,8 +14,7 @@ import (
 // panel's domain: the one that leads to the panel in that workspace, where
 // administrators see and change it like any other; public_host in the
 // configuration only seeds it the first time. A change is served at once,
-// and links capivaraflow writes (webhook addresses) follow it from the next
-// start.
+// and the links capivaraflow writes follow it (see ownAddress).
 func systemWorkspace(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Logger) error {
 	if err := st.EnsureSystemWorkspace(ctx); err != nil {
 		return fmt.Errorf("system workspace: %w", err)

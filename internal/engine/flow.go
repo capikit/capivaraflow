@@ -185,7 +185,10 @@ func (e *Engine) CheckLinkToken(executionID, token string) bool {
 
 // Links are the public addresses that answer an execution's pauses.
 func (e *Engine) Links(executionID string) nodes.RunLinks {
-	base := strings.TrimSuffix(e.opts.PublicURL, "/")
+	base := ""
+	if e.opts.PublicURL != nil {
+		base = strings.TrimSuffix(e.opts.PublicURL(), "/")
+	}
 	tok := e.LinkToken(executionID)
 	return nodes.RunLinks{
 		Resume:   base + "/webhook-resume/" + executionID + "/" + tok,

@@ -102,6 +102,15 @@ func (s sealedStorage) Exists(ctx context.Context, key string) bool {
 // the ACME manager (nil when automatic HTTPS is off).
 func (a *App) setupRouteTLS(ctx context.Context, certs *certReloader) *routing.Certs {
 	a.DNSCert = a.setupDNSCert(ctx)
+	a.where.apps = a.Routes.RoutesOnly
+	a.where.serveHTTPS(func() string {
+		if d := a.DNSCert.Domain(); d != "" && a.DNSCert.Ready() {
+			if urls := a.dnsCertURLs(d); len(urls) > 0 {
+				return urls[0]
+			}
+		}
+		return ""
+	})
 	opts := routing.TLSOptions{UIHost: a.Cfg.PublicHost, HTTPS: a.Cfg.HTTPSAddr != "", Private: a.DNSCert}
 	if _, port, err := net.SplitHostPort(a.Cfg.HTTPSAddr); err == nil {
 		opts.HTTPSPort = port

@@ -140,7 +140,7 @@ type Agent struct {
 	mcp    map[string]*mcpBinding // MCP token -> run, for external agents
 	mcpURL string
 	// publicURL is where people reach this server; links are built on it.
-	publicURL string
+	publicURL func() string
 	data      *userdata.Store // the workspaces' tables; nil: none
 	media     MediaLister
 	infra     Infra // containers, domains and jobs; nil: none
@@ -583,8 +583,8 @@ func (r *run) contextNote() string {
 		}
 	}
 	server := ""
-	if r.a.publicURL != "" {
-		server = "; this server's address: " + r.a.publicURL
+	if at := r.a.address(); at != "" {
+		server = "; this server's address: " + at
 	}
 	return fmt.Sprintf("[context: mode=%s; workflow %q, revision %d, %s; nodes: %s; user: %s; now: %s%s]",
 		r.opts.Mode, wf.Name, wf.Revision, published, nodesTxt, r.user.Name, r.clock(time.Now()), server)

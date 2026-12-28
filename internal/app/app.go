@@ -91,6 +91,8 @@ type App struct {
 	// DNSCert keeps the certificate proved through DNS (HTTPS on a private
 	// network); set when the server starts.
 	DNSCert *dnscert.Manager
+	// where is the address people reach this server at, for links.
+	where *ownAddress
 
 	// Ports 443 and 80 opened for the DNS name (see privateListeners).
 	privMu        sync.Mutex
@@ -208,15 +210,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	opts := engine.Options{
 		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, EnvVars: envVars,
 		Containers: ctrs, Runtimes: script.RuntimeMap(runtimes), UserData: udata}
-	if cfg.PublicHost != "" {
-		opts.PublicURL = "https://" + cfg.PublicHost
-	} else {
-		host := cfg.Address
-		if host == "" || host == "0.0.0.0" || host == "::" {
-			host = "localhost"
-		}
-		opts.PublicURL = "http://" + net.JoinHostPort(host, cfg.Port)
-	}
+	where := &ownAddress{cfg: cfg, st: st, log: log}
+	opts.PublicURL = where.url
 	var orch *orchestrator.Orchestrator
 	var runner *jobs.Runner
 	var dialer routing.Dialer = routing.NoServices{}
@@ -236,7 +231,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	eng.SetCredentialResolver(oauth.Resolve)
 	ag := agent.New(st, eng, mgr, bus, log)
 	ag.SetUserData(udata)
-	ag.SetPublicURL(opts.PublicURL)
+	ag.SetPublicURL(where.url)
 	ag.SetMedia(&media.Library{Dir: filepath.Join(cfg.DataDir, "media"), Records: st})
 	mcpHost := cfg.Address
 	if mcpHost == "" || mcpHost == "0.0.0.0" || mcpHost == "::" {
@@ -307,7 +302,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	rooms := &room.Service{Store: st, Providers: mgr, Bus: bus, Log: log, Parallel: cfg.RoomParallel,
 		Tasks: room.AgentTasks{Agent: ag, Store: st}, Workflows: room.GraphSummary{Store: st, Registry: reg}}
-	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Rooms: rooms, Scheduler: sch,
+	return &App{where: where, Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Rooms: rooms, Scheduler: sch,
 		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, Access: access, UserData: udata, Infra: im, Modules: mods, OAuth: oauth, Events: rec, Backups: backups}, nil
 }
 
@@ -442,7 +437,7 @@ func (a *App) Run(sig context.Context) error {
 		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, SecureHost: secureHost(a.Cfg), TrustedProxies: a.Cfg.TrustedProxies, Version: Version, SPA: spa,
 		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, OAuth: a.OAuth, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
 		Media:   &media.Library{Dir: filepath.Join(a.Cfg.DataDir, "media"), Records: a.Store},
-		Closing: closing, Updates: updates, AutoUpdate: autoUpdate, Backups: a.Backups, HTTPS: a.DNSCert, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins, PublicHost: a.Cfg.PublicHost,
+		Closing: closing, Updates: updates, AutoUpdate: autoUpdate, Backups: a.Backups, HTTPS: a.DNSCert, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins, PublicHost: a.Cfg.PublicHost, Reached: a.where.reachedAt,
 		LegalOperator: a.Cfg.LegalOperator, LegalContact: a.Cfg.LegalContact})
 	// The visitor's address (from a trusted proxy's X-Forwarded-For) is
 	// known before routes: their access log and applications see it.
