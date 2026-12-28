@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -135,7 +136,8 @@ func onDisk(fi fs.FileInfo) int64 {
 	return fi.Size()
 }
 
-// RemoveVolume deletes a named volume and its files, unless a container mounts it.
+// RemoveVolume deletes a named volume and its files, unless a container, or a
+// helper beside one, mounts it.
 func (n *Native) RemoveVolume(ctx context.Context, name string) error {
 	if !nameRe.MatchString(name) {
 		return ErrNotFound
@@ -144,13 +146,14 @@ func (n *Native) RemoveVolume(ctx context.Context, name string) error {
 	if _, err := os.Stat(path); err != nil {
 		return ErrNotFound
 	}
+	mounted := func(ms []Mount) bool {
+		return slices.ContainsFunc(ms, func(m Mount) bool { return m.Source == path })
+	}
 	n.mu.Lock()
 	for _, c := range n.ctrs {
-		for _, m := range c.Spec.Mounts {
-			if m.Source == path {
-				n.mu.Unlock()
-				return ErrVolumeInUse
-			}
+		if mounted(c.Spec.Mounts) || slices.ContainsFunc(c.Spec.Helpers, func(h Helper) bool { return mounted(h.Mounts) }) {
+			n.mu.Unlock()
+			return ErrVolumeInUse
 		}
 	}
 	n.mu.Unlock()
