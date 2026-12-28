@@ -62,6 +62,9 @@ class Dock {
 	// Counts the changes the workspace assistant saved (a workflow, an app, a
 	// table, infrastructure): screens that show them load again (onAssistantChange).
 	changes = $state(0);
+	// On a phone, the height of the message box of the open room: the round
+	// button stays over it, not on it.
+	above = $state(0);
 	// The tour's step about the dock lights the button up.
 	spotlight = $state(false);
 	private unsub: (() => void) | null = null;
