@@ -247,7 +247,7 @@ var reference = []endpoint{
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/{kind}/{name}/port-forward", "edit", "a TCP tunnel to a port of a container or service over a WebSocket (?port=N; binary messages carry the bytes). Not for read-only keys"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/events", "view", "event history (filter by kind and name)"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/usage", "view", "CPU and memory of what runs, summed over the copies of each container (top)"},
-	{"Infrastructure", "GET", "/workspaces/{ws}/infra/summary", "view", "Overview: every kind counted by state (ok, busy, bad, off), the containers, and the resources that failed"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/infra/summary", "view", "Overview: every kind counted by state (ok, busy, bad, off), the containers, and the resources that failed; ?project=ID|NAME|none counts only that project's (the containers are always the whole workspace's)"},
 	{"Infrastructure", "GET", "/domains", "administrator", "domains of every workspace, the system one included: [{workspace, workspaceId, domain}]"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/volumes/{vol}/files", "view", "list a folder of a volume (?path=, relative; empty for the root): [{name, dir, size, modTime}], folders first. Built-in engine only (501 for Docker volumes)"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/volumes/{vol}/files/content", "view", "download a file of a volume (?path=), streamed as an attachment"},

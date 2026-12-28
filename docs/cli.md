@@ -652,7 +652,7 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi infra image build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine (`Dockerfile`, `-f`, `--recipe`, `--build-arg`, `--no-cache`); up to `containers.build_context_max_mb` |
 | `capi infra build run\|stop\|logs NAME` | build a `build` resource now, stop it, its last output |
 | `capi <kind> events NAME`, `capi infra events` | what happened to one resource; the workspace's events (`-w` keeps watching) |
-| `capi infra`, `capi infra status` | the overview: each kind counted by state, and what does not work and why (`GET /infra/summary`; `-o json`) |
+| `capi infra`, `capi infra status` | the overview: each kind counted by state, and what does not work and why (`GET /infra/summary`; `--project NAME`; `-o json`) |
 | `capi infra top` | CPU and memory of each running container (`GET /infra/usage`) |
 | `capi infra running` | what runs now: the copies of containers, job runs and steps of workflows; `logs`, `exec`, `stop`, `start`, `delete` |
 

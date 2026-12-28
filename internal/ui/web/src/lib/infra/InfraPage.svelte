@@ -21,6 +21,7 @@
 	import InfraNav from '#lib/infra/InfraNav.svelte';
 	import { OVERVIEW } from '#lib/infra/sections.js';
 	import InfraOverview from '#lib/infra/InfraOverview.svelte';
+	import { scope } from '#lib/workspace/scope.svelte.js';
 	import { kindPath, type Kind, type KindAction, type Resource, type Summary } from '#lib/infra/kinds.js';
 
 	// The infrastructure of this workspace, apart from workflows: one list
@@ -48,25 +49,30 @@
 	let shell = $state({ open: false, title: '', path: '' });
 	let files = $state({ open: false, volume: '' });
 
+	// The project the panel shows. One read from the browser waits for the
+	// workspace's projects: it may be gone, and another is chosen then.
+	const waits = $derived(!!scope.project && scope.project !== 'none' && !scope.projects.length);
+	const ofProject = $derived(scope.project ? `?project=${encodeURIComponent(scope.project)}` : '');
+
 	// Each load has a number: an answer that arrives after another tab
 	// started loading is dropped, and one load at a time runs.
 	let loading = 0;
 	let busy = false;
 	async function load(force = false) {
-		if (busy && !force) return;
+		if (waits || (busy && !force)) return;
 		const seq = ++loading;
 		busy = true;
 		try {
 			status = await api.get<{ engine: string; limitsNote: string }>(wsPath('/infra'));
 			if (tab === OVERVIEW) {
-				const next = await api.get<Summary>(wsPath('/infra/summary'));
+				const next = await api.get<Summary>(wsPath('/infra/summary') + ofProject);
 				if (seq === loading) summary = next;
 			} else if (tab === 'containers') {
 				const next = await api.get<ContainerInfo[]>(wsPath('/containers'));
 				if (seq === loading) containers = next;
 			} else if (current) {
 				const name = current.name;
-				const list = await api.get<Resource[]>(wsPath(kindPath(name)));
+				const list = await api.get<Resource[]>(wsPath(kindPath(name)) + ofProject);
 				if (seq === loading) items = { ...items, [name]: list };
 			}
 			// Usage is extra: without it the page still works.
@@ -91,10 +97,16 @@
 		}, 4000);
 		return () => clearInterval(timer);
 	});
-	// A new tab loads at once.
+	// A new tab or another project loads at once.
+	let shownOf = '';
 	$effect(() => {
 		void tab;
-		if (kinds.length) load(true);
+		if (ofProject !== shownOf) {
+			shownOf = ofProject;
+			items = {};
+			summary = null;
+		}
+		if (kinds.length && !waits) load(true);
 	});
 
 	const open = (r: Resource) => `${current?.name}/${r.name}`;

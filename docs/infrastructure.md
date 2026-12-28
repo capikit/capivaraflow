@@ -460,7 +460,7 @@ or `GET /api/v1/reference`):
 | `POST .../exec`, `GET .../exec`, `GET .../shell`, `GET .../port-forward` | streams and tunnels (the last three are WebSockets) |
 | `GET /infra/events`, `GET /infra/usage` | event history; CPU and memory |
 | `GET /infra/orphans` | what workflows let go that nobody has taken |
-| `GET /infra/summary` | the overview: every kind counted by state (`ok`, `busy`, `bad`, `off`), the containers, and what failed with its reason |
+| `GET /infra/summary` | the overview: every kind counted by state (`ok`, `busy`, `bad`, `off`), the containers, and what failed with its reason; `?project=` counts one project's |
 
 Writes take `?dryRun=1`. Creating or changing a secret needs the right to manage the
 workspace's connections and secrets.

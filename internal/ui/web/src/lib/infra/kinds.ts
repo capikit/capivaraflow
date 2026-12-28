@@ -239,8 +239,7 @@ export function rowsToMap(rows: { key: string; value: string }[]): Record<string
 	return Object.keys(out).length ? out : undefined;
 }
 
-/** The i18n key of a resource's state. */
-export const stateLabel: Record<string, string> = {
+const states: Record<string, string> = {
 	ready: 'Ready',
 	progressing: 'Starting',
 	failed: 'Failed',
@@ -248,6 +247,18 @@ export const stateLabel: Record<string, string> = {
 	idle: 'Idle',
 	unknown: 'Unknown'
 };
+
+/** The i18n key of a resource's state, in the word that fits its kind: a job
+ *  under way runs, it is not about to start. */
+export function stateLabel(r: Pick<Resource, 'kind' | 'status'>): string {
+	const s = r.status;
+	if (s?.state === 'progressing') {
+		if (s.reason === 'Paused') return 'infra.reason.Paused';
+		if (r.kind === 'job') return 'Running';
+		if (r.kind === 'build') return 'Building';
+	}
+	return states[s?.state ?? 'unknown'];
+}
 
 /** The service of a container is made by it, and a workflow's resources by
  * the workflow: they change through their owner. */

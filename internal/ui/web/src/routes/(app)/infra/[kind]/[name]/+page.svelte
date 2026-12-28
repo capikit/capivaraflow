@@ -216,7 +216,7 @@
 		<PageHeader icon={Server} section={t('Infrastructure')} title={name}>
 			{#snippet extra()}
 				{#if res}
-					<StateDot tone={tone(res.status)} label={t(stateLabel[res.status?.state ?? 'unknown'])} />
+					<StateDot tone={tone(res.status)} label={t(stateLabel(res))} />
 					<Badge variant="outline" class="font-normal">{t(`kind.${kindName}`)}</Badge>
 					{#if res.meta?.owner}<Badge variant="outline" class="font-normal">{res.meta.owner}</Badge>{/if}
 					{#if res.meta?.managedBy}
@@ -285,7 +285,7 @@
 		{:else}
 			{#if !why && (res.status?.state === 'failed' || message)}
 				<Alert.Root class="mt-6" variant={res.status?.state === 'failed' ? 'destructive' : 'default'}>
-					<Alert.Title>{res.status?.reason ? reasonLabel(res.status.reason) : t(stateLabel[res.status?.state ?? 'unknown'])}</Alert.Title>
+					<Alert.Title>{res.status?.reason ? reasonLabel(res.status.reason) : t(stateLabel(res))}</Alert.Title>
 					<Alert.Description>{message}</Alert.Description>
 				</Alert.Root>
 			{/if}

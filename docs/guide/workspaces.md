@@ -66,7 +66,7 @@ The owner cannot leave before passing the workspace on. In **Members**, choose *
 
 The project opens, empty. Use **New workflow** to start something in it.
 
-To look at one project only, open **All projects** at the top right and choose the project. A phone shows only its icon, beside the name of the workspace. The pages **Automations**, **Data**, **Apps**, **Infrastructure** and **Rooms** then show only what is in it, and what you create goes into it. **No project** shows what belongs to none.
+To look at one project only, open **All projects** at the top right and choose the project. A phone shows only its icon, beside the name of the workspace. The pages **Automations**, **Data**, **Apps**, **Infrastructure** and **Rooms** then show only what is in it, and what you create goes into it. In **Infrastructure**, only **Running now** goes on showing everything. **No project** shows what belongs to none.
 
 ## Move something to another project
 

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -101,6 +102,19 @@ func TestContainersRESTAndMCP(t *testing.T) {
 	// The overview, events, quota and a workflow's plan.
 	code, body = s.restDo(t, "GET", "/infra/summary", s.viewer, "")
 	restWant(t, code, body, 200, `"kinds"`, `"failed":[]`)
+	// One project's, or what is in none.
+	code, body = s.restDo(t, "POST", "/projects", s.editor, `{"name":"Shop"}`)
+	restWant(t, code, body, 201, `"Shop"`)
+	for _, c := range []string{`{"kind":"config","name":"menu","project":"Shop","data":{"a":"1"}}`, `{"kind":"config","name":"loose","data":{"a":"1"}}`} {
+		code, body = s.restDo(t, "POST", "/infra/config", s.editor, c)
+		restWant(t, code, body, 200)
+	}
+	for project, total := range map[string]int{"": 2, "?project=Shop": 1, "?project=none": 1} {
+		code, body = s.restDo(t, "GET", "/infra/summary"+project, s.viewer, "")
+		restWant(t, code, body, 200, fmt.Sprintf(`"config":{"total":%d,`, total))
+	}
+	code, body = s.restDo(t, "GET", "/infra/summary?project=Nope", s.viewer, "")
+	restWant(t, code, body, 400, "no project")
 	out, err = mcp("infra_overview", map[string]any{})
 	restHas(t, out, err, `"containers"`)
 	out, err = mcp("infra_events", map[string]any{"kind": "container", "warnings": true, "limit": 5})

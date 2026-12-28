@@ -8,6 +8,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import ResourceForm from './ResourceForm.svelte';
+	import { newProjectId, scopeLabel } from '#lib/workspace/scope.svelte.js';
 	import {
 		kindPath,
 		parseOne,
@@ -51,6 +52,8 @@
 			// elsewhere while the window is open is not undone by Save.
 			base = resource ? $state.snapshot(resource) : null;
 			if (!o.name) o.name = '';
+			// What is made goes into the project the panel shows.
+			if (!resource && !o.project && newProjectId()) o.project = scopeLabel();
 			start = o;
 			opened++;
 			changes = null;

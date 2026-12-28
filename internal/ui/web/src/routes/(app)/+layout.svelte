@@ -160,7 +160,7 @@
 	// The project the panel shows (ProjectScope): loaded per workspace. The
 	// list pages carry it in their address as ?project=: a link with it
 	// chooses it, and changing the choice rewrites the address.
-	const scopedPages = ['/data', '/apps', '/infra', '/rooms'];
+	const scopedPages = /^\/(data|apps|rooms|infra(\/[a-z]+)?)$/;
 	$effect(() => {
 		if (session.loaded && session.wsId) loadScope();
 	});
@@ -171,7 +171,7 @@
 		const chosen = scope.project;
 		const fresh = scope.ws !== lastWs; // the workspace's choice was just read
 		lastWs = scope.ws;
-		if (!scope.ws || !scopedPages.includes(url.pathname)) {
+		if (!scope.ws || !scopedPages.test(url.pathname)) {
 			lastScope = chosen;
 			return;
 		}

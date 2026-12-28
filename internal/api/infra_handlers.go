@@ -45,7 +45,15 @@ func (s *Server) infraSummary(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, infra.Summary{Kinds: map[string]infra.Tally{}, Failed: []infra.Problem{}})
 		return
 	}
-	sum, err := s.Infra.Summary(r.Context(), wsID(r))
+	project, all, err := s.projectFilter(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !all && project == "" {
+		project = infra.NoProject
+	}
+	sum, err := s.Infra.SummaryOf(r.Context(), wsID(r), project)
 	if err != nil {
 		s.fail(w, r, err)
 		return

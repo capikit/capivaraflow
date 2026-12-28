@@ -13,6 +13,7 @@
 	import StateDot from './StateDot.svelte';
 	import { statusLine } from './said.js';
 	import ResourceMenu from './ResourceMenu.svelte';
+	import { scope, scopeLabel } from '#lib/workspace/scope.svelte.js';
 	import { resourceHref, stateLabel, tone, type Kind, type KindAction, type Resource } from './kinds.js';
 
 	// One kind's resources as a list: state and why, and every verb and
@@ -88,8 +89,8 @@
 {:else if !items.length}
 	<Empty.Root class="border border-dashed">
 		<Empty.Header>
-			<Empty.Title>{t(`kind.${kind.name}.none`)}</Empty.Title>
-			<Empty.Description>{t('infra.kind.empty.body')}</Empty.Description>
+			<Empty.Title>{scope.project ? t('scope.empty.title', { project: scopeLabel() }) : t(`kind.${kind.name}.none`)}</Empty.Title>
+			<Empty.Description>{t(scope.project ? 'scope.empty.body' : 'infra.kind.empty.body')}</Empty.Description>
 		</Empty.Header>
 	</Empty.Root>
 {:else}
@@ -100,7 +101,7 @@
 				<Item.Content class="min-w-0">
 					<Item.Title class="flex-wrap">
 						<a class="touch-area relative wrap-anywhere hover:underline" href={resourceHref(kind.name, r.name)}>{r.name}</a>
-						<StateDot tone={tone(r.status)} label={t(stateLabel[r.status?.state ?? 'unknown'])} />
+						<StateDot tone={tone(r.status)} label={t(stateLabel(r))} />
 					</Item.Title>
 					<Item.Description class="text-xs">{reason(r)}</Item.Description>
 					<div class="flex flex-wrap gap-1">{@render badges(r)}</div>
@@ -129,7 +130,7 @@
 							<span class="flex flex-wrap gap-1">{@render badges(r)}</span>
 						</Table.Cell>
 						<Table.Cell>
-							<StateDot tone={tone(r.status)} label={t(stateLabel[r.status?.state ?? 'unknown'])} />
+							<StateDot tone={tone(r.status)} label={t(stateLabel(r))} />
 						</Table.Cell>
 						<!-- The reason wraps (two lines at most) and takes the room left, so a long
 						message never makes the table wider than the page. -->

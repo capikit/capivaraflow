@@ -748,3 +748,38 @@ test('the infrastructure screens speak Portuguese to who reads it', async ({ pag
 	await dialog.getByRole('button', { name: 'Fechar' }).click();
 	await expect(dialog).toHaveCount(0);
 });
+
+// One project or all of them: the lists and the counts follow the choice at
+// the top, and what is made goes into it.
+test('the infrastructure follows the chosen project', async ({ page }) => {
+	const H = { 'X-Requested-With': 'capivaraflow' };
+	const ws = await workspace(page);
+	const api = `/api/v1/workspaces/${ws}`;
+	const tag = Date.now().toString(36);
+	const project = `Shop ${tag}`;
+	const made = await page.request.post(`${api}/projects`, { headers: H, data: { name: project } });
+	const { id } = await made.json();
+	const configs = `${api}/infra/config`;
+	for (const c of [{ name: `menu-${tag}`, project }, { name: `loose-${tag}` }])
+		expect((await page.request.post(configs, { headers: H, data: { kind: 'config', data: { A: '1' }, ...c } })).ok()).toBeTruthy();
+	try {
+		await page.goto('/infra/config');
+		await expect(page.getByRole('link', { name: `loose-${tag}` }).locator('visible=true')).toBeVisible();
+		await page.goto(`/infra/config?project=${id}`);
+		await expect(page.getByRole('link', { name: `menu-${tag}` }).locator('visible=true')).toBeVisible();
+		await expect(page.getByRole('link', { name: `loose-${tag}` })).toHaveCount(0);
+		// The choice stays from one list to the next.
+		await page.goto('/infra/volume');
+		await expect(page.getByText(`Nothing in ${project} here yet.`)).toBeVisible();
+		await expect(page).toHaveURL(new RegExp(`project=${id}`));
+		await page.goto('/infra');
+		await expect(page.locator('a[data-kind=config]').getByTestId('infra-count')).toHaveText('1');
+		await page.goto('/infra/config');
+		await page.getByRole('button', { name: 'New config' }).click();
+		await expect(page.getByRole('dialog').getByRole('combobox', { name: 'Project' })).toContainText(project);
+	} finally {
+		await page.evaluate((k) => localStorage.removeItem(k), `capivaraflow.project.${ws}`);
+		for (const n of [`menu-${tag}`, `loose-${tag}`]) await page.request.delete(`${configs}/${n}`, { headers: H });
+		await page.request.delete(`${api}/projects/${id}`, { headers: H });
+	}
+});

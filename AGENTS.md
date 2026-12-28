@@ -283,7 +283,7 @@ deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.c
 internal/service        `capi local`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
 .github/workflows       CI (tests on pull requests and on main), Security (gitleaks and scripts/check-private.sh on every pull request and push) and releases (Linux amd64/arm64 binaries when main gets a new VERSION)
 scripts/                check-private.sh: personal and server data in a change's added lines and commit messages; covercheck/: the coverage rule (changed statements and the total); pack/: compresses what the binary embeds
-internal/ui/web/screenshots  the README screenshots: seed/ (made-up data of a demo workspace) and shots.mjs, which takes docs/images from a demo server
+internal/ui/web/screenshots  the README screenshots: seed/ (made-up data of a demo workspace) and shots.mjs, which takes docs/images from a demo server; guide.mjs, which takes the user guide's pictures in each language
 internal/ui/web/e2e     browser tests (Playwright): serve.sh starts a throwaway server, auth.setup.ts signs in once, specs run on a desktop and a phone project
 docs/                   documentation for those who change the code, humans and agents
 docs/guide/             the user guide, in English: what the assistant answers from and what write_site makes a site of. README.md is its index (groups, titles, a line about each page); names.json: the names on the screen in each language, written by internal/ui/web/scripts/guide-names.ts; terms.json: what each thing is called in each language and the names of the examples; ../guide.go reads them

@@ -82,12 +82,12 @@ In the top bar, on every screen size (on a narrow phone only its icon shows),
 `ProjectScope` chooses what the panel shows: every project, one project, or the
 items in no project. `lib/workspace/scope.svelte.ts` keeps the choice per workspace in
 the browser (`capivaraflow.project.<workspace>`) and the workspace's projects with their
-counts. Data, Apps and Infrastructure carry it in the address as `?project=ID|none`: a
+counts. Data, Apps, Rooms and Infrastructure carry it in the address as `?project=ID|none`: a
 link with it chooses it, and changing the choice rewrites the address. Automations shows
 the chosen project's card and workflows (workflows always have a project, so "No
-project" shows none); Data, Apps and every Infrastructure tab show only the chosen
-project's items, and "All projects" groups them by project (`byProject`, "No project"
-last). What is created goes into the chosen project. Opening a project's page chooses
+project" shows none); Data, Apps, Rooms and every Infrastructure tab show only the chosen
+project's items ("Running now" shows what runs in the whole workspace), and "All projects"
+groups them by project (`byProject`, "No project" last; Infrastructure has a column for it). What is created goes into the chosen project. Opening a project's page chooses
 it. Apps move with "Move to…" (`MoveDialog` with `projectOnly`: a `POST …/move`);
 an infrastructure resource moves by changing its `project:` in its YAML dialog.
 

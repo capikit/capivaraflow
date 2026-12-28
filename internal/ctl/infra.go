@@ -31,7 +31,7 @@ func InfraCommand(annotations map[string]string) *cobra.Command {
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,
 		// Alone, it shows the overview.
-		RunE: func(cmd *cobra.Command, _ []string) error { return showStatus(cmd, "table") },
+		RunE: func(cmd *cobra.Command, _ []string) error { return showStatus(cmd, "table", "") },
 	}
 	root.AddCommand(infraStatusCmd(), containersCmd(), eventsCmd(), topCmd(), orphansCmd())
 	return root
