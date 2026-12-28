@@ -31,7 +31,15 @@ type Store interface {
 	SaveNodeRuns(ctx context.Context, runs []domain.NodeRun) error
 	Execution(ctx context.Context, workspaceID, id string) (domain.Execution, error)
 	QueuedExecutionIDs(ctx context.Context) ([]string, error)
-	FailInterruptedExecutions(ctx context.Context) (int64, error)
+	FailInterruptedExecutions(ctx context.Context, except []string) (int64, error)
+	// What lets a paused run go on after a restart (kept.go).
+	PausedExecutionIDs(ctx context.Context) ([]string, error)
+	PausedSteps(ctx context.Context, executionID string) ([]domain.PausedStep, error)
+	SavePausedSteps(ctx context.Context, executionID string, put []domain.PausedStep, drop []string) error
+	DropPausedSteps(ctx context.Context, executionID string) error
+	DeleteNodeRuns(ctx context.Context, executionID string) error
+	Setting(ctx context.Context, key string) (string, error)
+	SetSetting(ctx context.Context, key, value string) error
 	Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error)
 	Workflow(ctx context.Context, workspaceID, id string) (domain.Workflow, error)
 	Audit(ctx context.Context, ev domain.AuditEvent) error
@@ -131,11 +139,29 @@ func (e *Engine) Registry() *nodes.Registry { return e.reg }
 // Script exposes the expression engine.
 func (e *Engine) Script() *script.Engine { return e.js }
 
-// Start launches the dispatcher and re-queues executions that were waiting
-// when the process stopped. It returns when ctx is canceled and workers end.
+// Start launches the dispatcher, re-queues executions that had not begun when
+// the process stopped and goes on with the ones that waited for a date, a
+// call or a person. Ctx ends them.
 func (e *Engine) Start(ctx context.Context) {
-	if n, err := e.store.FailInterruptedExecutions(ctx); err == nil && n > 0 {
+	if err := e.openLinkKey(ctx); err != nil {
+		e.log.Error("the links that answer paused runs will not work after a restart", "error", err)
+	}
+	paused, alive := e.pausedRuns(ctx)
+	if n, err := e.store.FailInterruptedExecutions(ctx, alive); err == nil && n > 0 {
 		e.log.Warn("marked interrupted executions as failed", "count", n)
+	}
+	for _, p := range paused {
+		e.mu.Lock()
+		e.wait[p.ex.ID] = nil
+		e.mu.Unlock()
+		e.wg.Add(1)
+		go func() {
+			defer e.wg.Done()
+			e.goOn(ctx, p)
+		}()
+	}
+	if len(paused) > 0 {
+		e.log.Info("executions that were waiting go on", "count", len(paused))
 	}
 	if ids, err := e.store.QueuedExecutionIDs(ctx); err == nil {
 		for _, id := range ids {
@@ -252,6 +278,20 @@ func (e *Engine) execute(parent context.Context, id string) {
 	if err != nil || ex.Status != domain.StatusQueued {
 		return
 	}
+	started := time.Now()
+	ex.StartedAt = &started
+	_ = e.store.MarkExecutionRunning(parent, id, started)
+	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.started", map[string]any{"executionId": id, "mode": ex.Mode})
+	e.run(parent, ex, e.keeperFor(&ex))
+}
+
+// run runs an execution to its end, or until the server stops: one that kept
+// what it did (kept.go) is left as it is then, to go on later.
+func (e *Engine) run(parent context.Context, ex domain.Execution, kept *keeper) {
+	id, started := ex.ID, time.Now()
+	if ex.StartedAt != nil {
+		started = *ex.StartedAt
+	}
 	// The time limit is a budget that stops counting while a step waits
 	// (for a date, a call or a person), so a run may pause for days.
 	ctx, cancelCause := context.WithCancelCause(context.Background())
@@ -260,6 +300,7 @@ func (e *Engine) execute(parent context.Context, id string) {
 	b := newBudget(e.opts.Timeout, cancelCause)
 	defer b.stop()
 	ctx = context.WithValue(ctx, budgetKey{}, b)
+	ctx = inScope(ctx, scope{kept: kept})
 	ctx, forget := e.track(ctx, id)
 	defer forget()
 	e.mu.Lock()
@@ -268,17 +309,18 @@ func (e *Engine) execute(parent context.Context, id string) {
 	go func() {
 		select {
 		case <-parent.Done():
-			cancel()
+			cancelCause(errStopping)
 		case <-ctx.Done():
 		}
 	}()
 
-	started := time.Now()
-	_ = e.store.MarkExecutionRunning(ctx, id, started)
-	topic := eventbus.WorkflowTopic(ex.WorkflowID)
-	e.bus.Publish(topic, "execution.started", map[string]any{"executionId": id, "mode": ex.Mode})
-
 	runs, out, runErr := e.runGraph(ctx, &ex)
+	if runErr != nil && kept.leaving(ctx) {
+		return
+	}
+	if kept != nil {
+		e.abandon(ctx, kept, "")
+	}
 	e.mu.Lock()
 	if _, asked := e.outputs[id]; asked {
 		e.outputs[id] = out
@@ -305,7 +347,8 @@ func (e *Engine) execute(parent context.Context, id string) {
 	if err := e.store.FinishExecution(saveCtx, id, status, msg, time.Now()); err != nil {
 		e.log.Error("finish execution", "execution", id, "error", err)
 	}
-	e.bus.Publish(topic, "execution.finished", map[string]any{"executionId": id, "status": status, "error": msg,
+	kept.forget()
+	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.finished", map[string]any{"executionId": id, "status": status, "error": msg,
 		"durationMs": time.Since(started).Milliseconds()})
 	e.log.Info("execution finished", "id", id, "workflow", ex.WorkflowID, "status", status, "duration", time.Since(started).Round(time.Millisecond))
 	if status == domain.StatusError {
@@ -359,8 +402,10 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.N
 func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []string, inputs map[string]map[string][]domain.Item,
 	seed map[string][]domain.Item, exclude map[string]bool) ([]domain.NodeRun, []domain.Item, error) {
 	g := ex.Graph
+	place := scopeOf(ctx)
 	reach := e.reachable(g, starts, exclude)
 	pending := map[string]int{}
+	arrived := map[string][]arrival{}
 	for _, ed := range g.Edges {
 		if reach[ed.Source] && reach[ed.Target] && !e.isBranchEdge(g, ed) {
 			pending[ed.Target]++
@@ -384,11 +429,17 @@ func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []st
 	sem := make(chan struct{}, e.opts.NodeParallelism)
 	running := 0
 	var firstErr error
-	ready := append([]string{}, starts...)
+	var ready []string
+	for _, s := range starts {
+		if pending[s] == 0 { // else it begins once the steps before it end, like any other
+			ready = append(ready, s)
+		}
+	}
 
 	launch := func(id string) {
 		node := g.Node(id)
-		in := inputs[id]
+		path := place.step(id)
+		in, order := gather(inputs[id], arrived[id], place.kept.at(path))
 		total := 0
 		for _, items := range in {
 			total += len(items)
@@ -418,7 +469,11 @@ func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []st
 		go func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			results <- e.runNode(runCtx, ex, *node, in, snapshot)
+			if place.kept.at(path) == nil && e.holds(runCtx, place) {
+				results <- nodeResult{nodeID: id, err: runCtx.Err()}
+				return
+			}
+			results <- e.runNode(runCtx, ex, *node, in, order, snapshot)
 		}()
 	}
 
@@ -460,10 +515,7 @@ func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []st
 				continue
 			}
 			last = false
-			if inputs[ed.Target] == nil {
-				inputs[ed.Target] = map[string][]domain.Item{}
-			}
-			inputs[ed.Target][ed.TargetPort] = append(inputs[ed.Target][ed.TargetPort], res.out[ed.SourcePort]...)
+			arrived[ed.Target] = append(arrived[ed.Target], arrival{ed, res.out[ed.SourcePort]})
 			pending[ed.Target]--
 			if pending[ed.Target] == 0 {
 				ready = append(ready, ed.Target)
@@ -548,9 +600,20 @@ func capItems(items []domain.Item) []domain.Item {
 	return items
 }
 
-func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.Node, in map[string][]domain.Item, outputs map[string][]domain.Item) nodeResult {
+func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.Node, in map[string][]domain.Item, order []string, outputs map[string][]domain.Item) nodeResult {
+	place := scopeOf(ctx)
+	path := place.step(node.ID)
+	before := place.kept.at(path)
+	if before != nil && before.Ended { // it ran before the server restarted
+		res := before.result(node.ID)
+		liveOf(ctx).passed(append(append([]domain.NodeRun{}, res.branch...), res.run)...)
+		return res
+	}
 	topic := eventbus.WorkflowTopic(ex.WorkflowID)
 	start := time.Now()
+	if before != nil && before.Run != nil {
+		start = before.Run.StartedAt
+	}
 	e.bus.Publish(topic, "node.started", map[string]any{"executionId": ex.ID, "nodeId": node.ID})
 	run := domain.NodeRun{ExecutionID: ex.ID, NodeID: node.ID, NodeName: node.Name, StartedAt: start, Input: capItems(in["main"])}
 	if run.Input == nil || len(run.Input) == 0 {
@@ -563,7 +626,10 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 	var branch []domain.NodeRun
 	run.Check = e.checkPart(ex, node)
 	ended := liveOf(ctx).begin(run)
-	out, err := e.callNode(ctx, ex, node, in, outputs, logs, &branch)
+	if place.kept != nil && !e.repeats(node) {
+		place.kept.stepStarted(path, run, order)
+	}
+	out, err := e.callNode(ctx, ex, node, in, outputs, logs, &branch, place.kept, path, before != nil)
 	end := time.Now()
 	run.Logs = logs.lines()
 	run.FinishedAt = &end
@@ -580,6 +646,12 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 		}
 	}
 	ended(run)
+	if err != nil && place.kept.leaving(ctx) {
+		return nodeResult{nodeID: node.ID, err: err} // it goes on when the server is back
+	}
+	if err == nil {
+		place.kept.stepEnded(path, run, out, branch)
+	}
 	e.bus.Publish(topic, "node.finished", map[string]any{"executionId": ex.ID, "nodeId": node.ID, "status": run.Status,
 		"error": run.Error, "durationMs": run.DurationMs, "items": counts})
 	if err != nil {
@@ -588,7 +660,10 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 	return nodeResult{nodeID: node.ID, out: out, run: run, branch: branch}
 }
 
-func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain.Node, in map[string][]domain.Item, outputs map[string][]domain.Item, logs *logBuffer, branch *[]domain.NodeRun) (nodes.Result, error) {
+// callNode does what a step does. kept and path say where the run remembers
+// it; cut, that the server stopped while the step was running.
+func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain.Node, in map[string][]domain.Item, outputs map[string][]domain.Item,
+	logs *logBuffer, branch *[]domain.NodeRun, kept *keeper, path string, cut bool) (nodes.Result, error) {
 	typ, ok := e.reg.Get(node.Type)
 	if !ok {
 		return nil, e.reg.UnknownType(node.Type)
@@ -613,13 +688,17 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 		logs.add("check run: this step was not run")
 		return nodes.Result{firstOr(ports, "main"): in["main"]}, nil
 	}
-	nc := &nodeContext{ctx: ctx, eng: e, ex: ex, node: node, desc: desc, in: in, outputs: outputs, logs: logs, branch: branch}
+	nc := &nodeContext{ctx: ctx, eng: e, ex: ex, node: node, desc: desc, in: in, outputs: outputs, logs: logs, branch: branch, kept: kept, path: path}
 	attempts := node.RetryOnFail + 1
 	if attempts > 5 {
 		attempts = 5
 	}
 	var out nodes.Result
 	var err error
+	if cut && !desc.Resumes && !e.repeats(node) {
+		e.abandon(ctx, kept, path)
+		attempts, err = 0, errCut
+	}
 	lost := false
 	for a := 0; a < attempts; a++ {
 		if a > 0 {
@@ -672,6 +751,13 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 		out = nodes.Result{}
 	}
 	return out, err
+}
+
+// repeats reports whether a step may simply run again when the server stopped
+// in the middle of it: it changes nothing.
+func (e *Engine) repeats(node domain.Node) bool {
+	typ, ok := e.reg.Get(node.Type)
+	return ok && !typ.Descriptor().Resumes && nodes.RiskFor(typ.Descriptor(), node).Level() == 0
 }
 
 // checkPart tells how a step takes part in a check run: steps that only

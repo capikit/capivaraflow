@@ -180,6 +180,12 @@ type Descriptor struct {
 	// would do. Steps that change things and do not set it are skipped in
 	// a check run.
 	Check bool `json:"check,omitempty"`
+	// Resumes says the step only steers the run (a loop, a called workflow, a
+	// pause) and does everything through the engine, always in the same
+	// order. When the server is back after a stop, a run that waited enters
+	// such a step again and the engine repeats what it had answered, up to
+	// where the step was.
+	Resumes bool `json:"-"`
 	// Webhook says the trigger listens at a public address capivaraflow
 	// gives the workflow: "module" is /hooks/m/<workflow id> (a module's
 	// trigger, see HookTrigger), shown in the editor to paste at the service.

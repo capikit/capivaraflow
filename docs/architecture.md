@@ -185,8 +185,10 @@ A restart (an update, a changed setting) loses nothing that can finish:
   callers; without a session an unknown route answers 401 like a protected one). A second
   signal, an administrator's `POST /restart/now` (the panel's "Restart now", `capi admin update
   --now`; `Engine.StopWaiting`), or the limit cuts what is still running (failed as
-  interrupted on the next start). An execution paused in a wait step is not waited for:
-  waits live in memory and still end with the process. Nor is an assistant answer waiting
+  interrupted on the next start). An execution that only waits (for a date, a call or a
+  person) is not waited for: it goes on when the server is back (see "Runs that wait
+  survive a restart"). One that waited and is at work again starts no more steps, and goes
+  on from there too. Nor is an assistant answer waiting
   for a person (an approval, a question, a connection; `Agent.Answering` leaves it out):
   the person may be away for hours.
 - **Ports that stay open.** As a service, the ports belong to `capivaraflow.socket`,
@@ -236,19 +238,45 @@ Steps that steer the run itself reach the engine through the optional interface
   returned to the loop, which sends everything on `done`. Loops nest. This was chosen
   over cycles in the graph (no change to validation, readiness or the canvas model) and
   over "batch to a sub-workflow" (the body stays on the same canvas).
-- **Pauses.** `Flow.Suspend` (Wait, Ask for approval) registers a wait in memory and
-  blocks the step until `Engine.Resume`, its timeout or the run's end. The run's time
+- **Pauses.** `Flow.Suspend` (Wait, Ask for approval) registers a wait and
+  blocks the step until `Engine.Resume`, its timeout or the run's end. A wait for a date
+  up to a minute away just holds the step. The run's time
   limit is a *budget* that stops counting while any of its steps is paused, so a run may
   wait for days (a step caps a pause at 30 days); the execution shows `waiting` meanwhile.
-  A paused run holds no execution slot: it takes one again when it goes on. A slot is
+  A paused run holds no execution slot (nor does one whose called workflow is paused): it
+  takes one again when it goes on. A slot is
   taken when there is a run for it, so even a single worker is never held by one that
   has not come.
   Waits are answered through the API (`/waits`), the run's resume address
   (`/webhook-resume/<execution>/<token>`) or its approval page
-  (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a
-  per-process key: links and waits both end with the process, and a restart fails
-  waiting runs like running ones. `$execution.resumeUrl` and `$execution.approvalUrl`
-  give the links (absolute with `public_host`, else the listen address).
+  (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a key
+  the server makes once and keeps sealed by the vault (the setting `engine.link_key`), so
+  a link that was sent still works after a restart. `$execution.resumeUrl` and
+  `$execution.approvalUrl` give the links (absolute with `public_host`, else the listen
+  address).
+- **Runs that wait survive a restart** (`engine/kept.go`, table `paused_steps`). From its
+  first pause on, a run is written down as it goes: one row per step, when it starts and
+  when it ends, with everything it gave (the run's own record keeps only the first items of
+  each step). A place in the run is a path: the ids of the steps from the outside in, with
+  the number of the turn or call between a loop or a call and the steps it runs
+  (`loop/2/ask`); what is over takes the place of what happened inside it. At the next start
+  `Engine.Start` reads those runs before it fails the interrupted ones, puts their waits
+  where they can be answered (same id, same deadline; a date that passed meanwhile ends at
+  once) and runs them again **over what was kept**:
+  - a step that ended gives what it gave, without running;
+  - a step that only steers the run (`Descriptor.Resumes`: `core.loop`, `flow.call`,
+    `core.wait`, `core.approval`) is entered again, and what it asks of the engine
+    (`RunBranch`, `CallWorkflow`, `Suspend`) is answered from what was kept, up to the
+    point it was at. Such a step must do all its work through the engine and always in the
+    same order;
+  - a step the server cut in the middle runs again when it only reads. When it changes
+    something it fails instead, because nobody knows whether it did. An AI agent that had
+    called a workflow which waits is one of these.
+
+  An answer is written before it is acknowledged. A run that holds more than 64 MB, or a
+  value with no JSON form, is not kept: its log says so, and it ends with the server like
+  any other. A check run and a test whose pauses were answered beforehand are not kept
+  either.
 - **What a run did so far** (`engine/live.go`). The stored run gets its steps when it
   ends; until then `Engine.Execution` adds the ones it finished and the ones it is at
   (`running` or `waiting`), so a run that waits days for somebody shows what it did

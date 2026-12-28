@@ -31,6 +31,7 @@ type tree struct {
 	root  string // the run that started it all
 	mu    sync.Mutex
 	busy  int
+	held  int // steps that start only when the server is back (see holds)
 	moves int // grows with every change
 	waits map[string]Wait
 }
@@ -80,15 +81,39 @@ func (l *liveRun) begin(run domain.NodeRun) func(domain.NodeRun) {
 	}
 }
 
-// passed records a step that did not have to run.
-func (l *liveRun) passed(run domain.NodeRun) {
+// passed records steps that did not have to run.
+func (l *liveRun) passed(runs ...domain.NodeRun) {
 	if l == nil {
 		return
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.moves++
-	l.done = append(l.done, run)
+	l.done = append(l.done, runs...)
+}
+
+// hold counts a step that does not start while the server stops; the
+// returned function takes it out.
+func (l *liveRun) hold() func() {
+	if l == nil {
+		return func() {}
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.held++
+	return func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.held--
+	}
+}
+
+// idle reports whether nothing of the run is at work: what is left of it
+// waits, for somebody or for the server to be back.
+func (l *liveRun) idle() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.busy == 0 && len(l.waits)+l.held > 0
 }
 
 // aside takes a step out of those at work, while it waits (w says for what)
@@ -177,9 +202,9 @@ const lookEvery = 100 * time.Millisecond
 // WaitOrPause blocks until the run ends or until all that is left of it is
 // waiting for somebody, for a call or for a date that is further away than
 // soon. It returns the run as it is then, with the steps it waits at (its own
-// or of a workflow it called; none when it ended). A run the server did not
-// begin before it had to stop ends the wait too (domain.ErrUnavailable): it
-// begins when the server is back.
+// or of a workflow it called; none when it ended). A run that begins or goes
+// on only when the server is back, because it is about to stop, ends the wait
+// too (domain.ErrUnavailable).
 func (e *Engine) WaitOrPause(ctx context.Context, workspaceID, id string, soon time.Duration) (domain.Execution, []Wait, error) {
 	ended := make(chan struct{})
 	e.mu.Lock()
@@ -211,8 +236,11 @@ func (e *Engine) WaitOrPause(ctx context.Context, workspaceID, id string, soon t
 			continue
 		}
 		waits, moves := l.resting(soon)
-		if len(waits) > 0 && moves == seen {
+		if held := e.Draining() && l.idle(); moves == seen && (held || len(waits) > 0) {
 			ex, err := e.Execution(ctx, workspaceID, id)
+			if err == nil && len(waits) == 0 {
+				err = domain.ErrUnavailable
+			}
 			return ex, waits, err
 		}
 		seen = moves

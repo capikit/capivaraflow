@@ -88,8 +88,7 @@ In **Advanced**, **Give up after** says how long to wait. When the time ends, th
 
 If nothing is connected to that way out, the run ends there and nothing else happens.
 
-> [!WARNING]
-> A run that is waiting is lost when the server restarts, and an update of capivaraflow restarts it. The link stops working and the run shows as failed. For answers that take days, save the request in a table before asking, so that nothing is forgotten.
+A restart or an update of the server does not end the wait. The link keeps working, and the run goes on with the answer.
 
 ## See what is waiting
 

@@ -15,6 +15,7 @@ func logic() []nodes.Node {
 			Description: "Runs another workflow of this workspace and continues with the items it returns.",
 			Risk:        nodes.RiskWrite,
 			Check:       true, // the called workflow is checked too
+			Resumes:     true,
 			Params: []nodes.ParamSpec{
 				{Name: "workflowId", Label: "Workflow", Type: nodes.TWorkflow, Required: true, NoExpr: true,
 					Description: "Best started with the trigger \"When called by another workflow\"."},

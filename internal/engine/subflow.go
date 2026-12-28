@@ -37,39 +37,46 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 	if err != nil {
 		return nil, fmt.Errorf("workflow %q not found in this workspace", workflowID)
 	}
-	child := &domain.Execution{WorkspaceID: parent.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeSubflow,
-		CreatedBy: parent.CreatedBy, Status: domain.StatusRunning, Check: parent.Check,
-		TriggerData: map[string]any{"calledBy": parent.WorkflowID, "parentExecutionId": parent.ID}}
-	switch {
-	case wf.PublishedVersionID != nil:
-		v, err := e.store.Version(ctx, *wf.PublishedVersionID)
-		if err != nil {
-			return nil, fmt.Errorf("load published version of %q: %w", wf.Name, err)
-		}
-		child.VersionID, child.Graph = wf.PublishedVersionID, v.Graph
-	case parent.VersionID == nil:
-		child.Graph = wf.Graph
-	default:
-		return nil, fmt.Errorf("workflow %q is not published yet", wf.Name)
-	}
 	if items == nil {
 		items = []domain.Item{}
 	}
-	child.Input = items
-
-	if err := e.store.CreateExecution(ctx, child); err != nil {
-		return nil, err
-	}
+	place := scopeOf(ctx)
+	var child *domain.Execution
 	started := time.Now()
-	_ = e.store.MarkExecutionRunning(ctx, child.ID, started)
 	topic := eventbus.WorkflowTopic(wf.ID)
-	e.bus.Publish(topic, "execution.started", map[string]any{"executionId": child.ID, "mode": child.Mode})
+	if r := place.kept.at(place.path); r != nil && r.Child != "" {
+		// The server restarted in the middle of the call.
+		ex, err := e.store.Execution(ctx, parent.WorkspaceID, r.Child)
+		if err != nil {
+			return nil, fmt.Errorf("the run of workflow %q that was under way: %w", wf.Name, err)
+		}
+		e.again(ctx, &ex)
+		child = &ex
+		child.Input = items
+		if ex.StartedAt != nil {
+			started = *ex.StartedAt
+		}
+	} else {
+		if child, err = e.childOf(ctx, parent, wf); err != nil {
+			return nil, err
+		}
+		child.Input = items
+		if err := e.store.CreateExecution(ctx, child); err != nil {
+			return nil, err
+		}
+		place.kept.put(place.path, &record{Child: child.ID})
+		_ = e.store.MarkExecutionRunning(ctx, child.ID, started)
+		e.bus.Publish(topic, "execution.started", map[string]any{"executionId": child.ID, "mode": child.Mode})
+	}
 
 	back := liveOf(ctx).aside(nil)
 	childCtx, forget := e.track(context.WithValue(ctx, depthKey{}, depth), child.ID)
 	runs, out, runErr := e.runGraph(childCtx, child)
 	forget()
 	back()
+	if runErr != nil && place.kept.leaving(ctx) {
+		return nil, runErr // it goes on when the server is back
+	}
 
 	status, msg := domain.StatusSuccess, ""
 	if runErr != nil {
@@ -95,6 +102,26 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 		out = []domain.Item{}
 	}
 	return out, nil
+}
+
+// childOf is the run of a workflow another one calls.
+func (e *Engine) childOf(ctx context.Context, parent *domain.Execution, wf domain.Workflow) (*domain.Execution, error) {
+	child := &domain.Execution{WorkspaceID: parent.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeSubflow,
+		CreatedBy: parent.CreatedBy, Status: domain.StatusRunning, Check: parent.Check,
+		TriggerData: map[string]any{"calledBy": parent.WorkflowID, "parentExecutionId": parent.ID}}
+	switch {
+	case wf.PublishedVersionID != nil:
+		v, err := e.store.Version(ctx, *wf.PublishedVersionID)
+		if err != nil {
+			return nil, fmt.Errorf("load published version of %q: %w", wf.Name, err)
+		}
+		child.VersionID, child.Graph = wf.PublishedVersionID, v.Graph
+	case parent.VersionID == nil:
+		child.Graph = wf.Graph
+	default:
+		return nil, fmt.Errorf("workflow %q is not published yet", wf.Name)
+	}
+	return child, nil
 }
 
 // AppRun is a run an app started, as whoever waits for its answer sees it.

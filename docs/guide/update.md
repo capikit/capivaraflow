@@ -45,7 +45,7 @@ You need to be an administrator of the server. A read-only key cannot update it.
 | What | During the update |
 |---|---|
 | Workflows that are running, and answers of the assistant | The server waits for them to finish, for up to 10 minutes |
-| Runs that wait for a person or for a date | They are lost, and show as failed in **History** |
+| Runs that wait for a person or for a date | They go on waiting, and the links you sent still work |
 | Forms, calls and schedules that come while it waits | They are kept, and run when the server is back |
 | New tests, and new messages to the assistant | They are refused until the server is back |
 | Programs in containers | They go on running |
@@ -54,8 +54,6 @@ You need to be an administrator of the server. A read-only key cannot update it.
 A schedule whose time falls in the few seconds of the restart itself is skipped, and runs at its next time.
 
 While the server waits for running work, the screen shows what it waits for. **Restart now** cuts that work instead of waiting. In a terminal, `capi admin update --now` does the same.
-
-Before you update, open **History** and look for runs that are **Waiting**. If one waits for an approval, answer it first.
 
 ## Let it update by itself
 

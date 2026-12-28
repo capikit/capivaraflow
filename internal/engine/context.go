@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"capivaraflow/internal/container"
@@ -31,6 +32,11 @@ type nodeContext struct {
 	outputs map[string][]domain.Item
 	logs    *logBuffer
 	branch  *[]domain.NodeRun // runs of the loop body this step ran
+	// kept and path are where the run remembers what this step does; calls
+	// counts what it asked of the engine (see nextCall).
+	kept  *keeper
+	path  string
+	calls atomic.Int64
 	// remote is set in the worker process: what comes from the server.
 	remote *remoteContext
 }
@@ -286,7 +292,13 @@ func (c *nodeContext) Audit(action, target string, details map[string]any) {
 }
 
 func (c *nodeContext) CallWorkflow(workflowID string, items []domain.Item) ([]domain.Item, error) {
-	return c.eng.callWorkflow(c.ctx, c.ex, workflowID, items)
+	place := c.nextCall()
+	if r := c.kept.at(place); r != nil && r.Ended {
+		return r.gave()
+	}
+	out, err := c.eng.callWorkflow(c.inside(place), c.ex, workflowID, items)
+	c.kept.callEnded(c.ctx, place, out, nil, err)
+	return out, err
 }
 
 func (c *nodeContext) Containers() (container.Engine, error) {

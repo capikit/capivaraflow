@@ -35,3 +35,11 @@ func SetWorkerStartWait(d time.Duration) func() {
 	workerStartWait = d
 	return func() { workerStartWait = old }
 }
+
+// SetMaxKept changes how much of a paused run may be kept; the returned
+// function puts it back.
+func SetMaxKept(n int) func() {
+	old := maxKept
+	maxKept = n
+	return func() { maxKept = old }
+}

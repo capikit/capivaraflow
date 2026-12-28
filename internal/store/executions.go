@@ -156,25 +156,31 @@ func (s *Store) QueuedExecutionIDs(ctx context.Context) ([]string, error) {
 	return ids, err
 }
 
-// FailInterruptedExecutions marks executions left running by a crash.
-func (s *Store) FailInterruptedExecutions(ctx context.Context) (int64, error) {
-	res, err := s.db.NewUpdate().Model((*executionRow)(nil)).Set("status = ?", string(domain.StatusError)).
+// FailInterruptedExecutions marks executions left running by a crash, except
+// the ones that go on (see PausedSteps).
+func (s *Store) FailInterruptedExecutions(ctx context.Context, except []string) (int64, error) {
+	q := s.db.NewUpdate().Model((*executionRow)(nil)).Set("status = ?", string(domain.StatusError)).
 		Set("error = ?", "interrupted: the server stopped while this execution was running").
-		Set("finished_at = ?", now()).Where("status IN (?)", bun.In([]string{string(domain.StatusRunning), string(domain.StatusWaiting)})).Exec(ctx)
+		Set("finished_at = ?", now()).Where("status IN (?)", bun.In([]string{string(domain.StatusRunning), string(domain.StatusWaiting)}))
+	if len(except) > 0 {
+		q = q.Where("id NOT IN (?)", bun.In(except))
+	}
+	res, err := q.Exec(ctx)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
 }
 
-// PurgeExecutions deletes executions older than the cutoff.
+// PurgeExecutions deletes executions older than the cutoff. One that has not
+// ended (it may wait for weeks) stays.
 func (s *Store) PurgeExecutions(ctx context.Context, before time.Time) error {
 	return s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		sub := tx.NewSelect().Model((*executionRow)(nil)).Column("id").Where("created_at < ?", before.UTC())
+		sub := tx.NewSelect().Model((*executionRow)(nil)).Column("id").Where("created_at < ?", before.UTC()).Where("finished_at IS NOT NULL")
 		if _, err := tx.NewDelete().Model((*nodeRunRow)(nil)).Where("execution_id IN (?)", sub).Exec(ctx); err != nil {
 			return err
 		}
-		_, err := tx.NewDelete().Model((*executionRow)(nil)).Where("created_at < ?", before.UTC()).Exec(ctx)
+		_, err := tx.NewDelete().Model((*executionRow)(nil)).Where("created_at < ?", before.UTC()).Where("finished_at IS NOT NULL").Exec(ctx)
 		return err
 	})
 }

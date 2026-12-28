@@ -225,8 +225,12 @@ later) and `Links` (the run's resume and approval addresses).
 | module triggers | A module's `triggers:` (e.g. `whatsapp.messageReceived`) implement `nodes.HookTrigger`: the scheduler registers active workflows at `/hooks/m/<workflow id>`, and `internal/api/hook_handlers.go` checks size and rate, the handshake, the signature, runs the events script and filters, deduplicates (`trigger_events`) and queues one run per event ([modules.md](modules.md#triggers-triggers)) |
 | module triggers that ask | A trigger with `poll` (`trigger.telegram`, of the `telegram` module) implements `nodes.PollTrigger`: the scheduler asks it for news while the workflow is active (`scheduler.pollModule`) and starts one run per event; what it remembers is kept in `trigger_states`, and what happened before the workflow was active starts nothing ([modules.md](modules.md#triggers-that-ask-for-news-poll)) |
 
-Waits live in memory: a restart ends them (the run fails as interrupted; the server waits for running steps before it stops, not for pauses), and one pause
-lasts at most 30 days.
+A run that waits goes on after the server restarts, with the same links and the same
+deadline ([how](architecture.md#steering-a-run-engineflowgo-nodesflow)). One pause lasts
+at most 30 days. A step that only steers the run sets `Resumes` in its descriptor: it is
+entered again after a restart, so it does everything through the engine (`RunBranch`,
+`CallWorkflow`, `Suspend`), always in the same order, and nothing of its own that would
+happen twice.
 
 ## Connections (credential types)
 
