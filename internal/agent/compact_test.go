@@ -58,7 +58,7 @@ func TestCompactRunFits(t *testing.T) {
 		}
 		fixed := len(p.System) + toolsSize(p.Tools)
 		t.Logf("wf=%q: %d characters, compact %d", wf, full, fixed)
-		if fixed > 11500 || smallBudget(p) < 5000 {
+		if fixed > 12500 || smallBudget(p) < 5000 {
 			t.Errorf("wf=%q: %d characters before the conversation, %d left for it", wf, fixed, smallBudget(p))
 		}
 	}

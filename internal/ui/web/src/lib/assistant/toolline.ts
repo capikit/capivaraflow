@@ -39,6 +39,8 @@ export function subjectOf(tool: string, input: Record<string, any> = {}, result 
 			return first(input.workflow);
 		case 'get_app':
 			return first(input.app);
+		case 'write_site':
+			return first(input.name, input.app);
 		case 'save_app':
 			return first(input.app?.name, input.app?.slug);
 		case 'save_app_page':

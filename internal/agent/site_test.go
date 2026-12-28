@@ -120,6 +120,7 @@ func TestDocsAndProjectsTools(t *testing.T) {
 	}
 	app := map[string]any{"name": "Guide", "slug": "guide", "access": "public", "pages": []any{map[string]any{"title": "Home", "path": "",
 		"blocks": []any{map[string]any{"type": "text", "x": 0, "y": 0, "w": 12, "h": 3, "props": map[string]any{"text": "hello"}}}}}}
+	f.u.Locale = "pt-BR" // the guide says the names on their screen
 	model := &scripted{turns: []llm.Message{
 		{Role: "assistant", Parts: []llm.Part{
 			call("d1", "product_docs", map[string]any{}),
@@ -167,7 +168,7 @@ func TestDocsAndProjectsTools(t *testing.T) {
 		all.WriteString(string(m.Parts) + "\n")
 	}
 	got := all.String()
-	for _, want := range []string{`reference/infrastructure: `, `\"parts\":`, `There is no page \\\"nope\\\"`, `has `, `\"sections\":[`, `has no section`, `check-private`, `first-steps: First steps. Sign in`, `Choose **Entrar**`, `\"created\":true`, `\"existed\":true`,
+	for _, want := range []string{`reference/infrastructure: `, `\"parts\":`, `There is no page \\\"nope\\\"`, `has `, `\"sections\":[`, `has no section`, `check-private`, `first-steps: First steps. `, `press **Entrar**`, `\"created\":true`, `\"existed\":true`,
 		`no project \"Nowhere\"`, `nothing was saved yet`, `leads nowhere: no page has the path /nowhere`, `save_app creates it with its first page`, `has no blocks`, `give it a title`, `block without text`, `\"saved\":\"guide\"`, `\"apps\":1`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the conversation lacks %s", want)

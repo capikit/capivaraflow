@@ -16,6 +16,8 @@ describe('what a call was about', () => {
 		['an app that keeps its name', 'save_app', { app: { slug: 'shop' } }, 'shop'],
 		['an app read by its id', 'get_app', { app: id }, ''],
 		['a page', 'save_app_page', { app: 'shop', page: { title: 'Prices', path: 'prices' } }, 'Prices'],
+		['a site', 'write_site', { name: 'Handbook', language: 'es' }, 'Handbook'],
+		['a site in an app', 'write_site', { app: 'docs', language: 'es' }, 'docs'],
 		['a resource', 'edit_infra', { kind: 'container', name: 'shop', changes: 'copies: 2' }, 'shop'],
 		['the resources of a file', 'apply_infra', { yaml: 'kind: container\nname: shop\nenv:\n  name: x\n---\nkind: volume\nname: "shop-data" # kept\n' }, 'shop, shop-data'],
 		['many resources', 'diff_infra', { yaml: 'name: a\n---\nname: b\n---\nname: c\n---\nname: d' }, 'a, b, c…'],

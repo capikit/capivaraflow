@@ -30,6 +30,7 @@
 		Minus,
 		MessagesSquare
 	} from '@lucide/svelte';
+	import { Progress } from '#lib/components/ui/progress/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import { toast } from 'svelte-sonner';
@@ -375,6 +376,7 @@
 	{@const rs = runStatus(p)}
 	{@const qa = asked(p)}
 	{@const conn = connectionMade(p)}
+	{@const going = status === 'running' && p.id ? conv.tools.find((x) => x.id === p.id) : undefined}
 	<div class="flex items-start gap-2 py-0.5 text-[12.5px] text-muted-foreground">
 		<span class="mt-[3px] grid size-3.5 shrink-0 place-items-center">
 			{#if status === 'running' || status === 'preparing'}
@@ -393,6 +395,12 @@
 					· {t('status.' + rs)}
 				</span>{/if}
 			{#if status === 'stopped'}<span class="opacity-70">· {t('chat.tool.stopped')}</span>{/if}
+			{#if going?.total}
+				<span class="mt-1 block" role="status" data-testid="tool-progress">
+					<Progress value={going.done ?? 0} max={going.total} class="mb-1 h-1 max-w-56" />
+					{t('chat.tool.pages', { n: going.done ?? 0, total: going.total })}{going.about ? ` · ${going.about}` : ''}
+				</span>
+			{/if}
 			{#if conn}<span class="text-foreground">· {conn}</span>{/if}
 			{#if qa === 'skipped'}<span class="opacity-70">· {t('chat.asked.skipped')}</span>
 			{:else if qa?.length}

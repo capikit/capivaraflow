@@ -115,14 +115,24 @@ func compactToolList(all []llm.Tool, keep map[string]bool) []llm.Tool {
 	return out
 }
 
-// slim leaves out of apply_patch what decorates a canvas: the fewer ways a
-// small model has, the more often it finds the right one.
+// slim leaves out of apply_patch what decorates a canvas, and of write_site
+// what is seldom asked: the fewer ways a small model has, the more often it
+// finds the right one.
 func slim(t llm.Tool) llm.Tool {
-	if t.Name != "apply_patch" {
+	if t.Name != "apply_patch" && t.Name != "write_site" {
 		return t
 	}
 	schema := copyMap(t.Schema)
 	props := copyMap(schema["properties"])
+	if t.Name == "write_site" {
+		for _, k := range []string{"notes", "rewrite", "replace"} {
+			delete(props, k)
+		}
+		props["publicBecause"] = str("for access public: the user's words that ask for it")
+		t.Description = "Make a site with capivaraflow's documentation, all its pages at once, in the language you say. The same call goes on from where it stopped."
+		schema["properties"], t.Schema = props, schema
+		return t
+	}
 	list := copyMap(props["operations"])
 	op := copyMap(list["items"])
 	fields := copyMap(op["properties"])
