@@ -2,6 +2,7 @@ package ctl
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -13,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/term"
 
@@ -24,7 +24,9 @@ import (
 // server ("context") in ctl.yaml, and one of them is the current one. Every
 // command that talks to a server uses the current context, or the one named
 // with --context. On a server's own machine its data_dir/ctl.yaml appears as
-// the context "local", without any login.
+// the context "local", without any login. A login is good for every workspace
+// of its account: each context remembers the one in use, "capi use" switches
+// it and --workspace names another for one command (ctl_workspaces.go).
 
 // LocalContext is the name of this machine's own server.
 const LocalContext = "local"
@@ -36,18 +38,27 @@ const VersionHeader = "X-Capivaraflow-Version"
 // Version is this capi's own version (set by the root command).
 var Version = "dev"
 
-// contextFlag is the global --context flag.
-var contextFlag string
+// contextFlag and workspaceFlag are the global --context and --workspace flags.
+var contextFlag, workspaceFlag string
 
-// GlobalFlags adds the flags every command takes: --context.
-func GlobalFlags(fs *pflag.FlagSet) {
-	fs.StringVar(&contextFlag, "context", "", "the context (saved server login) to use for this command, without switching (see capi status)")
+// GlobalFlags adds the flags every command takes: --context and --workspace.
+func GlobalFlags(root *cobra.Command) {
+	fs := root.PersistentFlags()
+	fs.StringVar(&contextFlag, "context", "", "the server (saved login) to use for this command, without switching (see capi status)")
+	fs.StringVar(&workspaceFlag, "workspace", "", "the workspace (name or id) to use for this command, without switching (see capi status)")
+	_ = root.RegisterFlagCompletionFunc("context", func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+		return contextNames(), cobra.ShellCompDirectiveNoFileComp
+	})
+	_ = root.RegisterFlagCompletionFunc("workspace", func(cmd *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
+		return workspaceNames(cmd.Context()), cobra.ShellCompDirectiveNoFileComp
+	})
 }
 
-// One command's state: whether it prints only data, and what it has already
-// said on stderr.
+// One command's state: whether it prints only data, whether it acts on the
+// server as a whole (capi admin) and what it has already said on stderr.
 var (
 	quiet         bool
+	wholeServer   bool
 	announced     bool
 	warnedVersion bool
 	stderr        io.Writer = os.Stderr
@@ -56,7 +67,10 @@ var (
 // Begin is called before every command runs: with -o json or -o yaml,
 // nothing but the data is printed (no target line, no version warning).
 func Begin(cmd *cobra.Command) {
-	announced, warnedVersion, quiet = false, false, false
+	announced, warnedVersion, quiet, wholeServer, connected = false, false, false, false, nil
+	for p := cmd; p != nil; p = p.Parent() {
+		wholeServer = wholeServer || p.Name() == "admin"
+	}
 	if f := cmd.Flags().Lookup("output"); f != nil {
 		switch f.Value.String() {
 		case "json", "yaml":
@@ -65,21 +79,28 @@ func Begin(cmd *cobra.Command) {
 	}
 }
 
-// announce prints, once per command, which server a change goes to:
-// "→ NAME (address)". Reading prints nothing.
-func (c *Client) announce(method string) {
+// announce prints, once per command, where a change goes: the server and,
+// for what is in a workspace, which one: "→ NAME (address), workspace NAME".
+// Reading prints nothing.
+func (c *Client) announce(method, path string) {
 	if method == "GET" || method == "HEAD" {
 		return
 	}
-	announceTarget(c.Context, c.Server)
+	c.announceTarget(strings.HasPrefix(path, c.ws("")+"/"))
 }
 
-func announceTarget(name, server string) {
-	if quiet || announced || name == "" {
+func (c *Client) announceTarget(inWorkspace bool) {
+	if quiet || announced || c.Context == "" {
 		return
 	}
 	announced = true
-	fmt.Fprintf(stderr, "→ %s (%s)\n", name, server)
+	where := ""
+	if inWorkspace && !wholeServer {
+		if name := c.workspaceName(); name != "" {
+			where = ", workspace " + name
+		}
+	}
+	fmt.Fprintf(stderr, "→ %s (%s)%s\n", c.Context, c.Server, where)
 }
 
 // warnVersion says, once per command, that this capi is older than the
@@ -105,12 +126,21 @@ type savedContext struct {
 	Name      string `yaml:"name"`
 	Server    string `yaml:"server"`
 	Token     string `yaml:"token"`
-	Workspace string `yaml:"workspace,omitempty"`
-	Insecure  bool   `yaml:"insecure,omitempty"`
+	Workspace string `yaml:"workspace,omitempty"` // the id of the one in use
+	// WorkspaceName is its name when it was chosen, for people to read.
+	WorkspaceName string `yaml:"workspace_name,omitempty"`
+	Insecure      bool   `yaml:"insecure,omitempty"`
 }
 
 func (c savedContext) settings(from string) Settings {
-	return Settings{Server: c.Server, Token: c.Token, Workspace: c.Workspace, Insecure: c.Insecure, From: from, Context: c.Name}
+	return Settings{Server: c.Server, Token: c.Token, Workspace: c.Workspace, WorkspaceName: c.WorkspaceName, Insecure: c.Insecure, From: from, Context: c.Name}
+}
+
+// localChoice is the workspace in use on this machine's own server, whose
+// login is not kept here.
+type localChoice struct {
+	Workspace     string `yaml:"workspace"`
+	WorkspaceName string `yaml:"workspace_name,omitempty"`
 }
 
 // ctlFile is ~/.config/capivaraflow/ctl.yaml. Before contexts it held one
@@ -118,6 +148,7 @@ func (c savedContext) settings(from string) Settings {
 // read as one context and written in the new form at the next change.
 type ctlFile struct {
 	Current  string         `yaml:"current,omitempty"`
+	Local    *localChoice   `yaml:"local,omitempty"`
 	Contexts []savedContext `yaml:"contexts"`
 
 	Server    string `yaml:"server,omitempty"`
@@ -193,7 +224,7 @@ func writeCtlFile(f ctlFile) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(f.Contexts) == 0 && f.Current == "" {
+	if len(f.Contexts) == 0 && f.Current == "" && f.Local == nil {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return "", err
 		}
@@ -276,7 +307,8 @@ func localSettings() (s Settings, denied string, ok bool) {
 // Load returns the settings of the context to use: the one named with
 // --context, else the current one, else this machine's server ("local").
 // CAPIVARAFLOW_SERVER, CAPIVARAFLOW_TOKEN and CAPIVARAFLOW_WORKSPACE override
-// it (for CI and scripts).
+// it (for CI and scripts), and --workspace overrides them all. A workspace
+// asked for by name is left in Settings.asked: only the server knows its id.
 func Load() (Settings, error) {
 	f, path, err := readCtlFile()
 	if err != nil {
@@ -302,16 +334,17 @@ func Load() (Settings, error) {
 				}
 				return s, errors.New(`context "local": no capivaraflow server on this machine (its data_dir/ctl.yaml was not found)`)
 			}
-			s = ls
+			s = f.chosen(ls)
 			break
 		}
 		if contextFlag != "" {
-			return s, fmt.Errorf("no context named %q (%s); see capi status", name, knownNames(f))
+			return s, fmt.Errorf("no context named %q (%s); see capi status", name, knownNames())
 		}
 		return s, fmt.Errorf("the current context %q is not saved any more: choose one with capi use NAME (see capi status)", name)
 	case os.Getenv("CAPIVARAFLOW_CTL_CONFIG") == "" && os.Getenv("CAPIVARAFLOW_TOKEN") == "":
 		// No current context: this machine's server, when there is one.
 		s, denied, _ = localSettings()
+		s = f.chosen(s)
 	}
 	if v := os.Getenv("CAPIVARAFLOW_SERVER"); v != "" {
 		if v != s.Server {
@@ -322,8 +355,11 @@ func Load() (Settings, error) {
 	if v := os.Getenv("CAPIVARAFLOW_TOKEN"); v != "" {
 		s.Token = v
 	}
-	if v := os.Getenv("CAPIVARAFLOW_WORKSPACE"); v != "" {
-		s.Workspace = v
+	if asked := cmp.Or(workspaceFlag, os.Getenv("CAPIVARAFLOW_WORKSPACE")); asked != "" && asked != s.Workspace {
+		s.Workspace, s.WorkspaceName, s.asked = "", "", asked
+		if workspaceID.MatchString(asked) {
+			s.Workspace, s.asked = asked, ""
+		}
 	}
 	if s.Context == "" && s.Server != "" {
 		s.Context = contextName(s.Server)
@@ -333,20 +369,30 @@ func Load() (Settings, error) {
 		case denied != "":
 			return s, fmt.Errorf("not logged in, and this server's %s is readable only by its user: run capi login URL, or sudo capi ...", denied)
 		case len(f.Contexts) > 0:
-			return s, fmt.Errorf("no current context: choose one with capi use NAME (%s)", knownNames(f))
+			return s, fmt.Errorf("no current context: choose one with capi use NAME (%s)", knownNames())
 		}
 		return s, errors.New("not logged in: run capi login URL (it opens the browser), or set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN")
 	}
 	return s, nil
 }
 
-func knownNames(f ctlFile) string {
+// contextNames are the servers a command may name.
+func contextNames() []string {
+	f, _, err := readCtlFile()
+	if err != nil {
+		return nil
+	}
 	n := f.names()
 	if _, _, ok := localSettings(); ok {
 		if _, saved := f.find(LocalContext); !saved {
 			n = append(n, LocalContext)
 		}
 	}
+	return n
+}
+
+func knownNames() string {
+	n := contextNames()
 	if len(n) == 0 {
 		return "none saved: capi login URL"
 	}
@@ -364,7 +410,7 @@ func Save(s Settings) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	c := savedContext{Name: name, Server: s.Server, Token: s.Token, Workspace: s.Workspace, Insecure: s.Insecure}
+	c := savedContext{Name: name, Server: s.Server, Token: s.Token, Workspace: s.Workspace, WorkspaceName: s.WorkspaceName, Insecure: s.Insecure}
 	replaced := false
 	for i := range f.Contexts {
 		if f.Contexts[i].Name == name {
@@ -422,7 +468,7 @@ func listContexts() ([]contextEntry, error) {
 	if _, saved := f.find(LocalContext); !saved {
 		if ls, _, ok := localSettings(); ok {
 			cur := current == LocalContext || (current == "" && os.Getenv("CAPIVARAFLOW_CTL_CONFIG") == "")
-			out = append(out, contextEntry{Settings: ls, Current: cur, Local: true})
+			out = append(out, contextEntry{Settings: f.chosen(ls), Current: cur, Local: true})
 		}
 	}
 	return out, nil

@@ -1357,10 +1357,10 @@ func workspacesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "workspaces",
 		Aliases: []string{"workspace", "ws"},
-		Short:   "List your workspaces (* is the one in use); create one",
+		Short:   "List your workspaces (* is the one in use); switch, create one",
 		Example: `  capi workspace
   capi workspace create Marketing
-  capi login URL --workspace Marketing   # switch`,
+  capi workspace use Marketing   # switch to it (also: capi use Marketing)`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -1384,7 +1384,7 @@ func workspacesCmd() *cobra.Command {
 		},
 	}
 	outputFlag(cmd, &output)
-	cmd.AddCommand(quotaCmd())
+	cmd.AddCommand(quotaCmd(), useWorkspaceCmd())
 	cmd.AddCommand(&cobra.Command{
 		Use:     "create NAME",
 		Short:   "Create a workspace (you own it)",
@@ -1399,7 +1399,7 @@ func workspacesCmd() *cobra.Command {
 			if err := c.Do(cmd.Context(), "POST", "/workspaces", map[string]any{"name": args[0]}, &w); err != nil {
 				return err
 			}
-			fmt.Printf("Created workspace %q (%s). Switch to it with: capi login %s --workspace %q\n", w.Name, w.ID, c.Server, w.Name)
+			fmt.Printf("Created workspace %q (%s). Switch to it with: capi use %s\n", w.Name, w.ID, quoted(w.Name))
 			return nil
 		},
 	})

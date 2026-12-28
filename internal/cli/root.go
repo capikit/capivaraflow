@@ -34,10 +34,10 @@ func newRoot() *cobra.Command {
 			"The commands follow the sections of the panel: capi workflow, table, app, infra, room;\n" +
 			"then capi workspace (what belongs to one workspace) and capi admin (the whole server).\n" +
 			"Where they apply the verbs are the same: list (ls), show, create, edit, delete (rm).\n\n" +
-			"They act on the server of the current context: sign in with \"capi login URL\", see\n" +
-			"every context and which one is current with \"capi status\", switch with \"capi use NAME\",\n" +
-			"or add --context NAME to one command. A command that changes something prints its\n" +
-			"target first: → NAME (address).\n\n" +
+			"They act on one workspace of one server: sign in to a server once with \"capi login URL\",\n" +
+			"see where you are with \"capi status\" and switch with \"capi use WORKSPACE\" or\n" +
+			"\"capi use SERVER\"; for a single command, add --workspace NAME or --context SERVER.\n" +
+			"A command that changes something prints its target first: → SERVER (address), workspace NAME.\n\n" +
 			"\"capi admin update\" updates that server; \"capi local update\" updates this machine.\n" +
 			"\"capi local\" acts on this machine's own server (install, start, config), not through a context.",
 		SilenceUsage: true,
@@ -62,7 +62,7 @@ func newRoot() *cobra.Command {
 	config.BindServeFlags(c.v, serveFlags)
 
 	ctl.Version = app.Version
-	ctl.GlobalFlags(root.PersistentFlags())
+	ctl.GlobalFlags(root)
 	root.AddGroup(ctl.HelpGroups()...)
 	client := map[string]string{noConfig: "1"}
 	root.AddCommand(ctl.Commands(client)...)

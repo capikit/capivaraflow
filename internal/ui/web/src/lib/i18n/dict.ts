@@ -208,6 +208,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'cli.code': ['Check that the terminal shows this code:', 'Confira se o terminal mostra este código:', 'Comprueba que la terminal muestra este código:'],
 	'cli.as': ['It will act as {name}', 'Ele vai agir como {name}', 'Actuará como {name}'],
 	'cli.expires': ['expires {when}', 'expira {when}', 'caduca {when}'],
+	'cli.workspace': ['Where the terminal starts. It reaches your other workspaces too: capi use NAME switches.', 'Onde o terminal começa. Ele também alcança os seus outros workspaces: capi use NOME troca.', 'Donde empieza la terminal. También llega a tus otros espacios de trabajo: capi use NOMBRE cambia.'],
 	'cli.warning': ['Authorize only if you just ran capi login yourself. The terminal gets its own API key, which you can revoke in Settings > My account > API keys.', 'Autorize só se você mesmo acabou de rodar capi login. O terminal recebe uma chave de API própria, que você pode revogar em Configurações > Minha conta > Chaves de API.', 'Autoriza solo si tú mismo acabas de ejecutar capi login. La terminal recibe su propia clave de API, que puedes revocar en Configuración > Mi cuenta > Claves de API.'],
 	'cli.approve': ['Authorize', 'Autorizar', 'Autorizar'],
 	'cli.deny': ['Refuse', 'Recusar', 'Rechazar'],
