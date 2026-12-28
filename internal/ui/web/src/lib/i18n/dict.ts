@@ -2283,7 +2283,7 @@ export const dict: Record<string, [string, string, string]> = {
 	"infra.said.key": ["1 key", "1 chave", "1 clave"],
 	"infra.said.keys": ["{n} keys", "{n} chaves", "{n} claves"],
 	"infra.said.empty": ["Empty", "Vazio", "Vacío"],
-	"infra.said.notBuilt": ["Not built yet", "Ainda não montada", "Aún no construida"],
+	"infra.said.notBuilt": ["Not built yet", "Imagem ainda não montada", "Imagen aún no construida"],
 	"infra.said.using": ["{n} using it", "{n} usando", "{n} en uso"],
 	"infra.said.refused": ["Refused since the server started: {n}", "Recusados desde que o servidor ligou: {n}", "Rechazados desde que arrancó el servidor: {n}"],
 	"why.domain": ["{name}", "{name}", "{name}"],

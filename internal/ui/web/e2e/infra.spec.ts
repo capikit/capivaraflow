@@ -725,3 +725,21 @@ test('a switch shows what the server does when it is left alone', async ({ page 
 	await dialog.getByRole('tab', { name: 'YAML' }).click();
 	await expect(yaml).not.toContainText('autoRollback');
 });
+
+// What the server says in a few English words is in the reader's language,
+// and so is the X that closes a window.
+test('the infrastructure screens speak Portuguese to who reads it', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('capivaraflow.locale', 'pt-BR'));
+	const job = (name: string, summary: string) => ({ kind: 'job', name, status: { state: 'idle', summary } });
+	await page.route('**/api/**/infra/job', (r) =>
+		r.fulfill({ json: [job('nightly', 'last run: success'), job('report', 'never ran'), job('held', 'last run: error (paused)')] })
+	);
+	await page.goto('/infra/job');
+	for (const said of ['Última execução: sucesso', 'Ainda não rodou', 'Última execução: falhou (pausado)']) {
+		await expect(page.getByText(said, { exact: true }).filter({ visible: true })).toBeVisible();
+	}
+	await page.getByRole('button', { name: 'Novo job' }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Fechar' }).click();
+	await expect(dialog).toHaveCount(0);
+});
