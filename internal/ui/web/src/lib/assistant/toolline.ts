@@ -56,5 +56,5 @@ export function subjectOf(tool: string, input: Record<string, any> = {}, result 
 		case 'container_action':
 			return [first(input.container), first(input.action)].filter(Boolean).join(', ');
 	}
-	return first(input.name);
+	return first(input.name, input.table);
 }

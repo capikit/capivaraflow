@@ -171,6 +171,7 @@ there becomes the site, and its other pages go only when the new ones are ready.
 | `list_media` | see the pictures uploaded for apps and get their addresses |
 | `list_tables`, `query_table` | see the workspace's data tables and check what a workflow stored |
 | `create_table` | create a data table in the project of the workflow being built (blocked in plan mode; audited); one that is there already is named with its columns and rows, to be used as it is or left to [its work](#tables-of-other-work); columns come in any of the ways models write them, and a name no column can have is adapted ("Valor total" is `valor_total`, `columns.go`); `table.insert`/`table.upsert` can also create it |
+| `edit_table` | add, rename or delete columns of a table (blocked in plan mode; audited). Deleting one from a table with rows is approved by the person in every mode, with the columns and the number of rows in the question; a table of [other work](#tables-of-other-work) is refused as in `create_table` |
 | `product_docs` | capivaraflow's own documentation (`internal/agent/docs.go`). First the **user guide** (`docs/guide/`, through `docs/guide.go`), which is what people are answered from: the list has its groups and a line about each page, and the names in bold come as they are on the screen of the person who asks (`docs/guide/names.json`). Then, under `reference/`, the pages of `docs/` for those who change the code. A short page comes whole; a long one as its sections, read one at a time (`section`) or in parts of about 16 000 characters. The prompt tells the assistant to read it before explaining capivaraflow |
 | `write_site` | makes a site with that guide, or brings one up to date, in the language it is told: see [Sites with the documentation](#sites-with-the-documentation) |
 | `list_projects`, `create_project` | see the workspace's projects and make one (nothing happens when the name exists); `save_app` and `create_table` take `project` (a name), infrastructure YAML takes `project: NAME` |
@@ -230,6 +231,11 @@ Running a workflow asks for approval based on node **risk** (`nodes.Risk`):
 - `destructive` nodes always need approval;
 - `write` nodes need approval except in `auto` mode;
 - `read` nodes never do.
+
+What cannot be put back is asked about in every mode: deleting a resource (except one the
+same turn made), the actions that lose something (`remove`, `prune`: `Action.Loses` in the
+catalog), removing a running copy, and deleting a column of a table that has rows. Making
+tables, columns, workflows, projects and screens never asks.
 
 Approvals, questions and connection requests are **interactions**, shown as cards in the
 chat. `Resolve` answers them. Each says what it is about, in the panel and in

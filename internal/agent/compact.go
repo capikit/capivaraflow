@@ -20,7 +20,7 @@ const compactBelow = 24576
 var compactTools = map[string]bool{
 	"search_node_types": true, "get_node_type": true, "get_workflow": true, "apply_patch": true,
 	"set_workflow_info": true, "run_workflow": true, "list_executions": true, "get_execution": true, "ask_user": true,
-	"list_credentials": true, "list_tables": true, "list_media": true, "create_table": true, "list_workflows": true,
+	"list_credentials": true, "list_tables": true, "list_media": true, "create_table": true, "edit_table": true, "list_workflows": true,
 }
 
 const compactPrompt = `You build automations in capivaraflow. A workflow is a graph of steps the user watches on a canvas; data flows as a list of JSON items.
@@ -44,7 +44,7 @@ Rules:
 
 // compactWorkspaceTools are those of a compact run with no workflow open.
 var compactWorkspaceTools = map[string]bool{
-	"list_workflows": true, "list_executions": true, "get_execution": true, "list_tables": true, "query_table": true, "create_table": true,
+	"list_workflows": true, "list_executions": true, "get_execution": true, "list_tables": true, "query_table": true, "create_table": true, "edit_table": true,
 	"list_apps": true, "get_app": true, "app_guide": true, "save_app": true, "save_app_page": true, "product_docs": true, "write_site": true, "list_projects": true, "create_project": true,
 	"infra_overview": true, "list_infra": true, "get_infra": true, "infra_kinds": true, "apply_infra": true, "ask_user": true,
 }

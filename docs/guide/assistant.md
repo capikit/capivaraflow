@@ -57,16 +57,16 @@ The mode is below the box where you write. It stays as you left it, in this brow
 |---|---|---|
 | **Plan** | Looks and proposes. Changes nothing | To think before you start, or to understand a workflow |
 | **Ask first** | Asks before it changes the steps of a workflow or a program of your server, and before a test that sends or saves something | For what is already in use, or reaches customers |
-| **Autonomous** | Builds and tests without asking. Asks before a test that deletes something or runs on a server | To make something new |
+| **Autonomous** | Builds and tests without asking. Asks before it deletes something, or runs a command on a server | To make something new |
 
 It begins in **Autonomous**.
 
 > [!WARNING]
-> In **Autonomous**, a test that sends an e-mail or saves a row does it for real, without asking. It can also change or remove programs of your server. When the messages go to other people, or the programs are in use, choose **Ask first**.
+> In **Autonomous**, a test that sends an e-mail or saves a row does it for real, without asking. It can also change the programs of your server. When the messages go to other people, or the programs are in use, choose **Ask first**.
 
-When it asks, the card says what would change: the steps that are new, changed or taken out. **Approve** lets it go on. With **Reject** nothing changes, and what you write in **Feedback (optional)** tells it what to do instead.
+When it asks, the card says what would change: the steps that are new, changed or taken out, or what would be deleted. **Approve** lets it go on. With **Reject** nothing changes, and what you write in **Feedback (optional)** tells it what to do instead.
 
-In every mode but **Plan**, it makes tables and workflows, and makes or changes screens, without asking.
+In every mode but **Plan**, it makes tables and workflows, adds columns, and makes or changes screens, without asking. In none of them does it delete a column of a table without your yes.
 
 ## Stop it, correct it or go back
 

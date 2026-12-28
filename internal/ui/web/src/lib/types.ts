@@ -137,7 +137,7 @@ export interface ChatMessage {
 	inputTokens?: number; outputTokens?: number;
 }
 export interface Interaction {
-	id: string; kind: 'patch' | 'run' | 'question' | 'credential' | 'infra'; conversationId: string;
+	id: string; kind: 'patch' | 'run' | 'question' | 'credential' | 'infra' | 'table'; conversationId: string;
 	summary?: string; diff?: string[]; operations?: unknown[]; risk?: string;
 	/** the steps of a test that change something */
 	acts?: { step: string; type: string; risk: 'write' | 'destructive' }[];
@@ -149,6 +149,8 @@ export interface Interaction {
 	steps?: Partial<Record<'added' | 'changed' | 'removed', string[]>>;
 	questions?: { id: string; question: string; options?: string[]; multiSelect?: boolean; placeholder?: string }[];
 	credentialType?: string; name?: string; reason?: string;
+	/** the columns of a table that would go, with what its rows hold in them */
+	table?: string; columns?: string[]; rows?: number;
 }
 /** A paused step of a run, and what it waits for. */
 export interface Wait {

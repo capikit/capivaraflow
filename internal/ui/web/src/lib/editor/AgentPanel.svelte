@@ -53,7 +53,8 @@
 	} from '#lib/types.js';
 	import { api } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
-	import { askText } from '#lib/ask/ask.svelte.js';
+	import { askText, confirmAction } from '#lib/ask/ask.svelte.js';
+	import { sends } from '#lib/touch.js';
 	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import type { Chat } from '#lib/assistant/chat.svelte.js';
 	import { setChat } from '#lib/assistant/context.js';
@@ -188,17 +189,20 @@
 		await conv.send(v);
 	}
 	function onKey(e: KeyboardEvent) {
-		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+		if (sends(e)) {
 			e.preventDefault();
 			submit();
 		}
 	}
-	function toolLabel(p: Part): string {
+	function toolLabel(p: Part, running = false): string {
 		const input = (p.input ?? {}) as Record<string, any>;
 		if (p.name === 'apply_patch' && input.summary) return input.summary;
-		// Tools without a label of their own (from a coding tool) get a plain one.
-		const label = t('tool.' + p.name);
-		if (label === 'tool.' + p.name) return t('tool.other');
+		// Tools without a label of their own (from a coding tool) get a plain
+		// one; those that take long say what they are doing while they run.
+		const key = 'tool.' + p.name;
+		const now = running ? t(key + '.now') : key + '.now';
+		const label = now === key + '.now' ? t(key) : now;
+		if (label === key) return t('tool.other');
 		const about = subjectOf(p.name ?? '', input, p.id ? results.get(p.id)?.content : '');
 		return about ? `${label}: ${about}` : label;
 	}
@@ -313,7 +317,7 @@
 	}
 	function editKey(e: KeyboardEvent) {
 		if (e.key === 'Escape') editing = '';
-		else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+		else if (sends(e)) {
 			e.preventDefault();
 			saveEdit();
 		}
@@ -346,6 +350,15 @@
 		const id = setTimeout(() => conv.loadContext(), 400);
 		return () => clearTimeout(id);
 	});
+	async function clearConversation() {
+		const yes = await confirmAction({
+			title: t('chat.clear.title'),
+			body: t('chat.clear.body'),
+			action: t('Clear conversation'),
+			destructive: true
+		});
+		if (yes) await conv.clearConversation();
+	}
 	async function compact() {
 		const focus = await askText({
 			title: t('chat.compact.title'),
@@ -390,7 +403,7 @@
 			{/if}
 		</span>
 		<span class="min-w-0 {p.name === 'apply_patch' ? 'text-foreground' : ''}">
-			{toolLabel(p)}
+			{toolLabel(p, status === 'running')}
 			{#if rs}<span class="ml-1 {rs === 'success' ? 'text-success' : 'text-destructive'}">
 					· {t('status.' + rs)}
 				</span>{/if}
@@ -668,7 +681,10 @@
 					<DropdownMenu.Item disabled={conv.busy || !editable || !visible.length} onclick={compact}>
 						<Layers class="size-4" />{t('chat.compact')}
 					</DropdownMenu.Item>
-					<DropdownMenu.Item disabled={conv.busy || !editable} onclick={() => conv.clearConversation()}>
+					<DropdownMenu.Item
+						disabled={conv.busy || !editable || !visible.length}
+						onclick={clearConversation}
+					>
 						<Trash2 class="size-4" />{t('Clear conversation')}
 					</DropdownMenu.Item>
 					{#if session.providers.length}
@@ -918,8 +934,11 @@
 								<ChevronDown class="size-3" />
 							</DropdownMenu.Trigger>
 							<DropdownMenu.Content align="start" side="top" class="w-72">
-								<DropdownMenu.Label class="text-xs font-normal text-pretty text-muted-foreground">
-									{t('chat.effort.d')}
+								<DropdownMenu.Label class="grid gap-0.5">
+									{t('chat.effort')}
+									<span class="text-xs font-normal text-pretty text-muted-foreground">
+										{t('chat.effort.d')}
+									</span>
 								</DropdownMenu.Label>
 								{#each efforts as e (e)}
 									<DropdownMenu.Item class="items-start" onclick={() => setEffort(e)}>

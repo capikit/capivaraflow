@@ -163,3 +163,19 @@ func TestInfraActionDryRun(t *testing.T) {
 		t.Fatalf("dry run: %v %v %+v", out, err, f.actOpt)
 	}
 }
+
+// Autonomous stops and starts a copy without asking; removing one, with what
+// its program wrote outside a volume, is asked about.
+func TestContainerActionInAutoMode(t *testing.T) {
+	e := newInfraEnv(t)
+	for action, asks := range map[string]bool{"stop": false, "remove": true} {
+		o := &overviewInfra{fakeInfra: &fakeInfra{}, ctrs: map[string]container.Info{"c1": {ID: "c1", Name: "web-1", Image: "nginx:1"}}}
+		r, a := e.run(o, domain.AgentAuto)
+		_, err, asked := answered(t, a, e.wf, Answer{Approved: true}, func() (any, error) {
+			return r.containerAction(map[string]any{"container": "c1", "action": action})
+		})
+		if err != nil || (asked != nil) != asks || len(o.acted) != 1 {
+			t.Errorf("%s: asked %v, err %v, done %v", action, asked, err, o.acted)
+		}
+	}
+}

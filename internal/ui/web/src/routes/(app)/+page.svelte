@@ -7,6 +7,7 @@
 	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { sends } from '#lib/touch.js';
 	import type { WorkflowSummary, Workflow, ProjectSummary, Project } from '#lib/types.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
@@ -88,11 +89,8 @@
 		}
 	}
 
-	// Enter sends on a keyboard; on a touch screen it starts a new line, and the
-	// button sends (a phone's keyboard has no Shift+Enter).
-	const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 	function onKey(e: KeyboardEvent) {
-		if (e.key === 'Enter' && !e.shiftKey && !touch && prompt.trim()) {
+		if (sends(e) && prompt.trim()) {
 			e.preventDefault();
 			create(prompt.trim());
 		}

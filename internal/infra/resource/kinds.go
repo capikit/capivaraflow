@@ -152,6 +152,10 @@ type Action struct {
 	Scope string `json:"scope,omitempty"`
 }
 
+// Loses reports whether what the action takes away cannot be put back: files
+// of a volume, images. A person allows it first, whoever does it for them.
+func (a Action) Loses() bool { return a.Write && (a.Name == "remove" || a.Name == "prune") }
+
 // ScopeKind marks an action done to a kind, not to one resource.
 const ScopeKind = "kind"
 

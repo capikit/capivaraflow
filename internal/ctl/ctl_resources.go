@@ -693,6 +693,8 @@ func interactionAsks(p map[string]any) string {
 		return strings.Join(parts, " | ")
 	case "credential":
 		return fmt.Sprintf("needs a %s connection: %s", str("credentialType"), str("reason"))
+	case "table":
+		return fmt.Sprintf("wants to delete columns of the table %s, with what its %v rows hold in them: %s", str("table"), p["rows"], listed(p["columns"]))
 	case "run":
 		asks := fmt.Sprintf("wants to run risky steps (%s risk): %s", str("risk"), listed(p["nodes"]))
 		if answers := toldAnswers(p["answers"]); answers != "" {

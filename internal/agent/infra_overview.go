@@ -126,7 +126,7 @@ func (r *run) containerAction(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, err // not this workspace's, or not there
 	}
-	if err := r.approveInfra(fmt.Sprintf("%s container %s (%s)", action, info.Name, info.Image), nil); err != nil {
+	if err := r.approveInfra(fmt.Sprintf("%s container %s (%s)", action, info.Name, info.Image), nil, action == "remove"); err != nil {
 		return nil, err
 	}
 	if info, err = o.ContainerAct(r.ctx, r.wsID, ref, action); err != nil {

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"capivaraflow/internal/infra/resource"
@@ -127,6 +128,12 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"name": str("table name, lower_snake_case"), "columns": map[string]any{"type": "array", "items": obj(map[string]any{
 				"name": str("column name"), "type": map[string]any{"type": "string", "enum": []string{"text", "number", "boolean", "date", "json"}}}, "name", "type")},
 				"project": str("the project it goes into, by name (optional; default: this workflow's)")}, "name", "columns")},
+		{Name: "edit_table", Description: "Change the columns of a table of this workspace: add some, give one another name, or delete one with everything it holds (the user is asked first). The type of a column cannot be changed. Steps and apps that name a column are not changed with it: correct them too.",
+			Schema: obj(map[string]any{"table": str("table name"),
+				"add": map[string]any{"type": "array", "items": obj(map[string]any{
+					"name": str("column name"), "type": map[string]any{"type": "string", "enum": []string{"text", "number", "boolean", "date", "json"}}}, "name", "type")},
+				"rename": map[string]any{"type": "array", "items": obj(map[string]any{"from": str("the name it has"), "to": str("the new name")}, "from", "to")},
+				"delete": map[string]any{"type": "array", "items": str("column name")}}, "table")},
 		{Name: "query_table", Description: "Read up to 50 rows of a table, to check what a workflow stored. where: [{column, op (eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty), value}].",
 			Schema: obj(map[string]any{"name": str("table name"), "where": map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
 				"sort": str("column to sort by; prefix with - for largest first"), "limit": map[string]any{"type": "integer"}}, "name")},
@@ -231,6 +238,7 @@ func (r *run) allHandlers() map[string]handler {
 		"list_tables":        r.listTables,
 		"list_media":         r.listMedia,
 		"create_table":       r.createTable,
+		"edit_table":         r.editTable,
 		"query_table":        r.queryTable,
 		"list_apps":          r.listApps,
 		"get_app":            r.getApp,
@@ -331,6 +339,63 @@ func (r *run) createTable(in map[string]any) (any, error) {
 	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 		Action: "table.create", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID, WorkflowID: r.flow(), Via: "assistant"})
 	return map[string]any{"created": t.Name, "columns": t.Columns}, nil
+}
+
+// editTable changes the columns of a table. A deleted column takes what it
+// holds with it, so a person allows that whatever the mode.
+func (r *run) editTable(in map[string]any) (any, error) {
+	if err := r.blockedInPlan(); err != nil {
+		return nil, err
+	}
+	st, err := r.tables()
+	if err != nil {
+		return nil, err
+	}
+	name := strings.TrimSpace(s(in, "table"))
+	t, err := st.GetTable(r.ctx, r.wsID, name)
+	if err != nil {
+		return nil, fmt.Errorf("there is no table %q; list_tables shows those there are", name)
+	}
+	ch := userdata.Change{Rename: map[string]string{}}
+	if in["add"] != nil {
+		if ch.Add, err = readColumns(in["add"]); err != nil {
+			return nil, err
+		}
+	}
+	renames, _ := in["rename"].([]any)
+	for _, v := range renames {
+		if m, _ := v.(map[string]any); s(m, "from") != "" && s(m, "to") != "" {
+			ch.Rename[s(m, "from")] = s(m, "to")
+		}
+	}
+	drops, _ := in["delete"].([]any)
+	for _, v := range drops {
+		if c, _ := v.(string); c != "" {
+			ch.Drop = append(ch.Drop, c)
+		}
+	}
+	if len(ch.Add)+len(ch.Rename)+len(ch.Drop) == 0 {
+		return nil, errors.New(`say what to change: add [{"name": …, "type": …}], rename [{"from": …, "to": …}] or delete ["column"]`)
+	}
+	if why := r.othersTable(t.Name, r.flowProject(), false); why != "" {
+		return nil, errors.New("nothing was changed: " + why)
+	}
+	for _, c := range ch.Drop {
+		if !slices.Contains(names(t.Columns), c) {
+			return nil, fmt.Errorf("the table %q has no column %q of its own; it has %s", t.Name, c, strings.Join(names(t.Columns), ", "))
+		}
+	}
+	if len(ch.Drop) > 0 && t.Rows > 0 {
+		if err := r.approved("table", map[string]any{"table": t.Name, "columns": ch.Drop, "rows": t.Rows}); err != nil {
+			return nil, err
+		}
+	}
+	if t, err = st.AlterTable(r.ctx, r.wsID, t.Name, ch); err != nil {
+		return nil, err
+	}
+	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
+		Action: "table.alter", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID, WorkflowID: r.flow(), Via: "assistant"})
+	return map[string]any{"changed": t.Name, "columns": t.Columns}, nil
 }
 
 func (r *run) queryTable(in map[string]any) (any, error) {

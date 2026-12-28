@@ -99,7 +99,7 @@ for (const mode of ['light', 'dark'] as const) {
 			await expect(progress).toHaveCount(0);
 			await shot('written');
 
-			const { apps } = await (await page.request.get(`/api/v1/workspaces/${ws}/apps`)).json();
+			const apps = await (await page.request.get(`/api/v1/workspaces/${ws}/apps`)).json();
 			const { pages } = await (await page.request.get(`/api/v1/apps/${apps[0].id}`)).json();
 			await page.goto(`/apps/${apps[0].id}/${pages[2].path}`);
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText(pages[2].title);

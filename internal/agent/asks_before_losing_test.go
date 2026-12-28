@@ -1,0 +1,159 @@
+package agent
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra"
+	"capivaraflow/internal/userdata"
+)
+
+// Autonomous builds without asking, but a person allows what cannot be put
+// back; a resource the same turn made by mistake is the assistant's own to
+// take away.
+func TestAutoModeAsksBeforeDeleting(t *testing.T) {
+	e := newInfraEnv(t)
+	f := &fakeInfra{outcomes: []infra.Outcome{{Kind: "volume", Name: "photos", Action: infra.ActDeleted}}}
+	r, a := e.run(f, domain.AgentAuto)
+	r.did = &turnWork{}
+	del := func() (any, error) { return r.deleteInfra(map[string]any{"kind": "volume", "name": "photos"}) }
+
+	_, err, asked := answered(t, a, e.wf, Answer{Message: "keep them"}, del)
+	if asked == nil || err == nil || !strings.Contains(err.Error(), "keep them") || f.real != nil {
+		t.Fatalf("refused: asked %v, err %v, done %v", asked, err, f.real != nil)
+	}
+	if sum, _ := asked["summary"].(string); !strings.Contains(sum, "deleted volume photos") {
+		t.Fatalf("the question says %q", sum)
+	}
+	if _, err, asked = answered(t, a, e.wf, Answer{Approved: true}, del); err != nil || asked == nil || f.real == nil {
+		t.Fatalf("approved: asked %v, err %v", asked, err)
+	}
+
+	r.did.changedInfra("volume", "photos", false)
+	if _, _, asked = answered(t, a, e.wf, Answer{Approved: true}, del); asked == nil {
+		t.Fatal("changing a volume does not make it the assistant's own")
+	}
+	r.did.changedInfra("volume", "photos", true)
+	if _, err, asked = answered(t, a, e.wf, Answer{}, del); err != nil || asked != nil {
+		t.Fatalf("one this turn made: asked %v, err %v", asked, err)
+	}
+}
+
+func TestAutoModeAsksBeforeAnActionThatLoses(t *testing.T) {
+	e := newInfraEnv(t)
+	for _, c := range []struct {
+		in   map[string]any
+		asks bool
+	}{
+		{map[string]any{"kind": "volume", "name": "photos", "action": "remove", "args": map[string]any{"path": "2025"}}, true},
+		{map[string]any{"kind": "image", "action": "prune"}, true},
+		{map[string]any{"kind": "container", "name": "api", "action": "restart"}, false},
+	} {
+		f := &fakeInfra{}
+		r, a := e.run(f, domain.AgentAuto)
+		_, err, asked := answered(t, a, e.wf, Answer{Approved: true}, func() (any, error) { return r.infraAction(c.in) })
+		if err != nil || (asked != nil) != c.asks {
+			t.Errorf("%v: asked %v, err %v", c.in, asked, err)
+		}
+	}
+}
+
+// editsTable is a run over a table with two rows, in a mode.
+func editsTable(t *testing.T, mode domain.AgentMode) (infraEnv, *run, *Agent, *userdata.Store) {
+	t.Helper()
+	e := newInfraEnv(t)
+	r, a := e.run(nil, mode)
+	a.data = userdata.New(t.TempDir())
+	t.Cleanup(func() { a.data.Close() })
+	ctx := context.Background()
+	if _, err := a.data.CreateTableAt(ctx, e.ws, "quotes", []userdata.Column{{Name: "name", Type: "text"}, {Name: "fone", Type: "text"}},
+		userdata.Place{ProjectID: e.proj}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.data.Insert(ctx, e.ws, "quotes", []map[string]any{{"name": "Ana Lima", "fone": "555-0100"}, {"name": "Bruno Reis", "fone": "555-0101"}}); err != nil {
+		t.Fatal(err)
+	}
+	return e, r, a, a.data
+}
+
+func columnsOf(t *testing.T, st *userdata.Store, ws string) []string {
+	t.Helper()
+	tb, err := st.GetTable(context.Background(), ws, "quotes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return names(tb.Columns)
+}
+
+func TestEditTable(t *testing.T) {
+	e, r, a, st := editsTable(t, domain.AgentAuto)
+	_, err, asked := answered(t, a, e.wf, Answer{}, func() (any, error) {
+		return r.editTable(map[string]any{"table": "quotes", "add": []any{map[string]any{"name": "city", "type": "text"}},
+			"rename": []any{map[string]any{"from": "fone", "to": "phone"}}})
+	})
+	if err != nil || asked != nil {
+		t.Fatalf("adding and renaming: asked %v, err %v", asked, err)
+	}
+	if got := columnsOf(t, st, e.ws); !slices.Equal(got, []string{"name", "phone", "city"}) {
+		t.Fatalf("columns %v", got)
+	}
+
+	del := func() (any, error) {
+		return r.editTable(map[string]any{"table": "quotes", "delete": []any{"phone"}})
+	}
+	_, err, asked = answered(t, a, e.wf, Answer{}, del)
+	if asked == nil || err == nil || !slices.Contains(columnsOf(t, st, e.ws), "phone") {
+		t.Fatalf("a no: asked %v, err %v, columns %v", asked, err, columnsOf(t, st, e.ws))
+	}
+	if asked["table"] != "quotes" || asked["rows"] != int64(2) {
+		t.Fatalf("the question: %v", asked)
+	}
+	if _, err, _ = answered(t, a, e.wf, Answer{Approved: true}, del); err != nil || slices.Contains(columnsOf(t, st, e.ws), "phone") {
+		t.Fatalf("a yes: %v, columns %v", err, columnsOf(t, st, e.ws))
+	}
+	if evs, _ := e.st.ListAudit(context.Background(), domain.AuditQuery{WorkspaceID: e.ws, ActionPrefix: "table."}); len(evs) != 2 || evs[0].Action != "table.alter" || evs[0].Actor != domain.ActorAgent {
+		t.Fatalf("the activity: %+v", evs)
+	}
+}
+
+func TestEditTableRefuses(t *testing.T) {
+	e, r, _, st := editsTable(t, domain.AgentAuto)
+	for _, c := range []struct {
+		in   map[string]any
+		says string
+	}{
+		{map[string]any{"table": "orders"}, "no table"},
+		{map[string]any{"table": "quotes"}, "say what to change"},
+		{map[string]any{"table": "quotes", "rename": []any{"phone"}}, "say what to change"},
+		{map[string]any{"table": "quotes", "add": "city"}, "column"},
+		{map[string]any{"table": "quotes", "delete": []any{"id"}}, "no column"},
+		{map[string]any{"table": "quotes", "delete": []any{"email"}}, "it has name, fone"},
+	} {
+		if _, err := r.editTable(c.in); err == nil || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%v: %v", c.in, err)
+		}
+	}
+	if got := columnsOf(t, st, e.ws); !slices.Equal(got, []string{"name", "fone"}) {
+		t.Fatalf("columns %v", got)
+	}
+
+	// Another project's table with rows is not this work's to change.
+	other := &domain.Project{WorkspaceID: e.ws, Name: "Office"}
+	if err := e.st.CreateProject(context.Background(), other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.MoveTable(context.Background(), e.ws, "quotes", userdata.Place{ProjectID: other.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.editTable(map[string]any{"table": "quotes", "add": []any{map[string]any{"name": "city", "type": "text"}}}); err == nil || !strings.Contains(err.Error(), "belongs to other work") {
+		t.Fatalf("a table of other work: %v", err)
+	}
+
+	rp, _ := e.run(nil, domain.AgentPlan)
+	if _, err := rp.editTable(map[string]any{"table": "quotes"}); err == nil || !strings.Contains(err.Error(), "plan mode") {
+		t.Fatalf("plan mode: %v", err)
+	}
+}

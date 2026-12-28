@@ -38,6 +38,7 @@
 	import type { ProjectView } from '#lib/types.js';
 	import { folderPath } from '#lib/workspace/folders.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { sends } from '#lib/touch.js';
 	import { Editor } from '#lib/editor/editor.svelte.js';
 	import { setEditorUI } from '#lib/editor/context.js';
 	import Canvas from '#lib/editor/Canvas.svelte';
@@ -314,7 +315,7 @@
 								placeholder={t(session.providers.length ? 'hero.placeholder' : 'agent.setup.placeholder')}
 								aria-label={t('hero.title')}
 								onkeydown={(e) => {
-									if (e.key === 'Enter' && !e.shiftKey) {
+									if (sends(e)) {
 										e.preventDefault();
 										heroSubmit();
 									}

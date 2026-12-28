@@ -63,7 +63,7 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | IMAP | The way a program reads a mailbox. |
 | Infrastructure | The programs that run on your server, their addresses, files and passwords. |
 | Integration | A set of [steps made for one service](integrations.md), such as a calendar or a shop. On some screens it is called a module. |
-| Invitation, or invite | A link that lets one person [create an account](invite-people.md) on the server. |
+| Invitation | A link that lets one person [create an account](invite-people.md) on the server. |
 | Item | One of the things that pass from step to step, such as one customer, one order or one row. |
 | Job | A program that does a task and [ends](jobs.md), when you ask or at a set time. |
 | JSON | A way to write information as text, with names and values, that programs understand. |

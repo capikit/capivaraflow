@@ -54,6 +54,8 @@ func TestInteractionSummary(t *testing.T) {
 				map[string]any{"step": "Ask the boss", "answer": "approved"},
 				map[string]any{"step": "Wait for the payment", "answer": "call"},
 				map[string]any{"step": "Wait a day", "answer": "timeout"}}},
+		"wants to delete columns of the table quotes, with what its 12 rows hold in them: phone, city": {
+			"kind": "table", "table": "quotes", "columns": []any{"phone", "city"}, "rows": float64(12)},
 		"-": {"kind": "patch"},
 	} {
 		if s := interactionSummary(p); s != want {

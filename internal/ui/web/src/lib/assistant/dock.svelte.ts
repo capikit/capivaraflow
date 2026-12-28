@@ -132,7 +132,7 @@ export const dock = new Dock();
 
 // The workspace assistant's tools that save something a screen shows.
 const SAVES = new Set([
-	'save_app', 'save_app_page', 'write_site', 'create_table', 'create_project',
+	'save_app', 'save_app_page', 'write_site', 'create_table', 'edit_table', 'create_project',
 	'create_workflow', 'apply_patch', 'set_workflow_info', 'run_workflow',
 	'create_infra', 'edit_infra', 'delete_infra', 'apply_infra', 'infra_action', 'container_action'
 ]);

@@ -137,7 +137,7 @@ func stepActions() (kinds []nodes.Option, reads map[string]nodes.Risk) {
 			switch {
 			case !a.Write:
 				reads[a.Name] = nodes.RiskRead
-			case a.Name == "remove" || a.Name == "prune":
+			case a.Loses():
 				reads[a.Name] = nodes.RiskDestructive
 			}
 		}
