@@ -8,7 +8,8 @@
 	import { editorUI } from './context';
 	import { reveal } from '#lib/motion.js';
 
-	const { ed } = editorUI();
+	const ui = editorUI();
+	const ed = ui.ed;
 	let dismissed = $state('');
 	const ex = $derived(ed.execution?.check && !ed.running && ed.execution.id !== dismissed ? ed.execution : null);
 	const plan = $derived(ex?.plan ?? []);
@@ -16,17 +17,26 @@
 	const skipped = $derived(plan.filter((s) => s.status === 'skipped').length);
 	const failed = $derived(plan.filter((s) => s.status === 'error').length);
 
+	const count = (key: string, n: number) => t(n === 1 ? key + '.one' : key, { n });
+
 	// Says only what there is to say: changes when some step can foresee
 	// them, and the steps that act only in a real run.
 	const summary = $derived(
 		[
-			changes ? t('plan.summary', { changes }) : skipped ? '' : t('plan.summary.none'),
-			skipped ? t('plan.summary.skipped', { n: skipped }) : '',
-			failed ? t('plan.failed', { n: failed }) : ''
+			changes ? count('plan.summary', changes) : skipped ? '' : t('plan.summary.none'),
+			skipped ? count('plan.summary.skipped', skipped) : '',
+			failed ? count('plan.failed', failed) : ''
 		]
 			.filter(Boolean)
 			.join(' ')
 	);
+
+	// The same run, now with its effects: it starts with what the check had.
+	function forReal() {
+		const data = ex?.triggerData;
+		if (data && Object.keys(data).length) ed.run(undefined, false, { data });
+		else ui.test();
+	}
 
 	// Known actions are translated; others (a module's) show as they come.
 	function action(a: string) {
@@ -44,7 +54,7 @@
 				<span class="font-medium">{t(ex.mode === 'agent' ? 'plan.byAssistant' : 'plan.title')}</span>
 				<span class="text-muted-foreground">{summary}</span>
 			</div>
-			<Button size="sm" onclick={() => ed.run()} disabled={failed > 0}>
+			<Button size="sm" onclick={forReal} disabled={failed > 0}>
 				<Play data-icon="inline-start" />{t('plan.apply')}
 			</Button>
 			<Button size="icon-sm" variant="ghost" onclick={() => (dismissed = ex.id)} aria-label={t('Close')}><X /></Button>

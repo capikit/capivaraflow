@@ -1,6 +1,6 @@
 // Thin client for the capivaraflow REST API. Every mutation sends the
 // X-Requested-With header the server requires for cookie sessions.
-import { t } from '#lib/i18n/index.svelte.js';
+import { known, t, tn } from '#lib/i18n/index.svelte.js';
 import { mounted } from '#lib/apps/mount.js';
 import { failures } from '#lib/failures.svelte.js';
 
@@ -35,10 +35,19 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 			}
 		}
 		// The server is about to restart for an update: say so in the person's language.
-		const message = e.code === 'restarting' ? t('error.restarting') : (e.message ?? res.statusText);
+		const message = e.code === 'restarting' ? t('error.restarting') : (refusal(e) ?? e.message ?? res.statusText);
 		throw new ApiError(res.status, e.code ?? 'error', message, e.field, data, method, path);
 	}
 	return data as T;
+}
+
+/** A "no" the interface has words for: the server says which one, and what goes in it. */
+function refusal(e: { code?: string; values?: Record<string, string | number> }): string | undefined {
+	const key = 'refusal.' + e.code;
+	if (!known(key)) return undefined;
+	const values = { ...e.values };
+	if (typeof values.setting === 'string') values.setting = tn(values.setting);
+	return t(key, values);
 }
 
 export const api = {

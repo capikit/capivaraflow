@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import {
-		SvelteFlow, Background, BackgroundVariant, Controls, MiniMap, useSvelteFlow,
+		SvelteFlow, Background, BackgroundVariant, Controls, MiniMap, useSvelteFlow, useViewport,
 		type Node, type Edge, type Connection
 	} from '@xyflow/svelte';
 	import { tick, untrack } from 'svelte';
@@ -13,13 +13,32 @@
 	import { editorUI } from './context';
 	import { nodeType } from '#lib/session.svelte.js';
 	import { catColor } from '#lib/node-meta.js';
-	import { SECRET_MARK } from '#lib/types.js';
 	import { can } from '#lib/session.svelte.js';
 
 	const ui = editorUI();
 	const ed = ui.ed;
 	const flow = useSvelteFlow();
 	const nodeTypes = { llm: FlowNode, note: NoteNode };
+	// The small map is of use when there are steps out of sight; over a flow
+	// that fits it would only cover some of them.
+	const view = useViewport();
+	let size = $state({ width: 0, height: 0 });
+	$effect(() => {
+		const el = document.querySelector('.svelte-flow');
+		if (!el) return;
+		const seen = new ResizeObserver(() => (size = { width: el.clientWidth, height: el.clientHeight }));
+		seen.observe(el);
+		return () => seen.disconnect();
+	});
+	const beyond = $derived.by(() => {
+		if (!size.width) return false;
+		const { x, y, zoom } = view.current;
+		return ed.graph.nodes.some((n) => {
+			const left = n.position.x * zoom + x;
+			const top = n.position.y * zoom + y;
+			return left < 0 || top < 0 || left + 280 * zoom > size.width || top + 96 * zoom > size.height;
+		});
+	});
 	const isNote = (id: string) => id.startsWith('note:');
 	// While the assistant works the flow is shown, not edited: two hands on
 	// the same steps would overwrite each other.
@@ -150,7 +169,13 @@
 		if (around.length) return ed.addNote({ around });
 		const el = document.querySelector('.svelte-flow')?.getBoundingClientRect();
 		const c = el ? flow.screenToFlowPosition({ x: el.left + el.width / 2, y: el.top + el.height / 2 }) : { x: 0, y: 0 };
-		return ed.addNote({ position: { x: Math.round(c.x - 160), y: Math.round(c.y - 80) } });
+		// Notes lie below the steps: in the middle of the view, or under the steps that are there.
+		const at = { x: Math.round(c.x - 160), y: Math.round(c.y - 80) };
+		for (const n of [...nodes].sort((a, b) => a.position.y - b.position.y)) {
+			const w = n.measured?.width ?? 280, h = n.measured?.height ?? 104;
+			if (n.position.x < at.x + 340 && n.position.x + w > at.x - 20 && n.position.y < at.y + 200 && n.position.y + h > at.y - 20) at.y = Math.round(n.position.y + h + 40);
+		}
+		return ed.addNote({ position: at });
 	}
 
 	function onpaneclick() {
@@ -185,17 +210,6 @@
 		askText({ title: t('Rename step'), label: t('Name'), value: n.name, action: t('Rename') }).then((name) => {
 			if (name && name !== n.name) ed.updateNode(id, { name });
 		});
-	}
-	function duplicateStep(id: string) {
-		const n = ed.node(id);
-		if (!n) return;
-		// A saved secret comes as the mark, which only keeps a step's own
-		// value: the copy starts without it.
-		const params = structuredClone($state.snapshot(n.params ?? {})) as Record<string, unknown>;
-		for (const [k, v] of Object.entries(params)) if (v === SECRET_MARK) delete params[k];
-		ed.patch([{ op: 'add_node', id: Math.random().toString(36).slice(2, 10), type: n.type, name: `${n.name} (${t('copy')})`,
-			params, credential: n.credential,
-			position: { x: (n.position?.x ?? 0) + 40, y: (n.position?.y ?? 0) + 60 } }]);
 	}
 	function stepsSelected(): string[] {
 		return nodes.filter((n) => n.selected && !isNote(n.id)).map((n) => n.id);
@@ -275,7 +289,7 @@
 	<Background variant={BackgroundVariant.Lines} gap={28} lineWidth={1} patternColor="var(--canvas-line)" />
 	<!-- Zoom only: fitting the flow is the animated button of the toolbar (center). -->
 	<Controls position="bottom-left" orientation="horizontal" showLock={false} showFitView={false} />
-	{#if ed.graph.nodes.length > 6}
+	{#if ed.graph.nodes.length > 6 && beyond}
 		<MiniMap position="top-right" pannable zoomable nodeColor={(n) => (n.type === 'note' ? 'color-mix(in oklch, var(--muted-foreground) 25%, transparent)' : catColor(nodeType((n.data as any).node.type)?.category))} nodeBorderRadius={6} />
 	{/if}
 </SvelteFlow>
@@ -286,10 +300,10 @@
 		<ContextMenu.Label class="truncate">{targetNode.name}</ContextMenu.Label>
 		<ContextMenu.Item onSelect={() => (ed.openNode = id)}><Pencil />{editable ? t('Edit') : t('Open')}</ContextMenu.Item>
 		{#if editable}
-			<ContextMenu.Item onSelect={() => ed.run(id)} disabled={ed.running}><Play />{t('Run from here')}</ContextMenu.Item>
+			<ContextMenu.Item onSelect={() => (nodeType(targetNode.type)?.kind === 'trigger' ? ui.test({ from: id }) : ed.run(id))} disabled={ed.running}><Play />{t('Run from here')}</ContextMenu.Item>
 			<ContextMenu.Separator />
 			<ContextMenu.Item onSelect={() => renameStep(id)}><Pencil />{t('Rename')}</ContextMenu.Item>
-			<ContextMenu.Item onSelect={() => duplicateStep(id)}><Copy />{t('Duplicate')}</ContextMenu.Item>
+			<ContextMenu.Item onSelect={() => ed.duplicate(id)}><Copy />{t('Duplicate')}</ContextMenu.Item>
 			<ContextMenu.Item onSelect={() => ed.updateNode(id, { disabled: !targetNode.disabled })}><Power />{targetNode.disabled ? t('Enable') : t('Disable')}</ContextMenu.Item>
 			<ContextMenu.Item onSelect={() => ed.addNote({ around: stepsSelected().includes(id) ? stepsSelected() : [id] })}><StickyNote />{t('Frame with a note')}</ContextMenu.Item>
 			<ContextMenu.Separator />
@@ -305,7 +319,7 @@
 	{:else if target.kind === 'edge'}
 		{@const e = target.edge}
 		{#if editable}
-			<ContextMenu.Item onSelect={() => ui.openPalette({ connectFrom: { source: e.source, port: e.sourceHandle ?? 'main' } })}><Plus />{t('Add a step after')}</ContextMenu.Item>
+			<ContextMenu.Item onSelect={() => ui.openPalette({ connectFrom: { source: e.source, port: e.sourceHandle ?? 'main', into: { target: e.target, port: e.targetHandle ?? 'main' } } })}><Plus />{t('Insert a step here')}</ContextMenu.Item>
 			<ContextMenu.Item variant="destructive" onSelect={() => ed.disconnect([{ source: e.source, sourcePort: e.sourceHandle ?? 'main', target: e.target, targetPort: e.targetHandle ?? 'main' }])}><Unlink />{t('Remove connection')}</ContextMenu.Item>
 		{:else}
 			<ContextMenu.Item disabled>{t('Connection')}</ContextMenu.Item>

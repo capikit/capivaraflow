@@ -6,7 +6,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
 	import { editorUI } from './context';
-	import type { GraphNode } from '#lib/types.js';
+	import { inOrder } from './order';
 
 	// The workflow as a list of steps in the order they run: how phones show a
 	// workflow (a canvas shrunk to a phone's width is unreadable). Each step
@@ -15,31 +15,7 @@
 	const ui = editorUI();
 	const ed = ui.ed;
 
-	// Running order: steps without inputs first, then each step after all the
-	// steps that feed it; ties follow the canvas, left to right, top to bottom.
-	const ordered = $derived.by(() => {
-		const nodes = ed.graph.nodes;
-		const indeg = new Map(nodes.map((n) => [n.id, 0]));
-		for (const e of ed.graph.edges) indeg.set(e.target, (indeg.get(e.target) ?? 0) + 1);
-		const pos = (n: GraphNode) => n.position.x * 10000 + n.position.y;
-		const ready = nodes.filter((n) => !indeg.get(n.id)).sort((a, b) => pos(a) - pos(b));
-		const byId = new Map(nodes.map((n) => [n.id, n]));
-		const out: GraphNode[] = [];
-		while (ready.length) {
-			const n = ready.shift()!;
-			out.push(n);
-			const next = ed.graph.edges.filter((e) => e.source === n.id).map((e) => e.target);
-			for (const id of next) {
-				indeg.set(id, (indeg.get(id) ?? 1) - 1);
-				if (indeg.get(id) === 0 && byId.has(id)) {
-					ready.push(byId.get(id)!);
-					ready.sort((a, b) => pos(a) - pos(b));
-				}
-			}
-		}
-		for (const n of nodes) if (!out.includes(n)) out.push(n);
-		return out;
-	});
+	const ordered = $derived(inOrder(ed.graph));
 	const nameOf = (id: string) => ed.graph.nodes.find((n) => n.id === id)?.name ?? id;
 </script>
 

@@ -55,6 +55,9 @@ export function tn<T extends string | undefined>(s: T): T {
 	return (nodeDict[s]?.[i - 1] ?? moduleTexts[s] ?? s) as T;
 }
 
+/** Whether a text of the table has this key. */
+export const known = (key: string) => key in dict;
+
 export function relTime(iso: string | null | undefined): string {
 	if (!iso) return '';
 	const d = new Date(iso).getTime();

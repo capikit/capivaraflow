@@ -99,7 +99,7 @@ export function describeSchedule(cron: string): string {
 	const p = parseSchedule(cron);
 	switch (p.every) {
 		case 'hours':
-			return t('schedule.say.hours', { n: p.hours });
+			return t(p.hours === 1 ? 'schedule.say.hours.one' : 'schedule.say.hours', { n: p.hours });
 		case 'day':
 			return t('schedule.say.daily', { time: p.time });
 		case 'weekdays':

@@ -5,7 +5,7 @@
 	// A time of day (HH:MM, 24 hours) as two lists, hours and minutes in steps
 	// of 5, instead of the browser's own time field. A minute that is not a
 	// step (saved elsewhere) stays in the list so it is not lost.
-	let { value = $bindable('03:00'), id }: { value?: string; id?: string } = $props();
+	let { value = $bindable('03:00'), id, label }: { value?: string; id?: string; label?: string } = $props();
 
 	const pad = (n: number) => String(n).padStart(2, '0');
 	const parts = $derived.by(() => {
@@ -20,7 +20,7 @@
 	});
 </script>
 
-<div class="flex items-center gap-1.5" role="group" aria-label={t('schedule.time')}>
+<div class="flex items-center gap-1.5" role="group" aria-label={label ?? t('schedule.time')}>
 	<OptionSelect
 		{id}
 		class="w-20"

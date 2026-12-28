@@ -46,7 +46,23 @@
 
 	const when = (s: string) =>
 		new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(s));
-	const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
+	/** A value as people read it: yes and no, dates in their own way, lists with commas. */
+	function show(v: unknown): string {
+		if (v === null || v === undefined || v === '') return '—';
+		if (typeof v === 'boolean') return t(v ? 'yes' : 'no');
+		if (typeof v === 'number') return v.toLocaleString(i18n.locale, { useGrouping: false, maximumFractionDigits: 20 }); // it may be a year or an order's number
+		if (Array.isArray(v)) return v.map(show).join(', ');
+		if (typeof v !== 'string') return JSON.stringify(v);
+		if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(v)) return when(v);
+		if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium' }).format(new Date(v + 'T12:00:00'));
+		return v;
+	}
+	/** full_name and fullName → Full name. */
+	function readable(name: string): string {
+		if (name === 'submittedAt') return t('approval.submittedAt');
+		const words = name.replace(/[_-]+/g, ' ').replace(/([a-z\d])([A-Z])/g, (_, a: string, b: string) => `${a} ${b.toLowerCase()}`).trim();
+		return words ? words[0].toUpperCase() + words.slice(1) : name;
+	}
 
 	async function answer(a: Approval, decision: 'approved' | 'rejected') {
 		const comment = (comments[a.id] ?? '').trim();
@@ -107,7 +123,7 @@
 						{#if a.info.data && Object.keys(a.info.data).length}
 							<dl class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-1.5 rounded-lg border bg-muted/40 p-3 text-[13px]">
 								{#each Object.entries(a.info.data) as [k, v] (k)}
-									<dt class="truncate text-muted-foreground">{k}</dt>
+									<dt class="break-words text-muted-foreground">{readable(k)}</dt>
 									<dd class="break-words">{show(v)}</dd>
 								{/each}
 							</dl>

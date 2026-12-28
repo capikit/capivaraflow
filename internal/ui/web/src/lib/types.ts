@@ -43,6 +43,8 @@ export interface NodeRun {
 }
 export interface Execution {
 	id: string; workflowId: string; status: ExecStatus; mode: string; graph: Graph; error?: string;
+	/** Empty when the draft ran: a test. */
+	versionId?: string | null;
 	createdAt: string; startedAt: string | null; finishedAt: string | null; nodeRuns?: NodeRun[]; triggerData?: Item;
 	/** A check run changed nothing; plan is what it would change. */
 	check?: boolean; plan?: PlanStep[];
