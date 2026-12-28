@@ -469,11 +469,15 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Invalid("email", "no user with this e-mail; ask an administrator to create the account first"))
 		return
 	}
+	action := "member.add"
+	if _, err := s.Store.MemberRole(r.Context(), wsID(r), u.ID); err == nil {
+		action = "member.role" // a member already: only the role changes
+	}
 	if err := s.Store.UpsertMember(r.Context(), wsID(r), u.ID, in.Role); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "member.add", u.Email, map[string]any{"role": in.Role})
+	s.audit(r, action, u.Email, map[string]any{"role": in.Role})
 	writeJSON(w, http.StatusCreated, map[string]any{"ok": true})
 }
 
@@ -489,13 +493,8 @@ func (s *Server) updateMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := chi.URLParam(r, "userId")
-	cur, err := s.Store.MemberRole(r.Context(), wsID(r), target)
-	if err != nil {
+	if _, err := s.Store.MemberRole(r.Context(), wsID(r), target); err != nil {
 		s.fail(w, r, err)
-		return
-	}
-	if cur == domain.RoleOwner {
-		s.fail(w, r, domain.Invalid("role", "the owner's role cannot be changed"))
 		return
 	}
 	if err := s.Store.UpsertMember(r.Context(), wsID(r), target, in.Role); err != nil {
@@ -508,10 +507,6 @@ func (s *Server) updateMember(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 	target := chi.URLParam(r, "userId")
-	if cur, err := s.Store.MemberRole(r.Context(), wsID(r), target); err == nil && cur == domain.RoleOwner {
-		s.fail(w, r, domain.Invalid("userId", "the owner cannot be removed"))
-		return
-	}
 	if err := s.Store.RemoveMember(r.Context(), wsID(r), target); err != nil {
 		s.fail(w, r, err)
 		return

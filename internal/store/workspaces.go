@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -137,9 +138,7 @@ func (s *Store) MemberRole(ctx context.Context, workspaceID, userID string) (dom
 		}
 		return domain.RoleOwner, nil
 	}
-	var r memberRow
-	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ? AND user_id = ?", workspaceID, userID).Scan(ctx)
-	return domain.Role(r.Role), notFound(err)
+	return memberRole(ctx, s.rd, workspaceID, userID)
 }
 
 // ListMembers lists members with their users.
@@ -159,23 +158,43 @@ func (s *Store) ListMembers(ctx context.Context, workspaceID string) ([]domain.M
 	return out, nil
 }
 
-// UpsertMember adds a member or changes their role.
+// UpsertMember adds a member or changes their role. The owner is not touched
+// (domain.ErrOwner): a workspace always has one.
 func (s *Store) UpsertMember(ctx context.Context, workspaceID, userID string, role domain.Role) error {
-	res, err := s.db.NewUpdate().Model((*memberRow)(nil)).Set("role = ?", string(role)).
-		Where("workspace_id = ? AND user_id = ?", workspaceID, userID).Exec(ctx)
-	if err != nil {
+	return s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		cur, err := memberRole(ctx, tx, workspaceID, userID)
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			_, err = tx.NewInsert().Model(&memberRow{WorkspaceID: workspaceID, UserID: userID, Role: string(role), CreatedAt: now()}).Exec(ctx)
+			return err
+		case err != nil:
+			return err
+		case cur == domain.RoleOwner:
+			return domain.ErrOwner
+		}
+		_, err = tx.NewUpdate().Model((*memberRow)(nil)).Set("role = ?", string(role)).
+			Where("workspace_id = ? AND user_id = ? AND role <> ?", workspaceID, userID, string(domain.RoleOwner)).Exec(ctx)
 		return err
-	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		return nil
-	}
-	_, err = s.db.NewInsert().Model(&memberRow{WorkspaceID: workspaceID, UserID: userID, Role: string(role), CreatedAt: now()}).Exec(ctx)
-	return err
+	})
 }
 
-// RemoveMember removes a member.
+// RemoveMember removes a member, never the owner (domain.ErrOwner).
 func (s *Store) RemoveMember(ctx context.Context, workspaceID, userID string) error {
-	return deleteOne(ctx, s.db.NewDelete().Model((*memberRow)(nil)).Where("workspace_id = ? AND user_id = ?", workspaceID, userID))
+	return s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		if cur, err := memberRole(ctx, tx, workspaceID, userID); err != nil {
+			return err
+		} else if cur == domain.RoleOwner {
+			return domain.ErrOwner
+		}
+		return deleteOne(ctx, tx.NewDelete().Model((*memberRow)(nil)).
+			Where("workspace_id = ? AND user_id = ? AND role <> ?", workspaceID, userID, string(domain.RoleOwner)))
+	})
+}
+
+func memberRole(ctx context.Context, db bun.IDB, workspaceID, userID string) (domain.Role, error) {
+	var r memberRow
+	err := db.NewSelect().Model(&r).Where("workspace_id = ? AND user_id = ?", workspaceID, userID).Scan(ctx)
+	return domain.Role(r.Role), notFound(err)
 }
 
 // AllWorkspaces lists every workspace, oldest first (server-side jobs such

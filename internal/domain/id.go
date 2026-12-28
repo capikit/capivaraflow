@@ -43,3 +43,7 @@ func (e *ValidationError) Unwrap() error { return ErrInvalid }
 
 // Invalid builds a ValidationError.
 func Invalid(field, msg string) error { return &ValidationError{Field: field, Message: msg} }
+
+// ErrOwner answers a change of role, or a removal, aimed at the owner of a
+// workspace.
+var ErrOwner = Invalid("role", "this person owns the workspace, so their role stays and they cannot be removed")
