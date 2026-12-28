@@ -5,6 +5,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { AppFilter } from '#lib/types.js';
 	import { filterOptions } from './client.js';
+	import { useSource } from './source.js';
 
 	// The controls at the top of a page: a period, a choice, a search. What a
 	// visitor picks narrows every data block whose table has the filter's
@@ -12,13 +13,21 @@
 	let { slug, filters, values = $bindable({}) }: { slug: string; filters: AppFilter[]; values?: Record<string, string> } = $props();
 
 	export const PERIODS = ['today', '7d', '30d', '90d', 'year', 'all'];
+	// The choices read from a table, kept by where they come from: while the
+	// page is edited, a filter gets another table or column.
+	const source = useSource();
 	let loaded = $state<Record<string, string[]>>({});
+	const from = (f: AppFilter) => JSON.stringify([f.id, f.table, f.column]);
+	const asked = new Set<string>();
 	$effect(() => {
 		for (const f of filters) {
-			if (f.kind !== 'select' || f.options?.length || !f.table || loaded[f.id]) continue;
-			filterOptions(slug, f.id)
-				.then((o) => (loaded[f.id] = o))
-				.catch(() => (loaded[f.id] = []));
+			if (f.kind !== 'select' || f.options?.length || !f.table || !f.column) continue;
+			const key = from(f);
+			if (asked.has(key)) continue;
+			asked.add(key);
+			(source ? source.options(f) : filterOptions(slug, f.id))
+				.then((o) => (loaded[key] = o))
+				.catch(() => asked.delete(key)); // asked again when the filters change
 		}
 	});
 	const ALL = '__all';
@@ -47,7 +56,7 @@
 						size="sm"
 						value={values[f.id] ?? f.default ?? ALL}
 						onValueChange={(v) => (values = { ...values, [f.id]: v === ALL ? '' : v })}
-						options={[{ value: ALL, label: t('All') }, ...(f.options?.length ? f.options : (loaded[f.id] ?? [])).map((o) => ({ value: o, label: o }))]}
+						options={[{ value: ALL, label: t('All') }, ...(f.options?.length ? f.options : (loaded[from(f)] ?? [])).map((o) => ({ value: o, label: o }))]}
 						aria-label={f.label || f.column}
 					/>
 				{:else}

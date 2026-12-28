@@ -61,6 +61,8 @@
 	import { Link2 } from '@lucide/svelte';
 	import { BLOCKS, BLOCK_GROUPS, blockKind } from '#lib/apps/blocks.js';
 	import { provideSite } from '#lib/apps/links.js';
+	import { preview } from '#lib/apps/preview.js';
+	import { provideSource } from '#lib/apps/source.js';
 	import { groupsOf } from '#lib/apps/reading.js';
 	import { TEMPLATES, fromTemplate, type SectionTemplate } from '#lib/apps/templates.js';
 	import { History } from '#lib/apps/history.svelte.js';
@@ -132,6 +134,8 @@
 	const current = $derived(app?.pages.find((p) => p.id === pageId) ?? app?.pages[0]);
 	// The index of pages is drawn here too; its links lead nowhere while editing.
 	provideSite(() => (app ? { pages: app.pages, address: () => '#' } : undefined));
+	// The canvas shows what the page on the screen would, saved or not.
+	provideSource(preview(() => app?.id ?? '', () => current?.filters ?? []));
 	const section = $derived(current?.sections.find((s) => s.id === sectionId));
 	const block = $derived(current?.sections.flatMap((s) => s.blocks).find((b) => b.id === selected));
 	const editable = $derived(can('edit'));

@@ -553,8 +553,13 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
   keeps undo and redo as snapshots, `clipboard.svelte.ts` the copied block and
   style, `templates.ts` the ready-made sections. Keys: Ctrl+Z, Ctrl+Shift+Z, Ctrl+C,
   Ctrl+V, Ctrl+D, Delete.
-- The editor saves half a second after each change (or by hand, see autosave) and
-  bumps a version, which makes blocks reload their data.
+- The editor saves half a second after each change (or by hand, see autosave). Its
+  canvas never waits for that: with `provideSource(preview(…))` (`source.ts`,
+  `preview.ts`) blocks and filters read for the page on the screen instead of the saved
+  app; only a video waits for the save, since a file is played from the saved app.
+- A block is asked for only when it has what it needs (`needs.ts`); until then it says
+  what is still to be chosen. Each block sits in a `<svelte:boundary>`: one that cannot
+  be drawn shows `BlockFailed` in its place and the rest of the page stays.
 
 ## Infrastructure page
 

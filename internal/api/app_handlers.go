@@ -294,6 +294,12 @@ func (s *Server) blockData(w http.ResponseWriter, r *http.Request) {
 		s.videoData(w, r, a, b)
 		return
 	}
+	s.answerBlock(w, r, a, user, b, page)
+}
+
+// answerBlock writes what a block shows of its table, narrowed by the
+// filters of its page.
+func (s *Server) answerBlock(w http.ResponseWriter, r *http.Request, a domain.App, user domain.User, b domain.AppBlock, page domain.AppPage) {
 	st, ok := s.tables(w)
 	if !ok {
 		return
@@ -311,6 +317,37 @@ func (s *Server) blockData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// previewApp answers what a page that is not the saved one shows: the editor
+// sends each block as it is on the screen, with its page's filters ({block,
+// filters}, and what was chosen in them in the address, as for a visitor), or
+// a filter, for its choices ({filter}). It reads what any member may read of
+// the workspace's tables, and changes nothing.
+func (s *Server) previewApp(w http.ResponseWriter, r *http.Request) {
+	a, err := s.Store.App(r.Context(), wsID(r), chi.URLParam(r, "app"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var in struct {
+		Block   *domain.AppBlock   `json:"block"`
+		Filters []domain.AppFilter `json:"filters"`
+		Filter  *domain.AppFilter  `json:"filter"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	switch {
+	case in.Filter != nil:
+		s.answerChoices(w, r, a.WorkspaceID, *in.Filter)
+	case in.Block == nil:
+		s.fail(w, r, domain.Invalid("block", "send the block to show, or a filter for its choices"))
+	case in.Block.Type == "video":
+		s.fail(w, r, domain.Invalid("block", "a video plays from the saved app"))
+	default:
+		s.answerBlock(w, r, a, userFrom(r), *in.Block, domain.AppPage{Filters: in.Filters})
+	}
 }
 
 // pageFilters turns the values a visitor chose in the page's filters into
@@ -393,8 +430,7 @@ func periodStart(v string, now time.Time) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// filterOptions answers the choices of a select filter that reads them from
-// a table: the distinct values of its column.
+// filterOptions answers the choices of a select filter.
 func (s *Server) filterOptions(w http.ResponseWriter, r *http.Request) {
 	a, _, ok := s.openApp(w, r)
 	if !ok {
@@ -403,33 +439,38 @@ func (s *Server) filterOptions(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "filter")
 	for _, p := range a.Pages {
 		for _, f := range p.Filters {
-			if f.ID != id {
-				continue
-			}
-			if len(f.Options) > 0 || f.Kind != "select" || f.Table == "" {
-				writeJSON(w, http.StatusOK, map[string]any{"options": f.Options})
+			if f.ID == id {
+				s.answerChoices(w, r, a.WorkspaceID, f)
 				return
 			}
-			st, ok := s.tables(w)
-			if !ok {
-				return
-			}
-			res, err := st.Aggregate(r.Context(), a.WorkspaceID, f.Table, "count", "", f.Column, nil)
-			if err != nil {
-				s.tableFail(w, r, err)
-				return
-			}
-			opts := []string{}
-			for _, g := range res {
-				if g["group"] != nil && fmt.Sprint(g["group"]) != "" && len(opts) < 200 {
-					opts = append(opts, fmt.Sprint(g["group"]))
-				}
-			}
-			writeJSON(w, http.StatusOK, map[string]any{"options": opts})
-			return
 		}
 	}
 	writeError(w, http.StatusNotFound, "not_found", "this filter does not exist")
+}
+
+// answerChoices writes the choices of a select filter: the ones its author
+// gave or, read from a table, the distinct values of its column.
+func (s *Server) answerChoices(w http.ResponseWriter, r *http.Request, ws string, f domain.AppFilter) {
+	if len(f.Options) > 0 || f.Kind != "select" || f.Table == "" || f.Column == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"options": f.Options})
+		return
+	}
+	st, ok := s.tables(w)
+	if !ok {
+		return
+	}
+	res, err := st.Aggregate(r.Context(), ws, f.Table, "count", "", f.Column, nil)
+	if err != nil {
+		s.tableFail(w, r, err)
+		return
+	}
+	opts := []string{}
+	for _, g := range res {
+		if g["group"] != nil && fmt.Sprint(g["group"]) != "" && len(opts) < 200 {
+			opts = append(opts, fmt.Sprint(g["group"]))
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"options": opts})
 }
 
 func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppBlock, extra []userdata.Filter) (map[string]any, error) {

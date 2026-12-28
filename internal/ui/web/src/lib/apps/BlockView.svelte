@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { safeHref } from './style.js';
 	import { toast } from 'svelte-sonner';
 	import { scaleBand } from 'd3-scale';
@@ -26,6 +27,8 @@
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
 	import type { AppBlock, ColumnType } from '#lib/types.js';
 	import { appData, submitForm, pressButton } from './client.js';
+	import { DATA_BLOCKS, needs } from './needs.js';
+	import { useSource } from './source.js';
 	import TableBlock from './TableBlock.svelte';
 	import { Download } from '@lucide/svelte';
 	import { cn } from '#lib/utils.js';
@@ -43,27 +46,34 @@
 	const within = inner && { anchor: anchorOf, link: inner };
 	const linkTo = (href: unknown) => (typeof href === 'string' && inner?.(href)) || safeHref(href as string);
 
-	const needsData = $derived(
-		(['stat', 'gauge', 'chart', 'table', 'list'].includes(block.type) && !!p.table) ||
-			(block.type === 'video' && !!p.volume && (!!p.file || !!p.table))
-	);
+	/** What is still to be chosen before there is anything to ask for ('': nothing). */
+	const lacks = $derived(needs(block));
+	const asks = $derived((DATA_BLOCKS.includes(block.type) || block.type === 'video') && !lacks);
 	let data = $state<any>(null);
 	let error = $state('');
+	// While the page is edited it reads for the block as it is on the screen,
+	// which the server may not have yet.
+	const source = useSource();
+	let turn = 0;
 	function load() {
-		appData(slug, block.id, query)
+		const mine = ++turn;
+		(source ? source.data(block, query) : appData(slug, block.id, query))
 			.then((d) => {
+				if (mine !== turn) return; // a newer question is on its way
 				data = d;
 				error = '';
 			})
-			.catch((e) => (error = e instanceof ApiError ? e.message : String(e)));
+			.catch((e) => mine === turn && (error = e instanceof ApiError ? e.message : String(e)));
 	}
+	// Read again when the question changes: what the visitor chose in the
+	// filters and each refresh or, while editing, the settings too. A video
+	// plays from the saved app, so it waits for each save.
+	const question = $derived(
+		JSON.stringify([query, source && block.type !== 'video' ? [p, source.filters()] : version])
+	);
 	$effect(() => {
-		// Reload when the block's settings or the version (a save, a refresh) change.
-		void JSON.stringify(p);
-		void version;
-		void query;
-		if (!needsData) return;
-		load();
+		void question;
+		if (asks) untrack(load);
 	});
 
 	function num(v: unknown) {
@@ -263,8 +273,8 @@
 		{@render notice(t('Set the image address'))}
 	{/if}
 {:else if block.type === 'video'}
-	{#if !p.volume || (!p.file && !p.table)}
-		{@render notice(t('Choose the volume and the video file'))}
+	{#if lacks}
+		{@render notice(t(lacks))}
 	{:else if error}
 		{@render problem()}
 	{:else if !data}
@@ -394,8 +404,8 @@
 			{/if}
 		</Card.Content>
 	</Card.Root>
-{:else if !p.table}
-	{@render notice(t('Choose a table in the block settings'))}
+{:else if lacks}
+	{@render notice(t(lacks))}
 {:else if block.type === 'stat'}
 	<Card.Root class="h-full justify-center gap-1 py-5">
 		<Card.Header>

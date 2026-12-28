@@ -1384,7 +1384,10 @@ address), served by the embedded UI.
   the same link works with that address in place of the panel's.
 - The page reads data through `/api/v1/apps/{app}/blocks/{block}/data`. The server
   answers from the block's saved settings only, so a block shows just the table and
-  columns its author chose (`api/app_handlers.go`).
+  columns its author chose (`api/app_handlers.go`). The editor, whose page may not be
+  saved yet, asks `POST /workspaces/{ws}/apps/{app}/preview` with the block as it is on
+  the screen (`{block, filters}`, or `{filter}` for the choices of a filter): members of
+  the workspace only, and nothing is stored.
 - A form (`…/submit`) keeps only the fields it declares, writes them as a row (the
   table and columns are created when missing, in the app's project) and/or runs its
   workflow. A `select` field offers its `options` and takes no other answer. A button

@@ -191,6 +191,7 @@ var reference = []endpoint{
 	{"Apps", "GET", "/workspaces/{ws}/apps/{app}", "view", "an app with its pages and blocks"},
 	{"Apps", "PUT", "/workspaces/{ws}/apps/{app}", "edit", "replace an app (an empty projectId keeps its project)"},
 	{"Apps", "POST", "/workspaces/{ws}/apps/{app}/move", "edit", "move an app to another project {projectId} (\"\" for no project); its address and slug stay"},
+	{"Apps", "POST", "/workspaces/{ws}/apps/{app}/preview", "view", "what a page shows before it is saved: {block, filters} answers as the data of a block of the app (with ?f.<filterId>=value and ?tz= as there), {filter} answers the choices of a select filter; it saves nothing"},
 	{"Apps", "DELETE", "/workspaces/{ws}/apps/{app}", "edit", "delete an app"},
 	{"Apps", "GET", "/workspaces/{ws}/apps/{app}/links", "edit", "personal links to a restricted app (who each is for, when it was last used; never the key)"},
 	{"Apps", "POST", "/workspaces/{ws}/apps/{app}/links", "edit", "make a personal link {label}: answers {link, key, path}, the only time the key is shown"},

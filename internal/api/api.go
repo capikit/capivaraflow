@@ -388,6 +388,7 @@ func (s *Server) Handler() http.Handler {
 				r.Put("/apps/{app}", s.need(domain.ActEdit, s.saveApp))
 				r.Delete("/apps/{app}", s.need(domain.ActEdit, s.deleteApp))
 				r.Post("/apps/{app}/move", s.need(domain.ActEdit, s.moveApp))
+				r.Post("/apps/{app}/preview", s.need(domain.ActView, s.previewApp))
 				r.Get("/apps/{app}/links", s.need(domain.ActEdit, s.listAppLinks))
 				r.Post("/apps/{app}/links", s.need(domain.ActEdit, s.createAppLink))
 				r.Delete("/apps/{app}/links/{link}", s.need(domain.ActEdit, s.deleteAppLink))
