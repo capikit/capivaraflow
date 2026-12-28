@@ -311,9 +311,16 @@ the workflow runs except read the resource's state and pass on how to reach it: 
 workflow is **published** (`internal/infra/managed.go`). `infra.action` does an action of
 a resource during a run (restart, rollback, run a job…), once per item, and after one that
 makes new copies of a container waits for its outcome (`nodes.Infra.Settle`); attach and
-detach are refused there (they change the workflow itself). Its setting `resource` is YAML in the
-file and a form in the editor, the same one the Infrastructure page has
-(`lib/infra/StepResourceDialog.svelte`).
+detach are refused there (they change the workflow itself). The setting `resource` of an
+`infra.<kind>` step is YAML in the file and a form in the editor, the same one the
+Infrastructure page has (`lib/infra/StepResourceDialog.svelte`).
+
+`infra.apply` changes resources during a run, as the YAML files of a folder say
+([Files of a repository](infrastructure.md#files-of-a-repository)). The files come from
+whoever may push to the repository, so the step has no rights of its own: `c.Files()`
+applies them through the REST API as the person who published the workflow (or who is
+testing the draft), who is looked up at that moment. A step that lets outside content
+change the workspace does the same instead of calling a service directly.
 
 A step that takes a connection of a kind of database also takes a container of the
 workspace that says how it is opened (its `login`, which templates write):

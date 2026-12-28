@@ -388,6 +388,17 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   Gitea and Forgejo, the token header for GitLab, compared in constant time. The body
   is limited to 10 MB. Code fetched by `git.fetch` is written through an `os.Root` of
   the volume folder: no name or link in the archive reaches outside it.
+- **Files of a repository** (`infra.apply`, `api.Run`) are applied through the API as the
+  person who published the workflow, or who is testing its draft, with the role that
+  person has at that moment; a draft that nobody is testing applies nothing. They change
+  or hand over only the secrets the step names, and only when that person manages
+  secrets; in a run the assistant started, none. They do not change a workflow that is
+  running the step, one that called it, or any that applies files. The files are read
+  through an `os.Root` of the folder, links are not followed, and their number and size
+  are limited. Each change is in the activity with the workflow, the run and the person.
+  Within that, whoever may push to the repository decides what runs in the workspace and
+  which connections its workflows use, as an editor does: protect the branch the trigger
+  listens to.
 - **HSTS**: capivaraflow's own pages and API send `Strict-Transport-Security:
   max-age=31536000` (no `includeSubDomains`) only on a request that is HTTPS: TLS on
   capivaraflow's own listener, `X-Forwarded-Proto: https` from a trusted proxy (the same
@@ -698,14 +709,14 @@ showing it, ends that account's sessions and writes `auth.password` to the audit
 
 Every action with an effect is written to the audit log (`audit_log`,
 `domain.AuditEvent`) with who (`actor`: user, agent, workflow, system; the user behind
-it), how (`via`: ui, api-key, assistant), from where (IP), what (`action`), on what
+it), how (`via`: ui, api-key, mcp, assistant, workflow, manifests), from where (IP), what (`action`), on what
 (`target`, `targetName`) and where (workspace, project, workflow, execution):
 - people: workflow create/edit/save/move/delete, publish, activate, restore, run, stop;
   projects and folders; connections; members; sign-in;
 - the assistant: each change it applies to a workflow and each run it starts;
 - infrastructure: every create, change and delete of a resource and every action that
-  changes something (`infra.<kind>.<action>`, by people, keys and the assistant), exec,
-  port-forward and file writes in volumes;
+  changes something (`infra.<kind>.<action>`, by people, keys, the assistant and the files
+  a workflow applies, `via: workflow`), exec, port-forward and file writes in volumes;
 - terminals opened in containers (`infra.<kind>.shell`, `infra.container.shell`: who, which one, the
   command and user asked for; what is typed is not recorded). A terminal needs the edit
   role, is refused to read-only keys and to pages of another origin, and closes after

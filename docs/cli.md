@@ -441,13 +441,13 @@ same verbs over `/infra/{kind}`.
 ## App and table files
 
 A file that starts with `app:` describes an app; applying it replaces the app with
-the same slug. One that starts with `table:` creates the table or adds the columns it
-lacks, never removing anything; its optional `project:` (by name) and `folder:` (a path
-in that project) place a new table and move an existing one there, while a file without
-them leaves the table where it is. An `app:` file's `project:` works the same way for
-the app. The `workflow:` of a form or a button is the workflow's name, like everywhere in
-these files (its id works too); the server keeps the id, so renaming the workflow breaks
-nothing. `capi export --kind table NAME` writes one back. `capi explain app` and `explain table` print
+the same slug, or leaves it alone when it is already as the file says. One that starts
+with `table:` creates the table or adds the columns it lacks, never removing anything;
+its optional `project:` (by name) and `folder:` (a path in that project) place a new
+table and move an existing one there, while a file without them leaves the table where
+it is. An `app:` file's `project:` works the same way for the app. The `workflow:` of a
+form or a button is the workflow's name, like everywhere in these files (its id works
+too); the server keeps the id, so renaming the workflow breaks nothing. `capi export --kind table NAME` writes one back. `capi explain app` and `explain table` print
 the formats and every block (`internal/manifest/resources.go`).
 
 ## Spreadsheets (CSV)
@@ -723,7 +723,9 @@ successor when possible, otherwise the canvas order (left to right, then top to 
 
 API: `GET /api/v1/workspaces/{ws}/workflows/{id}/export` returns the YAML;
 `POST /api/v1/workspaces/{ws}/workflows/apply` takes it as the body
-(`?dry_run=1`, `?publish=1`, `?strict=1`) and answers `{workflow, created, changed, changes, published,
-problems}` (`changes`: what differs, field by field, with `dry_run`), with status 422 when the file has errors. The workflow is matched by name
+(`?dry_run=1`, `?publish=1`, `?strict=1`) and answers `{workflow, created, changed,
+changes, publishes, published, problems}` (`changes`: what differs, field by field, with
+`dry_run`; `publishes`: with `publish`, what runs is not what the file says, also when
+the draft is), with status 422 when the file has errors. The workflow is matched by name
 inside its project (`project:`, default the first project). Applying is recorded in
 the audit log as `workflow.apply`.

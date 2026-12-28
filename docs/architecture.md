@@ -879,11 +879,21 @@ one shape for every host (`event`, `repository`, `branch`, `tag`, `commit`, `mes
 `author`, pull request fields, and the host's own `payload`); the trigger chooses events
 and branches, and anything else is answered 200 without a run. *Get the code*
 (`git.fetch`) downloads the repository at that commit as an archive over the host's API
-(no git program, no SSH) into a folder of a volume; *Build image* (`image.build`) builds
+(no git program, no SSH) into a folder of a volume; *Apply files* (`infra.apply`) makes
+the workspace as the YAML files of that folder say; *Build image* (`image.build`) builds
 an image definition whose context is that folder and waits; `job.run` runs tests in a
 container that mounts the volume; `infra.action` restarts the container that runs the
 new tag and waits until the new version works or is refused (`infra.Manager.Settle`),
 which fails the step. The GitHub module's *Mark a commit* reports the result on the commit.
+
+*Apply files* takes the way of `capi apply`. The step reads the files and hands them to
+`nodes.Files`; the engine finds who answers for the run (`internal/engine/files.go`: who
+published the version, or who is testing the draft); `internal/app/files.go` loads that
+person and calls `ctl.ApplyFiles` with a client that reaches the API in the process
+(`api.Server.InProcessRun`). So roles, validation and the activity are the API's own, and
+what is particular to a run is in one place, `api.Run` (`internal/api/internal.go`): the
+secrets its files may use, the workflows they leave alone, and the activity signed as the
+workflow's, on behalf of the person.
 
 A **job** (`domain.Job`, tables `jobs` and `job_runs`) is a container that runs until
 it finishes: by hand, on a cron `schedule`, or from the *Run job* step (`job.run`,
