@@ -102,7 +102,7 @@ The first workspace that uses a domain has every name under it. When Marketing u
 | `FAILED` in the HTTPS line | The certificate was refused, and the line says why | Check that the record leads here and that ports 80 and 443 are open. It tries again by itself |
 | `HTTP 404` in the check | No path of the domain fits | Correct `to` |
 | `HTTP 502`, or "is not answering" in the browser | The program is off or broken, or took more than two minutes | `capi container show shop` |
-| `HTTP 401` in the check of an app | Visitors have to sign in | Change [who opens it](share-an-app.md) |
+| `HTTP 401` in the check of an app | It asks visitors to sign in | Nothing, if it is for your team. Otherwise change [who opens it](share-an-app.md) |
 | `Forbidden` in the browser | The visitor's address is refused | See [Firewall](firewall.md) |
 
 ## Change the address of the panel

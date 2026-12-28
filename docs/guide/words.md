@@ -17,6 +17,7 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Backup | A [copy of what the server keeps](backups.md), made to put back if something is lost. |
 | Block | One part of an app: a list, a number, a chart, a form, a button. |
 | Branch | In a workflow, one of the ways the work can follow after a condition. In git, a line of work kept apart from the others. |
+| Build | To turn the code of a program into an [image](images.md). The server does this work. |
 | Canvas | The area where the steps of a workflow are drawn, joined by lines. |
 | Certificate | The proof that an address belongs to you. With it, browsers show the address as safe. |
 | Condition | A question with the answer yes or no that decides what happens next, such as "is the total above 500?". |
@@ -33,7 +34,7 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Word | What it means |
 |---|---|
 | Database | A program that keeps information in an organized way and answers questions about it, such as PostgreSQL. |
-| Deploy | To put a new version of a program to work on the server. |
+| Deploy | To put a new version of a program to work on the server. It can happen [each time the code changes](deploy-from-git.md). |
 | DNS | The list that tells the whole internet which server each name leads to. You change your part of it where you bought the domain. |
 | Dockerfile | A text file with the recipe to make an image. |
 | Domain | A [name on the internet](domains.md), such as `example.com`, that leads to a server. |
@@ -48,7 +49,8 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Form | A page with your questions. Each answer can start a workflow. |
 | git | A program that keeps every version of a set of files. Programmers use it to work together on code. |
 | Header | A line of extra information that goes with a call to an address, such as a password. |
-| Health check | A question that the server asks a program from time to time, to know whether it still works. |
+| Health check | A question that the server asks a program from time to time, to know [whether it still works](containers.md#say-when-a-copy-works). |
+| Helper | A small container that works beside a program, or prepares something before it starts. |
 | History | The page with every run, and whether it worked. |
 | HTTP and HTTPS | The way browsers and servers talk to each other. With the S, nobody on the way can read what passes. |
 
@@ -65,6 +67,7 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Job | A program that does a task and [ends](jobs.md), when you ask or at a set time. |
 | JSON | A way to write information as text, with names and values, that programs understand. |
 | Key | A long password made for a program. An [API key](account.md#keys-for-programs) of capivaraflow lets a program act as you. |
+| Kind | In files and commands, what a thing is: a container, a domain, a job, a volume. |
 | Log | The lines that a program writes while it works. They tell what it did and what went wrong. |
 | Loop | A part of a workflow that repeats, once for each item or group of items. |
 | Master key | The key that opens all the passwords kept on the server. Without it nobody reads them again, not even from a backup. |
@@ -85,21 +88,27 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Port | A number that says which program of a server a visit is for, as the number of a room does in a hotel. |
 | Project | The workflows, tables, apps and programs of one subject, [put together](workspaces.md) inside a workspace. |
 | Provider | The company, or the program on your own machine, that runs an AI model. |
+| Proxy | A server that receives the visits first and passes them on to another. |
 | Publish | To make the version you are working on the one that [runs by itself](runs.md). |
 | Push | In git, to send your latest changes to the place where the code is kept. |
+| Recipe | A short text that says what an [image](images.md#what-a-recipe-may-have) needs, instead of a Dockerfile. |
 | Record | One line of the DNS, which says where one name leads. |
 | Registry | A place on the internet that keeps images ready to download. |
 | Repository | The files of a program kept with git, with all their versions. |
+| Request | One call from a program or a browser to an address. The answer comes back to whoever called. |
 | Restore | To put a [backup](backups.md#put-a-backup-back) in the place of what is on the server. |
 | Role | What a person [may do in a workspace](invite-people.md#what-each-role-may-do): Viewer, Editor, Admin or Owner. |
 | Room | A [conversation](rooms.md) where people and several agents take part. |
+| root | The user of a Linux computer who may do everything on it. |
 | Row and column | A table has a row for each thing, such as a customer, and a column for each detail, such as the phone. |
 | Run | One time that a workflow worked, from its first step to its last. |
 | Schedule | The times at which something starts by itself, such as every Monday at 8. |
 | Script | A text file with commands that run one after the other. |
 | Secret | A password or key that the server [keeps for a program](volumes-and-secrets.md) and does not show again. |
 | Server | The computer where capivaraflow is installed. It stays on, so that the work goes on without you. |
+| Service | What another company or program does for you at a distance, such as e-mail or payments. |
 | Session | The time between signing in and signing out, on one browser. |
+| Signature | A mark on a file or a message that proves who sent it, and that nobody changed it. |
 | Simulate | To try a workflow [without sending or changing anything](runs.md#see-what-it-would-do-without-doing-it). |
 | SMTP | The way a program sends e-mail. |
 | SSH | A safe way to give commands to another computer. |
@@ -120,6 +129,7 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Update | A [new version](update.md) of capivaraflow, which an administrator installs. |
 | Version | How a workflow or a program was at one moment, kept so that you can go back to it. |
 | Volume | A folder that the server [keeps for a program](volumes-and-secrets.md). It stays when the program is replaced. |
+| VPN | A private way into a network from outside, as if you were there. |
 | Webhook | An address that another system calls to say that something happened, such as a sale. The call starts a workflow. |
 | Workflow | [Steps that run in order](workflows.md), by themselves. It is also called an automation. |
 | Workspace | The space of [one client, company or team](workspaces.md), apart from all the others. |

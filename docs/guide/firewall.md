@@ -64,7 +64,7 @@ mode: observe
 
 Without `domains` and `containers`, it covers every domain and published port of the workspace. When several rules cover the same address, the visitor has to pass them all, the one on the domain included.
 
-A path has to be one of those in the `to` of the domain. To protect only `/reports` of the program `shop`, write it there as well: `to: {/: shop, /reports: shop}`.
+A path has to be one of those in the `to` of the domain, or the rule protects nothing. To protect only `/reports` of the program `shop`, write it there as well: `to: {/: shop, /reports: shop}`.
 
 ## Try it before it refuses anybody
 
@@ -73,7 +73,7 @@ A path has to be one of those in the `to` of the domain. To protect only `/repor
 3. When somebody who should enter is there, add their address to the list.
 4. Run `capi infra firewall edit staff --mode enforce`. From now on it refuses.
 
-On the screen, the page of each firewall, in **Firewalls**, shows the latest visits it would refuse. To turn it on, choose **Edit** and change **Mode**.
+On the screen, open the firewall in **Firewalls**. Its page says **Only watching: it refuses nothing** and shows the latest visits it would refuse. To turn it on, choose **Edit** and change **Mode**.
 
 ## Lists that keep themselves up to date
 
@@ -105,8 +105,9 @@ A visitor refused on a published port gets no answer, because the connection is 
 | What happens | What to do |
 |---|---|
 | The office is refused too | It arrives with another address, perhaps an IPv6 one. Find it in `capi domain logs` and add it |
-| All visits come from the same address | There is a proxy in front of the server. Put its address in `trusted_proxies`, in the [settings of the server](configure.md) |
+| All visits come from the same address | There is a proxy in front of the server. Put its address in `trusted_proxies`, in the [settings of the server](configure.md#addresses-and-https) |
 | `is not an address, a range or the name of an addresses list` | Make the list first, in the same workspace |
+| **A domain or container it names is gone** | The rule protects nothing there. Correct the name or the path in the firewall |
 | A list cannot be deleted | The message says who uses it. Take it out of there first |
 | The site has to open to everyone again | `capi domain edit admin.example.com --set allow=null` |
 

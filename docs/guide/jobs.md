@@ -42,12 +42,15 @@ On the screen, open **Infrastructure** → **Jobs** and choose New job. The imag
 ### Bring a copy to your computer, or put one back
 
 ```bash
-capi volume cp shop-copies: ./copies
-capi container exec shop-db -- pg_restore -U postgres -d shop_db --clean --if-exists < copies/shop-2026-12-28.dump
+capi volume file list shop-copies
+capi volume cp shop-copies:shop-2026-12-28.dump .
+capi container exec shop-db -- pg_restore -U postgres -d shop_db --clean --if-exists < shop-2026-12-28.dump
 ```
 
+The first command lists the copies, the second brings one to your computer and the third puts it back.
+
 > [!WARNING]
-> The second command replaces what is in the database with what was in the copy.
+> The third command replaces what is in the database with what was in the copy.
 
 These copies are on the same server as the database. Take them elsewhere from time to time, or keep the [backups of the server](backups.md) on another machine: they include the files of volumes.
 

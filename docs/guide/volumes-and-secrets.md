@@ -81,11 +81,11 @@ capi volume cp shop-files:photos ./photos-copy
 capi volume file list shop-files photos
 ```
 
-The first two put a file and a folder in the volume. The third brings the folder back to your computer, and the last lists what is in it. Each file may have up to 512 MB, unless the [settings of the server](configure.md#limits) say otherwise.
+The first two put a file and a folder in the volume. The third brings the folder to your computer, and the last lists what is in it. As with `cp -r`, a folder goes inside the destination when that already exists. Each file may have up to 512 MB, unless the [settings of the server](configure.md#limits) say otherwise.
 
 On a server set to run programs on Docker, `capi volume cp` does not work and sizes are not enforced.
 
-On the screen, choose **Files** in the volume's **Actions**. There you can **Upload**, **Download** and **Delete**.
+On the screen, open the volume and choose **Actions** → **Files**. There you can **Upload**, **Download** and **Delete**.
 
 ### Delete one
 
@@ -103,7 +103,7 @@ A key can also arrive as a file. With `{path: mail-password, secret: shop-mail, 
 | To | Command |
 |---|---|
 | Change a value | `capi secret edit shop-mail --data password="$(cat password.txt)"` |
-| Make a new random value | `capi secret edit shop-mail --set data.session=null` |
+| Give a generated key a new value | `capi secret edit shop-mail --set data.session=null` |
 | See its keys and who uses it | `capi secret show shop-mail` |
 | Delete it, when nothing uses it | `capi secret delete shop-mail` |
 
