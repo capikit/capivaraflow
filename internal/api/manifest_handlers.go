@@ -88,10 +88,13 @@ func (s *Server) exportManifest(ctx context.Context, ws string, wf domain.Workfl
 
 // ApplyResult says what applying a manifest did.
 type ApplyResult struct {
-	Workflow  *domain.Workflow        `json:"workflow,omitempty"`
-	Created   bool                    `json:"created"`
-	Changed   bool                    `json:"changed"`
-	DryRun    bool                    `json:"dryRun,omitempty"`
+	Workflow *domain.Workflow `json:"workflow,omitempty"`
+	Created  bool             `json:"created"`
+	Changed  bool             `json:"changed"`
+	DryRun   bool             `json:"dryRun,omitempty"`
+	// Publishes: with publish, what runs is not what the file says, so the
+	// workflow is published (in a dry run: would be).
+	Publishes bool                    `json:"publishes,omitempty"`
 	Published *domain.WorkflowVersion `json:"published,omitempty"`
 	// Released are resources whose steps the publish took out: they stay,
 	// with no owner.
@@ -227,11 +230,23 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 		errorWorkflow = id
 	}
 
+	// allowed says whether the caller may make the change, once it is known
+	// that there is one.
+	allowed := func() error {
+		run := runFrom(r)
+		if run == nil || !res.Changed && !res.Publishes {
+			return nil
+		}
+		return run.mayChange(existing, res.Workflow.Name, g)
+	}
 	if existing == nil {
-		res.Created, res.Changed = true, true
+		res.Created, res.Changed, res.Publishes = true, true, publish
 		wf := domain.Workflow{WorkspaceID: ws, ProjectID: project.ID, Name: strings.TrimSpace(m.Workflow),
 			Description: m.Description, Graph: g, ErrorWorkflowID: errorWorkflow, CreatedBy: userFrom(r).ID}
 		res.Workflow = &wf
+		if err := allowed(); err != nil {
+			return res, err
+		}
 		if dryRun {
 			return res, nil
 		}
@@ -249,7 +264,17 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 		res.Changed = graphChanged || metaChanged || settingsChanged
 		wf.Graph, wf.Description, wf.ErrorWorkflowID = g, m.Description, errorWorkflow
 		res.Workflow = &wf
+		var pending []resource.Change
+		if res.Publishes = publish && res.Changed; publish && !res.Changed {
+			if res.Publishes, pending, err = s.unpublished(ctx, wf); err != nil {
+				return res, err
+			}
+		}
+		if err := allowed(); err != nil {
+			return res, err
+		}
 		if dryRun {
+			res.Changes = pending
 			if res.Changed {
 				res.Changes, err = s.workflowChanges(ctx, ws, *existing, wf)
 			}
@@ -280,7 +305,7 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 			s.auditWorkflow(r, "workflow.apply", wf, map[string]any{"revision": wf.Revision, "nodes": len(g.Nodes)})
 		}
 	}
-	if publish && (res.Changed || res.Workflow.PublishedVersionID == nil) {
+	if res.Publishes {
 		v, left, err := s.publishWorkflow(r, res.Workflow, "applied from a file", true)
 		if err != nil {
 			return res, err
@@ -288,6 +313,27 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 		res.Published, res.Released = &v, left
 	}
 	return res, nil
+}
+
+// unpublished reports whether what runs is not what a workflow's draft
+// says, and how they differ: it was never published, or its draft changed
+// since (applied without publishing, or its publishing was refused). Steps
+// moved on the canvas change nothing.
+func (s *Server) unpublished(ctx context.Context, wf domain.Workflow) (bool, []resource.Change, error) {
+	if wf.PublishedVersionID == nil {
+		return true, nil, nil
+	}
+	if wf.PublishedRevision == wf.Revision {
+		return false, nil, nil
+	}
+	v, err := s.Store.Version(ctx, *wf.PublishedVersionID)
+	if err != nil {
+		return false, nil, err
+	}
+	runs := wf
+	runs.Graph = v.Graph
+	changes, err := s.workflowChanges(ctx, wf.WorkspaceID, runs, wf)
+	return len(changes) > 0, changes, err
 }
 
 // workflowChanges compares two states of a workflow as their files say them.

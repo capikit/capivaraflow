@@ -98,6 +98,8 @@ type App struct {
 	privPort      string
 	privServers   []*http.Server
 	publicHandler http.Handler
+
+	files *runFiles // applies the files of workflow steps, through the API
 }
 
 // NewLogger builds the process logger.
@@ -289,6 +291,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	im.Templates = mods.Templates
 	eng.SetInfra(stepInfra{im})
+	files := newRunFiles(st)
+	eng.SetFiles(files)
 	if n, ok := ctrs.(*container.Native); ok && n != nil {
 		n.BeforePull = im.Supply().BeforePull(log)
 	}
@@ -308,7 +312,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	rooms := &room.Service{Store: st, Providers: mgr, Bus: bus, Log: log, Parallel: cfg.RoomParallel,
 		Tasks: room.AgentTasks{Agent: ag, Store: st}, Workflows: room.GraphSummary{Store: st, Registry: reg}}
 	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Rooms: rooms, Scheduler: sch,
-		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, Access: access, UserData: udata, Infra: im, Modules: mods, OAuth: oauth, Events: rec, Backups: backups}, nil
+		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, Access: access, UserData: udata, Infra: im, Modules: mods, OAuth: oauth, Events: rec, Backups: backups, files: files}, nil
 }
 
 // aboutApp is the title and description of a page of an app anyone may open.
@@ -449,14 +453,16 @@ func (a *App) Run(sig context.Context) error {
 	a.Routes.AppPage = func(w http.ResponseWriter, r *http.Request, appID, base string) {
 		apiSrv.PageHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { spa.ServeApp(w, r, appID, base) })).ServeHTTP(w, r)
 	}
-	handler := apiSrv.RealIP(a.Routes.Wrap(apiSrv.Handler()))
+	routes := apiSrv.Handler()
+	handler := apiSrv.RealIP(a.Routes.Wrap(routes))
+	a.files.serve(apiSrv) // after Handler: both apply files through the API
 	if manifests != nil {
-		go manifests.Run(ctx) // after Handler: it applies files through the API
+		go manifests.Run(ctx)
 	}
 	go a.keepCtlFile(ctx, certs != nil)
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
-		Handler:           a.httpsRedirect(ownPortHandler(apiSrv.RealIP(apiSrv.Handler()), handler, routesOnOwnPort(a.Cfg), a.Routes.PanelHost)),
+		Handler:           a.httpsRedirect(ownPortHandler(apiSrv.RealIP(routes), handler, routesOnOwnPort(a.Cfg), a.Routes.PanelHost)),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
@@ -758,4 +764,9 @@ type stepInfra struct{ *infra.Manager }
 // resource's fields, so the workflow need not manage it).
 func (s stepInfra) Act(ctx context.Context, ws, workflowID, kind, name, action string, args map[string]any) (any, error) {
 	return s.Manager.Act(ctx, ws, kind, name, action, args, infra.Opts{Workflow: workflowID})
+}
+
+// VolumeRoot opens a volume for a step to read files in it.
+func (s stepInfra) VolumeRoot(ctx context.Context, ws, volume string) (*os.Root, error) {
+	return s.Supply().VolumeRoot(ctx, ws, volume)
 }

@@ -21,6 +21,7 @@ import (
 	"golang.org/x/term"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/manifest"
 	"capivaraflow/internal/nodes"
@@ -1200,50 +1201,79 @@ func exportInfra(ctx context.Context, c *Client, kind, name string) ([]byte, err
 }
 
 // applyResource applies an app, table or infrastructure file and says what happened.
-func applyResource(ctx context.Context, c *Client, kind string, data []byte, dryRun bool) (string, error) {
+func applyResource(ctx context.Context, c *Client, kind string, data []byte, dryRun bool) (Applied, error) {
 	switch kind {
 	case "app":
-		a, err := appOfFile(ctx, c, data)
-		if err != nil {
-			return "", err
-		}
-		var cur domain.App
-		exists := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur) == nil
-		if dryRun {
-			if exists {
-				return fmt.Sprintf("app %q would be replaced (/apps/%s)", a.Name, cur.ID), nil
-			}
-			return fmt.Sprintf("app %q would be created", a.Name), nil
-		}
-		var out domain.App
-		if exists {
-			if err := c.Do(ctx, "PUT", c.ws("/apps/"+cur.ID), a, &out); err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("app %q replaced, at /apps/%s", out.Name, out.ID), nil
-		}
-		if err := c.Do(ctx, "POST", c.ws("/apps"), a, &out); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("app %q created, at /apps/%s", out.Name, out.ID), nil
+		return applyApp(ctx, c, data, dryRun)
 	case "table":
 		return applyTable(ctx, c, data, dryRun)
 	case "infra":
-		var res struct {
-			Results []outcome `json:"results"`
-		}
-		err := c.Do(ctx, "POST", c.ws("/infra/apply"), map[string]any{"yaml": string(data), "dryRun": dryRun}, &res)
-		var ae *APIError
-		if errors.As(err, &ae) && len(ae.Body) > 0 {
-			_ = json.Unmarshal(ae.Body, &res)
-		}
+		results, err := applyInfra(ctx, c, map[string]any{"yaml": string(data), "dryRun": dryRun})
 		var lines []string
-		for _, o := range res.Results {
+		for _, o := range results {
 			lines = append(lines, o.line())
 		}
-		return strings.Join(lines, "; "), err
+		return Applied{Message: strings.Join(lines, "; ")}, err
 	}
-	return "", fmt.Errorf("unknown kind %q", kind)
+	return Applied{}, fmt.Errorf("unknown kind %q", kind)
+}
+
+// applyInfra applies resources in one go. When one is refused, the answer
+// says which (see refusedOne) and what was made before it.
+func applyInfra(ctx context.Context, c *Client, body map[string]any) ([]outcome, error) {
+	var res struct {
+		Results []outcome `json:"results"`
+	}
+	err := c.Do(ctx, "POST", c.ws("/infra/apply"), body, &res)
+	var ae *APIError
+	if errors.As(err, &ae) && len(ae.Body) > 0 {
+		_ = json.Unmarshal(ae.Body, &res)
+		if ae.Resource != "" {
+			err = &refusedOne{Resource: ae.Resource, Err: err}
+		}
+	}
+	return res.Results, err
+}
+
+// refusedOne is the refusal of one of the resources applied together.
+type refusedOne struct {
+	Resource string // kind/name
+	Err      error
+}
+
+func (e *refusedOne) Error() string { return e.Resource + ": " + e.reason() }
+func (e *refusedOne) Unwrap() error { return e.Err }
+
+// reason is the error without the resource, which some answers repeat.
+func (e *refusedOne) reason() string { return strings.TrimPrefix(e.Err.Error(), e.Resource+": ") }
+
+// applyApp creates the app of a file or replaces it; an app that is as the
+// file says is left alone.
+func applyApp(ctx context.Context, c *Client, data []byte, dryRun bool) (Applied, error) {
+	a, cur, o, err := compareApp(ctx, c, data)
+	if err != nil {
+		return Applied{}, err
+	}
+	out := Applied{Name: a.Slug, Action: o.Action, Changes: o.Changes}
+	var saved domain.App
+	switch {
+	case o.Action == desk.ActUnchanged:
+		out.Message = fmt.Sprintf("app %q unchanged, at /apps/%s", cur.Name, cur.ID)
+	case dryRun && o.Action == desk.ActCreated:
+		out.Message = fmt.Sprintf("app %q would be created", a.Name)
+	case dryRun:
+		out.Message = fmt.Sprintf("app %q would be replaced (/apps/%s)", a.Name, cur.ID)
+	case o.Action == desk.ActCreated:
+		err = c.Do(ctx, "POST", c.ws("/apps"), a, &saved)
+		out.Message = fmt.Sprintf("app %q created, at /apps/%s", saved.Name, saved.ID)
+	default:
+		err = c.Do(ctx, "PUT", c.ws("/apps/"+cur.ID), a, &saved)
+		out.Message = fmt.Sprintf("app %q replaced, at /apps/%s", saved.Name, saved.ID)
+	}
+	if err != nil {
+		return Applied{}, err
+	}
+	return out, nil
 }
 
 // appOfFile reads an app file. project: NAME puts the app there; without it
@@ -1274,6 +1304,7 @@ type applyResult struct {
 	Created   bool                  `json:"created"`
 	Changed   bool                  `json:"changed"`
 	DryRun    bool                  `json:"dryRun"`
+	Publishes bool                  `json:"publishes"`
 	Published *struct{ Number int } `json:"published"`
 	Released  []outcome             `json:"released"`
 	Changes   []resource.Change     `json:"changes"`
@@ -1333,7 +1364,7 @@ app|table|infrastructure`,
 					if res.Kind == "" || res.Kind == "workflow" && len(res.Notes) == 0 && !errors.Is(err, errUnprocessable) {
 						return fmt.Errorf("%s: %w", f, err)
 					}
-					if len(res.Notes) == 0 {
+					if len(res.Notes) == 0 || res.Kind != "workflow" { // a workflow's errors are among its notes
 						fmt.Fprintf(os.Stderr, "%s: error: %v\n", f, err)
 					}
 					bad++

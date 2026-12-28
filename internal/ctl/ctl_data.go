@@ -15,6 +15,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/manifest"
 )
 
@@ -85,63 +87,109 @@ func (c *Client) placeIDs(ctx context.Context, projectName, folderRef string) (s
 	return p.ID, f.ID, nil
 }
 
-// applyTable applies a table file: creates the table, adds the columns it
-// lacks and, when the file names a project, moves it there.
-func applyTable(ctx context.Context, c *Client, data []byte, dryRun bool) (string, error) {
+// tableChange is what a table file asks for, against the table there is.
+type tableChange struct {
+	manifest.Table
+	exists              bool
+	add                 []manifest.TableColumn // the columns it lacks
+	move                bool                   // the file names another place
+	projectID, folderID string
+	notes               []string
+}
+
+// compareTable reads a table file and compares it with the workspace's.
+func compareTable(ctx context.Context, c *Client, data []byte) (tableChange, error) {
 	t, err := manifest.ParseTable(data)
 	if err != nil {
-		return "", err
+		return tableChange{}, err
 	}
-	pid, fid, err := c.placeIDs(ctx, t.Project, t.Folder)
-	if err != nil {
-		return "", err
+	ch := tableChange{Table: t}
+	if ch.projectID, ch.folderID, err = c.placeIDs(ctx, t.Project, t.Folder); err != nil {
+		return ch, err
 	}
 	var cur tableInfo
 	if err := c.Do(ctx, "GET", c.ws(tablePath(t.Table)), nil, &cur); err != nil {
-		if dryRun {
-			return fmt.Sprintf("table %q would be created", t.Table), nil
-		}
-		body := map[string]any{"name": t.Table, "columns": t.Columns, "projectId": pid, "folderId": fid}
-		if err := c.Do(ctx, "POST", c.ws("/tables"), body, nil); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("table %q created", t.Table), nil
+		ch.add = t.Columns
+		return ch, unlessMissing(err)
 	}
-	have := map[string]bool{}
+	ch.exists = true
+	have := map[string]string{}
 	for _, col := range cur.Columns {
-		have[col.Name] = true
+		have[col.Name] = col.Type
 	}
-	var add []manifest.TableColumn
 	for _, col := range t.Columns {
-		if !have[col.Name] {
-			add = append(add, col)
+		switch old, ok := have[col.Name]; {
+		case !ok:
+			ch.add = append(ch.add, col)
+		case col.Type != "" && old != col.Type:
+			ch.notes = append(ch.notes, fmt.Sprintf("warning: column %s stays %s; apply does not change a column's type", col.Name, old))
 		}
+	}
+	ch.move = t.Project != "" && (ch.projectID != cur.ProjectID || ch.folderID != cur.FolderID)
+	return ch, nil
+}
+
+// outcome says what applying the file does, field by field.
+func (ch tableChange) outcome() outcome {
+	o := outcome{Name: ch.Table.Table, Action: desk.ActCreated}
+	if !ch.exists {
+		return o
+	}
+	for _, col := range ch.add {
+		o.Changes = append(o.Changes, resource.Change{Field: "columns." + col.Name, After: col.Type})
+	}
+	if ch.move {
+		place := ch.Project
+		if ch.Folder != "" {
+			place += "/" + ch.Folder
+		}
+		o.Changes = append(o.Changes, resource.Change{Field: "project", After: place})
+	}
+	o.Action = desk.ActUnchanged
+	if len(o.Changes) > 0 {
+		o.Action = desk.ActUpdated
+	}
+	return o
+}
+
+// applyTable applies a table file: creates the table, adds the columns it
+// lacks and, when the file names a project, moves it there.
+func applyTable(ctx context.Context, c *Client, data []byte, dryRun bool) (Applied, error) {
+	ch, err := compareTable(ctx, c, data)
+	if err != nil {
+		return Applied{}, err
+	}
+	o := ch.outcome()
+	out := Applied{Name: o.Name, Action: o.Action, Changes: o.Changes, Notes: ch.notes}
+	if !ch.exists {
+		if dryRun {
+			out.Message = fmt.Sprintf("table %q would be created", o.Name)
+			return out, nil
+		}
+		body := map[string]any{"name": o.Name, "columns": ch.Columns, "projectId": ch.projectID, "folderId": ch.folderID}
+		out.Message = fmt.Sprintf("table %q created", o.Name)
+		return out, c.Do(ctx, "POST", c.ws("/tables"), body, nil)
 	}
 	body := map[string]any{}
-	if len(add) > 0 {
-		body["add"] = add
-	}
-	move := t.Project != "" && (pid != cur.ProjectID || fid != cur.FolderID)
-	if move {
-		body["projectId"], body["folderId"] = pid, fid
-	}
 	var did []string
-	if len(add) > 0 {
-		did = append(did, fmt.Sprintf("%d column(s) added", len(add)))
+	if len(ch.add) > 0 {
+		body["add"] = ch.add
+		did = append(did, fmt.Sprintf("%d column(s) added", len(ch.add)))
 	}
-	if move {
-		did = append(did, "moved to project "+t.Project)
+	if ch.move {
+		body["projectId"], body["folderId"] = ch.projectID, ch.folderID
+		did = append(did, "moved to project "+ch.Project)
 	}
-	if len(did) == 0 {
-		return fmt.Sprintf("table %q unchanged", t.Table), nil
+	switch {
+	case len(did) == 0:
+		out.Message = fmt.Sprintf("table %q unchanged", o.Name)
+	case dryRun:
+		out.Message = fmt.Sprintf("table %q would change: %s", o.Name, strings.Join(did, ", "))
+	default:
+		out.Message = fmt.Sprintf("table %q: %s", o.Name, strings.Join(did, ", "))
+		err = c.Do(ctx, "PATCH", c.ws(tablePath(o.Name)), body, nil)
 	}
-	if dryRun {
-		return fmt.Sprintf("table %q would change: %s", t.Table, strings.Join(did, ", ")), nil
-	}
-	if err := c.Do(ctx, "PATCH", c.ws(tablePath(t.Table)), body, nil); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("table %q: %s", t.Table, strings.Join(did, ", ")), nil
+	return out, err
 }
 
 // exportTable prints a table as a table file (its columns and place, no rows).

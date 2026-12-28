@@ -7,14 +7,23 @@ import (
 	"net/url"
 	"strings"
 
+	"capivaraflow/internal/infra/desk"
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/manifest"
 )
 
-// Applied is what applying one YAML document did.
+// Applied is what applying one YAML document did, or would do in a dry run.
 type Applied struct {
-	Kind    string
+	Kind string
+	// Name, Action (created, updated, unchanged) and Changes tell of the
+	// workflow, app or table of the document; a document of infrastructure
+	// may hold several resources and only has a message.
+	Name    string
+	Action  string
+	Changes []resource.Change
+	Version int      // the version a workflow was published as
 	Message string   // "workflow \"X\" updated, published as version 3"
-	Notes   []string // "warning: …" / "error: …" lines about a workflow file
+	Notes   []string // "warning: …" / "error: …" lines about a workflow or table file
 }
 
 // Apply applies one YAML document of any kind (workflow, app, table,
@@ -41,7 +50,8 @@ func ApplyWith(ctx context.Context, c *Client, data []byte, o ApplyOptions) (App
 	}
 	out := Applied{Kind: kind}
 	if kind != "workflow" {
-		out.Message, err = applyResource(ctx, c, kind, data, dryRun)
+		out, err = applyResource(ctx, c, kind, data, dryRun)
+		out.Kind = kind
 		return out, err
 	}
 	q := url.Values{}
@@ -75,24 +85,30 @@ func ApplyWith(ctx context.Context, c *Client, data []byte, o ApplyOptions) (App
 		}
 		return out, err
 	}
-	name := ""
 	if res.Workflow != nil {
-		name = res.Workflow.Name
+		out.Name = res.Workflow.Name
 	}
-	verb := "unchanged"
+	out.Action, out.Changes = desk.ActUnchanged, res.Changes
 	switch {
-	case res.Created && res.DryRun:
-		verb = "would be created"
 	case res.Created:
-		verb = "created"
-	case res.Changed && res.DryRun:
-		verb = "would be updated"
+		out.Action = desk.ActCreated
 	case res.Changed:
-		verb = "updated"
+		out.Action = desk.ActUpdated
 	}
-	out.Message = fmt.Sprintf("workflow %q %s", name, verb)
-	if res.Published != nil {
+	verb := out.Action
+	if res.DryRun && verb != desk.ActUnchanged {
+		verb = "would be " + verb
+	}
+	out.Message = fmt.Sprintf("workflow %q %s", out.Name, verb)
+	switch {
+	case res.Published != nil:
+		out.Version = res.Published.Number
 		out.Message += fmt.Sprintf(", published as version %d", res.Published.Number)
+	case res.DryRun && res.Publishes && !res.Changed:
+		out.Message += ", and would be published"
+	}
+	if res.Publishes && out.Action == desk.ActUnchanged {
+		out.Action = desk.ActUpdated // the file is as the draft, but not as what runs
 	}
 	for _, o := range res.Released {
 		out.Message += "\n" + o.Message

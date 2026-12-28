@@ -16,9 +16,10 @@ import (
 // creates or updates it; removing the step deletes nothing (the resource
 // stays, with no owner). While the step is there the resource is the
 // workflow's: changed only through it, operated anywhere. When a run
-// reaches the step, it passes on the resource's state. The action step
-// does what is not a change of fields during a run: restart a container
-// after a build, run a job, roll back.
+// reaches the step, it passes on the resource's state. The apply step
+// (infra_apply.go) changes resources during a run, as files say. The action
+// step does what is not a change of fields: restart a container after a
+// build, run a job, roll back.
 
 // infraIcons are the steps' icons, by kind.
 var infraIcons = map[string]string{"container": "box", "service": "share-2", "domain": "globe", "job": "play",
@@ -31,7 +32,7 @@ func infraSteps() []nodes.Node {
 			out = append(out, declareStep(k))
 		}
 	}
-	return append(out, infraAction())
+	return append(out, infraApply(), infraAction())
 }
 
 func declareStep(k resource.Kind) nodes.Node {
@@ -152,6 +153,9 @@ func stepActions() (kinds []nodes.Option, reads map[string]nodes.Risk) {
 // its new copies are ready, or refused.
 var settling = []string{"restart", "start", "rollback"}
 
+// lifecycle are those done once however many items ask for them.
+var lifecycle = append([]string{"stop"}, settling...)
+
 func infraAction() nodes.Node {
 	kinds, risks := stepActions()
 	return define(nodes.Descriptor{
@@ -167,11 +171,11 @@ func infraAction() nodes.Node {
 			{Name: "wait", Label: "Wait until it works", Type: nodes.TBoolean, Default: true, ShowIf: map[string][]string{"kind": {"container"}, "action": settling},
 				Description: "The step ends when every new copy is ready, and fails with the reason when the new version is refused."},
 		},
-		AgentHints: `Does one action of a resource, once per input item: {"kind":"container","name":"api","action":"restart"}; a job: {"kind":"job","name":"backup","action":"run"}; ` +
+		AgentHints: `Does one action of a resource, once per input item (the same restart, start, stop or rollback asked for by several items is done once): {"kind":"container","name":"api","action":"restart"}; a job: {"kind":"job","name":"backup","action":"run"}; ` +
 			`rolling back: {"kind":"container","name":"api","action":"rollback","args":{"revision":3}}. Output: the action's answer. ` +
 			`After restart, start or rollback of a container it waits until every new copy is ready and adds {state,reason,message,summary}; when the new version is refused (it keeps ending, or is not ready in time) ` +
 			`the step fails with the reason and the last lines it wrote, and the version before stays. "wait": false goes on at once instead. ` +
-			`Usual CI: trigger.git -> git.fetch -> image.build (local/api) -> infra.action restart of the container that runs local/api:latest. ` +
+			`Usual CI: trigger.git -> git.fetch -> image.build (local/api) -> infra.action restart of the container that runs local/api:latest; with infra.apply after git.fetch, the push also brings what the container is. ` +
 			`To change fields (image, copies), edit the declaring step and publish, or use the infra tools: actions never change fields.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		in, err := c.Infra()
@@ -179,6 +183,7 @@ func infraAction() nodes.Node {
 			return nil, err
 		}
 		kind, _ := c.Raw("kind").(string)
+		seen := asked{}
 		out, err := perItem(c, 1, func(i int, _ domain.Item) ([]domain.Item, error) {
 			name, err := c.String("name", i)
 			if err != nil {
@@ -202,6 +207,9 @@ func infraAction() nodes.Node {
 					return nil, errors.New("arguments are an object, like {\"revision\": 2}")
 				}
 				args = m
+			}
+			if kind == "container" && slices.Contains(lifecycle, action) && !seen.first(i, name, action, args) {
+				return nil, nil
 			}
 			if c.Check() {
 				return []domain.Item{{"kind": kind, "name": name, "action": action, "changed": true}}, nil

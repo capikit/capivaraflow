@@ -28,6 +28,13 @@ func (s *Server) declareInfra(r *http.Request, wf domain.Workflow, dry bool) ([]
 		}
 		return nil, nil
 	}
+	for _, d := range decl { // the files of a run make no secret that their step does not name
+		if d.Object.Kind == "secret" && runFrom(r) != nil {
+			if why := secretRefusal(r, d.Object.Name); why != "" {
+				return nil, domain.Invalid("secrets", why)
+			}
+		}
+	}
 	out, err := s.Infra.Declare(infraCtx(r), wsID(r), wfRef(wf), decl, s.infraOpts(r, dry))
 	for _, o := range out {
 		s.auditOutcome(r, o, "workflow")

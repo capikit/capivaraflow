@@ -856,6 +856,8 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			verb = "would be updated"
 		case res.Changed:
 			verb = "updated"
+		case res.Publishes && res.DryRun:
+			verb = "unchanged, and would be published"
 		}
 		fmt.Fprintf(&b, "workflow %q %s", res.Workflow.Name, verb)
 		if len(res.Changes) > 0 {
