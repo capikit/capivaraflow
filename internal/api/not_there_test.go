@@ -80,4 +80,14 @@ steps:
 		t.Errorf("its steps afterwards:\n%s", out)
 	}
 	has(t, ctlOK(t, "workflow", "execution", "logs", id[1], "--step", "Tell them"), "== Tell them (not done: a check changes nothing)")
+
+	// A step that fails is told once, by the plan.
+	ctlIn(t, strings.Replace(strings.Replace(file, "Tell the team", "Tell nobody", 1), "https://api.example.com/messages", "not-an-address", 1), "apply", "-f", "-")
+	out, err := ctlCLI(t, "", "workflow", "run", "Tell nobody", "--check")
+	if err == nil {
+		t.Fatalf("a step without an address passed:\n%s", out)
+	}
+	if n := strings.Count(out, "not-an-address"); n != 1 || !regexp.MustCompile(`(?m)^Tell them\n  ! `).MatchString(out) {
+		t.Errorf("the error is written %d times:\n%s", n, out)
+	}
 }

@@ -259,3 +259,13 @@ func TestDNSNamePortTaken(t *testing.T) {
 		t.Errorf("port %q, said:\n%s", a.privPort, said.String())
 	}
 }
+
+// A copy of a server keeps its domains and asks for no certificate of theirs.
+func TestAPausedCopyAsksForNoCertificates(t *testing.T) {
+	for _, paused := range []bool{false, true} {
+		a, _ := addressApp(t, config.Config{DataDir: t.TempDir(), HTTPSAddr: ":443", ACMEEnabled: true, Paused: paused}, nil)
+		if certs := a.setupRouteTLS(nil); (certs == nil) != paused {
+			t.Errorf("paused %v: %v", paused, certs)
+		}
+	}
+}

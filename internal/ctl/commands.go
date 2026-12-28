@@ -789,7 +789,7 @@ type planStep struct {
 // --check" would: what would change, step by step, then the totals.
 func printPlan(ex execution) {
 	fmt.Fprintf(os.Stderr, "Check run %s: %s. Nothing was changed.\n", ex.ID, ex.Status)
-	if ex.Error != "" {
+	if ex.Error != "" && !slices.ContainsFunc(ex.Plan, func(st planStep) bool { return st.Error != "" }) {
 		fmt.Fprintf(os.Stderr, "Error: %s\n", ex.Error)
 	}
 	changes, skipped := 0, 0
@@ -999,6 +999,9 @@ func (c *Client) follow(ctx context.Context, id string, timeout time.Duration, s
 				if finished(r.Status) || r.Status == "skipped" {
 					if ended[r.NodeName]++; ended[r.NodeName] > printed[r.NodeName] {
 						printed[r.NodeName]++
+						if ex.Check {
+							r.Error = "" // the plan, under the steps, says it
+						}
 						printStep(r)
 					}
 				} else if at := fmt.Sprintf("%s\x00%d", r.NodeName, ended[r.NodeName]); r.Status == "waiting" && printed[at] == 0 {

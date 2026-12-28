@@ -122,3 +122,19 @@ func TestConnectionTypesThatCanBeTried(t *testing.T) {
 		t.Errorf("types that can be tried: %s", got)
 	}
 }
+
+func TestThePortOfTheMailServer(t *testing.T) {
+	for _, c := range []struct {
+		cred map[string]any
+		want string
+	}{
+		{map[string]any{}, "587"},
+		{map[string]any{"security": "starttls"}, "587"},
+		{map[string]any{"security": "tls", "port": ""}, "465"},
+		{map[string]any{"security": "tls", "port": float64(2465)}, "2465"},
+	} {
+		if got := smtpPort(c.cred); got != c.want {
+			t.Errorf("%v: %s, want %s", c.cred, got, c.want)
+		}
+	}
+}

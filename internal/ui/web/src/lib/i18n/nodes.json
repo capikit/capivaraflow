@@ -4018,5 +4018,13 @@
   "The field that holds the file, as Make a file gives it. For more than one, separate the fields with commas.": [
     "O campo que traz o arquivo, como o passo Criar um arquivo entrega. Para mais de um, separe os campos com vírgulas.",
     "El campo que trae el archivo, como lo entrega el paso Crear un archivo. Para más de uno, separa los campos con comas."
+  ],
+  "Left empty: 587, or 465 with TLS.": [
+    "Em branco: 587, ou 465 com TLS.",
+    "Vacío: 587, o 465 con TLS."
+  ],
+  "Left empty: 993, or 143 without TLS from the start.": [
+    "Em branco: 993, ou 143 sem TLS desde o início.",
+    "Vacío: 993, o 143 sin TLS desde el principio."
   ]
 }

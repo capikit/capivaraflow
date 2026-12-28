@@ -88,14 +88,14 @@ func Credentials() []nodes.CredentialType {
 			{Name: "server", Label: "Registry", Type: nodes.TString, Placeholder: "ghcr.io", Description: "Empty means Docker Hub. Containers, jobs and image builds of this workspace pull images from this registry with this login by themselves."},
 			s("username", "Username"), secret("password", "Password or token")}, Secret: []string{"password"}},
 		{Name: "smtp", DisplayName: "SMTP", Icon: "mail", Fields: []nodes.ParamSpec{
-			s("host", "Host"), {Name: "port", Label: "Port", Type: nodes.TNumber, Default: 587}, s("username", "Username"),
-			secret("password", "Password"), s("from", "From address"),
+			s("host", "Host"), {Name: "port", Label: "Port", Type: nodes.TNumber, Placeholder: "587", Description: "Left empty: 587, or 465 with TLS."},
+			s("username", "Username"), secret("password", "Password"), s("from", "From address"),
 			{Name: "security", Label: "Security", Type: nodes.TOptions, Default: "starttls", Options: []nodes.Option{
 				{Value: "starttls", Label: "STARTTLS"}, {Value: "tls", Label: "TLS"}, {Value: "none", Label: "None"}}},
 		}, Secret: []string{"password"}},
 		{Name: "imap", DisplayName: "Mailbox (IMAP)", Icon: "mail", Fields: []nodes.ParamSpec{
 			{Name: "host", Label: "Host", Type: nodes.TString, Required: true, Placeholder: "imap.example.com"},
-			{Name: "port", Label: "Port", Type: nodes.TNumber, Default: 993}, s("username", "Username"),
+			{Name: "port", Label: "Port", Type: nodes.TNumber, Placeholder: "993", Description: "Left empty: 993, or 143 without TLS from the start."}, s("username", "Username"),
 			{Name: "password", Label: "Password", Type: nodes.TString, Secret: true, Required: true,
 				Description: "Where the mailbox has two-step sign-in, an app password created for capivaraflow."},
 			{Name: "security", Label: "Security", Type: nodes.TOptions, Default: "tls", Options: []nodes.Option{

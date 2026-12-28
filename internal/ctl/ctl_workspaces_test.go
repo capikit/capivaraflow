@@ -274,6 +274,33 @@ func TestLoginOfTheEnvironment(t *testing.T) {
 	}
 }
 
+// A login goes to its own server only: with just the address in the
+// environment, the login is the one saved for that address, or none.
+func TestLoginStaysWithItsServer(t *testing.T) {
+	scratch(t)
+	main, other := newOffice(t), newOffice(t)
+	Save(Settings{Server: other.URL, Token: "lf_other", Workspace: wsMarketing, Context: "other"})
+	Save(Settings{Server: main.URL, Token: "lf_ok", Workspace: wsMain, Context: "prod"})
+
+	t.Setenv("CAPIVARAFLOW_SERVER", other.URL+"/")
+	if s, err := Load(); err != nil || s.Token != "lf_other" || s.Workspace != wsMarketing || s.Context != "other" {
+		t.Errorf("a server with a login saved: %+v %v", s, err)
+	}
+	t.Setenv("CAPIVARAFLOW_SERVER", main.URL)
+	if s, err := Load(); err != nil || s.Token != "lf_ok" || s.Context != "prod" {
+		t.Errorf("the server in use: %+v %v", s, err)
+	}
+	t.Setenv("CAPIVARAFLOW_SERVER", "https://new.example.com")
+	s, err := Load()
+	if err == nil || s.Token != "" || !strings.Contains(err.Error(), "capi login https://new.example.com") {
+		t.Errorf("a server without a login: %+v %v", s, err)
+	}
+	t.Setenv("CAPIVARAFLOW_TOKEN", "lf_new")
+	if s, err := Load(); err != nil || s.Token != "lf_new" || s.Workspace != "" || s.Context != "new.example.com" {
+		t.Errorf("a server and its key: %+v %v", s, err)
+	}
+}
+
 // A list with nothing in it says where it looked and where there is some,
 // away from the data.
 func TestEmptyListSaysWhere(t *testing.T) {

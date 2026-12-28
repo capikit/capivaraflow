@@ -630,7 +630,7 @@ func (a *App) maintenance(ctx context.Context) {
 func containerEngine(cfg *config.Config, log *slog.Logger) (container.Engine, error) {
 	mode := strings.ToLower(strings.TrimSpace(cfg.ContainerEngine))
 	if cfg.Paused {
-		log.Warn("this server is paused: schedules, containers, waiting runs and automatic backups and updates do not start by themselves")
+		log.Warn("this server is paused: schedules, containers, waiting runs, automatic backups and updates and new certificates do not start by themselves")
 		return nil, nil
 	}
 	switch mode {

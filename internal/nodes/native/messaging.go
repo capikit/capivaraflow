@@ -172,14 +172,22 @@ func message(from string, to []string, subject, text, html string, files []attac
 	return b.String()
 }
 
+// smtpPort is the port of an SMTP connection: the one it names, or the usual
+// one for its security.
+func smtpPort(cred map[string]any) string {
+	if n, _ := strconv.Atoi(credString(cred, "port")); n > 0 {
+		return strconv.Itoa(n)
+	}
+	if credString(cred, "security") == "tls" {
+		return "465"
+	}
+	return "587"
+}
+
 // openMail connects to the server of an SMTP connection and signs in.
 func openMail(ctx context.Context, cred map[string]any) (*smtp.Client, error) {
 	host := credString(cred, "host")
-	port, _ := strconv.Atoi(credString(cred, "port"))
-	if port == 0 {
-		port = 587
-	}
-	conn, err := netguard.DialTimeout(20*time.Second)(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	conn, err := netguard.DialTimeout(20*time.Second)(ctx, "tcp", net.JoinHostPort(host, smtpPort(cred)))
 	if err != nil {
 		return nil, err
 	}

@@ -111,7 +111,9 @@ func (a *App) setupRouteTLS(certs *certReloader) *routing.Certs {
 	if certs != nil {
 		opts.Manual = certs.get
 	}
-	if a.Cfg.ACMEEnabled {
+	// A paused server is a copy: its domains lead to the real one, whose
+	// certificates it must not ask for again.
+	if a.Cfg.ACMEEnabled && !a.Cfg.Paused {
 		opts.ACME = routing.NewCerts(routing.ACMEConfig{
 			Email:     a.Cfg.ACMEEmail,
 			Directory: a.Cfg.ACMEDirectory,

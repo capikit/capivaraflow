@@ -30,7 +30,7 @@ workers: 8
 # secure_cookies: false
 # apply database migrations on start
 auto_migrate: true
-# start nothing by itself: no schedules, no runs that waited their turn, no containers, no automatic backups or updates, and the name of Domain and HTTPS is not pointed here. To look at a copy of a server (a restored backup) that must not do its work a second time; what a person or a call starts still runs
+# start nothing by itself: no schedules, no runs that waited their turn, no containers, no automatic backups or updates, no new certificates, and the name of Domain and HTTPS is not pointed here. To look at a copy of a server (a restored backup) that must not do its work a second time; what a person or a call starts still runs
 paused: false
 # Docker daemon address, used when container_engine is docker (or auto without the built-in engine)
 docker_host: unix:///var/run/docker.sock
