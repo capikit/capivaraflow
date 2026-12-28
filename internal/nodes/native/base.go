@@ -104,7 +104,8 @@ func Credentials() []nodes.CredentialType {
 		}, Secret: []string{"password"}},
 		{Name: "redis", DisplayName: "Redis", Icon: "database", Fields: []nodes.ParamSpec{
 			{Name: "host", Label: "Host", Type: nodes.TString, Required: true, Placeholder: "redis.example.com"},
-			{Name: "port", Label: "Port", Type: nodes.TNumber, Default: 6379}, s("username", "Username"),
+			{Name: "port", Label: "Port", Type: nodes.TNumber, Default: 6379},
+			{Name: "username", Label: "Username", Type: nodes.TString, Description: "Many servers have none: leave it empty."},
 			{Name: "password", Label: "Password", Type: nodes.TString, Secret: true},
 			{Name: "database", Label: "Database number", Type: nodes.TNumber, Default: 0},
 			{Name: "tls", Label: "Use TLS", Type: nodes.TBoolean, Default: false},

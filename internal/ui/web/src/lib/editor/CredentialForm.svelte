@@ -66,6 +66,12 @@
 			: session.credentialTypes
 	);
 
+	/** What also finds a type: what it asks for, and the steps that use it. */
+	const wordsFor = (c: (typeof choices)[number]) => [
+		...c.fields.map((f) => f.label),
+		...session.nodeTypes.filter((n) => n.credentials?.includes(c.name)).map((n) => n.displayName)
+	];
+
 	// Connections that sign in to an account: after saving, the person is
 	// sent to the service to give access and comes back to Connections. An
 	// editor may save one, and somebody who manages connections signs in.
@@ -124,7 +130,7 @@
 					<SearchSelect
 						id="ct"
 						bind:value={selType}
-						options={choices.map((c) => ({ value: c.name, label: c.displayName })).sort((a, b) => a.label.localeCompare(b.label))}
+						options={choices.map((c) => ({ value: c.name, label: c.displayName, keywords: wordsFor(c) })).sort((a, b) => a.label.localeCompare(b.label))}
 						onValueChange={() => { data = {}; error = ''; }}
 					/>
 				{:else}

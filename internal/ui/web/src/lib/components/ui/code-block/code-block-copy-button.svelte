@@ -4,6 +4,7 @@
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import { Button, type ButtonProps } from "#lib/components/ui/button/index.js";
 	import { cn } from "#lib/utils.js";
+	import { t } from '#lib/i18n/index.svelte.js';
 
 	let {
 		ref = $bindable(null),
@@ -41,7 +42,7 @@
 	data-copied={copied || undefined}
 	{variant}
 	{size}
-	aria-label={copied ? "Copied" : "Copy"}
+	aria-label={copied ? t('Copied') : t('Copy')}
 	class={cn(className)}
 	onclick={(e) => {
 		onclick?.(e);
@@ -55,4 +56,4 @@
 		<CopyIcon  />
 	{/if}
 </Button>
-<span aria-live="polite" class="sr-only">{copied ? "Copied" : ""}</span>
+<span aria-live="polite" class="sr-only">{copied ? t('Copied') : ''}</span>

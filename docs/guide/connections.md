@@ -15,7 +15,7 @@ When a workflow needs one, the assistant asks for it: a form opens in the conver
 You can also create it yourself:
 
 1. Open **Connections** and choose **New connection**.
-2. In **Type**, choose the kind of service. The table below helps.
+2. In **Type**, choose the kind of service. Type part of its name, or what it is for, such as `mail`. The table below helps.
 3. In **Name**, write something you will recognise in a list, such as `Shop mailbox`.
 4. Fill in the other fields. A red mark shows the ones that cannot be empty.
 5. Choose **Save**. The connection appears in the list.
@@ -26,8 +26,8 @@ You can also create it yourself:
 |---|---|---|
 | Send e-mail | `SMTP` | The sending server of your mail service, your user name and password |
 | Read a mailbox | **Mailbox (IMAP)** | The receiving server, your user name and password |
-| Use a database | `PostgreSQL database`, `MySQL / MariaDB database`, `MongoDB` or `Redis` | Its address, user name and password |
-| Call a service on the web with a key | `Bearer token`, `Header auth`, `Query auth` or `Basic auth` | The key, and what the service says about how to send it |
+| Use a database | **PostgreSQL database**, **MySQL / MariaDB database**, `MongoDB` or `Redis` | Its address, user name and password. `Redis` often has no user name |
+| Call a service on the web with a key | **Bearer token**, **Header auth**, **Query auth** or **Basic auth** | The key, and what the service says about how to send it |
 | Run commands on another computer | `SSH` | Its address, user name, and a password or key |
 
 A service with steps of its own, such as a calendar or an online spreadsheet, has its own type. It appears in the list after its integration is installed: see [Add integrations](integrations.md).

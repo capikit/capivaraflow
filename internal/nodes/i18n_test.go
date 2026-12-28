@@ -27,6 +27,7 @@ func init() {
 		"HS256", "HS384", "HS512", "Hex", "HTML", "JavaScript", "JSON", "Markdown", "MarkdownV2",
 		"Node.js", "Go", "PHP", "Python", "Ruby", "SHA-256", "SHA-384", "SHA-512", "Shell", "SQL",
 		"TCP", "UDP", "URL", "UUID", "XML", "npm start",
+		"MongoDB", "Redis", "SMTP", "SSH", "STARTTLS", "TLS",
 	} {
 		untranslatable[s] = true
 	}
@@ -88,8 +89,9 @@ func builtinDescriptors() []nodes.Descriptor {
 	return reg.List()
 }
 
-// TestNodeTextsTranslated fails when a built-in node text has no pt-BR and es entry
-// in nodes.json, so a new or reworded node must bring its translations.
+// TestNodeTextsTranslated fails when a text of a built-in node or connection type
+// has no pt-BR and es entry in nodes.json, so a new or reworded one must bring its
+// translations.
 func TestNodeTextsTranslated(t *testing.T) {
 	raw, err := os.ReadFile(nodesI18nFile)
 	if err != nil {
@@ -99,8 +101,18 @@ func TestNodeTextsTranslated(t *testing.T) {
 	if err := json.Unmarshal(raw, &tr); err != nil {
 		t.Fatalf("%s: %v", nodesI18nFile, err)
 	}
+	// A connection type is read like a step: its name, its fields. The modules
+	// that sign in to an account add two more (package modules).
+	texts := nodeTexts(builtinDescriptors())
+	types := []nodes.Descriptor{{Type: "sign-in", Params: []nodes.ParamSpec{{Label: "Client ID"}, {Label: "Client secret"}}}}
+	for _, c := range native.Credentials() {
+		types = append(types, nodes.Descriptor{Type: c.Name, DisplayName: c.DisplayName, Params: c.Fields})
+	}
+	for s, where := range nodeTexts(types) {
+		texts[s] = where
+	}
 	var missing []string
-	for s, where := range nodeTexts(builtinDescriptors()) {
+	for s, where := range texts {
 		v, ok := tr[s]
 		if !ok || len(v) != 2 || v[0] == "" || v[1] == "" {
 			missing = append(missing, where+": "+s)
