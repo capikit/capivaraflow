@@ -743,6 +743,16 @@ test('the infrastructure screens speak Portuguese to who reads it', async ({ pag
 	}
 	await noSidewaysScroll(page);
 	await shot(page, 'jobs-portuguese');
+	const ready = (kind: string, name: string, summary: string) =>
+		page.route(`**/api/**/infra/${kind}`, (r) => r.fulfill({ json: [{ kind, name, status: { state: 'ready', summary } }] }));
+	await ready('network', 'default', '10.89.1.0/24, 2 using it');
+	await ready('firewall', 'office-only', 'guards shop.localhost');
+	await ready('service', 'shop', 'shop:80 (2 ready)');
+	for (const [kind, said] of [['network', '10.89.1.0/24, 2 usando'], ['firewall', 'Protege shop.localhost'], ['service', 'shop:80 (2 no ar)']]) {
+		await page.goto(`/infra/${kind}`);
+		await expect(page.getByText(said, { exact: true }).filter({ visible: true })).toBeVisible();
+	}
+	await page.goto('/infra/job');
 	await page.getByRole('button', { name: 'Novo job' }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByRole('button', { name: 'Fechar' }).click();

@@ -426,6 +426,23 @@ test('a run from a step goes on with what the steps before it gave', async ({ pa
 	await expect.poll(last).toBe('Greet: Hello, Ana Lima');
 });
 
+// The words a form starts with are the visitor's, unless its author wrote
+// others.
+test('a form that says nothing of its own is read in the language of the visitor', async ({ page, browser }) => {
+	const path = `pedidos-${Date.now()}`;
+	const id = await flow(page, 'Pedidos', [form(path)]);
+	const ws = await workspace(page);
+	const r = await page.request.post(`/api/v1/workspaces/${ws}/workflows/${id}/publish`, { headers: H, data: {} });
+	expect(r.ok(), await r.text()).toBeTruthy();
+	const visitor = await browser.newContext({ locale: 'pt-BR', storageState: { cookies: [], origins: [] } });
+	const seen = await visitor.newPage();
+	await seen.goto(`/form/${path}`);
+	await seen.getByLabel('Who are you?').fill('Ana Lima');
+	await seen.getByRole('button', { name: 'Enviar', exact: true }).click();
+	await expect(seen.getByText('Obrigado! Sua resposta foi enviada.')).toBeVisible();
+	await visitor.close();
+});
+
 // Pages for people without an account explained in English, whatever the
 // language of the visitor.
 test('a visitor reads why a page is not there', async ({ browser }) => {

@@ -64,6 +64,10 @@
 			.catch((e) => (missing = e instanceof ApiError ? e.message : t('error.generic')));
 	});
 
+	// The words a form starts with are read in the language of who opens it;
+	// the ones its author wrote, as they are.
+	const words = (written: string, standard: string, key: string) => (!written || written === standard ? t(key) : written);
+
 	const problemText = (p: string) => t('form.problem.' + p.replaceAll(' ', '_'));
 
 	async function submit(e: SubmitEvent) {
@@ -78,7 +82,7 @@
 				location.href = r.redirectUrl;
 				return;
 			}
-			sent = r.message || t('form.sent');
+			sent = words(r.message, 'Thank you! Your answer was sent.', 'form.sent');
 		} catch (err) {
 			if (err instanceof ApiError && err.body?.fields) problems = err.body.fields;
 			else failure = err instanceof ApiError ? err.message : t('error.generic');
@@ -197,7 +201,7 @@
 						</Field.Group>
 						{#if failure}<p class="text-sm text-destructive" role="alert">{failure}</p>{/if}
 						<Button type="submit" class="w-full sm:w-auto sm:justify-self-start" disabled={sending}>
-							{#if sending}<Spinner />{/if}{form.submitLabel || t('form.send')}
+							{#if sending}<Spinner />{/if}{words(form.submitLabel, 'Send', 'form.send')}
 						</Button>
 					</form>
 				</Card.Content>

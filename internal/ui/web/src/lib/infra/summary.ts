@@ -9,7 +9,16 @@ const known: [RegExp, string][] = [
 	[/^(?<n>\d+) keys$/, 'infra.said.keys'],
 	[/^empty$/, 'infra.said.empty'],
 	[/^not built yet$/, 'infra.said.notBuilt'],
-	[/^(?<n>\d+) using it$/, 'infra.said.using']
+	[/^(?<n>\d+) using it$/, 'infra.said.using'],
+	[/^(?<net>[\da-f.:]+\/\d+), (?<n>\d+) using it$/, 'infra.said.usingNet'],
+	[/^1 address or range$/, 'infra.said.address'],
+	[/^(?<n>\d+) addresses or ranges$/, 'infra.said.addresses'],
+	[/^guards everything that comes in$/, 'infra.said.guardsAll'],
+	[/^guards (?<what>.+)$/, 'infra.said.guards'],
+	[/^(?<ready>\d+)\/(?<desired>\d+) ready, (?<n>\d+) paused$/, 'infra.said.somePaused'],
+	[/^(?<at>.+) \((?<n>\d+) ready\)$/, 'infra.said.answers'],
+	[/^(?<at>.+) → (?<n>\d+) ready$/, 'infra.said.leads'],
+	[/^(?<used>[\d.]+ [KMGT]?B) of (?<all>[\d.]+ [KMGT]?B)$/, 'infra.said.ofSize']
 ];
 
 export interface Said {

@@ -11,8 +11,19 @@ describe('summaries of the server', () => {
 		expect(readSummary('12 keys')?.vars).toEqual({ n: '12' });
 		expect(readSummary('empty')?.key).toBe('infra.said.empty');
 	});
+	test('what a network, a firewall, a service and a volume say', () => {
+		expect(readSummary('10.89.1.0/24, 2 using it')).toEqual({ key: 'infra.said.usingNet', vars: { net: '10.89.1.0/24', n: '2' }, paused: false });
+		expect(readSummary('1 address or range')?.key).toBe('infra.said.address');
+		expect(readSummary('14 addresses or ranges')?.vars).toEqual({ n: '14' });
+		expect(readSummary('guards everything that comes in')?.key).toBe('infra.said.guardsAll');
+		expect(readSummary('guards shop.localhost, port 5432')?.vars).toEqual({ what: 'shop.localhost, port 5432' });
+		expect(readSummary('1/2 ready, 1 paused')?.vars).toEqual({ ready: '1', desired: '2', n: '1' });
+		expect(readSummary('shop:80, shop:81 (2 ready)')?.vars).toEqual({ at: 'shop:80, shop:81', n: '2' });
+		expect(readSummary('web:80 → 3 ready')?.vars).toEqual({ at: 'web:80', n: '3' });
+		expect(readSummary('12.3 MB of 2048 MB')?.vars).toEqual({ used: '12.3 MB', all: '2048 MB' });
+	});
 	test('the rest stays as it came', () => {
-		expect(readSummary('12.3 MB of 2048 MB')).toBeNull();
+		expect(readSummary('→ shop.localhost')).toBeNull();
 		expect(readSummary('')).toBeNull();
 	});
 });
