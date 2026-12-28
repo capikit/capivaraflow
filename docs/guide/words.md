@@ -86,8 +86,10 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Project | The workflows, tables, apps and programs of one subject, [put together](workspaces.md) inside a workspace. |
 | Provider | The company, or the program on your own machine, that runs an AI model. |
 | Publish | To make the version you are working on the one that [runs by itself](runs.md). |
+| Push | In git, to send your latest changes to the place where the code is kept. |
 | Record | One line of the DNS, which says where one name leads. |
 | Registry | A place on the internet that keeps images ready to download. |
+| Repository | The files of a program kept with git, with all their versions. |
 | Restore | To put a [backup](backups.md#put-a-backup-back) in the place of what is on the server. |
 | Role | What a person [may do in a workspace](invite-people.md#what-each-role-may-do): Viewer, Editor, Admin or Owner. |
 | Room | A [conversation](rooms.md) where people and several agents take part. |

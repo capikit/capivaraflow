@@ -33,9 +33,9 @@ Every table also has three columns that capivaraflow fills in: `id`, a number fo
 2. Fill in the fields. The ones you leave empty stay empty.
 3. Choose **Add row** at the end of the form. The row shows in the table.
 
-To change a row, click it twice, or choose **Edit row** in the menu at its end. On a phone, tap the row. The same menu has **Duplicate** and **Delete row**.
+To change a row, click it twice, or choose **Edit row** in the menu at its end. The same menu has **Duplicate** and **Delete row**. To delete several rows at once, tick the box at the start of each one, then choose **Delete rows**.
 
-To delete several rows at once, tick the box at the start of each one, then choose **Delete rows**.
+On a phone, tap a row to change it. To copy, delete or sort rows, use a computer.
 
 ## Put rows in order and find one
 
@@ -103,7 +103,7 @@ Steps and screens are not adjusted when you rename or delete a column. Look for 
 > [!WARNING]
 > Deleting rows, a column or a table cannot be undone here. Export the table first, so that you have a copy.
 
-Tables belong to one workspace. Its members can see and export them, and people with the Viewer role cannot change anything. See [Invite people](invite-people.md).
+Tables belong to one workspace, and all its members can see and export them. People with the Viewer role cannot change them here, only on a screen that allows it. See [Invite people](invite-people.md).
 
 ## For technical people
 

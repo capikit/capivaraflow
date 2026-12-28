@@ -21,9 +21,10 @@ A form is a page with your questions. Each answer somebody sends starts the work
 4. Write a **Title** and, if it helps, a **Description**. Both show at the top of the page.
 5. In **Fields**, choose **Add item** for each question. Write the question in **Label** and pick its **Type**.
 6. Turn on **Required** for the questions nobody may skip.
-7. Close the step, add the steps that use the answers, and choose **Publish**.
+7. Close the step and add the ones that use the answers, such as **Add rows** to save them in a table.
+8. Choose **Publish**. The form opens at your server's address followed by `/form/` and the path you wrote, such as `https://example.com/form/quotes`.
 
-The form now opens at your server's address followed by `/form/` and the path you wrote, such as `https://example.com/form/quotes`. Copy that address and send it to people.
+Copy that address and send it to people. To try the form before you publish it, see [Test, publish and follow](runs.md).
 
 | Type | What people see |
 |---|---|
@@ -63,15 +64,17 @@ This step makes a page with a private link, but it does not tell anybody. A step
 1. Add **Send e-mail** at the point where the work should stop. Choose the connection, the person and the subject.
 2. In the text of the e-mail, write what is being asked and put `{{ $execution.approvalUrl }}` on a line of its own. It becomes the link of that run.
 3. Right after it, add **Ask for approval**. Write the question in **Message**, with the details the person needs to decide.
-4. Connect what comes next. The step has three ways out: approved, rejected and timed out.
+4. Connect what comes next. The step has three ways out: **approved**, **rejected** and **timed out**.
 5. Choose **Test run**. The e-mail arrives with a link, and the run waits for the answer.
 
 > [!NOTE]
-> After **Send e-mail**, the next steps no longer receive the answers of the form directly. They can still read them by the name of the step, as in `{{ $("Quote form").item.json.name }}`.
+> After **Send e-mail**, the next steps no longer receive the answers of the form directly. They can still read them by the name of the step: see [Use data from other steps](data.md).
 
 ### What the person sees
 
 The link opens a page with the title, your message and two buttons, **Approve** and **Reject**. It works on a phone and needs no account. The person may also write a comment, which the next steps can use.
+
+The link begins with the domain of your server. On a server without a domain, it opens only on the computer where capivaraflow runs. [Install it](install.md) shows how to have one.
 
 ![The page where somebody approves or rejects a request, with a box for a comment](../../internal/ui/web/static/guide/en/approval.webp)
 
@@ -81,7 +84,7 @@ In **Advanced** you can change the text of the two buttons, make the comment req
 
 ### When nobody answers
 
-In **Advanced**, **Give up after** says how long to wait. When the time ends, the run follows the third way out, so you can remind the person or answer the customer yourself. With 0, the step waits up to 30 days.
+In **Advanced**, **Give up after** says how long to wait. When the time ends, the run follows **timed out**, so you can remind the person or answer the customer yourself. With 0, the step waits up to 30 days.
 
 If nothing is connected to that way out, the run ends there and nothing else happens.
 

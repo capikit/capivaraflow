@@ -6,7 +6,7 @@ Find here what you see on the screen, what it means and what to do. The messages
 
 Open the page with the problem, choose the round button at the bottom right and write what you see, such as "why did this run fail?". The [assistant](assistant.md) knows which page is open, reads the error and can correct the workflow. The rest of this page is for finding out by yourself.
 
-## I cannot sign in
+## I cannot sign in, or the page does not load
 
 | What you see | What to do |
 |---|---|
@@ -14,6 +14,8 @@ Open the page with the problem, choose the round button at the bottom right and 
 | `too many sign-in attempts; wait a minute and try again` | Wait a minute. Your account is not blocked |
 | `this account was disabled; ask an administrator of this server` | Somebody switched the account off. An administrator can switch it on again |
 | **This invite is no longer valid** | It was used, or its time ended. Ask for another link |
+| **The server did not answer. Check your connection and try again.** | If other sites open, the server is off or restarting. Wait a minute, and then tell its administrator |
+| **This page could not load** | capivaraflow was probably updated a moment ago. Load the page again |
 | You are in, but your things are not there | You may be in another workspace, or looking at one project only. Check both names at the top right |
 
 ## The assistant does not answer, or stopped
@@ -23,13 +25,11 @@ First see whether it is waiting for you. A question mark on the round button mea
 | What you see | What to do |
 |---|---|
 | **Connect an AI to talk to the assistant** | The workspace has no AI model yet. Its owner adds one: see [AI models](models.md) |
-| **The provider refused the API key. Check the key in Settings > Workspace > AI providers.** | The key is wrong or was cancelled. Make another at the company of the model and put it there |
+| **The provider refused the API key. Check the key in Settings > Workspace > AI providers.** | The key is wrong or was canceled. Make another at the company of the model and put it there |
 | **The provider's rate limit was reached and waiting did not help. Try again in a few minutes.** | Free plans accept few messages a minute or a day. Wait, or choose another model below the message box |
-| **The provider says the account has no credit or quota left.** | Add credit at the company of the model, or use another one |
-| **The provider refused the message. The model may not support what the assistant needs (tools); try another model.** | Not every model can build things. Choose another |
-| **Could not reach the provider. Check the server's internet connection and the provider's address.** | If the model runs on a machine of yours, see whether that machine is on |
+| It stopped before the end | [Write "go on"](assistant.md#when-it-does-not-finish). One message can take many actions, but not without end |
 
-Your published workflows go on without the assistant, except the ones with a step that uses AI.
+The other messages are in [AI models](models.md#when-it-does-not-answer). Your published workflows go on without the assistant, except the ones with a step that uses AI.
 
 ## My workflow did not run
 
@@ -55,7 +55,7 @@ Open **History**, choose the run and open the step that shows **Failed**. The me
 | `connection refused` or `i/o timeout` | Nothing answers at that address | Check the address and the number after the colon. See whether the other program is on |
 | `context deadline exceeded` | The service took more than a minute to answer | In the step, open **Advanced** and raise **Timeout (seconds)** |
 | `no such host` | No computer has that name | Look for a typing mistake in the address |
-| `private addresses are refused` | The step tried to reach a machine of the internal network | An administrator can allow it: see [Settings of the server](configure.md) |
+| `private addresses are refused` | The step tried to reach a machine of the internal network | An administrator can [allow it](configure.md#what-may-connect-to-your-network) |
 | `invalid URL ""` | The address was empty in this run | See which value should fill it, in **Input** |
 | `HTTP 401` | The service did not accept the key or password | Make a new key there and [change it in the connection](connections.md#change-a-password) |
 | `HTTP 403` | The service knows the account, but does not allow this | See what the account or its plan may do |
@@ -89,9 +89,8 @@ If the run is red, the message in **Output** tells why:
 | **No rows yet** | The table is empty, or the period and the filters at the top hide the rows. Choose **All time** |
 | **Choose a table in the block settings** | That part of the page has no table. Open the app with **Edit**, choose the part and its table |
 | **Saved. This list only shows rows that meet its conditions, so the row is not listed here.** | Nothing was lost. The list shows only some rows |
-| **Sign in to open this app** | Only members of the workspace open it: see [Share an app](share-an-app.md) |
-| **This app opens with a personal link** | Open it by the link you received, or ask for a new one |
-| **App not found** | The address is wrong, or the app was deleted |
+
+When the app asks to sign in, or says **App not found**, the person has no permission to open it. [Share an app](share-an-app.md#when-somebody-cannot-open-it) says what to do in each case.
 
 ## My address does not open
 

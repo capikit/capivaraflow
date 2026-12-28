@@ -44,13 +44,13 @@ No. When it needs an account, it opens a form, and what you write there is kept 
 
 ### Does the assistant do things without asking me?
 
-It builds and tests on its own, and asks before deleting. Its tests are real: when the workflow sends an e-mail, the test sends it. To be asked before each change and each test like that, choose **Ask first** below the message box. The assistant never publishes a workflow. You do.
+At first, yes: it builds and tests on its own, and a test that sends an e-mail really sends it. To be asked before, choose **Ask first** below the message box. The page about the assistant says [what each choice allows](assistant.md#choose-how-much-it-does-on-its-own). In none of them does it publish a workflow. You do.
 
 ## Every day
 
 ### Can I undo?
 
-In a workflow or an app, **Undo** takes back your last changes and the assistant's. The versions of a workflow that you published are kept, and somebody technical can [bring one back](workflows.md#for-technical-people). What you delete does not come back, except from a [backup](backups.md) of the whole server.
+In a workflow, **Undo** takes back your last changes and the assistant's. In an app, it takes back only yours. The versions of a workflow that you published are kept, and somebody technical can [bring one back](workflows.md#for-technical-people). What you delete does not come back, except from a [backup](backups.md) of the whole server.
 
 ### Can two people work at the same time?
 

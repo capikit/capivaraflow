@@ -86,7 +86,7 @@ for (const mode of ['light', 'dark'] as const) {
 			await page.goto(`/apps/${id}`);
 			await expect(page.getByRole('heading', { level: 1, name: 'How the shop works' })).toBeVisible();
 			await noSidewaysScroll(page);
-			const shot = (name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/reading-${isMobile ? 'phone' : 'desktop'}-${mode}-${name}.png` }) : null);
+			const shot = (name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/reading-${isMobile ? 'phone' : 'desktop'}-${mode}-${name}.png`, animations: 'disabled' }) : null);
 			await shot('home');
 
 			// The index: the groups in the order the block gives, each page with its summary.
@@ -197,7 +197,9 @@ test('a site to read changes its colours and helps who arrives at an old address
 		const offered = await toggle.getAttribute('aria-label');
 		await toggle.click();
 		await expect(toggle).not.toHaveAccessibleName(offered!);
-		await expect(page.locator('html')).toHaveClass(offered === 'Dark mode' ? /dark/ : /light/);
+		const html = page.locator('html');
+		if (offered === 'Dark mode') await expect(html).toHaveClass(/dark/);
+		else await expect(html).not.toHaveClass(/dark/);
 	} finally {
 		await remove();
 	}
@@ -215,7 +217,58 @@ test('the editor makes an app a site to read', async ({ page, isMobile }) => {
 		await page.goto(`/apps/${id}/edit`);
 		// The index of pages is drawn as visitors see it.
 		await expect(page.locator('.app-root').getByRole('link', { name: 'Prices' })).toBeVisible();
-		await page.goto(`/apps/${id}/edit?page=prices`);
+		await page.getByRole('button', { name: 'Theme' }).click();
+		const settings = page.getByRole('dialog', { name: 'App settings' });
+		await settings.getByRole('radio', { name: 'Site to read' }).click();
+		// A preset of colours changes the colours only.
+		await settings.getByRole('button', { name: 'Slate' }).click();
+		await expect(settings.getByRole('radio', { name: 'Site to read' })).toBeChecked();
+		await page.keyboard.press('Escape');
+		await page.getByRole('tab', { name: 'Prices' }).click();
+		await page.getByLabel('Group in the menu').fill('What we sell');
+		await page.getByLabel('What the page is about').fill('How much each cup costs.');
+		await page.getByLabel('What the page is about').blur();
+		const saved = async () => (await (await page.request.get(`/api/v1/workspaces/${ws}/apps/${id}`, { headers: H })).json()) as { theme: { layout?: string; accent?: string }; pages: { group?: string; summary?: string }[] };
+		await expect.poll(async () => (await saved()).pages[1].summary).toBe('How much each cup costs.');
+		expect((await saved()).theme).toMatchObject({ layout: 'docs', accent: '#334155' });
+
+		await page.goto(`/apps/${id}`);
+		const index = page.getByRole('region', { name: 'What we sell' });
+		await expect(index.getByRole('link', { name: 'Prices' })).toContainText('How much each cup costs.');
+		await expect(page.getByRole('navigation', { name: 'Pages' }).getByText('What we sell')).toBeVisible();
+	} finally {
+		await page.request.delete(`/api/v1/workspaces/${ws}/apps/${slug}`, { headers: H });
+	}
+});
+
+test('the pages of a long site are chosen from a list in the editor, and moved in the menu', async ({ page, isMobile }) => {
+	const ws = await workspace(page);
+	const titles = ['Home', 'Opening', 'Beans', 'Closing', 'Cups', 'Holidays', 'Machine', 'Till'];
+	const r = await page.request.post(`/api/v1/workspaces/${ws}/apps`, {
+		headers: H,
+		data: {
+			name: `Long manual ${Date.now()}`,
+			theme: { layout: 'docs' },
+			pages: titles.map((title, i) => ({ title, path: i ? title.toLowerCase() : '', group: i ? (i % 2 ? 'Every day' : 'Now and then') : '', blocks: [text(`About ${title}.`)] }))
+		}
+	});
+	const { id, slug } = await r.json();
+	try {
+		await page.goto(`/apps/${id}/edit`);
+		await page.getByRole('combobox', { name: 'Page' }).or(page.getByRole('button', { name: 'Page', exact: true }).first()).first().click();
+		await expect(page.getByRole('group', { name: 'Every day' }).getByRole('option')).toHaveText(['Opening', 'Closing', 'Holidays', 'Till']);
+		await page.getByRole('option', { name: 'Closing' }).click();
+		await expect(page.getByRole('main').getByText('About Closing.')).toBeVisible();
+		await noSidewaysScroll(page);
+		await page.getByRole('button', { name: 'Page options' }).click();
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/reading-${isMobile ? 'phone' : 'desktop'}-editor.png`, animations: 'disabled' });
+		await page.getByRole('menuitem', { name: 'Move up' }).click();
+		// Above the other page of its group, and no further.
+		await expect
+			.poll(async () => ((await (await page.request.get(`/api/v1/workspaces/${ws}/apps/${id}`, { headers: H })).json()) as { pages: { title: string }[] }).pages.map((p) => p.title))
+			.toEqual(['Home', 'Closing', 'Opening', 'Beans', 'Cups', 'Holidays', 'Machine', 'Till']);
+		await page.getByRole('button', { name: 'Page options' }).click();
+		await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
 	} finally {
 		await page.request.delete(`/api/v1/workspaces/${ws}/apps/${slug}`, { headers: H });
 	}

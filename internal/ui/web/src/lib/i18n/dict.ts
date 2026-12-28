@@ -1269,6 +1269,7 @@ export const dict: Record<string, [string, string, string]> = {
 	Public: ['Public', 'Público', 'Pública'],
 	Refresh: ['Refresh', 'Atualizar', 'Actualizar'],
 	'Rename page': ['Rename page', 'Renomear página', 'Renombrar página'],
+	'Page options': ['Page options', 'Opções da página', 'Opciones de la página'],
 	Required: ['Required', 'Obrigatório', 'Obligatorio'],
 	'Rows to show': ['Rows to show', 'Linhas a mostrar', 'Filas a mostrar'],
 	'Sales dashboard': ['Sales dashboard', 'Painel de vendas', 'Panel de ventas'],

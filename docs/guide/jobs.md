@@ -6,7 +6,7 @@ A program that should never stop, such as a site, is a [container](containers.md
 
 ## Copy a database every night
 
-This file copies the database `shop-db`, made in [Run a program](containers.md), at 3:00 every day. The copies go to a volume, a folder that stays when the job ends, and leave after 14 days.
+This file copies the database `shop-db`, made in [Run a program](containers.md), at 3:00 every day. The copies go to a volume, a folder that stays when the job ends, and are deleted after 14 days.
 
 ```yaml
 kind: volume
@@ -35,7 +35,7 @@ timeoutSec: 1800
 
 1. Save it as `copy.yaml` and run `capi apply -f copy.yaml`.
 2. Do not wait for the night: run `capi job run shop-db-copy`. The first run also downloads the image.
-3. Run `capi job logs shop-db-copy`. When the run has ended, it shows `status: success` and the list of copies.
+3. Run `capi job logs shop-db-copy`. When the run has ended, it shows the list of copies and `status: success`.
 
 On the screen, open **Infrastructure** → **Jobs** and choose New job. The image and the schedule are in **General**, the command and the variables in **Run**, the volume in **Storage**.
 
@@ -49,7 +49,7 @@ capi container exec shop-db -- pg_restore -U postgres -d shop_db --clean --if-ex
 > [!WARNING]
 > The second command replaces what is in the database with what was in the copy.
 
-These copies are on the same server as the database. Take them elsewhere from time to time, or keep the [backups of the server](backups.md) on another machine: they include the files of every volume.
+These copies are on the same server as the database. Take them elsewhere from time to time, or keep the [backups of the server](backups.md) on another machine: they include the files of volumes.
 
 ## When it runs
 
@@ -63,7 +63,14 @@ These copies are on the same server as the database. Take them elsewhere from ti
 | `0 6 1 * *` | The first day of each month at 6:00 |
 | `CRON_TZ=America/Sao_Paulo 0 3 * * *` | Every day at 3:00 in São Paulo |
 
-Without `CRON_TZ`, the hour is the one of the server's clock. `capi job show shop-db-copy` says when the next run is. A job without `schedule` runs only when somebody or a workflow starts it.
+Without `CRON_TZ`, the hour is the one of the server's clock. `capi job show shop-db-copy` says when the next run is. A time that passes while the server is off is not made up for.
+
+A job without `schedule` runs only when somebody or a workflow starts it:
+
+```bash
+capi job create resize-photos --image local/resize --volumes shop-files:/photos
+capi job run resize-photos
+```
 
 ## The fields of a job
 
@@ -77,13 +84,13 @@ Without `CRON_TZ`, the hour is the one of the server's clock. `capi job show sho
 
 Between tries it waits 10 seconds, then 20, then 40, up to 5 minutes. With `concurrency`, `skip` lets that time pass, `queue` starts when the other run ends, and `replace` stops the other run. A run started by hand or by a workflow does not wait.
 
-`image`, `command`, `env`, `volumes`, `files`, `memoryMb`, `cpus` and `helpers` are the same as in a [container](containers.md#the-fields-you-use-most). A volume has to exist before the job uses it, as in the file above.
+`image`, `command`, `env`, `volumes`, `files`, `memoryMb`, `cpus` and `helpers` are the same as in a [container](containers.md#the-fields-you-use-most). A volume has to exist before the job uses it, or be in the same file.
 
 ## Start it from a workflow
 
 The step **Run job** starts a job and waits for it to end. The next steps receive how it ended and the last lines it wrote. In **Extra environment variables** you pass what changes at each run, such as the number of an order.
 
-A failed run tells nobody by itself. To be warned, leave `schedule` out and let a workflow start the job at the right time: when the job fails the workflow fails too, and another one that begins with **When a workflow fails** can send you a message. See [When a workflow starts](triggers.md).
+A job that fails tells nobody by itself. To receive a message, leave `schedule` out and let a workflow start the job at the right time. The workflow fails when the job fails, and then you can [be told](runs.md#be-told-when-something-fails).
 
 ## Everyday tasks
 
@@ -111,4 +118,4 @@ The list marks the job with **The last run failed**. `capi job runs` gives the r
 | `stopped after the 30m0s time limit` | Raise `timeoutSec`, or find out why it takes so long |
 | `stopped: the volume is full` | Give the volume more room: `capi volume edit shop-copies --size-mb 10240` |
 
-When a run did not start at its time, see whether the job is paused, whether the run before was still going, and which time zone the server uses. If the server restarts in the middle of a run, that run counts as failed and the next one comes at its time.
+When a run did not start at its time, see whether the job is paused, whether the run before was still going, and which time zone the server uses. If the server restarts in the middle of a run, that run counts as failed.

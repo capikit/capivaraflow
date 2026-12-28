@@ -30,13 +30,13 @@ On the screen, open **Infrastructure** → **Domains** and choose New domain. Wr
 | Everything to a container | `to: shop` |
 | Everything to an app | `to: app/quotes` |
 | To another port of the container | `to: shop:9000` |
-| Each path to a program | `to: {/: shop, /api: api}` |
+| Each path to a container | `to: {/: shop, /api: api}` |
 | Every name under a domain | `name: "*.example.com"` |
 | Nowhere yet, to keep the name | Leave `to` out |
 
-When more than one path fits, the longest wins. A path that fits none answers "not found".
+When more than one path fits, the longest wins. An address that fits none answers "not found". An app needs a whole domain, because on a path it does not open.
 
-A path can also share its visits, to try a new version with a few people first, or arrive at the program without its first part:
+A path can also share its requests between two versions of a program, or reach the program without its first part:
 
 ```yaml part
 to:
@@ -44,23 +44,23 @@ to:
   /api: {to: api, stripPath: true}
 ```
 
-Here 10 of every 100 requests go to `shop-next`, and the container `api` receives `/api/orders` as `/orders`. Shares are between containers, from two to ten.
+Here 10 of every 100 requests go to `shop-next`. The choice is made at each request, so one person may meet both versions. The container `api` receives `/api/orders` as `/orders`.
 
 A domain cannot send visitors on to another domain. To answer at `www.example.com` too, create a second domain with the same `to`, and let the program choose the address it prefers.
 
 ## Certificates
 
-A certificate is made when you save the domain, and renewed before it ends. Visitors who arrive by HTTP are sent to HTTPS. There are three ways to have one:
+Each domain gets its certificate soon after you save it, and a new one before that one ends. Visitors who arrive by HTTP are sent to HTTPS. The certificate can come from three places:
 
 | Certificate | For | Where to turn it on |
 |---|---|---|
-| Automatic | A server the internet reaches | `acme` in the [settings of the server](configure.md) |
+| Automatic | A server that the internet reaches | `acme.enabled`, in the [settings of the server](configure.md#addresses-and-https) |
 | Through a DNS service | A server at home, at the office or behind a VPN | **Settings** → **Server** → **Domain and HTTPS** |
-| Your own | One you already have, or a name like `*.example.com` | `tls.cert_file` and `tls.key_file` in the settings |
+| Your own | A certificate you already have | `tls.cert_file` and `tls.key_file`, in the same settings |
 
-The DNS service gives the server one name, such as `harbor-coffee.duckdns.org`. Its certificate also covers the names right under it, such as `shop.harbor-coffee.duckdns.org`.
+The DNS service gives the server one name, such as `harbor-coffee.duckdns.org`. That certificate also covers the names right under it, such as `shop.harbor-coffee.duckdns.org`. A domain like `*.example.com` needs one of the last two, since automatic certificates are for one name each.
 
-The field `tls` of a domain is `auto` when you leave it out. `manual` uses your own certificate, and `off` keeps the domain on plain HTTP.
+In a domain, `tls: off` keeps it on plain HTTP and `tls: manual` uses only your own certificate.
 
 ## Everyday tasks
 
@@ -71,13 +71,13 @@ The field `tls` of a domain is `auto` when you leave it out. `manual` uses your 
 | Ask it for a page | `capi domain check shop.example.com --path /menu` | **Check the address** |
 | Delete it, with its record of visits | `capi domain delete shop.example.com` | **Actions** → **Delete** |
 
-To choose who may open the address, see [Firewall](firewall.md). An app has its own choice of who opens it, in [Share an app](share-an-app.md).
+To choose who may open the address, see [Firewall](firewall.md). An app also has its own choice, in [Share an app](share-an-app.md).
 
 ## See who came
 
-Every request is written down: when, from which address, what it asked for, the answer and how long it took. What comes after `?` in the address is left out. The records are kept for 14 days, unless the server's settings say otherwise.
+Every request is written down: when, from which address, what it asked for, the answer and how long it took. What comes after `?` is left out. The records are kept for 14 days, unless the server's settings say otherwise.
 
-On the domain's page, **Access** shows the last 24 hours in numbers and the list of requests, which you can filter. With commands:
+On the domain's page, **Access** shows the last 24 hours in numbers, and the list of requests. With commands:
 
 ```bash
 capi domain logs shop.example.com --since 1h --status 5xx
@@ -92,29 +92,27 @@ The first workspace that uses a domain has every name under it. When Marketing u
 
 ## When it does not open
 
-`capi domain check` asks the server itself, so it tests the program, not the record, the certificate or the firewall. `capi domain show` tells about those.
+`capi domain show` follows the way of a visitor, and marks where it breaks. `capi domain check` asks the program for a page from inside the server. It says nothing about the record, the certificate or the firewall.
 
 | What you see | What it means | What to do |
 |---|---|---|
-| `this server finds no DNS record for it` | The record is missing, or still on its way | Check it where you bought the domain. It can take some minutes |
+| `this server finds no DNS record for it` | The record is missing, or still on its way | Check it where you bought the domain. It takes from minutes to a day |
 | `the certificate is being made` | It was asked for a moment ago | Look again in a minute |
 | `automatic HTTPS is not set up on this server` | Automatic certificates are off | [Turn them on](install.md#give-it-an-address-with-https) |
-| `FAILED` in the HTTPS line | The proof that the name is yours failed | Check that the record leads here and that ports 80 and 443 are open. It tries again by itself |
-| `HTTP 404` in the check | No path of the domain fits | Look at `to` |
-| `HTTP 502`, or "is not answering" in the browser | The program is off, broken, or took over two minutes | `capi container show shop` |
+| `FAILED` in the HTTPS line | The certificate was refused, and the line says why | Check that the record leads here and that ports 80 and 443 are open. It tries again by itself |
+| `HTTP 404` in the check | No path of the domain fits | Correct `to` |
+| `HTTP 502`, or "is not answering" in the browser | The program is off or broken, or took more than two minutes | `capi container show shop` |
 | `HTTP 401` in the check of an app | Visitors have to sign in | Change [who opens it](share-an-app.md) |
-| `Forbidden` in the browser | The visitor's address is refused | [Firewall](firewall.md) |
+| `Forbidden` in the browser | The visitor's address is refused | See [Firewall](firewall.md) |
 
 ## Change the address of the panel
 
-The panel, where you use capivaraflow, answers at a domain too. It is in the workspace **System**, which only administrators of the server see. To change it, make another and delete the old one:
-
-```bash
-capi use System
-capi domain create panel.example.com --to panel
-```
+The panel, where you use capivaraflow, also has a domain. It is in the workspace **System**, which only administrators of the server see. A domain cannot change its name, so make another and delete the old one:
 
 1. Create the record for the new name, as for any domain.
-2. Open the new address and sign in.
-3. Delete the old domain with `capi domain delete capivaraflow.example.com`.
-4. Restart capivaraflow, so that the links it writes use the new address.
+2. Run `capi use System` and then `capi domain create panel.example.com --to panel`.
+3. Open the new address and sign in.
+4. Delete the old one with `capi domain delete capivaraflow.example.com`.
+5. On the server, run `sudo capi local restart`. The links that capivaraflow writes now use the new address.
+
+Other services that call your webhooks, and `capi` on each computer, need the new address too.

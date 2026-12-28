@@ -58,7 +58,7 @@ const md = new Marked({
 			return `<ol${from === 1 ? '' : ` start="${from}"`} style="--from: ${from - 1}">${items}</ol>`;
 		},
 		image({ href, text }: Tokens.Image) {
-			return `<img src="${esc(href)}" alt="${esc(text)}" loading="lazy">`;
+			return `<img src="${esc(href)}" alt="${esc(text)}">`;
 		},
 		// A wide table scrolls inside its own box instead of widening the chat.
 		table(this: { parser: { parseInline(tokens: Tokens.Generic[]): string } }, token: Tokens.Table) {
@@ -99,7 +99,8 @@ export function markdown(src: string, within?: typeof own, pictures = false): st
 			USE_PROFILES: { html: true },
 			FORBID_TAGS: pictures ? REFUSED : [...REFUSED, 'img'],
 			ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#|\/)/i,
-			ADD_ATTR: ['data-copy-code', 'target']
+			ADD_ATTR: ['data-copy-code', 'target'],
+			ADD_URI_SAFE_ATTR: ['start']
 		});
 	} finally {
 		own = undefined;

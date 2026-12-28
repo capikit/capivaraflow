@@ -25,9 +25,11 @@ chmod 600 ~/capivaraflow.key
 capi local run --master-key-file ~/capivaraflow.key
 ```
 
-The first line installs the command `capi` for you only. The second makes the master key, the code that encrypts the passwords you save. The last one starts capivaraflow and keeps the terminal busy.
+The first line installs the command `capi` for you only. The second makes the master key, the code that encrypts the passwords you save, and the third lets only you read it. The last one starts capivaraflow and keeps the terminal busy.
 
 When it says `capivaraflow is running`, open `http://127.0.0.1:7731` in your browser and [create your account](#create-your-account). Press Ctrl+C in the terminal to stop it. To go on another day, run the last line again: what you made is in `~/.capivaraflow/data`.
+
+On recent versions of Ubuntu, this trial may not run programs: **Infrastructure** says **Containers are unavailable on this server**. The installation on a server, below, sets up what they need.
 
 ## Install it on a server
 
@@ -108,7 +110,7 @@ A server that the internet does not reach can have HTTPS too, with a free name f
 4. In **DNS service**, keep **DuckDNS (free name)**. Fill in **Name** and paste the **Token** from your DuckDNS account.
 5. Press **Turn on HTTPS**. In a minute or two the screen shows the address, such as `https://harbor-coffee.duckdns.org`.
 
-The name works only for devices on your network. If it does not open there, the router may be dropping names that lead to private addresses. Allow the name in the router.
+The name works only on your network. If it does not open there, allow it in the router: some routers refuse names that lead to private addresses.
 
 ### Behind another web server
 
@@ -119,8 +121,6 @@ public_host: capivaraflow.example.com
 secure_cookies: true
 trusted_proxies: [127.0.0.1, "::1"]
 ```
-
-`trusted_proxies` says whose word to take about the address of each visitor. If the other program runs on another machine, write that machine's address there.
 
 ### Ports to open
 
@@ -180,5 +180,5 @@ sudo capi local uninstall --purge
 | `is not on your PATH` | Close the session and open it again, or type the full path the message gives |
 | `address already in use` | Another program uses port 7731. Choose another with `--port 8000` |
 | `listen on :443` … `permission denied` | Run `sudo capi local install --public-ports` |
-| The domain does not open | Check the record of the domain and the ports, then the log. The certificate is tried again by itself, first after 5 minutes |
+| The domain does not open | See [what to check](domains.md#when-it-does-not-open). The certificate is tried again by itself, first after 5 minutes |
 | You lost the password | `sudo capi local user password --email ana@example.com` asks for a new one |

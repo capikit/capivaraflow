@@ -8,6 +8,9 @@
 	import { toast } from 'svelte-sonner';
 	import {
 		ArrowLeft,
+		ArrowUp,
+		ArrowDown,
+		Ellipsis,
 		Plus,
 		Settings2,
 		ExternalLink,
@@ -45,6 +48,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import SaveControl from '#lib/components/SaveControl.svelte';
 	import { autosave, guardUnsaved } from '#lib/autosave.svelte.js';
 	import AppPageView from '#lib/apps/AppPageView.svelte';
@@ -57,6 +61,7 @@
 	import { Link2 } from '@lucide/svelte';
 	import { BLOCKS, BLOCK_GROUPS, blockKind } from '#lib/apps/blocks.js';
 	import { provideSite } from '#lib/apps/links.js';
+	import { groupsOf } from '#lib/apps/reading.js';
 	import { TEMPLATES, fromTemplate, type SectionTemplate } from '#lib/apps/templates.js';
 	import { History } from '#lib/apps/history.svelte.js';
 	import { clip, copyBlock } from '#lib/apps/clipboard.svelte.js';
@@ -323,6 +328,10 @@
 		selected = sectionId = '';
 		changed();
 	}
+	function openPage(id: string) {
+		pageId = id;
+		selected = sectionId = '';
+	}
 	async function renamePage(id: string) {
 		const p = app?.pages.find((x) => x.id === id);
 		if (!p) return;
@@ -342,6 +351,26 @@
 		changed();
 	}
 
+	/** The page beside this one in the menu, which shows each group apart. */
+	function neighbour(id: string, by: 1 | -1): number {
+		const pages = app?.pages ?? [];
+		const i = pages.findIndex((p) => p.id === id);
+		const group = pages[i]?.group ?? '';
+		for (let j = i + by; j >= 0 && j < pages.length; j += by) if ((pages[j].group ?? '') === group) return j;
+		return -1;
+	}
+	function movePage(id: string, by: 1 | -1) {
+		const j = neighbour(id, by);
+		if (!app || j < 0) return;
+		const pages = [...app.pages];
+		const [p] = pages.splice(pages.findIndex((x) => x.id === id), 1);
+		pages.splice(j, 0, p);
+		app.pages = pages;
+		changed();
+	}
+	/** More tabs than fit: the pages are chosen from a list instead. */
+	const listed = $derived((app?.pages.length ?? 0) > 6);
+
 	const frame = $derived(device === 'phone' ? 'max-w-[390px]' : device === 'tablet' ? 'max-w-[820px]' : 'max-w-none');
 </script>
 
@@ -352,6 +381,15 @@
 	<Tip text={label}>
 		{#snippet trigger(tip)}<Button variant="ghost" size="icon-sm" {onclick} {disabled} aria-label={label} {...tip}><Icon /></Button>{/snippet}
 	</Tip>
+{/snippet}
+
+{#snippet pageActions(Menu: typeof ContextMenu | typeof DropdownMenu, p: AppPage)}
+	<Menu.Group>
+		<Menu.Item onSelect={() => renamePage(p.id)}><Pencil />{t('Rename')}</Menu.Item>
+		<Menu.Item disabled={neighbour(p.id, -1) < 0} onSelect={() => movePage(p.id, -1)}><ArrowUp />{t('Move up')}</Menu.Item>
+		<Menu.Item disabled={neighbour(p.id, 1) < 0} onSelect={() => movePage(p.id, 1)}><ArrowDown />{t('Move down')}</Menu.Item>
+		<Menu.Item variant="destructive" disabled={(app?.pages.length ?? 0) < 2} onSelect={() => removePage(p.id)}><Trash2 />{t('Delete')}</Menu.Item>
+	</Menu.Group>
 {/snippet}
 
 {#snippet layers()}
@@ -504,31 +542,37 @@
 			{/if}
 			<main class="flex min-w-0 flex-1 flex-col bg-canvas">
 				<div class="flex shrink-0 items-center gap-2 overflow-x-auto overflow-y-hidden border-b bg-background px-3 py-1.5">
-					<Tabs.Root
-						value={current?.id}
-						onValueChange={(v) => {
-							pageId = v;
-							selected = sectionId = '';
-						}}
-					>
-						<Tabs.List>
-							{#each app.pages as p (p.id)}
-								<ContextMenu.Root>
-									<ContextMenu.Trigger>
-										{#snippet child({ props })}<Tabs.Trigger {...props} value={p.id}>{p.title}</Tabs.Trigger>{/snippet}
-									</ContextMenu.Trigger>
-									<ContextMenu.Content class="w-48">
-										<ContextMenu.Group>
-											<ContextMenu.Item onSelect={() => renamePage(p.id)}><Pencil />{t('Rename')}</ContextMenu.Item>
-											<ContextMenu.Item variant="destructive" disabled={app.pages.length < 2} onSelect={() => removePage(p.id)}>
-												<Trash2 />{t('Delete')}
-											</ContextMenu.Item>
-										</ContextMenu.Group>
-									</ContextMenu.Content>
-								</ContextMenu.Root>
-							{/each}
-						</Tabs.List>
-					</Tabs.Root>
+					{#if listed}
+						<OptionSelect
+							size="sm"
+							class="w-64 max-sm:w-44"
+							value={current?.id}
+							onValueChange={openPage}
+							options={groupsOf(app.pages).flatMap((g) => g.pages.map((p) => ({ value: p.id, label: p.title, group: g.title })))}
+							aria-label={t('Page')}
+						/>
+					{:else}
+						<Tabs.Root value={current?.id} onValueChange={openPage}>
+							<Tabs.List>
+								{#each app.pages as p (p.id)}
+									<ContextMenu.Root>
+										<ContextMenu.Trigger>
+											{#snippet child({ props })}<Tabs.Trigger {...props} value={p.id}>{p.title}</Tabs.Trigger>{/snippet}
+										</ContextMenu.Trigger>
+										<ContextMenu.Content class="w-48">{@render pageActions(ContextMenu, p)}</ContextMenu.Content>
+									</ContextMenu.Root>
+								{/each}
+							</Tabs.List>
+						</Tabs.Root>
+					{/if}
+					{#if editable && current}
+						<DropdownMenu.Root>
+							<DropdownMenu.Trigger class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} aria-label={t('Page options')}>
+								<Ellipsis />
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Content class="w-48">{@render pageActions(DropdownMenu, current)}</DropdownMenu.Content>
+						</DropdownMenu.Root>
+					{/if}
 					{#if editable}
 						<Button variant="ghost" size="sm" onclick={addPage}><FilePlus2 data-icon="inline-start" />{t('Page')}</Button>
 						{#if selected || sectionId}

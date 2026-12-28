@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
+	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
 	import { ChevronsUpDown, LogOut, Pencil, RefreshCw } from '@lucide/svelte';
@@ -88,12 +89,23 @@
 	);
 	provideSite(() => (app ? { pages: app.pages, address: (path) => appHref(app!.id, path) } : undefined));
 	// The page's content arrives after the address was opened, so a link to a
-	// heading is followed once the heading is there.
+	// heading is followed once the heading is there. Going back, the browser puts
+	// the page where it was.
+	let back = false;
+	beforeNavigate((n) => {
+		back = n.type === 'popstate';
+	});
 	$effect(() => {
 		if (!current) return;
 		const id = page.url.hash.slice(1);
-		if (id.startsWith('h-')) tick().then(() => document.getElementById(id)?.scrollIntoView());
+		if (id.startsWith('h-') && !back) reach(id);
 	});
+	async function reach(id: string) {
+		await tick();
+		// A window that is closing (the search, a phone's menu) still holds the page.
+		for (let i = 0; i < 30 && getComputedStyle(document.body).overflow === 'hidden'; i++) await new Promise(requestAnimationFrame);
+		document.getElementById(id)?.scrollIntoView();
+	}
 
 	// Data blocks are read again while the page is open: every minute, or as
 	// often as the page says (refresh, in seconds; -1 never).

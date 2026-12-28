@@ -1,12 +1,12 @@
 # Files and secrets
 
-Keep what a program writes when it is updated or replaced, and give it passwords that are never shown again. This page also covers settings that anyone may read, copying files in and out, and what the backup of the server takes.
+Keep the files of a program when it is updated, and give it passwords that are never shown again. This page also covers settings that anyone may read, copying files in and out, and what the backup of the server takes.
 
 ## A program with files, a password and settings
 
-A container is thrown away and made again at each update, with all it wrote. What has to stay goes to a volume, which is a folder the server keeps. A password goes to a secret, and a settings file to a config.
+At each update a container is replaced by a new one, and what it wrote inside is lost. What has to stay goes to a volume, which is a folder the server keeps. A password goes to a secret, and a settings file to a config.
 
-Make the secret with a command, so that the password never sits in a file you keep. Here it is read from `password.txt`, and `--generate` makes a second value nobody has to choose:
+Make the secret with a command, so that the password never sits in a file you keep with your code. Here it is read from `password.txt`, and `--generate` makes a second value that nobody has to choose:
 
 ```bash
 capi secret create shop-mail --data password="$(cat password.txt)" --generate session
@@ -55,7 +55,22 @@ In the `volumes` of a container or a job, each line says which volume appears wh
 
 All the copies of a container see the same files, and two containers may use the same volume. A database needs one that nothing else writes to.
 
-`sizeMb` is the most a volume may hold. For one made with its container, `diskMb` in the container says it. When a volume goes over, the programs that write to it stop, and start again when it fits. Without a size, the limit is the server's disk.
+`sizeMb` is the most a volume may hold. For one made with its container, write `diskMb` in the container. When a volume goes over, the programs that write to it stop, and start again when it fits. Without a size, the limit is the server's disk.
+
+### When the program does not run as root
+
+A new volume is empty and belongs to `root`, so a program that runs as another user cannot write in it. Give it the folder with a helper, a small container that runs before the program:
+
+```yaml part
+user: "1000"
+volumes: ["shop-files:/app/uploads"]
+helpers:
+  - name: owner
+    image: alpine:3.20
+    command: [chown, "1000", /files]
+    volumes: ["shop-files:/files"]
+    once: true
+```
 
 ### Copy files in and out
 
@@ -66,7 +81,11 @@ capi volume cp shop-files:photos ./photos-copy
 capi volume file list shop-files photos
 ```
 
-The first two put a file and a folder in the volume, the third brings the folder back to your computer, and the last shows what is in it. On the screen, choose **Files** in the volume's **Actions**. There you can **Upload**, **Download** and **Delete**. Each file may have up to 512 MB, unless the [settings of the server](configure.md) say otherwise.
+The first two put a file and a folder in the volume. The third brings the folder back to your computer, and the last lists what is in it. Each file may have up to 512 MB, unless the [settings of the server](configure.md#limits) say otherwise.
+
+On a server set to run programs on Docker, `capi volume cp` does not work and sizes are not enforced.
+
+On the screen, choose **Files** in the volume's **Actions**. There you can **Upload**, **Download** and **Delete**.
 
 ### Delete one
 
@@ -77,7 +96,7 @@ Deleting a container keeps its volumes, so you can make it again and find the fi
 
 ## Secrets: passwords that never show
 
-A secret holds names, called keys, each with a value. The values are encrypted when you save. After that nobody sees them, on the screen or with `capi`. Only the programs that use them receive them.
+A secret holds names, called keys, each with a value. The values are encrypted, and after you save them neither the screen nor `capi` shows them again. The programs that use them receive them, so an editor of the workspace who opens a terminal in the program can read them there.
 
 A key can also arrive as a file. With `{path: mail-password, secret: shop-mail, key: password}` in `files`, the program reads `/run/secrets/mail-password`.
 
@@ -90,10 +109,10 @@ A key can also arrive as a file. With `{path: mail-password, secret: shop-mail, 
 
 On the screen, choose **Edit** on the secret's page. A key you leave out keeps its value. When a value changes, the containers that read it are replaced, as in an update, and a job reads it in its next run.
 
-Only the owner and the admins of the workspace make and change secrets, or give one to a program that did not read it before. See [who may do what](invite-people.md).
+Only the owner and the admins of the workspace make and change secrets, or give one to a program that did not read it before. See [what each role may do](invite-people.md#what-each-role-may-do).
 
 > [!NOTE]
-> A database takes its password from the secret only when it is made. Later, change it in the database first and then in the secret, or the programs that use it can no longer enter.
+> A database takes its password from the secret only when it is made. To change it later, change it in the database first and then in the secret. Otherwise the programs that use the database can no longer enter.
 
 ## Configs: settings anyone may read
 
@@ -107,7 +126,7 @@ A small file that only one container needs can be written in the container itsel
 
 ## What the backup takes
 
-The [backup of the server](backups.md) has the files of every volume, the configs, and the secrets, still encrypted. It does not have what a program writes outside a volume. For a database, also [make a copy every night](jobs.md#copy-a-database-every-night).
+The [backup of the server](backups.md) has the files of volumes, the configs, and the secrets, still encrypted. It does not have what a program writes outside a volume. For a database, also [make a copy every night](jobs.md#copy-a-database-every-night).
 
 ## When it is refused
 

@@ -91,10 +91,8 @@ The rows of your [tables](tables.md) stay in files on the server in any case.
 | `exec.timeout` | `30m` | How long one run may take |
 | `exec.retention_days` | `30` | Days the history of runs is kept |
 | `exec.drain_timeout` | `10m` | How long a restart waits for what is running |
-| `roles.worker_memory_mb` | `1024` | Memory, in MB, of the steps that transform data and run JavaScript |
 | `containers.default_memory_mb` | `auto` | Memory of a program with no limit of its own. `auto` is all the machine has, less a reserve |
 | `containers.volume_upload_max_mb` | `512` | Largest file sent to a volume, in MB |
-| `containers.image_gc_high` | `85` | How full the disk gets, in percent, before unused images are deleted |
 
 In `workers`, `exec.timeout` and `exec.retention_days`, 0 means the default. It does not remove the limit.
 
@@ -125,7 +123,7 @@ When something is refused, the message of the step says `is blocked` and names t
 | `update.auto` | `notify` | `auto` installs them at the time in `update.auto_at` |
 | `modules.source` | the official list | Where the official [integrations](integrations.md) come from |
 
-What an administrator chooses in **Settings** → **Server** wins over the file for the time and number of backups and for automatic updates. The file only says how a new server starts.
+For backups and automatic updates, what an administrator chooses in **Settings** → **Server** wins over the file.
 
 ## Legal texts and the rest
 
