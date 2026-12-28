@@ -42,6 +42,7 @@
 	import ParticipantsDialog from './ParticipantsDialog.svelte';
 	import TaskDialog from './TaskDialog.svelte';
 	import Tip from '#lib/components/Tip.svelte';
+	import { dock } from '#lib/assistant/dock.svelte.js';
 
 	let {
 		rs,
@@ -67,6 +68,13 @@
 	let replyTo = $state<RoomMessage | null>(null);
 	let agreed = $state(false);
 	const chat = new StickToBottom();
+	// The assistant's round button stays over what is at the bottom of the room.
+	let bottom = $state(0);
+	$effect(() => {
+		if (embedded) return;
+		dock.above = `calc(var(--lift) + ${bottom}px)`;
+		return () => (dock.above = '');
+	});
 	// On a phone (or in a side panel) the strips start closed, so the
 	// messages keep the space.
 	const wide =
@@ -324,6 +332,7 @@
 
 		{#if rs.canPost}
 			<div
+				bind:clientHeight={bottom}
 				class="shrink-0 border-t px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5"
 			>
 				<!-- what the agents wait on (a change to approve, a question),
@@ -406,7 +415,10 @@
 				/>
 			</div>
 		{:else}
-			<p class={cn('shrink-0 border-t px-5 py-3 text-center text-[12.5px] text-muted-foreground')}>
+			<p
+				bind:clientHeight={bottom}
+				class="shrink-0 border-t px-5 py-3 text-center text-[12.5px] text-muted-foreground"
+			>
 				{t('room.readonly')}
 			</p>
 		{/if}

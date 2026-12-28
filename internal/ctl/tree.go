@@ -126,10 +126,10 @@ func topLevel() map[string]*cobra.Command {
 	ws.Use = "workspace"
 	ws.Aliases = []string{"workspaces", "ws"}
 	ws.Short = "Your workspaces, and the connections, AI providers, members, projects, folders and activity log of the one in use"
-	ws.AddCommand(membersCmd(), projectsCmd(), foldersCmd(), auditCmd())
+	ws.AddCommand(membersCmd(), projectsCmd(), foldersCmd(), auditCmd(false))
 
 	admin := &cobra.Command{Use: "admin", Short: "Administer the server through its API: accounts, invites, backups, HTTPS, manifests"}
-	admin.AddCommand(usersCmd(), invitesCmd(), backupsCmd(), httpsCmd(), manifestsCmd())
+	admin.AddCommand(usersCmd(), invitesCmd(), auditCmd(true), backupsCmd(), httpsCmd(), manifestsCmd())
 
 	all := []*cobra.Command{loginCmd(), logoutCmd(), useCmd(), statusCmd(), updateCmd(),
 		workflows, executions, assistant, roomsCmd(), tablesCmd(), lowCodeAppsCmd(), mediaCmd(),

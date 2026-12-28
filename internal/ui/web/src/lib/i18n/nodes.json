@@ -3910,5 +3910,101 @@
   "Declares a resource of this workflow: publishing the workflow creates or updates it. Removing this step deletes nothing: the resource stays as it is, with no owner, until somebody deletes it.": [
     "Declara um recurso deste fluxo: publicar o fluxo cria ou atualiza o recurso. Remover este passo não apaga nada: o recurso continua como está, sem dono, até alguém apagá-lo.",
     "Declara un recurso de este flujo: publicar el flujo lo crea o actualiza. Quitar este paso no borra nada: el recurso sigue como está, sin dueño, hasta que alguien lo borre."
+  ],
+  "Bearer token": [
+    "Token (Bearer)",
+    "Token (Bearer)"
+  ],
+  "Header auth": [
+    "Chave em um cabeçalho (Header auth)",
+    "Clave en un encabezado (Header auth)"
+  ],
+  "Header name": [
+    "Nome do cabeçalho",
+    "Nombre del encabezado"
+  ],
+  "Header value": [
+    "Valor do cabeçalho",
+    "Valor del encabezado"
+  ],
+  "Basic auth": [
+    "Usuário e senha (Basic auth)",
+    "Usuario y contraseña (Basic auth)"
+  ],
+  "Query auth": [
+    "Chave no endereço (Query auth)",
+    "Clave en la dirección (Query auth)"
+  ],
+  "Parameter name": [
+    "Nome do parâmetro",
+    "Nombre del parámetro"
+  ],
+  "Private key (PEM)": [
+    "Chave privada (PEM)",
+    "Clave privada (PEM)"
+  ],
+  "Key passphrase": [
+    "Senha da chave",
+    "Contraseña de la clave"
+  ],
+  "Host key fingerprint (SHA256:...)": [
+    "Impressão digital da chave do servidor (SHA256:...)",
+    "Huella de la clave del servidor (SHA256:...)"
+  ],
+  "Recommended. When empty the host key is not verified.": [
+    "Recomendado. Vazio, a chave do servidor não é conferida.",
+    "Recomendado. Si queda vacío, la clave del servidor no se comprueba."
+  ],
+  "PostgreSQL database": [
+    "Banco de dados PostgreSQL",
+    "Base de datos PostgreSQL"
+  ],
+  "MySQL / MariaDB database": [
+    "Banco de dados MySQL / MariaDB",
+    "Base de datos MySQL / MariaDB"
+  ],
+  "Without TLS": [
+    "Sem TLS",
+    "Sin TLS"
+  ],
+  "Only for servers on a private network.": [
+    "Só para servidores em uma rede privada.",
+    "Solo para servidores en una red privada."
+  ],
+  "unix:///path/to/docker.sock or tcp://host:2375. Access to a Docker daemon is equivalent to root on its host.": [
+    "unix:///caminho/do/docker.sock ou tcp://host:2375. Ter acesso a um daemon do Docker equivale a ser root na máquina dele.",
+    "unix:///ruta/al/docker.sock o tcp://host:2375. Tener acceso a un daemon de Docker equivale a ser root en su máquina."
+  ],
+  "Container registry": [
+    "Registro de contêineres",
+    "Registro de contenedores"
+  ],
+  "Registry": [
+    "Registro",
+    "Registro"
+  ],
+  "Password or token": [
+    "Senha ou token",
+    "Contraseña o token"
+  ],
+  "Empty means Docker Hub. Containers, jobs and image builds of this workspace pull images from this registry with this login by themselves.": [
+    "Vazio significa Docker Hub. Os contêineres, jobs e builds de imagem deste workspace baixam imagens deste registro com este login sozinhos.",
+    "Vacío significa Docker Hub. Los contenedores, jobs y builds de imagen de este espacio de trabajo descargan imágenes de este registro con este acceso por sí solos."
+  ],
+  "From address": [
+    "Endereço do remetente",
+    "Dirección del remitente"
+  ],
+  "Client ID": [
+    "ID do cliente (client ID)",
+    "ID de cliente (client ID)"
+  ],
+  "Client secret": [
+    "Chave secreta do cliente (client secret)",
+    "Secreto del cliente (client secret)"
+  ],
+  "Many servers have none: leave it empty.": [
+    "Muitos servidores não têm: deixe vazio.",
+    "Muchos servidores no tienen: déjalo vacío."
   ]
 }

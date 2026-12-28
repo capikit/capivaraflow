@@ -311,11 +311,12 @@ leave out the leading `capi`.
 | `table move NAME` | `--project`, `--folder`, `--root`, `--no-project`; the name, columns and rows stay, so steps and apps keep finding it | `PATCH /tables/{t}` (`projectId`, `folderId`) |
 | `table edit NAME` | `--add NAME[:TYPE]`, `--rename OLD=NEW`, `--drop COL` | `PATCH /tables/{t}` |
 | `table delete NAME` | drop the table and its rows | `DELETE /tables/{t}` |
-| `table row list TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
+| `table row list TABLE` | `--search WORDS` (in any column, whatever the accents), `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
 | `table row create TABLE` | `--set COL=VALUE` (JSON values), or an object or list with `--data`/`-f FILE` (`-` stdin) | `POST /tables/{t}/rows` |
 | `table row edit TABLE ID`, `table row delete TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
-| `table import TABLE FILE.csv` | add CSV rows, read as the country that wrote them does ([spreadsheets](#spreadsheets-csv)); `--create`, `--column NAME:TYPE`; `-` stdin | `POST /tables/{t}/import` |
-| `table export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
+| `table import TABLE FILE.csv` | add CSV rows, read as the country that wrote them does ([spreadsheets](#spreadsheets-csv)); `--create` (`--project`, `--folder`), `--column NAME:TYPE`; `-` stdin | `POST /tables/{t}/import` |
+| `table export TABLE` | every row as CSV; `-o FILE`; for a spreadsheet program `--separator semicolon\|comma\|tab`, `--bom`, `--tz ZONE` | `GET /tables/{t}/export.csv` |
+| `table uses TABLE` | the workflows, with their steps, and the apps that name the table; `--column NAME` only those that mention the column | `GET /tables/{t}/uses` |
 | `app`, `app show APP`, `app access APP internal\|restricted\|public`, `app delete APP` | low-code apps, by name, slug or id: list with each app's project (`--project NAME`, `--project none`); the `app:` file; who can open it; delete | `GET /apps[?project=]`, `GET`/`PUT`/`DELETE /apps/{id}` |
 | `app move APP` | `--project NAME` or `--no-project`; the slug, address and links stay | `POST /apps/{id}/move` (`projectId`) |
 | `app link APP`, `app link create APP --for NAME`, `app link delete APP ID` | personal links to a restricted app: list; make one (printed once; at the app's own domain when it has one); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
@@ -352,7 +353,8 @@ leave out the leading `capi`.
 | `workspace project create NAME`, `workspace project edit NAME`, `workspace project delete NAME` | `--description`; a workspace keeps at least one project; one that holds workflows, tables, apps or infrastructure is not deleted (move them first) | `POST`/`PATCH`/`DELETE /projects` |
 | `workspace folder` (`--project`) | folders by path, with workflow counts | `GET /projects/{id}` |
 | `workspace folder create NAME`, `workspace folder edit FOLDER --name NEW`, `workspace folder move FOLDER`, `workspace folder delete FOLDER` | `--parent`, `--root`; only empty folders (no subfolders, workflows or tables) are deleted | `POST`/`PATCH`/`DELETE /projects/{id}/folders` |
-| `workspace audit` | activity log; `--project`, `--workflow`, `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
+| `workspace audit` | activity log; `--project`, `--workflow`, `--action PREFIX` (several with commas), `--actor`, `--limit`, `-o csv` | `GET /workspaces/{ws}/audit` |
+| `admin audit` | what happened to the server itself: sign-ins, accounts, invites, modules, backups, updates (administrators of the server); `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
 | `admin user` | the server's accounts, with who is an administrator, who is disabled and the last sign-in (administrators of the server) | `GET /users` |
 | `admin user show EMAIL`, `admin user edit EMAIL [--name N] [--email E]` | an account and its workspaces; change its name or e-mail | `GET`/`PATCH /users/{id}` |
 | `admin user disable\|enable EMAIL`, `admin user signout EMAIL` | switch an account off (no sign-in; its sessions and API keys stop; nothing is deleted) and back on; end every session and revoke its API keys | `PATCH /users/{id}`, `POST /users/{id}/signout` |
@@ -444,7 +446,8 @@ same verbs over `/infra/{kind}`.
 | apps: versions, look at one, go back to it | `GET /apps/{id}/versions[/{n}]`, `POST /apps/{id}/versions/{n}/restore` | `capi app versions`, `capi app restore` |
 | apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `capi app media [upload\|delete]` |
 | apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `capi table row create\|edit\|delete` (the table itself) |
-| activity log, CSV | `GET /audit[?format=csv]` | `capi workspace audit [-o csv]` |
+| activity log, CSV | `GET /workspaces/{ws}/audit[?format=csv]` | `capi workspace audit [-o csv]` |
+| activity of the server | `GET /audit[?format=csv]` | `capi admin audit [-o csv]` |
 | live editor events | `GET /workflows/{id}/events` (SSE) | `capi workflow execution logs -f`, `capi workflow assistant ask` (polling) |
 
 ## App and table files
@@ -474,7 +477,7 @@ that saved it writes in its country (`internal/sheet`):
   |---|---|
   | number | `1234.50`, `1,234.50`, `1.234,50`, `R$ 10,00`; the column is read together, since `1.234` alone could be either |
   | date | `2026-03-01`, `01/03/2026`, `2026-03-01 14:30`. Whether the day or the month comes first is told by the other dates of the column, or by a file that writes decimals with a comma; when nothing tells, it stays text (`--column when:date` reads the day first) |
-  | boolean | `true` and `false` |
+  | boolean | `yes` and `no`, `sim` and `não`, `sí` and `no`, `true` and `false`. A letter or a digit alone (`S`, `1`) stays what it is |
   | text | everything else, and codes: `007`, a phone number |
 
 - `--column code:text` says the type of a new column when its values would tell another.

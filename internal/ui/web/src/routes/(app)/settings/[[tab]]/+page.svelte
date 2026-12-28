@@ -12,6 +12,7 @@
 	import UsersPanel from '#lib/users/UsersPanel.svelte';
 	import ProvidersPanel from '#lib/workspace/ProvidersPanel.svelte';
 	import MembersPanel from '#lib/workspace/MembersPanel.svelte';
+	import ActivityLog from '#lib/audit/ActivityLog.svelte';
 	import WorkspaceName from '#lib/workspace/WorkspaceName.svelte';
 	import DeleteWorkspace from '#lib/workspace/DeleteWorkspace.svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
@@ -95,7 +96,8 @@
 		['https', 'Domain and HTTPS'],
 		['backups', 'Backups'],
 		['modules', 'Modules'],
-		['manifests', 'Manifests folder']
+		['manifests', 'Manifests folder'],
+		['activity', 'Activity']
 	];
 
 	let keys = $state<Key[]>([]);
@@ -253,6 +255,7 @@
 			{#snippet backupsPanel()}<BackupsPanel />{/snippet}
 			{#snippet manifestsPanel()}<ManifestsPanel />{/snippet}
 			{#snippet modulesPanel()}<ModulesPanel />{/snippet}
+			{#snippet serverActivity()}<ActivityLog server />{/snippet}
 
 		{#snippet keysList()}
 			{#if newToken}
@@ -402,6 +405,7 @@
 					{@render section(t('Backups'), t('backup.body'), backupsPanel, 'backups')}
 					{@render section(t('Modules'), t('module.body'), modulesPanel, 'modules')}
 					{@render section(t('Manifests folder'), t('manifests.body'), manifestsPanel, 'manifests')}
+					{@render section(t('Activity'), t('activity.server.body'), serverActivity, 'activity')}
 				</Tabs.Content>
 			{/if}
 		</Tabs.Root>

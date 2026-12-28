@@ -12,6 +12,8 @@ The assistant can do it: "Create a table called Orders with the customer, the to
 4. In **Columns**, write the name of each column and choose what it keeps. **Add column** gives you one more.
 5. Choose **Create table**. It opens, empty, with the columns you asked for.
 
+If you already have a spreadsheet, choose **Take them from a CSV file** instead of writing the columns: see [Import a spreadsheet](#import-a-spreadsheet).
+
 | Type | Use it for |
 |---|---|
 | **Text** | Words, phone numbers, codes |
@@ -35,30 +37,31 @@ Every table also has three columns that capivaraflow fills in: `id`, a number fo
 
 To change a row, click it twice, or choose **Edit row** in the menu at its end. The same menu has **Duplicate** and **Delete row**. To delete several rows at once, tick the box at the start of each one, then choose **Delete rows**.
 
-On a phone, tap a row to change it. To copy, delete or sort rows, use a computer.
+On a phone, each row is a card: tap it to change it, and use its menu for the rest. You choose the table in the list at the top.
 
-## Put rows in order and find one
+## Find rows and put them in order
 
-Click the name of a column to sort by it, from the smallest to the largest. Click again for the opposite, and once more to go back to the usual order.
+Write in **Find in the rows** to see only the rows that have those words, in any column. Accents and capital letters make no difference: "joao" finds "João".
 
-This page has no search. To look for something, you can:
+For something more exact, choose **Filter**: pick the column, the condition and the value, then **Add filter**. You can add several, and each one shows under the search. Click it to take it away.
 
-- ask the assistant, for example "Which quotes from this week have no answer yet?";
-- make a screen with a search and filters at the top, as in [Build a screen](apps.md);
-- use the step **Read rows** in a workflow, with conditions.
+Click the name of a column to sort by it, from the smallest to the largest. Click again for the opposite, and once more to go back to the usual order. On a phone, use the button **Sort**.
+
+For a question in your own words, such as "Which quotes from this week have no answer yet?", ask the assistant. If other people need to search too, make a screen for them, as in [Build a screen](apps.md).
 
 ## Import a spreadsheet
 
 The file has to be a CSV, a text file that spreadsheet programs can save: look for CSV among the kinds of file yours offers when you save or download. A file like `orders.xlsx` is not accepted.
 
-The rows go into a table that already exists. For a new one, create the table first with only its name: the import adds the columns.
+First make sure that the first line of the spreadsheet has the names of the columns, and save it as CSV. To make a new table from it:
 
-1. Make sure that the first line of the spreadsheet has the names of the columns.
-2. Save it as CSV.
-3. In **Data**, open the table, open the menu **More** and choose **Import CSV**.
-4. Pick the file. A message says how many rows came in, and they show in the table.
+1. Open **Data** and choose **Table**.
+2. Choose **Take them from a CSV file** and pick the file. Its name becomes the name of the table: change it if you like.
+3. Choose **Create table**. The table opens with its columns and rows.
 
-Columns with the same name are filled in. The ones the table does not have are added, with the type that suits their values: `1.250,50` and `1,250.50` are both read as numbers, and `24/12/2026` as a date. Phone numbers and codes that start with zero stay as they are.
+To add the rows to a table that already exists, open it, open the menu **More** and choose **Import CSV**. A message says how many rows came in. Columns with the same name are filled in, and the ones the table does not have are added.
+
+Each new column gets the type that suits its values: `1.250,50` and `1,250.50` are both read as numbers, `24/12/2026` as a date, and "yes" and "no" as **Yes/no**. Phone numbers and codes that start with zero stay as they are.
 
 When a value does not fit its column, nothing is imported and the message tells you the line, the column and the value. Correct the file and import it again.
 
@@ -69,7 +72,9 @@ A file can have up to 20 MB. To bring in a sheet that changes often, without rep
 
 ## Take the data out
 
-Open the menu **More** and choose **Export CSV**. You receive a file with all the columns and up to 100,000 rows, which opens in any spreadsheet program. If everything shows in a single column, open the file from inside the program and choose the comma as the separator.
+Open the menu **More** and choose **Export CSV**, then **Download**. You receive a file with all the columns and up to 100,000 rows, even when a search or a filter shows only some of them.
+
+**For a spreadsheet program** makes a file that opens in columns, with the accents right. If everything shows in a single column, export again and change **Between the values**: programs in Portuguese and Spanish usually expect the semicolon, and the ones in English the comma. **For another program** makes the plain file that other systems read.
 
 ## Use a table in a workflow
 
@@ -93,12 +98,12 @@ People who only need to see the data do not have to open **Data**. Make a screen
 
 ## Change or delete a table
 
-- To rename or delete a column, click its name with the right button of the mouse and choose **Rename column** or **Delete column**.
+- To rename or delete a column, open the menu **More** and choose **Rename or delete columns**.
 - To add one, open the menu **More** and choose **Add column**.
 - To put the table in another project, choose **Move to…** in the same menu. Workflows and screens keep finding it.
 - To delete everything, choose **Delete table**.
 
-Steps and screens are not adjusted when you rename or delete a column. Look for the ones that use the old name and correct them.
+Workflows and screens are not adjusted when you do this. Before you confirm, capivaraflow lists the ones that use the table or the column, so that you can correct them.
 
 > [!WARNING]
 > Deleting rows, a column or a table cannot be undone here. Export the table first, so that you have a copy.
@@ -107,11 +112,12 @@ Tables belong to one workspace, and all its members can see and export them. Peo
 
 ## For technical people
 
-The same things work from a terminal, where importing can also create the table:
+The same things work from a terminal:
 
 ```bash
 capi table import quotes quotes.csv --create
-capi table row list quotes --sort -id
+capi table row list quotes --search "ana lima" --sort -id
+capi table uses quotes --column price
 capi table export quotes -o quotes.csv
 ```
 

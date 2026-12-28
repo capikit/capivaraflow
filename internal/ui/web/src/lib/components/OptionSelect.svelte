@@ -4,6 +4,8 @@
 		label: string;
 		group?: string;
 		disabled?: boolean;
+		/** Other words that find it in a list with a search (SearchSelect). */
+		keywords?: string[];
 	}
 </script>
 

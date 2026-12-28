@@ -32,7 +32,7 @@ export function show(type: ColumnType | undefined, v: unknown): string {
 	const lang = i18n.locale;
 	if (type === 'date') return showDate(v, lang);
 	if (type === 'number' && typeof v === 'number') return v.toLocaleString(lang, { maximumFractionDigits: 6 });
-	if (type === 'boolean') return v ? '✓' : '—';
+	if (type === 'boolean') return t(v ? 'Yes' : 'No');
 	if (typeof v === 'object') return JSON.stringify(v);
 	return String(v);
 }

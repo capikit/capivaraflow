@@ -464,7 +464,7 @@ server side.
 The server looks up the latest GitHub release a minute after start and then twice a
 day (`update.check`, on by default; `update.repository`, `update.api_url`,
 `update.download_url` for forks and mirrors; the address the project had until
-2026-12-25 still counts as the official one). Instance administrators see a banner and
+2026-12-25 still counts as the official one). Administrators of the server see a banner and
 the Updates section in Settings, with the release notes. Nothing installs until an
 administrator approves it (or chose automatic updates, below):
 

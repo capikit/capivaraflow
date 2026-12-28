@@ -7,6 +7,7 @@
 	import { t, relTime, i18n } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import { markdown } from '#lib/editor/markdown.js';
 	import { updates } from './updates.svelte.js';
 	import AutoUpdate from './AutoUpdate.svelte';
@@ -102,7 +103,7 @@
 			{#if s.disabled}
 				{t('update.disabled')}
 			{:else if s.error}
-				{t('update.error')} <span class="font-mono text-xs">{s.error}</span>
+				{t('update.error')}
 			{:else if s.available}
 				{t('update.available', { version: s.latest?.version ?? '' })}
 			{:else if s.latest}
@@ -110,6 +111,16 @@
 			{/if}
 			{#if s.checkedAt}<span> · {t('update.checked', { when: relTime(s.checkedAt) })}</span>{/if}
 		</p>
+		{#if s.error && !s.disabled}
+			<Collapsible.Root class="mt-1">
+				<Collapsible.Trigger class="text-[13px] font-medium text-foreground underline-offset-4 hover:underline max-sm:min-h-10">
+					{t('update.error.details')}
+				</Collapsible.Trigger>
+				<Collapsible.Content>
+					<p class="mt-1 font-mono text-xs break-words text-muted-foreground">{s.error}</p>
+				</Collapsible.Content>
+			</Collapsible.Root>
+		{/if}
 
 		{#if s.available && s.latest}
 			{#if s.latest.notes.trim()}

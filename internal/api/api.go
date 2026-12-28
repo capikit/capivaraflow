@@ -241,6 +241,7 @@ func (s *Server) Handler() http.Handler {
 			r.Patch("/users/{uid}", s.personOrOwnKey(s.updateUser))
 			r.Post("/users/{uid}/password", s.signedIn(s.setUserPassword))
 			r.Post("/users/{uid}/signout", s.personOrOwnKey(s.signOutUser))
+			r.Get("/audit", s.serverAudit)
 			r.Get("/domains", s.listAllDomains)
 			r.Get("/invites", s.listInvites)
 			r.Post("/invites", s.signedIn(s.createInvite))

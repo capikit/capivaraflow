@@ -443,8 +443,8 @@
 	/** On a small screen: what is being edited is in a panel under the page. */
 	const docked = $derived(!wide.current && editable && !!(block || section || pageOpen));
 	$effect(() => {
-		dock.lift = docked ? `calc(${tall ? 70 : 42}dvh + 1rem)` : '';
-		return () => (dock.lift = '');
+		dock.above = docked ? `calc(${tall ? 70 : 42}dvh + 1rem)` : '';
+		return () => (dock.above = '');
 	});
 	function openPageSettings() {
 		selected = sectionId = '';

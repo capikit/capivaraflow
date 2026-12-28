@@ -64,9 +64,10 @@ class Dock {
 	changes = $state(0);
 	// Counts the messages it worked on: what it changes about one is one change.
 	turns = 0;
-	// Room for a panel a screen has at its bottom on a phone (a CSS length, ''
-	// when there is none): the button stays above it.
-	lift = $state('');
+	// On a phone, how high the button goes over what a screen has at its bottom
+	// (a panel, the message box of a room): a CSS length, where var(--lift) is
+	// its own place; '' leaves it there.
+	above = $state('');
 	// The tour's step about the dock lights the button up.
 	spotlight = $state(false);
 	private unsub: (() => void) | null = null;

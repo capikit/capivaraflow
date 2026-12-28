@@ -1,6 +1,6 @@
 <script lang="ts">
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -24,7 +24,7 @@
 		FolderInput
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import { api, refusal } from '#lib/api.js';
+	import { api } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -42,12 +42,17 @@
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import RowEditor from '#lib/data/RowEditor.svelte';
 	import { show } from '#lib/data/format.js';
-	import { timezone } from '#lib/data/days.js';
+	import { slug, toQuery, type RowFilter } from '#lib/data/conditions.js';
+	import { sendCSV } from '#lib/data/csv.js';
+	import { usesOfColumn, usesOfTable } from '#lib/data/uses.js';
+	import RowTools from '#lib/data/RowTools.svelte';
+	import ColumnsDialog from '#lib/data/ColumnsDialog.svelte';
+	import ExportDialog from '#lib/data/ExportDialog.svelte';
+	import NewTableDialog from '#lib/data/NewTableDialog.svelte';
 	import type { ColumnType, DataColumn, DataRow, DataTable, Folder, ProjectSummary, ProjectView } from '#lib/types.js';
-	import PlacePicker from '#lib/workspace/PlacePicker.svelte';
 	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
 	import { flatTree, folderPath } from '#lib/workspace/folders.js';
-	import { scope, newProjectId } from '#lib/workspace/scope.svelte.js';
+	import { scope } from '#lib/workspace/scope.svelte.js';
 
 	const SIZES = ['25', '50', '100'];
 	const savedSize = typeof localStorage === 'undefined' ? null : localStorage.getItem('data.pageSize');
@@ -63,6 +68,11 @@
 	let total = $state(0);
 	let offset = $state(0);
 	let sort = $state<{ column: string; desc: boolean } | null>(null);
+	/** What finds a row: words, as written and as asked, and filters. */
+	let search = $state('');
+	let words = $state('');
+	let filters = $state<RowFilter[]>([]);
+	const finding = $derived(!!words || filters.length > 0);
 	let loadingRows = $state(false);
 	const editable = $derived(can('edit'));
 
@@ -127,34 +137,58 @@
 			current = found;
 			offset = 0;
 			sort = null;
+			search = words = '';
+			filters = [];
 		} else if (found) current = found;
 	});
+	// What is typed is asked once the person stops, from the first page.
 	$effect(() => {
-		if (current) loadRows(current.name, offset, sort);
+		const next = search.trim();
+		if (next === untrack(() => words)) return;
+		const wait = setTimeout(() => ((words = next), (offset = 0)), 250);
+		return () => clearTimeout(wait);
+	});
+	/** The query of the rows shown, but for the page. */
+	const query = $derived.by(() => {
+		const q = new URLSearchParams();
+		if (sort) q.set('sort', (sort.desc ? '-' : '') + sort.column);
+		if (words) q.set('search', words);
+		if (filters.length) q.set('where', JSON.stringify(filters.map((f) => toQuery(f, typeOf(f.column) ?? 'text'))));
+		return q.toString();
+	});
+	$effect(() => {
+		if (current) loadRows(current.name, offset, query);
 		else rows = [];
 	});
 
-	async function loadRows(name: string, off: number, s: typeof sort) {
+	let asked = 0;
+	async function loadRows(name: string, off: number, q: string) {
+		const mine = ++asked;
 		loadingRows = true;
-		const q = new URLSearchParams({ limit: String(PAGE), offset: String(off) });
 		picked = [];
-		if (s) q.set('sort', (s.desc ? '-' : '') + s.column);
 		try {
 			const res = await api.get<{ rows: DataRow[]; total: number }>(
-				wsPath(`/tables/${name}/rows?${q}`)
+				wsPath(`/tables/${name}/rows?limit=${PAGE}&offset=${off}&${q}`)
 			);
-			if (current?.name === name) {
-				rows = res.rows;
-				total = res.total;
-			}
+			// An answer that arrives late does not replace a newer one.
+			if (mine !== asked) return;
+			rows = res.rows;
+			total = res.total;
+		} catch (e: any) {
+			if (mine === asked) toast.error(e.message);
 		} finally {
-			loadingRows = false;
+			if (mine === asked) loadingRows = false;
 		}
 	}
 	const reload = async () => {
 		await loadTables();
-		if (current) await loadRows(current.name, offset, sort);
+		if (current) await loadRows(current.name, offset, query);
 	};
+	function findAll() {
+		search = words = '';
+		filters = [];
+		offset = 0;
+	}
 
 	/** Selects a table (it stays selected even when another project is shown). */
 	function reveal(tb: DataTable) {
@@ -184,48 +218,12 @@
 		offset = 0;
 	}
 
-	// New table
 	let newOpen = $state(false);
-	let newName = $state('');
-	let newCols = $state<DataColumn[]>([{ name: '', type: 'text' }]);
-	let newError = $state('');
-	let newProject = $state('');
-	let newFolder = $state('');
-	// A new table goes into the project shown, if one is.
-	function openNew() {
-		newProject = newProjectId();
-		newFolder = '';
-		newError = '';
-		newOpen = true;
-	}
-	async function createTable(e: Event) {
-		e.preventDefault();
-		newError = '';
-		try {
-			const tb = await api.post<DataTable>(wsPath('/tables'), {
-				name: newName,
-				projectId: newProject,
-				folderId: newFolder,
-				columns: newCols
-					.filter((c) => c.name.trim())
-					.map((c) => ({ name: slug(c.name), type: c.type }))
-			});
-			newOpen = false;
-			newName = '';
-			newCols = [{ name: '', type: 'text' }];
-			await loadTables();
-			reveal(tb);
-		} catch (err: any) {
-			newError = err.message;
-		}
-	}
-	function slug(s: string) {
-		return s
-			.normalize('NFD')
-			.replace(/[̀-ͯ]/g, '')
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, '_')
-			.replace(/^_+|_+$/g, '');
+	let columnsOpen = $state(false);
+	let exportOpen = $state(false);
+	async function made(name: string) {
+		await loadTables();
+		pick(name);
 	}
 
 	// Moving to another project or folder.
@@ -258,15 +256,9 @@
 		}
 	}
 	async function dropColumn(name: string) {
-		if (
-			!current ||
-			!(await confirmAction({
-				title: t('data.dropColumn', { name }),
-				action: t('Delete column'),
-				destructive: true
-			}))
-		)
-			return;
+		if (!current) return;
+		const body = await usesOfColumn(current.name, name);
+		if (!(await confirmAction({ title: t('data.dropColumn', { name }), body, action: t('Delete column'), destructive: true }))) return;
 		try {
 			await api.patch(wsPath(`/tables/${current.name}`), { drop: [name] });
 			await reload();
@@ -278,6 +270,7 @@
 		if (!current) return;
 		const to = await askText({
 			title: t('Rename column'),
+			body: await usesOfColumn(current.name, name),
 			label: t('Name'),
 			value: name,
 			action: t('Rename')
@@ -290,6 +283,13 @@
 			toast.error(err.message);
 		}
 	}
+
+	/** From the list of columns: one dialog at a time, and the list again after. */
+	const fromList = (act: (name: string) => Promise<unknown>) => async (name: string) => {
+		columnsOpen = false;
+		await act(name);
+		columnsOpen = true;
+	};
 
 	// Rows
 	let rowOpen = $state(false);
@@ -370,16 +370,11 @@
 	}
 
 	async function dropTable() {
-		if (
-			!current ||
-			!(await confirmAction({
-				title: t('data.dropTable', { name: current.name, n: current.rows }),
-				action: t('Delete table'),
-				destructive: true
-			}))
-		)
-			return;
-		await api.del(wsPath(`/tables/${current.name}`));
+		if (!current) return;
+		const { name, rows: n } = current;
+		const body = await usesOfTable(name);
+		if (!(await confirmAction({ title: t('data.dropTable', { name, n }), body, action: t('Delete table'), destructive: true }))) return;
+		await api.del(wsPath(`/tables/${name}`));
 		toast.success(t('Deleted'));
 		await loadTables();
 		goto('/data');
@@ -390,16 +385,12 @@
 	async function importCSV() {
 		const f = fileInput?.files?.[0];
 		if (!f || !current) return;
-		const res = await fetch('/api/v1' + wsPath(`/tables/${current.name}/import?tz=${encodeURIComponent(timezone())}`), {
-			method: 'POST',
-			credentials: 'same-origin',
-			headers: { 'Content-Type': 'text/csv', 'X-Requested-With': 'capivaraflow' },
-			body: f
-		});
-		const data = await res.json().catch(() => ({}));
 		if (fileInput) fileInput.value = ''; // the same file may be chosen again
-		if (!res.ok) return toast.error(refusal(data, res));
-		toast.success(t('{n} rows imported', { n: data.imported }));
+		try {
+			toast.success(t('{n} rows imported', { n: await sendCSV(current.name, f) }));
+		} catch (e: any) {
+			return toast.error(e.message);
+		}
 		await reload();
 	}
 
@@ -438,13 +429,28 @@
 				{t('Data')}
 			</h1>
 			{#if editable}
-				<Button size="sm" variant="outline" onclick={openNew}>
+				<Button size="sm" class="max-sm:h-10" variant="outline" onclick={() => (newOpen = true)}>
 					<Plus data-icon="inline-start" />{t('Table')}
 				</Button>
 			{/if}
 		</div>
 		{#if tables?.length}
-			<nav class="flex max-h-56 flex-col gap-3 overflow-y-auto px-3 pb-3 md:max-h-none md:min-h-0 md:flex-1" aria-label={t('Tables')}>
+			<!-- A phone has room for the rows or for a list of tables, not for both. -->
+			{#if visible.length}<div class="px-4 pb-3 md:hidden">
+				<OptionSelect
+					class="font-mono data-[size=default]:h-10"
+					aria-label={t('Tables')}
+					value={current?.name ?? ''}
+					placeholder={current?.name}
+					options={groups.flatMap((g) =>
+						g.sections.flatMap((sec) =>
+							sec.tables.map((x) => ({ value: x.name, label: x.name, group: [g.name, sec.folder].filter(Boolean).join(' / ') }))
+						)
+					)}
+					onValueChange={pick}
+				/>
+			</div>{/if}
+			<nav class={cn('flex flex-col gap-3 overflow-y-auto px-3 pb-3 md:min-h-0 md:flex-1', visible.length && 'max-md:hidden')} aria-label={t('Tables')}>
 				{#each groups as g (g.key)}
 					<section class="flex flex-col gap-0.5" aria-label={g.name}>
 						<h2 class="flex items-center gap-1.5 px-2 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">
@@ -500,16 +506,16 @@
 						<Empty.Description>{t('data.empty.body')}</Empty.Description>
 					</Empty.Header>
 					{#if editable}<Empty.Content>
-							<Button onclick={openNew}>
+							<Button onclick={() => (newOpen = true)}>
 								<Plus data-icon="inline-start" />{t('New table')}
 							</Button>
 						</Empty.Content>{/if}
 				</Empty.Root>
 			</div>
 		{:else if current}
-			<header class="flex flex-wrap items-end gap-2 border-b px-4 pt-7 pb-3 sm:px-6 sm:pt-10">
+			<header class="flex flex-wrap items-center gap-2 border-b px-4 py-3 sm:px-6 md:items-end md:pt-10">
 				<div class="min-w-0 flex-1">
-					<div class="truncate font-mono text-[15px] font-medium">{current.name}</div>
+					<div class="truncate font-mono text-[15px] font-medium max-md:hidden">{current.name}</div>
 					<div class="text-xs text-muted-foreground">
 						<span class="inline-flex items-center gap-1"><FolderKanban class="size-3 text-layer-flow" />{where}</span> ·
 						{t('{n} rows', { n: current.rows })} · {t('{n} columns', { n: current.columns.length })} ·
@@ -517,7 +523,7 @@
 					</div>
 				</div>
 				{#if editable}
-					<Button size="sm" onclick={() => openRow(null)}>
+					<Button size="sm" class="max-sm:h-10" onclick={() => openRow(null)}>
 						<Plus data-icon="inline-start" />{t('Add row')}
 					</Button>
 				{/if}
@@ -526,6 +532,7 @@
 						{#snippet child({ props })}<Button
 								{...props}
 								size="icon-sm"
+								class="max-sm:size-10"
 								variant="outline"
 								aria-label={t('More')}
 							>
@@ -536,7 +543,10 @@
 						<DropdownMenu.Group>
 							{#if editable}
 								<DropdownMenu.Item onSelect={() => (colOpen = true)}>
-									<Columns3 />{t('Add column')}
+									<Plus />{t('Add column')}
+								</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => (columnsOpen = true)}>
+									<Columns3 />{t('data.columns.edit')}
 								</DropdownMenu.Item>
 								<DropdownMenu.Item onSelect={() => fileInput?.click()}>
 									<Upload />{t('Import CSV')}
@@ -545,10 +555,7 @@
 									<FolderInput />{t('Move to…')}
 								</DropdownMenu.Item>
 							{/if}
-							<DropdownMenu.Item
-								onSelect={() =>
-									(location.href = '/api/v1' + wsPath(`/tables/${current!.name}/export.csv`))}
-							>
+							<DropdownMenu.Item onSelect={() => (exportOpen = true)}>
 								<Download />{t('Export CSV')}
 							</DropdownMenu.Item>
 						</DropdownMenu.Group>
@@ -571,33 +578,50 @@
 				/>
 			</header>
 
+			{#if current.rows || finding}
+				<RowTools
+					columns={current.columns}
+					bind:search
+					bind:filters={() => filters, (v) => ((filters = v), (offset = 0))}
+					bind:sort={() => sort, (v) => ((sort = v), (offset = 0))}
+				/>
+			{/if}
 			{#if !rows.length && !loadingRows}
 				<Empty.Root class="flex-1">
 					<Empty.Header>
 						<Empty.Media variant="icon"><Table2 /></Empty.Media>
-						<Empty.Description>{t('data.noRows')}</Empty.Description>
+						<Empty.Description>{t(finding ? 'data.noMatch' : 'data.noRows')}</Empty.Description>
 					</Empty.Header>
+					{#if finding}<Empty.Content>
+							<Button variant="outline" class="max-sm:h-10" onclick={findAll}>{t('data.noMatch.all')}</Button>
+						</Empty.Content>{/if}
 				</Empty.Root>
 			{:else}
 				<!-- Phones: one card per row -->
 				<Item.Group class="min-h-0 flex-1 gap-2 overflow-y-auto p-3 md:hidden">
 					{#each rows as r (r.id)}
-						<Item.Root variant="outline" size="sm" class="bg-card">
-							{#snippet child({ props })}
-								<button {...props} onclick={() => openRow(r)}>
-									<Item.Content class="min-w-0">
-										<Item.Description class="tabular-nums">#{r.id}</Item.Description>
-										<dl
-											class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1 text-left"
-										>
-											{#each current!.columns.slice(0, 6) as c (c.name)}
-												<dt class="truncate font-mono text-xs text-muted-foreground">{c.name}</dt>
-												<dd class="truncate">{show(c.type, r[c.name]) || '—'}</dd>
-											{/each}
-										</dl>
-									</Item.Content>
-								</button>
-							{/snippet}
+						<Item.Root variant="outline" size="sm" class="flex-nowrap items-start bg-card pr-1">
+							<button type="button" class="min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" onclick={() => openRow(r)}>
+								<Item.Content class="min-w-0">
+									<Item.Description class="tabular-nums">#{r.id}</Item.Description>
+									<dl class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1">
+										{#each current!.columns.slice(0, 6) as c (c.name)}
+											<dt class="truncate font-mono text-xs text-muted-foreground">{c.name}</dt>
+											<dd class="truncate">{show(c.type, r[c.name]) || '—'}</dd>
+										{/each}
+									</dl>
+								</Item.Content>
+							</button>
+							<Item.Actions>
+								<DropdownMenu.Root>
+									<DropdownMenu.Trigger>
+										{#snippet child({ props })}
+											<Button {...props} variant="ghost" size="icon" class="size-10" aria-label={t('data.rowActions', { id: r.id })}><Ellipsis /></Button>
+										{/snippet}
+									</DropdownMenu.Trigger>
+									<DropdownMenu.Content align="end" class="w-52">{@render rowMenu(r, DropdownMenu)}</DropdownMenu.Content>
+								</DropdownMenu.Root>
+							</Item.Actions>
 						</Item.Root>
 					{/each}
 				</Item.Group>
@@ -756,6 +780,7 @@
 						</span>
 						<Button
 							size="icon-sm"
+							class="max-sm:size-10"
 							variant="ghost"
 							disabled={offset === 0}
 							onclick={() => (offset = Math.max(0, offset - PAGE))}
@@ -765,6 +790,7 @@
 						</Button>
 						<Button
 							size="icon-sm"
+							class="max-sm:size-10"
 							variant="ghost"
 							disabled={offset + PAGE >= total}
 							onclick={() => (offset += PAGE)}
@@ -789,76 +815,11 @@
 	/>
 {/if}
 
-<Dialog.Root bind:open={newOpen}>
-	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-		<Dialog.Header>
-			<Dialog.Title>{t('New table')}</Dialog.Title>
-			<Dialog.Description>{t('data.new.body')}</Dialog.Description>
-		</Dialog.Header>
-		<form onsubmit={createTable}>
-			<Field.FieldGroup>
-				<Field.Field>
-					<Field.FieldLabel for="table-name">{t('Name')}</Field.FieldLabel>
-					<Input
-						id="table-name"
-						bind:value={newName}
-						placeholder={t('table.example')}
-						required
-						autocomplete="off"
-					/>
-					{#if newName && slug(newName) !== newName}<Field.FieldDescription class="font-mono">
-							{slug(newName)}
-						</Field.FieldDescription>{/if}
-				</Field.Field>
-				<PlacePicker bind:projectId={newProject} bind:folderId={newFolder} allowNone idPrefix="new-table" />
-				<Field.FieldSet>
-					<Field.FieldLegend variant="label">{t('Columns')}</Field.FieldLegend>
-					{#each newCols as c, i (i)}
-						<Field.Field orientation="horizontal">
-							<Input
-								class="min-w-0 flex-1"
-								bind:value={c.name}
-								placeholder={t('column name')}
-								aria-label={t('column name')}
-							/>
-							<OptionSelect
-								class="w-32 shrink-0"
-								bind:value={c.type}
-								aria-label={t('Type')}
-								options={types.map((ty) => ({ value: ty, label: t('coltype.' + ty) }))}
-							/>
-							<Button
-								type="button"
-								size="icon-sm"
-								variant="ghost"
-								onclick={() => newCols.splice(i, 1)}
-								aria-label={t('Remove')}
-							>
-								<Trash2 />
-							</Button>
-						</Field.Field>
-					{/each}
-					<Button
-						type="button"
-						size="sm"
-						variant="ghost"
-						class="self-start"
-						onclick={() => newCols.push({ name: '', type: 'text' })}
-					>
-						<Plus data-icon="inline-start" />{t('Add column')}
-					</Button>
-				</Field.FieldSet>
-				{#if newError}<Field.FieldError>{newError}</Field.FieldError>{/if}
-				<Dialog.Footer>
-					<Button variant="outline" type="button" onclick={() => (newOpen = false)}>
-						{t('Cancel')}
-					</Button>
-					<Button type="submit">{t('Create table')}</Button>
-				</Dialog.Footer>
-			</Field.FieldGroup>
-		</form>
-	</Dialog.Content>
-</Dialog.Root>
+{#if current}
+	<ColumnsDialog bind:open={columnsOpen} table={current} onrename={fromList(renameColumn)} ondrop={fromList(dropColumn)} />
+	<ExportDialog bind:open={exportOpen} table={current.name} />
+{/if}
+<NewTableDialog bind:open={newOpen} taken={(tables ?? []).map((x) => x.name)} onmade={made} />
 
 <Dialog.Root bind:open={colOpen}>
 	<Dialog.Content class="sm:max-w-md">

@@ -91,7 +91,7 @@ capivaraflow deletes a project only when nothing is left in it. Otherwise a mess
 
 ## See who did what
 
-Open **History**, then **Activity**. The list says who created, changed, ran or published each thing, newest first. Only the owner and the admins of the workspace see it. **Export CSV** saves the last 1,000 lines for a spreadsheet.
+Open **History**, then **Activity**. The list says who created, changed, ran or published each thing, newest first. Only the owner and the admins of the workspace see it. At the top you can choose only the changes, the runs, the infrastructure or what the assistant did. **Export CSV** saves the last 1,000 lines for a spreadsheet.
 
 Each project also has an **Activity** tab about that project, which every member can read.
 

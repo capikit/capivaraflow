@@ -121,6 +121,20 @@ func TestRedisConnection(t *testing.T) {
 	if _, err := redisPool(map[string]any{}, plainDial); err == nil {
 		t.Error("no host")
 	}
+	// A server with a password and no users: the form does not ask for one.
+	alone := miniredis.RunT(t)
+	alone.RequireAuth("right")
+	pool, _ = redisPool(map[string]any{"host": alone.Host(), "port": alone.Port(), "username": "", "password": "right"}, plainDial)
+	if _, err := pool.GetContext(ctx); err != nil {
+		t.Errorf("without a user name: %v", err)
+	}
+	for _, c := range Credentials() {
+		for _, f := range c.Fields {
+			if c.Name == "redis" && f.Name == "username" && f.Required {
+				t.Error("the form asks for a user name that many servers do not have")
+			}
+		}
+	}
 
 	hello := make(chan byte, 1)
 	pool, _ = redisPool(map[string]any{"host": "redis.example.com", "port": "0", "tls": true}, func(_ context.Context, addr string) (net.Conn, error) {

@@ -598,7 +598,7 @@ A workspace always has exactly one owner. No route that changes members touches 
 role: the owner passes the workspace on to one of its admins (`POST …/owner`) and becomes
 an admin, and leaves only after that; any other member leaves on their own
 (`POST …/leave`). Managing the workspace (its name, its AI providers, passing it on,
-deleting it) is the owner's alone; an instance administrator does not do it for them.
+deleting it) is the owner's alone; an administrator of the server does not do it for them.
 Passing on, leaving and deleting need a person signed in to the panel or an API key of
 `capi` that is not read-only, never an agent through MCP.
 
@@ -686,7 +686,7 @@ never in a workflow's graph, its versions or its export).
 
 ### Accounts and invites
 
-**Managing accounts.** Instance administrators see every account in Settings > Server > Users
+**Managing accounts.** Administrators of the server see every account in Settings > Server > Users
 (or `capi admin user`): who is an administrator, who is disabled, the last sign-in. They
 can change a name or e-mail, give a new password to someone who lost theirs (that ends
 the account's sessions), sign it out everywhere (its sessions end and its API keys are
@@ -756,8 +756,11 @@ it), how (`via`: ui, api-key, mcp, assistant, workflow, manifests), from where (
 
 Events about a workflow carry its project, so each project has its own activity
 (`GET /projects/{id}/activity`, tab *Activity* on the project page). The workspace
-trail (`GET /audit`, Settings) needs the member-management permission. Both accept
-`workflowId`, `actor`, `action` (prefix), `before`, `limit`, and `format=csv` for an
+trail (`GET /workspaces/{ws}/audit`, History > Activity) needs the member-management
+permission. What belongs to no workspace (sign-ins, accounts, invites, modules, backups,
+updates) is the server's own trail, for its administrators (`GET /audit`,
+Settings > Server > Activity, `capi admin audit`). All accept `workflowId`, `actor`,
+`action` (how it starts; several with commas), `before`, `limit`, and `format=csv` for an
 export (cells are guarded against spreadsheet formula injection).
 
 What a step logs (`console.log`, `print`, stderr of container code, node messages) is

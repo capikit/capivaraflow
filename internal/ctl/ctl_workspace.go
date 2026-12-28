@@ -1538,7 +1538,8 @@ func agoPtr(t *time.Time) string {
 	return ago(*t)
 }
 
-func auditCmd() *cobra.Command {
+// auditCmd shows a workspace's activity, or the server's own (server).
+func auditCmd(server bool) *cobra.Command {
 	var output, projectName, workflowName, action, actor string
 	var limit int
 	cmd := &cobra.Command{
@@ -1553,6 +1554,10 @@ func auditCmd() *cobra.Command {
 			c, err := connect()
 			if err != nil {
 				return err
+			}
+			path := c.ws("/audit")
+			if server {
+				path = "/audit"
 			}
 			q := url.Values{}
 			if limit > 0 {
@@ -1581,14 +1586,14 @@ func auditCmd() *cobra.Command {
 			if output == "csv" {
 				q.Set("format", "csv")
 				var data []byte
-				if err := c.Do(cmd.Context(), "GET", c.ws("/audit?"+q.Encode()), nil, &data); err != nil {
+				if err := c.Do(cmd.Context(), "GET", path+"?"+q.Encode(), nil, &data); err != nil {
 					return err
 				}
 				_, err = os.Stdout.Write(data)
 				return err
 			}
 			var list []domain.AuditEvent
-			if err := c.Do(cmd.Context(), "GET", c.ws("/audit?"+q.Encode()), nil, &list); err != nil {
+			if err := c.Do(cmd.Context(), "GET", path+"?"+q.Encode(), nil, &list); err != nil {
 				return err
 			}
 			return render(output, list, func(t *table) {
@@ -1608,9 +1613,16 @@ func auditCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json, yaml or csv")
-	cmd.Flags().StringVar(&projectName, "project", "", "only this project")
-	cmd.Flags().StringVar(&workflowName, "workflow", "", "only this workflow")
-	cmd.Flags().StringVar(&action, "action", "", "only actions starting with this (e.g. workflow. or credential.create)")
+	if server {
+		cmd.Short = "Show what happened to the server: sign-ins, accounts, invites, modules, backups, updates"
+		cmd.Example = `  capi admin audit --limit 20
+  capi admin audit --action auth.,user.
+  capi admin audit -o csv > server.csv`
+	} else {
+		cmd.Flags().StringVar(&projectName, "project", "", "only this project")
+		cmd.Flags().StringVar(&workflowName, "workflow", "", "only this workflow")
+	}
+	cmd.Flags().StringVar(&action, "action", "", "only actions starting with this (e.g. workflow. or credential.create); several with commas")
 	cmd.Flags().StringVar(&actor, "actor", "", "only this actor")
 	cmd.Flags().IntVar(&limit, "limit", 50, "most entries")
 	return cmd
