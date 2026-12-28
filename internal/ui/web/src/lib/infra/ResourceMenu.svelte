@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ArrowUpRight, Copy, MoreHorizontal, Pencil, Trash2, Wrench } from '@lucide/svelte';
 	import Tip from '#lib/components/Tip.svelte';
-	import { actionIcon, fits, grouped, onThePage, quickActions } from './menu.js';
+	import { actionIcon, actionKey, fits, grouped, onThePage, quickActions } from './menu.js';
 	import { goto } from '$app/navigation';
 	import { can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -75,7 +75,7 @@
 
 	function run(a: KindAction) {
 		if (a.name === 'files') onfiles(r);
-		else if (a.mode === 'stream' && kind.name === 'container') onlogs(r);
+		else if (a.mode === 'stream') onlogs(r);
 		else if (a.mode === 'terminal') onshell(r);
 		else onaction(r, a);
 	}
@@ -84,12 +84,12 @@
 <div class="inline-flex items-center justify-end gap-0.5">
 	{#each quickOnes as a (a.name)}
 		{@const Icon = actionIcon(a.name)}
-		<Tip text={t(`infra.action.${a.name}`)}>
+		<Tip text={t(actionKey(kind.name, a.name))}>
 			{#snippet trigger(tip)}<Button
 					{...tip}
 					variant="ghost"
 					size="icon-sm"
-					aria-label={t('infra.action.on', { action: t(`infra.action.${a.name}`), name: r.name })}
+					aria-label={t('infra.action.on', { action: t(actionKey(kind.name, a.name)), name: r.name })}
 					onclick={() => run(a)}
 				>
 					<Icon />
@@ -139,7 +139,7 @@
 							{#each g.items as a (a.name)}
 								{@const Icon = actionIcon(a.name)}
 								<DropdownMenu.Item onclick={() => run(a)}>
-									<Icon />{t(`infra.action.${a.name}`)}
+									<Icon />{t(actionKey(kind.name, a.name))}
 								</DropdownMenu.Item>
 							{/each}
 						</DropdownMenu.SubContent>
@@ -155,7 +155,7 @@
 						{#each g.items as a (a.name)}
 							{@const Icon = actionIcon(a.name)}
 							<DropdownMenu.Item onclick={() => run(a)}>
-								<Icon />{t(`infra.action.${a.name}`)}
+								<Icon />{t(actionKey(kind.name, a.name))}
 							</DropdownMenu.Item>
 						{/each}
 					</DropdownMenu.Group>

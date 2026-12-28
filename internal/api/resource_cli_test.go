@@ -298,7 +298,7 @@ func TestResourceCLIStoreKinds(t *testing.T) {
 	capiFails(t, "", "infra", "network", "list", "--project", "no-such-project")
 
 	// Builds: strings, map and object flags.
-	cliHas(t, capiOK(t, "infra", "build", "create", "api", "--dockerfile", "FROM scratch\n", "--args", "V=1", "--context", `{"volume": "assets"}`), "build/api created")
+	cliHas(t, capiOK(t, "infra", "build", "create", "api", "--dockerfile", "FROM scratch\n", "--args", "V=1", "--folder", `{"volume": "assets"}`), "build/api created")
 	cliHas(t, capiOK(t, "infra", "build", "show", "api", "-o", "yaml"), "dockerfile:", "V: \"1\"")
 	cliHas(t, capiOK(t, "infra", "build", "logs", "api"), "")
 }

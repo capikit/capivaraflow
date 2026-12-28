@@ -121,7 +121,7 @@ The first workspace that uses a domain has every name under it. When Marketing u
 The panel, where you use capivaraflow, also has a domain. It is in the workspace **System**, which only administrators of the server see. A domain cannot change its name, so make another and delete the old one:
 
 1. Create the record for the new name, as for any domain.
-2. Run `capi use System` and then `capi domain create panel.example.com --to panel`.
+2. Run `capi use System` and then `capi domain create panel.example.com --to panel`. On the screen, choose **The panel (capivaraflow's own pages)** in **Goes to**.
 3. Open the new address and sign in.
 4. Delete the old one with `capi domain delete capivaraflow.example.com`.
 

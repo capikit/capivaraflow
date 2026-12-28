@@ -14,9 +14,10 @@
 	import { kindPath } from '#lib/infra/kinds.js';
 	import { bytes, duration, logArgs, statusTone, type Access, type Usage } from '#lib/infra/traffic.js';
 
-	// A domain's access log: how it was used in the last day, and each request
-	// that came in through it, newest first, filtered by time, answer and path.
-	let { domain, active }: { domain: string; active: boolean } = $props();
+	// Who came in through a domain, or through the published ports of a
+	// container, newest first, filtered by time, answer and path; of a domain
+	// also how it was used in the last day.
+	let { kind, name, active }: { kind: 'domain' | 'container'; name: string; active: boolean } = $props();
 
 	let list = $state<Access[] | null>(null);
 	let usage = $state<Usage | null>(null);
@@ -41,11 +42,11 @@
 		if (!active) return;
 		try {
 			const [logs, use] = await Promise.all([
-				post<Access[]>(kindPath('domain', domain) + '/actions/logs', logArgs(filter)),
-				post<Usage[]>(kindPath('domain') + '/actions/usage', {})
+				post<Access[]>(kindPath(kind, name) + `/actions/${kind === 'domain' ? 'logs' : 'visits'}`, logArgs(filter)),
+				kind === 'domain' ? post<Usage[]>(kindPath('domain') + '/actions/usage', {}) : null
 			]);
 			list = logs ?? [];
-			usage = (use ?? []).find((u) => u.route === domain) ?? null;
+			usage = (use ?? []).find((u) => u.route === name) ?? null;
 		} catch (e) {
 			fail(e);
 		}
@@ -78,29 +79,33 @@
 	]);
 </script>
 
-<section aria-label={t('infra.access.usage')}>
-	<h3 class="text-sm font-medium">{t('infra.access.usage')}</h3>
-	<dl class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
-		{#each cards as c (c.label)}
-			<div class="rounded-xl border bg-card px-3 py-2.5">
-				<dt class="text-xs text-muted-foreground">{c.label}</dt>
-				<dd class="mt-0.5 text-lg font-semibold tabular-nums data-[warn=true]:text-destructive" data-warn={c.warn ?? false}>{c.value}</dd>
-			</div>
-		{/each}
-	</dl>
-</section>
+{#if kind === 'domain'}
+	<section aria-label={t('infra.access.usage')}>
+		<h3 class="text-sm font-medium">{t('infra.access.usage')}</h3>
+		<dl class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
+			{#each cards as c (c.label)}
+				<div class="rounded-xl border bg-card px-3 py-2.5">
+					<dt class="text-xs text-muted-foreground">{c.label}</dt>
+					<dd class="mt-0.5 text-lg font-semibold tabular-nums data-[warn=true]:text-destructive" data-warn={c.warn ?? false}>{c.value}</dd>
+				</div>
+			{/each}
+		</dl>
+	</section>
+{/if}
 
-<div class="mt-6 flex flex-col gap-2 sm:flex-row sm:items-center">
-	<OptionSelect bind:value={filter.since} options={sinceOptions} size="sm" class="sm:w-44" aria-label={t('infra.access.when')} />
-	<OptionSelect bind:value={filter.status} options={statusOptions} size="sm" class="sm:w-40" aria-label={t('infra.access.answer')} />
-	<Input bind:value={filter.path} placeholder={t('infra.access.path')} aria-label={t('infra.access.path')} class="h-8 sm:max-w-xs" />
+<div class="flex flex-col gap-2 not-first:mt-6 sm:flex-row sm:items-center">
+	<OptionSelect bind:value={filter.since} options={sinceOptions} size="sm" class="max-sm:data-[size=sm]:h-10 sm:w-44" aria-label={t('infra.access.when')} />
+	<OptionSelect bind:value={filter.status} options={statusOptions} size="sm" class="max-sm:data-[size=sm]:h-10 sm:w-40" aria-label={t('infra.access.answer')} />
+	{#if kind === 'domain'}
+		<Input bind:value={filter.path} placeholder={t('infra.access.path')} aria-label={t('infra.access.path')} class="h-10 sm:h-8 sm:max-w-xs" />
+	{/if}
 </div>
 
 <div class="mt-3">
 	{#if list === null}
 		<Skeleton class="h-24 rounded-xl" />
 	{:else if !list.length}
-		<p class="text-sm text-muted-foreground">{t('infra.access.none')}</p>
+		<p class="text-sm text-muted-foreground">{t(kind === 'domain' ? 'infra.access.none' : 'infra.access.none.port')}</p>
 	{:else}
 		<!-- Phones: one card per request. -->
 		<ul class="divide-y rounded-xl border bg-card text-sm sm:hidden">

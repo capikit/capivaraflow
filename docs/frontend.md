@@ -632,8 +632,13 @@ section, or YAML), which `StepResourceDialog` puts in the step of a workflow too
 of the action `why`: the path stop by stop, then the reason, the cause and a button for what
 solves it (do an action, change a field, open the form, or go to the other resource). The
 server's sentences come as a code with its words (`why.<code>` in `dict.ts`; a Go test keeps
-both the same), and a state's reason as `infra.reason.<Reason>` (`said.ts`). `ActionDialog` asks for an
-action's arguments and shows its answer; `LogsDialog` follows a stream action (logs);
+both the same), and a state's reason as `infra.reason.<Reason>` (`said.ts`; `summary.ts` reads the
+server's one-line summaries that have words of their own, `infra.said.*`). `ActionDialog` asks for an
+action's arguments and shows its answer, named by `actionKey` (`menu.ts`: the `stop` of a job
+is *Stop the run*); `LogsDialog` follows what a container's copies or a job's run write
+(`logs.ts`: a line is a JSON object, with its copy, time and stream); `AccessLog` is who came
+in through a domain or a container's published ports, and `FirewallCounts` what a firewall
+let in and refused;
 `VolumeFilesDialog` browses a volume's folders, downloads files and, for editors, uploads
 (button or drop) and deletes them. `TerminalDialog` is a terminal in a copy of a container
 (`GET /infra/{kind}/{name}/shell`) or a container (`GET /containers/{id}/shell`): an

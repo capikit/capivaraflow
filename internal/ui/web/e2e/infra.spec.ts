@@ -541,3 +541,187 @@ test('a container step is filled in with the form', async ({ page }) => {
 	await form.getByRole('button', { name: 'Use in the step' }).click();
 	await expect(page.locator('.cm-content').first()).toContainText('image: shop:2');
 });
+
+// What programs write: a job's runs are chosen in the window, a container's
+// copies are told apart, and what goes to the error stream stands out.
+const ndjson = (lines: object[]) => ({ contentType: 'application/x-ndjson', body: lines.map((l) => JSON.stringify(l) + '\n').join('') });
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
+for (const mode of ['light', 'dark'] as const) {
+	test(`the output of a job's runs and of a container's copies (${mode})`, async ({ page, isMobile }) => {
+		await theme(page, mode);
+		const job = { kind: 'job', name: 'nightly', image: 'copy:1', schedule: '0 3 * * *', status: { state: 'progressing', summary: '1 running' } };
+		const runs = [
+			{ id: 'run-2', status: 'running', startedAt: ago(1) },
+			{ id: 'run-1', status: 'error', startedAt: ago(1440) }
+		];
+		let ran = false;
+		await page.route('**/api/**/infra/job/nightly', (r) => r.fulfill({ json: job }));
+		await page.route('**/api/**/infra/job/nightly/actions/runs', (r) => r.fulfill({ json: ran ? runs : [] }));
+		await page.route('**/api/**/infra/job/nightly/logs?*', (r) => {
+			const old = new URL(r.request().url()).searchParams.get('run') === 'run-1';
+			return r.fulfill(
+				old
+					? ndjson([{ text: 'copying the orders' }, { text: 'the disk is full' }])
+					: ndjson([
+							{ time: ago(1), stream: 'stdout', text: 'copying the orders' },
+							{ time: ago(0), stream: 'stderr', text: 'slow: 3 orders a second' }
+						])
+			);
+		});
+		await page.goto('/infra/job/nightly');
+		const button = page.getByRole('button', { name: 'Logs', exact: true });
+		await button.click();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog).toContainText('This job has not run yet.');
+		await dialog.getByRole('button', { name: 'Close' }).click();
+
+		ran = true;
+		await button.click();
+		await expect(dialog.getByText('copying the orders')).toBeVisible();
+		await expect(dialog.getByText('slow: 3 orders a second')).toHaveAttribute('data-s', 'stderr');
+		await expect(dialog.locator('time')).toHaveCount(2);
+		const which = dialog.getByRole('combobox', { name: 'Which run' });
+		// (The window grows into place as it opens.)
+		if (isMobile) await expect.poll(async () => (await which.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+		await noSidewaysScroll(page);
+		await shot(page, `logs-job-${mode}`);
+		await which.click();
+		await page.getByRole('option', { name: /Failed/ }).click();
+		await expect(dialog.getByText('the disk is full')).toBeVisible();
+		await dialog.getByRole('button', { name: 'Close' }).click();
+
+		// A run going on is stopped by its name, not turned off.
+		await page.getByRole('button', { name: 'Actions for nightly' }).click();
+		await expect(page.getByRole('menuitem', { name: 'Stop the run' })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: 'Turn off' })).toHaveCount(0);
+		await page.keyboard.press('Escape');
+
+		await page.route('**/api/**/infra/container/shop', (r) => r.fulfill({ json: container('shop', 'ready', { copies: 2 }) }));
+		await page.route('**/api/**/infra/container/shop/actions/why', (r) => r.fulfill({ json: { kind: 'container', name: 'shop', works: true, path: [] } }));
+		await page.route('**/api/**/infra/container/shop/logs?*', (r) =>
+			r.fulfill(
+				ndjson([
+					{ copy: 'shop-a1b2c', time: ago(3), stream: 'stdout', text: 'listening on 8080' },
+					{ copy: 'shop-d3e4f', time: ago(2), stream: 'stderr', text: 'the table orders is locked, trying again in a moment' }
+				])
+			)
+		);
+		await page.goto('/infra/container/shop');
+		await button.click();
+		await expect(dialog.getByText('shop-d3e4f')).toBeVisible();
+		await expect(dialog.getByText('the table orders is locked')).toHaveAttribute('data-s', 'stderr');
+		await noSidewaysScroll(page);
+		await shot(page, `logs-copies-${mode}`);
+	});
+
+	test(`a firewall's page counts its visits, and a secret's names its keys (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		const wide = 'https://this-is-a-very-long-name-of-a-shop.example.com/admin';
+		await page.route('**/api/**/infra/firewall/staff', (r) =>
+			r.fulfill({
+				json: {
+					kind: 'firewall',
+					name: 'staff',
+					mode: 'observe',
+					allow: ['office'],
+					status: {
+						state: 'idle',
+						reason: 'Observing',
+						summary: 'observes everything that comes in (refuses nothing); refused 0, would refuse 2',
+						message: 'latest: …',
+						details: {
+							passed: 1204,
+							refused: 0,
+							wouldRefuse: 2,
+							last: [
+								{ at: ago(5), route: wide, address: '203.0.113.7', why: 'its address is not allowed', observed: true },
+								{ at: ago(50), route: 'shop.example.com', address: '2001:db8::7', why: 'it did not come through proxy', observed: true }
+							]
+						}
+					}
+				}
+			})
+		);
+		await page.goto('/infra/firewall/staff');
+		const counts = page.getByRole('region', { name: 'Since the server started' });
+		await expect(counts).toContainText('1204');
+		await expect(counts).toContainText('Would refuse');
+		await expect(counts.getByText('203.0.113.7')).toBeVisible();
+		await expect(page.getByText('Only watching: it refuses nothing')).toHaveCount(1);
+		await expect(page.getByText('latest:')).toHaveCount(0); // it is the first of the list
+		await expect(counts.getByText('its address is not allowed (let in: it only watches)')).toBeVisible();
+		await noSidewaysScroll(page);
+		await shot(page, `firewall-counts-${mode}`);
+
+		const refused = { passed: 9, refused: 3, wouldRefuse: 0, last: [{ at: ago(5), route: wide, address: '203.0.113.7', why: 'its address is denied' }] };
+		await page.route('**/api/**/infra/firewall', (r) =>
+			r.fulfill({ json: [{ kind: 'firewall', name: 'staff', status: { state: 'ready', summary: 'guards everything that comes in', message: 'latest: …', details: refused } }] })
+		);
+		await page.goto('/infra/firewall');
+		await expect(page.getByText('Refused since the server started: 3').filter({ visible: true })).toBeVisible();
+
+		const name = `keys-${mode}-${test.info().project.name}-${Date.now() % 100000}`;
+		const r = await page.request.post(`/api/v1/workspaces/${await workspace(page)}/infra/secret`, {
+			headers: { 'X-Requested-With': 'capivaraflow' },
+			data: { name, data: { DB_PASSWORD: 'made-up', api_token: 'made-up' } }
+		});
+		expect(r.ok(), await r.text()).toBeTruthy();
+		await page.goto(`/infra/secret/${name}`);
+		await expect(page.getByText('DB_PASSWORD', { exact: true })).toBeVisible();
+		await expect(page.getByText('api_token', { exact: true })).toBeVisible();
+		await expect(page.getByText('made-up')).toHaveCount(0);
+		await noSidewaysScroll(page);
+		await shot(page, `secret-keys-${mode}`);
+	});
+
+	test(`who came in through a published port (${mode})`, async ({ page, isMobile }) => {
+		await theme(page, mode);
+		let asked: unknown;
+		await page.route('**/api/**/infra/container/db', (r) => r.fulfill({ json: container('db', 'ready', { port: 5432, publish: '30432:5432' }) }));
+		await page.route('**/api/**/infra/container/db/actions/why', (r) => r.fulfill({ json: { kind: 'container', name: 'db', works: true, path: [] } }));
+		await page.route('**/api/**/infra/container/db/actions/visits', (r) => {
+			asked = r.request().postDataJSON();
+			return r.fulfill({
+				json: [
+					{ id: 'b', at: ago(2), method: 'TCP', host: '', path: 'tcp:30432', status: 403, durationMs: 0, bytes: 0, ip: '203.0.113.7', tls: false },
+					{ id: 'a', at: ago(9), method: 'TCP', host: '', path: 'tcp:30432', status: 200, durationMs: 5300, bytes: 20480, ip: '198.51.100.4', tls: false, service: 'db' }
+				]
+			});
+		});
+		await page.goto('/infra/container/db');
+		await page.getByRole('tab', { name: 'Access' }).click();
+		const panel = page.getByRole('tabpanel');
+		await expect(panel.getByText('203.0.113.7').filter({ visible: true })).toBeVisible();
+		await expect(panel.getByText('Last 24 hours')).toHaveCount(0); // that is a domain's
+		await noSidewaysScroll(page);
+		await shot(page, `port-visits-${mode}`);
+		const answer = panel.getByRole('combobox', { name: 'Answer' });
+		if (isMobile) expect((await answer.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+		await answer.click();
+		await page.getByRole('option', { name: '4xx' }).click();
+		await expect.poll(() => asked).toEqual({ args: { limit: 200, status: '4xx' } });
+	});
+}
+
+// A container goes back by itself when an update fails: its switch says so
+// without having been touched, and only turning it off is written.
+test('a switch shows what the server does when it is left alone', async ({ page }) => {
+	const name = `sw-${test.info().project.name}-${Date.now() % 100000}`;
+	await page.goto('/infra/container');
+	await page.getByRole('button', { name: 'New container' }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByLabel('Name', { exact: true }).fill(name);
+	await dialog.getByLabel('Image', { exact: true }).fill('site:1');
+	await dialog.getByRole('tab', { name: 'Updates' }).click();
+	const back = dialog.getByRole('switch', { name: 'Go back when an update fails' });
+	await expect(back).toBeChecked();
+	await back.click();
+	await expect(back).not.toBeChecked();
+	const yaml = dialog.locator('.cm-content');
+	await dialog.getByRole('tab', { name: 'YAML' }).click();
+	await expect(yaml).toContainText('autoRollback: false');
+	await dialog.getByRole('tab', { name: 'Updates' }).click();
+	await back.click();
+	await dialog.getByRole('tab', { name: 'YAML' }).click();
+	await expect(yaml).not.toContainText('autoRollback');
+});

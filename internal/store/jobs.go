@@ -167,6 +167,16 @@ func (s *Store) JobRuns(ctx context.Context, jobID string, limit int) ([]domain.
 	return out, nil
 }
 
+// JobRun returns one run of a job.
+func (s *Store) JobRun(ctx context.Context, jobID, id string) (domain.JobRun, error) {
+	var r jobRunRow
+	err := s.rd.NewSelect().Model(&r).Where("job_id = ? AND id = ?", jobID, id).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.JobRun{}, domain.ErrNotFound
+	}
+	return r.toDomain(), err
+}
+
 // FailRunningJobRuns marks runs left "running" by a previous process as failed.
 func (s *Store) FailRunningJobRuns(ctx context.Context) error {
 	t := now()

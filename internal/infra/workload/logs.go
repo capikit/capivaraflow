@@ -121,7 +121,11 @@ func (m *Desk) FollowLogs(ctx context.Context, ws, name string, v LogView, w io.
 // pickRun finds a run of a job by its id, or by the start of it when only
 // one run has it; which empty is the last one.
 func (m *Desk) pickRun(ctx context.Context, j domain.Job, which string) (domain.JobRun, error) {
-	runs, err := m.store.JobRuns(ctx, j.ID, 200)
+	limit := 200
+	if which == "" {
+		limit = 1
+	}
+	runs, err := m.store.JobRuns(ctx, j.ID, limit) // each comes with all it wrote
 	if err != nil {
 		return domain.JobRun{}, err
 	}
@@ -214,7 +218,7 @@ func (m *Desk) FollowRun(ctx context.Context, ws, name string, v LogView, w io.W
 	}
 	out.send()
 	for v.Follow && run.Status == "running" && again(ctx) {
-		if run, err = m.pickRun(ctx, j, run.ID); err != nil {
+		if run, err = m.store.JobRun(ctx, j.ID, run.ID); err != nil {
 			return err
 		}
 		now := m.runLines(ctx, run)

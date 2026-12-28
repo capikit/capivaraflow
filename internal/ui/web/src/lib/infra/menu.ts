@@ -89,6 +89,13 @@ const quick: Record<string, string[]> = {
 };
 export const quickActions = (kind: string): string[] => quick[kind] ?? [];
 
+// Turning a container off and stopping a run are the same action by name,
+// and not the same thing to a person.
+const own: Record<string, string> = { 'job.stop': 'infra.action.stop.run', 'build.stop': 'infra.action.stop.build' };
+
+/** The text that names an action of a kind. */
+export const actionKey = (kind: string, name: string): string => own[`${kind}.${name}`] ?? `infra.action.${name}`;
+
 export type Phase = 'running' | 'paused' | 'stopped' | 'busy' | 'other';
 
 /** phase is what a resource is doing, as far as its actions care. */

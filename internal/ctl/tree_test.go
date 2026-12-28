@@ -175,7 +175,7 @@ func TestTextsOfKinds(t *testing.T) {
 			if f == nil || len(k.Fields) == 0 {
 				continue
 			}
-			example, _, _ := strings.Cut(strings.TrimPrefix(f.Usage, "set any field by its path: "), " (")
+			example, _, _ := strings.Cut(strings.TrimPrefix(f.Usage, "set any field by its path, `PATH=value`: "), " (")
 			spec := map[string]any{}
 			if err := resource.SetPath(spec, example); err != nil {
 				t.Errorf("capi %s %s --set %s: %v", k.Name, verb.Name(), example, err)

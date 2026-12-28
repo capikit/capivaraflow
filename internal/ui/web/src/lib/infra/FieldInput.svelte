@@ -89,7 +89,8 @@
 </script>
 
 {#if field.type === 'bool'}
-	<Switch {id} checked={value === true} onCheckedChange={(v) => emit(v ? true : field.name === 'autoRollback' ? false : undefined)} />
+	<!-- A switch left alone shows what the server does, and putting it back there leaves the field out. -->
+	<Switch {id} checked={(value ?? field.default) === true} onCheckedChange={(v) => emit(v === (field.default === true) ? undefined : v)} />
 {:else if field.enum?.length}
 	<OptionSelect
 		{id}

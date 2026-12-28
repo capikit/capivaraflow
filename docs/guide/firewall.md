@@ -73,7 +73,7 @@ A path has to be one of those in the `to` of the domain. To protect only `/repor
 3. When somebody who should enter is there, add their address to the list.
 4. Run `capi infra firewall edit staff --mode enforce`. From now on it refuses.
 
-On the screen, open the firewall in **Firewalls**. Its page says **Only watching: it refuses nothing** and shows the latest visits it would refuse. To turn it on, choose **Edit** and change **Mode**.
+On the screen, open the firewall in **Firewalls**. Its page says **Only watching: it refuses nothing**, counts the visits it would refuse and shows the latest ones. To turn it on, choose **Edit** and change **Mode**.
 
 ## Lists that keep themselves up to date
 
@@ -96,9 +96,9 @@ capi domain logs admin.example.com --status 403
 capi infra firewall list
 ```
 
-The first shows each refused visit, those that the program itself refused included. The second says how many each firewall refused since the server started. On the screen, the visits are on the domain's page, in **Access**.
+The first shows each refused visit, those that the program itself refused included. The second says how many each firewall refused since the server started. On the screen, the visits are on the domain's page, in **Access**, and the firewall's page has its counts and **The latest refusals**.
 
-A visitor refused on a published port gets no answer, because the connection is closed. `capi container visits shop-db` shows those.
+A visitor refused on a published port gets no answer, because the connection is closed. `capi container visits shop-db` shows those, and so does **Access** on the container's page.
 
 ## When it does not do what you expected
 
