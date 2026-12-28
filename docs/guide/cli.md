@@ -69,6 +69,8 @@ Each thing also has actions of its own, such as `run`, `publish` and `restart`. 
 |---|---|
 | Run a workflow and see each step | `capi workflow run "Quote requests"` |
 | Give it data to start with | `capi workflow run "Quote requests" --data '{"name": "Ana Lima"}'` |
+| Run it only up to one step | `capi workflow run "Quote requests" --up-to "Save the request"` |
+| Run it from one step on, with the data of the last run | `capi workflow run "Quote requests" --from "Save the request"` |
 | See what it would do, changing nothing | `capi workflow run "Quote requests" --check` |
 | Publish it and switch it on | `capi workflow publish "Quote requests"` |
 | Switch it off, or on again | `capi workflow deactivate "Quote requests"`, or `activate` |

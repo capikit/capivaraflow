@@ -57,7 +57,7 @@ capivaraflow renews the access by itself when the service lets it. When it canno
 3. To create one without leaving the step, choose the + beside the field, fill in the form and choose **Save**.
 4. Choose **Test**. If the password or the address is wrong, the result says so.
 
-**Test** runs the whole workflow for real: a step that sends an e-mail sends it. While you try, write your own address in **To**.
+**Test** runs the workflow for real up to this step: a step that sends an e-mail sends it. While you try, write your own address in **To**.
 
 ![A step open, with its connection chosen and the + to create another](../../internal/ui/web/static/guide/en/step-settings.webp)
 
@@ -96,7 +96,7 @@ The assistant knows the names and the types of your connections, so that it can 
 
 Choose the bin beside the connection and then **Delete**. This cannot be undone.
 
-If a program or a job of your server reads that connection, capivaraflow refuses and says which one. For workflows there is no such check: the steps that used it stop working until you open them and choose another. Look at your workflows before you delete.
+If a program or a job of your server reads that connection, capivaraflow refuses and says which one. If steps of your workflows use it, capivaraflow names them before it deletes. With **Delete anyway**, those steps stop working until you open them and choose another connection.
 
 Deleting a connection does not change anything in the service. To end the access there too, remove it on the page of the service.
 

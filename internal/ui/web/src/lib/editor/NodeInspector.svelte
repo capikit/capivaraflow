@@ -15,10 +15,11 @@
 		ScrollText,
 		SlidersHorizontal,
 		ChevronDown,
-		Copy
-	} from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
-	import * as InputGroup from '#lib/components/ui/input-group/index.js';
+		CopyPlus,
+		Ellipsis,
+		Power,
+		Trash2, TriangleAlert } from '@lucide/svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -41,6 +42,10 @@
 	import { splitAdvanced } from './advanced.js';
 	import DataView from './DataView.svelte';
 	import CredentialForm from './CredentialForm.svelte';
+	import AddressField from './AddressField.svelte';
+	import { nobodyAsked } from './order';
+	import { nameAnswers, type Question } from './form-names';
+	import StepSchedule from './StepSchedule.svelte';
 	import StepResourceDialog from '#lib/infra/StepResourceDialog.svelte';
 	import { declaredKind } from '#lib/infra/declared.js';
 
@@ -48,7 +53,8 @@
 	// node underneath, so input fields can be dragged straight into parameters.
 	// wide: shown in a window of its own, so configuration and data sit side by side.
 	let { wide = false }: { wide?: boolean } = $props();
-	const { ed } = editorUI();
+	const ui = editorUI();
+	const { ed } = ui;
 	const editable = can('edit');
 
 	const id = $derived(ed.openNode);
@@ -87,7 +93,10 @@
 			tab = 'params';
 			newCred = false;
 			advancedOpen = false;
-			dataTab = ed.runs[n.id]?.output ? 'output' : 'input';
+			// A step that failed opens on its error, which stands in the output.
+			const last = ed.runs[n.id];
+			dataTab = last?.output || last?.error ? 'output' : 'input';
+			phoneTab = last?.error ? 'output' : 'params';
 		}
 		if (!n) loadedFor = '';
 	});
@@ -118,10 +127,21 @@
 		return `${location.origin}/hooks/m/${ed.wf.id}${first ? '' : '/' + n.id}`;
 	});
 	const hookLive = $derived(!!ed.wf?.active && !!ed.wf?.publishedVersionId);
-	function copyHook() {
-		navigator.clipboard.writeText(hookUrl);
-		toast.success(t('Copied'));
-	}
+	// Where a form opens and a webhook or a git host calls: the whole address,
+	// as this browser reaches the server, and the one that tests the draft.
+	const address = $derived.by(() => {
+		const kind = { 'trigger.form': 'form', 'trigger.webhook': 'webhook', 'trigger.git': 'webhook' }[n?.type ?? ''];
+		if (!kind) return null;
+		const path = String(params.path ?? '').trim().replace(/^\/+|\/+$/g, '');
+		const at = (k: string) => (path ? `${location.origin}/${k}/${path.split('/').map(encodeURIComponent).join('/')}` : '');
+		return {
+			page: kind === 'form',
+			label: t(n?.type === 'trigger.git' ? 'address.git' : kind === 'form' ? 'address.form' : 'address.call'),
+			url: at(kind),
+			test: n?.type === 'trigger.git' ? '' : at(kind + '-test'),
+			help: !hookLive ? t('address.off') : ed.dirty ? t('address.changed') : t('address.live')
+		};
+	});
 	const usable = $derived([
 		...creds.filter((c) => nt?.credentials?.includes(c.type)).map((c) => ({ value: c.id, label: c.name })),
 		...opens.filter((c) => nt?.credentials?.includes(c.type)).map((c) => ({ value: 'container/' + c.name, label: t('connection.container', { name: c.name }) }))
@@ -145,6 +165,7 @@
 	);
 
 	function setParam(k: string, v: unknown) {
+		if (n?.type === 'trigger.form' && k === 'fields') v = nameAnswers((params.fields ?? []) as Question[], (v ?? []) as Question[]);
 		const next: Record<string, unknown> = { ...params, [k]: v };
 		// Switching a code language swaps in that language's starter code,
 		// unless the user already wrote their own.
@@ -178,6 +199,13 @@
 		saveName();
 		ed.openNode = null;
 	}
+	function remove() {
+		if (!n) return;
+		const gone = n.id;
+		loadedFor = ''; // nothing of it is saved any more
+		ed.openNode = null;
+		ed.removeNodes([gone]);
+	}
 	function pin() {
 		if (!n) return;
 		const items = pinned ? [] : $state.snapshot(run?.output?.[outPort || outputPorts[0]] ?? []);
@@ -186,7 +214,9 @@
 	}
 	async function test() {
 		flush();
-		await ed.run();
+		dataTab = 'output';
+		phoneTab = 'output';
+		await ui.test({ upTo: n?.id });
 	}
 </script>
 
@@ -251,19 +281,17 @@
 				</Field.Field>
 			{/if}
 			{#if hookUrl}
+				<AddressField id="hook-url" label={t('hook.address')} url={hookUrl} help={hookLive ? t('hook.address.live') : t('hook.address.off')} />
+			{/if}
+			{#if address?.url}
+				<AddressField id="address" label={address.label} url={address.url} help={address.help} page={address.page} />
+				{#if address.test && editable}
+					<AddressField id="address-test" label={t('address.test')} url={address.test} help={t(address.page ? 'address.test.form' : 'address.test.call')} page={address.page} />
+				{/if}
+			{:else if address}
 				<Field.Field>
-					<Field.Label for="hook-url">{t('hook.address')}</Field.Label>
-					<InputGroup.Root>
-						<InputGroup.Input id="hook-url" readonly value={hookUrl} class="font-mono text-xs" />
-						<InputGroup.Addon align="inline-end">
-							<InputGroup.Button size="icon-xs" onclick={copyHook} aria-label={t('Copy')}>
-								<Copy />
-							</InputGroup.Button>
-						</InputGroup.Addon>
-					</InputGroup.Root>
-					<Field.Description class="text-xs">
-						{hookLive ? t('hook.address.live') : t('hook.address.off')}
-					</Field.Description>
+					<Field.Title>{address.label}</Field.Title>
+					<Field.Description class="text-xs">{t('address.empty')}</Field.Description>
 				</Field.Field>
 			{/if}
 			{#if declares && editable}
@@ -272,7 +300,18 @@
 					<Field.Description class="text-xs">{t('infra.step.form.help')}</Field.Description>
 				</div>
 			{/if}
-			{#each fields.main as p (p.name)}{@render field(p)}{/each}
+			{#if nobodyAsked(ed.graph, n)}
+				<Alert.Root>
+					<TriangleAlert class="text-warning" />
+					<Alert.Title>{t('wait.unasked')}</Alert.Title>
+					<Alert.Description class="break-words">{t('wait.unasked.d', { link: nobodyAsked(ed.graph, n) })}</Alert.Description>
+				</Alert.Root>
+			{/if}
+			{#each fields.main as p (p.name)}
+				{#if n.type === 'trigger.schedule' && p.name === 'cron'}
+					{#key n.id}<StepSchedule value={String(params.cron ?? '')} timezone={String(params.timezone ?? '')} readonly={!editable} onchange={(v) => setParam('cron', v)} />{/key}
+				{:else}{@render field(p)}{/if}
+			{/each}
 			{#if fields.advanced.length}
 				<Collapsible.Root bind:open={advancedOpen} class="rounded-lg border">
 					<Collapsible.Trigger
@@ -363,9 +402,6 @@
 					onchange={(e) => ed.updateNode(n.id, { notes: e.currentTarget.value })}
 				/>
 			</Field.Field>
-			<p class="font-mono text-[11px] text-muted-foreground">
-				{n.type} v{nt?.version}, id {n.id}
-			</p>
 		</Field.Group>
 	{/snippet}
 	{#snippet dataTools()}
@@ -422,7 +458,7 @@
 				</Alert.Description>
 			</Alert.Root>
 		{/if}
-		<DataView items={output} empty={t('no.output')} />
+		{#if output.length || !run?.error}<DataView items={output} empty={t('no.output')} />{/if}
 	{/snippet}
 	{#snippet logsBody()}
 		{#if run?.logs?.length}
@@ -464,7 +500,22 @@
 				/>
 				<p class="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{nt?.description ?? n.type}</p>
 			</div>
-			<Button size="icon-sm" variant="ghost" onclick={close} aria-label={t('Close')}><X /></Button>
+			{#if editable}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button {...props} size="icon-sm" variant="ghost" class="max-sm:size-10" aria-label={t('More')}><Ellipsis /></Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end" class="w-52">
+						<DropdownMenu.Item onclick={() => (flush(), ed.duplicate(n.id), close())}><CopyPlus />{t('Duplicate')}</DropdownMenu.Item>
+						<DropdownMenu.Item onclick={() => ed.updateNode(n.id, { disabled: !n.disabled })}><Power />{n.disabled ? t('Enable') : t('Disable')}</DropdownMenu.Item>
+						<DropdownMenu.Separator />
+						<DropdownMenu.Item variant="destructive" onclick={remove}><Trash2 />{t('Delete')}</DropdownMenu.Item>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			{/if}
+			<Button size="icon-sm" variant="ghost" class="max-sm:size-10" onclick={close} aria-label={t('Close')}><X /></Button>
 		</header>
 		{#if pausedIn}{#key pausedIn + n.id}<StepWait execution={pausedIn} nodeId={n.id} />{/key}{/if}
 
@@ -505,10 +556,7 @@
 						<Button
 							size="sm"
 							variant="outline"
-							onclick={async () => {
-								await test();
-								phoneTab = 'output';
-							}}
+							onclick={test}
 							disabled={ed.running}
 						>
 							<Play data-icon="inline-start" />{t('Test')}
@@ -527,13 +575,15 @@
 						<div class="flex items-center gap-2 border-b px-3">
 							<Tabs.List variant="line">
 								<Tabs.Trigger value="params">{t('Parameters')}</Tabs.Trigger>
-								<Tabs.Trigger value="settings">{t('Node settings')}</Tabs.Trigger>
+								<Tabs.Trigger value="settings">{t('Settings')}</Tabs.Trigger>
 							</Tabs.List>
 							<div class="flex-1"></div>
 							{#if editable}
-								<Button size="xs" variant="outline" onclick={test} disabled={ed.running}>
-									<Play data-icon="inline-start" />{t('Test')}
-								</Button>
+								<Tip text={t('step.test.hint')}>
+									{#snippet trigger(tip)}<Button size="xs" variant="outline" onclick={test} disabled={ed.running} {...tip}>
+											<Play data-icon="inline-start" />{t('Test')}
+										</Button>{/snippet}
+								</Tip>
 							{/if}
 						</div>
 						<div class="min-h-0 flex-1 overflow-y-auto px-4 py-4">

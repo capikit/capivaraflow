@@ -4,7 +4,7 @@
 	import { Plus, Trash2, KeyRound, Pencil, Plug } from '@lucide/svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { toast } from 'svelte-sonner';
-	import { api } from '#lib/api.js';
+	import { api, ApiError } from '#lib/api.js';
 	import { session, wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import { catColor } from '#lib/node-meta.js';
@@ -31,9 +31,18 @@
 	const ct = (name: string) => session.credentialTypes.find((c) => c.name === name);
 
 	async function remove(c: Credential) {
-		if (!(await confirmAction({ title: t('confirm.delete', { name: c.name }), action: t('Delete'), destructive: true }))) return;
-		await api.del(wsPath(`/credentials/${c.id}`));
-		toast.success(t('Deleted'));
+		const at = wsPath(`/credentials/${c.id}`);
+		try {
+			// Steps that use it stop working: whoever deletes it sees which ones.
+			const { uses } = await api.get<{ uses?: { workflow: string; steps: string[] }[] }>(at);
+			const list = (uses ?? []).map((u) => `${u.workflow} (${u.steps.join(', ')})`).join('; ');
+			const body = list ? t('refusal.connection_used', { list }) : undefined;
+			if (!(await confirmAction({ title: t('confirm.delete', { name: c.name }), body, action: t(list ? 'Delete anyway' : 'Delete'), destructive: true }))) return;
+			await api.del(at + '?confirm=1');
+			toast.success(t('Deleted'));
+		} catch (e) {
+			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+		}
 		load();
 	}
 </script>

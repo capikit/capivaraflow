@@ -17,14 +17,15 @@ A form is a page with your questions. Each answer somebody sends starts the work
 
 1. In **Automations**, choose **New workflow**, then **or add the first step yourself**.
 2. Choose **Start the workflow**, then **On form sent**.
-3. In **Path**, write a short name for the address, such as `quotes`. Use one that no other form of your server has.
+3. In **Path**, write a short name for the address, such as `quotes`. No other form of your server can have the same one.
 4. Write a **Title** and, if it helps, a **Description**. Both show at the top of the page.
 5. In **Fields**, choose **Add item** for each question. Write the question in **Label** and pick its **Type**.
 6. Turn on **Required** for the questions nobody may skip.
 7. Close the step and add the ones that use the answers, such as **Add rows** to save them in a table.
-8. Choose **Publish**. The form opens at your server's address followed by `/form/` and the path you wrote, such as `https://example.com/form/quotes`.
+8. Choose **Publish**.
+9. Open the first step. **Address of the form** has the whole address, such as `https://example.com/form/quotes`. Copy it with the button beside it and send it to people.
 
-Copy that address and send it to people. To try the form before you publish it, see [Test, publish and follow](runs.md).
+To try the form before you publish it, see [Test, publish and follow](runs.md).
 
 | Type | What people see |
 |---|---|
@@ -59,7 +60,7 @@ Anyone who has the address can open the form and answer, without an account. The
 
 The step **Ask for approval** stops the run and waits until somebody answers. Use it before anything you want a person to look at first: a payment, a message to a customer, a discount.
 
-This step makes a page with a private link, but it does not tell anybody. A step before it has to send the link, by e-mail or by a message.
+This step makes a page with a private link, but it does not tell anybody. A step before it has to send the link, by e-mail or by a message. While none does, the step says **Nobody is asked for this answer**.
 
 1. Add **Send e-mail** at the point where the work should stop. Choose the connection, the person and the subject.
 2. In the text of the e-mail, write what is being asked and put `{{ $execution.approvalUrl }}` on a line of its own. It becomes the link of that run.
@@ -74,7 +75,7 @@ This step makes a page with a private link, but it does not tell anybody. A step
 
 The link opens a page with the title, your message and two buttons, **Approve** and **Reject**. It works on a phone and needs no account. The person may also write a comment, which the next steps can use.
 
-The link begins with the domain of your server. On a server without a domain, it opens only on the computer where capivaraflow runs. [Install it](install.md) shows how to have one.
+The link begins with the domain of your server. On a server without a domain, it begins with the address the administrator uses to open capivaraflow, and it opens only for people who can reach that address, such as those in the same office. [Install it](install.md) shows how to have a domain.
 
 ![The page where somebody approves or rejects a request, with a box for a comment](../../internal/ui/web/static/guide/en/approval.webp)
 

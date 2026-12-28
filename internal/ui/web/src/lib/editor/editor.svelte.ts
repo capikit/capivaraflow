@@ -3,14 +3,17 @@
 import { toast } from 'svelte-sonner';
 import { api, ApiError, subscribe } from '#lib/api.js';
 import { session, wsPath } from '#lib/session.svelte.js';
+import { outputsOf } from '#lib/node-meta.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import { autosave } from '#lib/autosave.svelte.js';
 import { Chat } from '#lib/assistant/chat.svelte.js';
 import { declaredKind } from '#lib/infra/declared.js';
 import type { Outcome } from '#lib/infra/kinds.js';
+import { SECRET_MARK } from '#lib/types.js';
 import type {
 	Execution, ExecStatus, Graph, GraphNode, GraphNote, NodeRun, Workflow
 } from '#lib/types.js';
+import type { ConnectFrom } from './context';
 
 export interface PatchOp {
 	op: 'add_node' | 'update_node' | 'remove_node' | 'connect' | 'disconnect' | 'move_node' | 'add_note' | 'update_note' | 'remove_note' | 'arrange';
@@ -317,10 +320,22 @@ export class Editor {
 		this.queue = p;
 	}
 
+	/** A copy of a step beside it, connected to nothing. */
+	duplicate(id: string) {
+		const n = this.node(id);
+		if (!n) return;
+		// A saved secret comes as the mark, which only keeps a step's own
+		// value: the copy starts without it.
+		const params = structuredClone($state.snapshot(n.params ?? {})) as Record<string, unknown>;
+		for (const [k, v] of Object.entries(params)) if (v === SECRET_MARK) delete params[k];
+		return this.patch([{ op: 'add_node', id: Math.random().toString(36).slice(2, 10), type: n.type, name: `${n.name} (${t('copy')})`,
+			params, credential: n.credential, position: { x: (n.position?.x ?? 0) + 40, y: (n.position?.y ?? 0) + 60 } }]);
+	}
+
 	async addNode(
 		type: string,
 		position?: { x: number; y: number },
-		connectFrom?: { source: string; port: string },
+		connectFrom?: ConnectFrom,
 		preset?: { params?: Record<string, unknown>; name?: string }
 	) {
 		const nt = session.nodeTypes.find((n) => n.type === type);
@@ -338,7 +353,25 @@ export class Editor {
 		if (type === 'trigger.git' && !params.secret) params.secret = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '');
 		const nid = Math.random().toString(36).slice(2, 10);
 		const ops: PatchOp[] = [{ op: 'add_node', id: nid, type, name: preset?.name ?? nt?.displayName ?? type, params, position }];
-		if (connectFrom) ops.push({ op: 'connect', source: connectFrom.source, sourcePort: connectFrom.port, target: nid });
+		if (connectFrom) {
+			ops.push({ op: 'connect', source: connectFrom.source, sourcePort: connectFrom.port, target: nid });
+			const { into } = connectFrom;
+			const out = outputsOf(nt, { type, params } as GraphNode)[0];
+			if (into && out) {
+				// In the middle of a line: what went to the next step now goes through this one.
+				ops.push({ op: 'disconnect', source: connectFrom.source, sourcePort: connectFrom.port, target: into.target, targetPort: into.port });
+				ops.push({ op: 'connect', source: nid, sourcePort: out, target: into.target, targetPort: into.port });
+				const from = this.node(connectFrom.source)?.position;
+				const to = this.node(into.target)?.position;
+				if (from && to && to.x > from.x) {
+					ops[0].position = { x: from.x + LAYOUT.column, y: to.y };
+					// Makes room: what comes next moves one column to the right.
+					if (to.x < from.x + 2 * LAYOUT.column)
+						for (const n of this.graph.nodes)
+							if (n.position.x >= to.x) ops.push({ op: 'move_node', id: n.id, position: { x: n.position.x + LAYOUT.column, y: n.position.y } });
+				}
+			}
+		}
 		const res = await this.patch(ops);
 		const id = res?.created?.['0'];
 		if (id) {
@@ -398,7 +431,8 @@ export class Editor {
 	// --- execution -------------------------------------------------------------
 
 	/** Runs the draft; check: change nothing and show what would change. */
-	async run(startNode?: string, check = false) {
+	/** startNode: begin there. upTo: stop after that step. data: what the workflow starts with. */
+	async run(startNode?: string, check = false, more: { upTo?: string; data?: Record<string, unknown> } = {}) {
 		this.flushMoves();
 		await this.save();
 		if (this.unsaved) return;
@@ -407,7 +441,12 @@ export class Editor {
 			this.trackedExecution = ''; // the next one to be queued
 			this.live = {};
 			this.early.clear();
-			const res = await api.post<{ executionId: string }>(this.path('/run'), { ...(startNode ? { startNode } : {}), ...(check ? { check: true } : {}) });
+			const res = await api.post<{ executionId: string }>(this.path('/run'), {
+				...(startNode ? { startNode } : {}),
+				...(check ? { check: true } : {}),
+				...(more.upTo ? { upTo: more.upTo } : {}),
+				...(more.data ? { triggerData: more.data } : {})
+			});
 			this.trackExecution(res.executionId);
 		} catch (e) {
 			this.running = false;
@@ -425,7 +464,7 @@ export class Editor {
 	private finished(id: string) {
 		this.running = false;
 		this.showExecution(id).then((ex) => {
-			if (ex.status === 'error' && ex.error && ex.mode === 'manual' && !ex.check) toast.error(ex.error);
+			if (ex.status === 'error' && ex.error && !ex.versionId && ex.mode !== 'agent' && !ex.check) toast.error(ex.error);
 		});
 	}
 
@@ -506,12 +545,13 @@ export class Editor {
 		this.publishing = true;
 		try {
 			const res = await api.post<{ version: { number: number }; workflow: Workflow }>(this.path('/publish'), turnOff.length ? { turnOff } : {});
+			const wasOn = !!this.wf?.active;
 			if (this.wf) {
 				this.wf.publishedVersionId = res.workflow.publishedVersionId;
 				this.wf.active = res.workflow.active;
 			}
 			this.publishedRevision = res.workflow.publishedRevision;
-			toast.success(t('published.toast', { n: res.version.number }));
+			toast.success(t(res.workflow.active && !wasOn ? 'published.on.toast' : 'published.toast', { n: res.version.number }));
 			this.infraPlan = null;
 		} catch (e) {
 			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
@@ -577,15 +617,18 @@ export class Editor {
 				if (this.wf) this.wf.active = d.active;
 				break;
 			case 'execution.queued':
-			case 'execution.started':
-				if (d.mode === 'manual' || d.mode === 'agent') {
-					if (!this.trackedExecution || d.mode === 'agent') this.trackedExecution = d.executionId;
+			case 'execution.started': {
+				// Somebody filled in the form of the draft, or called its test address.
+				const sent = d.draft && (d.mode === 'form' || d.mode === 'webhook');
+				if (d.mode === 'manual' || d.mode === 'agent' || sent) {
+					if (!this.trackedExecution || d.mode === 'agent' || (sent && !this.running)) this.trackedExecution = d.executionId;
 					if (d.executionId === this.trackedExecution) {
 						this.running = true;
 						if (ev.type === 'execution.queued') this.live = {};
 					}
 				}
 				break;
+			}
 			case 'node.started':
 				if (d.executionId === this.trackedExecution) this.live = { ...this.live, [d.nodeId]: { status: 'running' } };
 				break;

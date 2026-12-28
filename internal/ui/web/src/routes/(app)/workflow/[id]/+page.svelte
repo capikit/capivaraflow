@@ -23,6 +23,7 @@
 		X,
 		ListChecks,
 		Settings2,
+		History,
 		Boxes,
 		Ellipsis,
 		Check
@@ -33,14 +34,15 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import Logo from '../../../Logo.svelte';
-	import { can, session, wsPath } from '#lib/session.svelte.js';
+	import { can, nodeType, session, wsPath } from '#lib/session.svelte.js';
 	import { api } from '#lib/api.js';
 	import type { ProjectView } from '#lib/types.js';
 	import { folderPath } from '#lib/workspace/folders.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { sends } from '#lib/touch.js';
 	import { Editor } from '#lib/editor/editor.svelte.js';
-	import { setEditorUI } from '#lib/editor/context.js';
+	import { setEditorUI, type ConnectFrom } from '#lib/editor/context.js';
+	import TestStart from '#lib/editor/TestStart.svelte';
 	import Canvas from '#lib/editor/Canvas.svelte';
 	import { dock } from '#lib/assistant/dock.svelte.js';
 	import NodePalette from '#lib/editor/NodePalette.svelte';
@@ -49,6 +51,7 @@
 	import FailingNotice from '#lib/editor/FailingNotice.svelte';
 	import ExecutionsMenu from '#lib/editor/ExecutionsMenu.svelte';
 	import ResourcesDialog from '#lib/editor/ResourcesDialog.svelte';
+	import VersionsDialog from '#lib/editor/VersionsDialog.svelte';
 	import PlanPanel from '#lib/editor/PlanPanel.svelte';
 	import WorkflowSettings from '#lib/editor/WorkflowSettings.svelte';
 	import SaveControl from '#lib/components/SaveControl.svelte';
@@ -75,13 +78,15 @@
 	let paletteOpen = $state(false);
 	let settingsOpen = $state(false);
 	let resourcesOpen = $state(false);
+	let versionsOpen = $state(false);
 	let paletteCtx: {
-		connectFrom?: { source: string; port: string };
+		connectFrom?: ConnectFrom;
 		position?: { x: number; y: number };
 	} = {};
 	let heroText = $state('');
 	let canvas: Canvas | undefined = $state();
 	let inspector: NodeInspector | undefined = $state();
+	let starter: TestStart | undefined = $state();
 	// The dock shows this workflow's conversation while the editor is open.
 	onDestroy(dock.useEditor(ed.chat, ed.id));
 	function ask(text: string) {
@@ -96,6 +101,7 @@
 
 	setEditorUI({
 		ed,
+		test: async (how) => starter?.test(how),
 		openPalette: (opts = {}) => {
 			paletteCtx = opts;
 			paletteOpen = true;
@@ -153,10 +159,12 @@
 
 	const empty = $derived(ready && ed.graph.nodes.length === 0);
 	const published = $derived(!!ed.wf?.publishedVersionId);
-	// A workflow started by a schedule or a web call only runs on its own once
-	// published and active; say so, since otherwise nothing seems to happen.
+	// A workflow that something starts (a time, a form, a message, a call) only
+	// runs on its own once published and active; say so, since otherwise
+	// nothing seems to happen.
+	const byHand = ['trigger.manual', 'trigger.called', 'trigger.error'];
 	const autoTrigger = $derived(
-		ed.graph.nodes.some((n) => ['trigger.schedule', 'trigger.webhook', 'trigger.git'].includes(n.type))
+		ed.graph.nodes.some((n) => !n.disabled && nodeType(n.type)?.kind === 'trigger' && !byHand.includes(n.type))
 	);
 	// The notice can be closed; it stays closed for this workflow and state
 	// (a draft, or published but off) on this browser.
@@ -214,7 +222,7 @@
 			ed.openNode = ed.selected;
 		} else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && editable) {
 			e.preventDefault();
-			ed.run();
+			starter?.test();
 		}
 	}
 </script>
@@ -437,7 +445,7 @@
 						</Button>
 					{:else}
 						<Tip text={`${t('test.hint')} (Ctrl+Enter)`}>
-							{#snippet trigger(tip)}<Button variant="outline" size="sm" onclick={() => ed.run()} disabled={empty} {...tip} aria-label={t('Test run')}>
+							{#snippet trigger(tip)}<Button variant="outline" size="sm" onclick={() => starter?.test()} disabled={empty} {...tip} aria-label={t('Test run')}>
 									<Play data-icon="inline-start" /><span class="hidden sm:inline">{t('Test run')}</span>
 								</Button>{/snippet}
 						</Tip>
@@ -450,7 +458,7 @@
 								</label>{/snippet}
 						</Tip>
 					{/if}
-					<Tip text={!published ? t('publish.first.hint') : ed.dirty ? t('publish.again.hint') : t('publish.same.hint')}>
+					<Tip text={!published ? t('publish.first.hint') : !ed.dirty ? t('publish.same.hint') : ed.wf?.active ? t('publish.again.hint') : t('publish.on.hint')}>
 						{#snippet trigger(tip)}<span {...tip} class="inline-flex">
 								<Button
 									size="sm"
@@ -504,7 +512,7 @@
 								<DropdownMenu.Item class="sm:hidden" onclick={() => ((paletteCtx = {}), (paletteOpen = true))}>
 									<Plus />{t('Add step')}
 								</DropdownMenu.Item>
-								<DropdownMenu.Item disabled={empty || ed.running} onclick={() => ed.run(undefined, true)}>
+								<DropdownMenu.Item disabled={empty || ed.running} onclick={() => starter?.test({ check: true })}>
 									<ListChecks />
 									<span>
 										<span class="block">{t('Check run')}</span>
@@ -516,6 +524,7 @@
 						{/if}
 						<DropdownMenu.Group>
 							<DropdownMenu.Item class="sm:hidden" onclick={() => (resourcesOpen = true)}><Boxes />{t('Resources')}</DropdownMenu.Item>
+							<DropdownMenu.Item onclick={() => (versionsOpen = true)}><History />{t('Versions')}</DropdownMenu.Item>
 							<DropdownMenu.Item onclick={() => (settingsOpen = true)}><Settings2 />{t('wf.settings')}</DropdownMenu.Item>
 						</DropdownMenu.Group>
 					</DropdownMenu.Content>
@@ -600,7 +609,9 @@
 	</div>
 
 	<NodePalette bind:open={paletteOpen} onpick={pick} />
+	<TestStart {ed} bind:this={starter} />
 	{#if ed.wf}<WorkflowSettings bind:open={settingsOpen} wf={ed.wf} readonly={!editable} />{/if}
+	{#if ed.wf}<VersionsDialog bind:open={versionsOpen} {ed} {editable} />{/if}
 	{#if ed.wf}<ResourcesDialog bind:open={resourcesOpen} workflowId={ed.wf.id} />{/if}
 	{#if ed.infraPlan}
 		<InfraPlanDialog

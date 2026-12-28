@@ -77,6 +77,7 @@ for (const mode of ['light', 'dark'] as const) {
 		await page.reload();
 		await expect(strip).toBeVisible();
 		await page.getByRole('button', { name: 'Test run' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Test run' }).click(); // with the example of a call
 		await expect(strip).toBeHidden();
 		await page.request.delete(`${base}/${id}`, { headers: H });
 	});

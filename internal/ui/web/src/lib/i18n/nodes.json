@@ -360,7 +360,7 @@
     "Cuerpo"
   ],
   "Build every step again": [
-    "Refazer todas as etapas",
+    "Refazer todos os passos",
     "Rehacer todos los pasos"
   ],
   "Build image": [
@@ -592,7 +592,7 @@
     "Continuar sin la llamada"
   ],
   "Converts Markdown to HTML (for e-mails and pages), or HTML to Markdown (for AI steps and notes).": [
-    "Converte Markdown em HTML (para e-mails e páginas) ou HTML em Markdown (para etapas de IA e notas).",
+    "Converte Markdown em HTML (para e-mails e páginas) ou HTML em Markdown (para passos de IA e notas).",
     "Convierte Markdown en HTML (para correos y páginas) o HTML en Markdown (para pasos de IA y notas)."
   ],
   "Converts XML text into an object, or an object into XML text.": [
@@ -866,6 +866,10 @@
   "Every (minutes)": [
     "A cada (minutos)",
     "Cada (minutos)"
+  ],
+  "At set times": [
+    "Em horários marcados",
+    "A horas fijas"
   ],
   "Every X minutes": [
     "A cada X minutos",
@@ -1184,7 +1188,7 @@
     "Cuántos elementos se procesan a la vez."
   ],
   "How many items go through the batch steps at a time (1 = one by one).": [
-    "Quantos itens passam pelas etapas do lote de cada vez (1 = um por um).",
+    "Quantos itens passam pelos passos do lote de cada vez (1 = um por um).",
     "Cuántos elementos pasan por los pasos del lote cada vez (1 = uno por uno)."
   ],
   "How this entry is found again.": [
@@ -1528,7 +1532,7 @@
     "Garantiza que un archivo tiene (o no tiene) una línea, sin tocar el resto."
   ],
   "Makes this workflow a reusable step: other workflows run it with the Call workflow block.": [
-    "Torna este fluxo uma etapa reutilizável: outros fluxos o executam com o bloco Chamar fluxo.",
+    "Torna este fluxo um passo reutilizável: outros fluxos o executam com o passo Chamar fluxo.",
     "Convierte este flujo en un paso reutilizable: otros flujos lo ejecutan con el bloque Llamar flujo."
   ],
   "Markdown to HTML": [
@@ -1724,7 +1728,7 @@
     "Automáticamente"
   ],
   "On its own, the call gets what an \"Answer the request\" step chooses, or 202 at once when the workflow has none.": [
-    "Automaticamente: a chamada recebe o que a etapa \"Responder à requisição\" escolher, ou 202 na hora quando o fluxo não tem essa etapa.",
+    "Automaticamente: a chamada recebe o que o passo \"Responder à requisição\" escolher, ou 202 na hora quando o fluxo não tem esse passo.",
     "Automáticamente: la llamada recibe lo que elija el paso \"Responder a la solicitud\", o 202 al instante cuando el flujo no tiene ese paso."
   ],
   "On new feed entries": [
@@ -2244,8 +2248,8 @@
     "Envía cada elemento a la primera regla cuya condición sea verdadera."
   ],
   "Routes each item to true or false based on a condition.": [
-    "Envia cada item para true ou false de acordo com uma condição.",
-    "Envía cada elemento a true o false según una condición."
+    "Envia cada item para sim ou não, de acordo com uma condição.",
+    "Envía cada elemento a sí o no, según una condición."
   ],
   "Rows": [
     "Linhas",
@@ -2332,7 +2336,7 @@
     "Ejecuta el flujo publicado según un horario (expresión cron o intervalo fijo)."
   ],
   "Runs the steps connected to \"batch\" once per group of N items, then continues from \"done\" with everything they returned.": [
-    "Executa as etapas ligadas a \"batch\" uma vez por grupo de N itens e depois continua por \"done\" com tudo o que elas devolveram.",
+    "Executa os passos ligados a \"batch\" uma vez por grupo de N itens e depois continua por \"done\" com tudo o que eles devolveram.",
     "Ejecuta los pasos conectados a \"batch\" una vez por grupo de N elementos y luego continúa por \"done\" con todo lo que devolvieron."
   ],
   "SHA-1 (legacy)": [
@@ -2832,7 +2836,7 @@
     "Convierte una lista dentro de un elemento en elementos separados, uno por cada entrada."
   ],
   "Turns text, JSON or rows into a file that steps like e-mail can attach.": [
-    "Transforma texto, JSON ou linhas em um arquivo que etapas como e-mail podem anexar.",
+    "Transforma texto, JSON ou linhas em um arquivo que passos como e-mail podem anexar.",
     "Convierte texto, JSON o filas en un archivo que pasos como el correo pueden adjuntar."
   ],
   "Type": [
@@ -3000,7 +3004,7 @@
     "Qué es"
   ],
   "What the batch steps returned": [
-    "O que as etapas do lote devolveram",
+    "O que os passos do lote devolveram",
     "Lo que devolvieron los pasos del lote"
   ],
   "What to do for each item.": [
@@ -3044,7 +3048,7 @@
     "Cuando el código cambia"
   ],
   "When the last step finishes, with its output": [
-    "Quando a última etapa terminar, com a saída dela",
+    "Quando o último passo terminar, com a saída dele",
     "Cuando termine el último paso, con su salida"
   ],
   "When the text holds a list, each element becomes an item.": [
@@ -3076,7 +3080,7 @@
     "Con todos los elementos juntos, esto se lee de cada elemento y se une."
   ],
   "With an \"Answer the request\" step": [
-    "Com uma etapa \"Responder à requisição\"",
+    "Com um passo \"Responder à requisição\"",
     "Con un paso \"Responder a la solicitud\""
   ],
   "Workflow": [
@@ -3208,7 +3212,7 @@
     "Un elemento con la lista"
   ],
   "With one item per row, the steps after this one do not run when no row is found. The list always gives one item, also when it is empty.": [
-    "Com um item por linha, as etapas seguintes não rodam quando nenhuma linha é encontrada. A lista sempre entrega um item, mesmo vazia.",
+    "Com um item por linha, os passos seguintes não rodam quando nenhuma linha é encontrada. A lista sempre entrega um item, mesmo vazia.",
     "Con un elemento por fila, los pasos siguientes no se ejecutan cuando no se encuentra ninguna fila. La lista siempre entrega un elemento, aunque esté vacía."
   ],
   "Reads the latest messages of a mailbox, one item per message.": [
@@ -3220,7 +3224,7 @@
     "Leer correos"
   ],
   "Messages read by this step stop counting as unread in the mailbox.": [
-    "As mensagens lidas por esta etapa deixam de contar como não lidas na caixa.",
+    "As mensagens lidas por este passo deixam de contar como não lidas na caixa.",
     "Los mensajes leídos por este paso dejan de contar como no leídos en el buzón."
   ],
   "Mark as read": [
@@ -3304,7 +3308,7 @@
     "Clave"
   ],
   "A simple lock: the step tells whether it saved.": [
-    "Uma trava simples: a etapa informa se gravou.",
+    "Uma trava simples: o passo informa se gravou.",
     "Un bloqueo simple: el paso indica si guardó."
   ],
   "Only if the key does not exist": [
@@ -3812,7 +3816,7 @@
     "Esperar hasta que funcione"
   ],
   "The step ends when every new copy is ready, and fails with the reason when the new version is refused.": [
-    "A etapa termina quando todas as cópias novas estão prontas, e falha com o motivo quando a versão nova é recusada.",
+    "O passo termina quando todas as cópias novas estão prontas, e falha com o motivo quando a versão nova é recusada.",
     "El paso termina cuando todas las copias nuevas están listas, y falla con el motivo cuando la versión nueva es rechazada."
   ],
   "restart, rollback, stop, start, run (a job), revisions, events… (capi explain infrastructure lists each kind's actions)": [
@@ -4006,5 +4010,13 @@
   "Many servers have none: leave it empty.": [
     "Muitos servidores não têm: deixe vazio.",
     "Muchos servidores no tienen: déjalo vacío."
+  ],
+  "Files to attach": [
+    "Arquivos para anexar",
+    "Archivos para adjuntar"
+  ],
+  "The field that holds the file, as Make a file gives it. For more than one, separate the fields with commas.": [
+    "O campo que traz o arquivo, como o passo Criar um arquivo entrega. Para mais de um, separe os campos com vírgulas.",
+    "El campo que trae el archivo, como lo entrega el paso Crear un archivo. Para más de uno, separa los campos con comas."
   ]
 }

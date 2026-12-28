@@ -252,11 +252,17 @@ Steps that steer the run itself reach the engine through the optional interface
   (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a key
   the server makes once and keeps sealed by the vault (the setting `engine.link_key`), so
   a link that was sent still works after a restart. `$execution.resumeUrl` and
-  `$execution.approvalUrl` give the links, whole (`internal/app/address.go`, asked for
-  each one): the panel's own domain, else the name of *Domain and HTTPS* once the network can open it, else the
-  listen address. Whoever may answer (edit, and not a read-only key) reads them whole in a
-  run's data, in `/waits` and in the assistant's test runs; the others read the same data
-  with the token left out (`asReader`, `internal/api/flow_handlers.go`).
+  `$execution.approvalUrl` give the links, whole (`internal/app/address.go`, asked for each
+  one, so a change needs no restart): the panel's own domain, else the name of *Domain and
+  HTTPS* once its certificate is there, else the address an administrator opens the panel at
+  in a browser (the setting `server.reached_at`), else the listen address. Whoever may answer
+  (edit, and not a read-only key) reads them whole in a run's data, in `/waits` and in the
+  assistant's test runs; the others read the same data with the token left out (`asReader`,
+  `internal/api/flow_handlers.go`).
+- **Testing a part** (`POST …/run`): `upTo` keeps only the steps that lead to one, whole
+  loops among them (`Engine.UpTo`); `startNode` begins with one in the middle, which gets
+  what the steps before it gave the last time they worked in one of the latest 50 runs, or
+  their pinned data (`engine/fromhere.go`; expressions read those steps by name too).
 - **Runs that wait survive a restart** (`engine/kept.go`, table `paused_steps`). From its
   first pause on, a run is written down as it goes: one row per step, when it starts and
   when it ends, with everything it gave (the run's own record keeps only the first items of
@@ -345,7 +351,7 @@ another workflow or workspace. Available helpers:
 - `$node["Name"].json`, the output of another step (its first item), and `$("Name").item`, the
   item of that step the current one came from (below);
 - `$input`;
-- `$workflow`, `$execution` and `$vars`;
+- `$workflow` and `$execution`;
 - `$now` and `$today`;
 - `$env`, limited to allow-listed variables;
 - `$if` and the `$h` utility helpers: `uuid`, `sha256`, `sha1`, `md5`, `base64`, `base64url` (and
@@ -1163,7 +1169,7 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
 - **webhooks**: `/webhook/<path>` runs the published version, and `/webhook-test/<path>`
   runs the draft while the editor listens;
 - **hosted forms** (`trigger.form`): the SPA page `/form/<path>` (`/form-test/<path>` for
-  the draft) reads `GET /api/v1/forms/<path>` and posts the answers to it; the server
+  the draft, which opens only for people who are signed in and may edit the workflow) reads `GET /api/v1/forms/<path>` and posts the answers to it; the server
   checks them (`core.Form.Check`: required, e-mail, number as people write it, date,
   choices) and starts
   the run with one item of answers (mode `form`). Submissions are rate limited per
@@ -1176,6 +1182,11 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
 - **feeds** (`trigger.feed`): checked every N minutes (`scheduler/poll.go`); the ids
   seen are kept per workflow and step in `trigger_states`, so each new entry starts at
   most one run, also across restarts.
+
+**Publishing** is refused, with the reason, when a step misses a setting it needs or a
+connection (`nodes.Missing`), or when another published workflow already answers at the
+address of a form or webhook (`api/refusal.go`; the other one is named only to people of
+its workspace). What was published before these checks goes on working.
 
 **Workflows calling workflows**:
 - A workflow that starts with `trigger.called` is a reusable unit.

@@ -12,14 +12,16 @@
 	// How often something runs, chosen in plain words; `value` is the cron
 	// line the server keeps ('' for off). Each page passes the choices it
 	// allows. The next runs come from the server (GET /schedule/next), so
-	// what is shown is what the server will do, in its own clock.
+	// what is shown is what the server will do, in its own clock or in the
+	// time zone given.
 	let {
 		value = $bindable(''),
 		ready = $bindable(true),
 		choices,
 		id = 'sched',
-		offLabel
-	}: { value?: string; ready?: boolean; choices: Every[]; id?: string; offLabel?: string } = $props();
+		offLabel,
+		timezone = ''
+	}: { value?: string; ready?: boolean; choices: Every[]; id?: string; offLabel?: string; timezone?: string } = $props();
 
 	// The picker starts from the value it gets; the page remounts it (a {#key})
 	// when the server sends a new one.
@@ -36,6 +38,7 @@
 		cron: t('schedule.every.cron')
 	});
 	const cron = $derived(toCron(plan));
+	const timeLabel = $derived(t(timezone.trim() ? 'schedule.time.zone' : 'schedule.time'));
 	const timed = $derived(['day', 'weekdays', 'days', 'week', 'month'].includes(plan.every));
 
 	$effect(() => {
@@ -56,13 +59,14 @@
 	$effect(() => {
 		const line = cron;
 		const ok = planReady(plan);
+		const zone = timezone.trim();
 		const n = ++asked;
 		next = [];
 		problem = '';
 		if (!line || !ok) return;
 		const timer = setTimeout(async () => {
 			try {
-				const out = await api.get<{ next: string[] }>(`/schedule/next?cron=${encodeURIComponent(line)}`);
+				const out = await api.get<{ next: string[] }>(`/schedule/next?cron=${encodeURIComponent(line)}${zone ? '&timezone=' + encodeURIComponent(zone) : ''}`);
 				if (n === asked) next = out.next;
 			} catch (e) {
 				if (n === asked) problem = e instanceof ApiError ? e.message.replace(/^cron: /, '') : t('error.generic');
@@ -85,7 +89,7 @@
 					id="{id}-hours"
 					value={String(plan.hours)}
 					onValueChange={(v) => (plan.hours = +v)}
-					options={HOURS.map((h) => ({ value: String(h), label: t('schedule.hours', { n: h }) }))}
+					options={HOURS.map((h) => ({ value: String(h), label: t(h === 1 ? 'schedule.hours.one' : 'schedule.hours', { n: h }) }))}
 				/>
 			</Field.Field>
 		{/if}
@@ -113,8 +117,8 @@
 		{/if}
 		{#if timed}
 			<Field.Field class="w-auto flex-none">
-				<Field.FieldLabel for="{id}-time">{t('schedule.time')}</Field.FieldLabel>
-				<TimePicker id="{id}-time" bind:value={plan.time} />
+				<Field.FieldLabel for="{id}-time">{timeLabel}</Field.FieldLabel>
+				<TimePicker id="{id}-time" label={timeLabel} bind:value={plan.time} />
 			</Field.Field>
 		{/if}
 	</div>
@@ -164,7 +168,7 @@
 			{#if problem}
 				<span class="text-destructive">{t('schedule.invalid', { error: problem })}</span>
 			{:else if next.length}
-				{t('schedule.next', { list: next.map(serverClock).join(' · ') })}
+				{t(timezone.trim() ? 'schedule.next.zone' : 'schedule.next', { list: next.map(serverClock).join(' · '), zone: timezone.trim() })}
 			{/if}
 		</p>
 	{/if}
