@@ -514,5 +514,9 @@ func errorTrigger() nodes.Node {
 			`Output item: {"workflow":{"id","name"},"execution":{"id","mode","error","startedAt","failedAt"},` +
 			`"failedNode":{"id","name","type","error"},"message":"...","code":"<code of a Stop with error step, or empty>"}. ` +
 			`Typical use: send {{ $json.workflow.name }} failed: {{ $json.message }} to a chat.`,
+		Sample: map[string]any{"workflow": map[string]any{"id": "wf_example", "name": "New orders"},
+			"execution":  map[string]any{"id": "ex_example", "mode": "schedule", "error": "step \"Save\": the table is full", "startedAt": "2026-01-05T08:00:00Z", "failedAt": "2026-01-05T08:00:02Z"},
+			"failedNode": map[string]any{"id": "save", "name": "Save", "type": "table.insert", "error": "the table is full"},
+			"message":    "step \"Save\": the table is full", "code": ""},
 	}, passTrigger)
 }

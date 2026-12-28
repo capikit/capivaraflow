@@ -816,7 +816,7 @@ func (c *Client) execution(ctx context.Context, id string) (execution, error) {
 }
 
 func runCmd() *cobra.Command {
-	var data, dataFile, output string
+	var data, dataFile, from, upTo, output string
 	var noWait, check bool
 	var timeout time.Duration
 	cmd := &cobra.Command{
@@ -826,6 +826,10 @@ func runCmd() *cobra.Command {
 finish and shows each step. The command fails when the execution fails, so it
 can gate a CI job. Data for the trigger comes from --data or --data-file.
 
+To try one step, --up-to runs what leads to it and stops there, and --from
+begins with it, going on from what the steps before it gave the last time
+they ran.
+
 With --check nothing is changed: steps that only read run as usual, steps
 that manage containers, applications, jobs or send HTTP calls say what they
 would do, and other steps with side effects are not run. The plan is shown
@@ -833,6 +837,7 @@ instead of the result.`,
 		Example: `  capi workflow run "Daily report"
   capi workflow run "New customer" --data '{"email": "ana@example.com"}'
   capi workflow run "Import" --data-file input.json --no-wait
+  capi workflow run "New customer" --up-to "Find the address"
   capi workflow run "Deploy the shop" --check        # what would change`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -862,6 +867,12 @@ instead of the result.`,
 			}
 			if check {
 				body["check"] = true
+			}
+			if from != "" {
+				body["startNode"] = from
+			}
+			if upTo != "" {
+				body["upTo"] = upTo
 			}
 			var started struct {
 				ExecutionID string `json:"executionId"`
@@ -895,6 +906,8 @@ instead of the result.`,
 	}
 	cmd.Flags().StringVar(&data, "data", "", "trigger data, a JSON object")
 	cmd.Flags().StringVar(&dataFile, "data-file", "", "file with the trigger data (- for standard input)")
+	cmd.Flags().StringVar(&from, "from", "", "the step to begin with, by name; it gets what the steps before it gave last")
+	cmd.Flags().StringVar(&upTo, "up-to", "", "the last step to run, by name")
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "start it and print the execution id")
 	cmd.Flags().BoolVar(&check, "check", false, "change nothing and show what the run would change")
 	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Minute, "how long to wait")

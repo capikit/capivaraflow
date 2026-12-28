@@ -96,6 +96,39 @@ func (s *Store) Execution(ctx context.Context, workspaceID, id string) (domain.E
 	return e, nil
 }
 
+// LastOutputs is what each of these steps gave, by output, the last time it
+// worked in one of the latest runs of the workflow. Check runs do not count:
+// their steps say what they would do.
+func (s *Store) LastOutputs(ctx context.Context, workflowID string, nodeIDs []string) (map[string]map[string][]domain.Item, error) {
+	out := map[string]map[string][]domain.Item{}
+	if len(nodeIDs) == 0 {
+		return out, nil
+	}
+	var recent []string
+	if err := s.rd.NewSelect().Model((*executionRow)(nil)).Column("id").Where("workflow_id = ?", workflowID).Where("check_run = ?", false).
+		Order("created_at DESC").Limit(50).Scan(ctx, &recent); err != nil || len(recent) == 0 {
+		return out, err
+	}
+	var seen []nodeRunRow
+	if err := s.rd.NewSelect().Model(&seen).Column("id", "node_id").Where("execution_id IN (?)", bun.In(recent)).Where("node_id IN (?)", bun.In(nodeIDs)).
+		Where("status = ?", string(domain.StatusSuccess)).Order("started_at DESC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	for _, r := range seen {
+		if out[r.NodeID] != nil {
+			continue
+		}
+		var full nodeRunRow
+		if err := s.rd.NewSelect().Model(&full).Column("output").Where("id = ?", r.ID).Scan(ctx); err != nil {
+			return nil, err
+		}
+		if out[r.NodeID] = full.Output; full.Output == nil {
+			out[r.NodeID] = map[string][]domain.Item{}
+		}
+	}
+	return out, nil
+}
+
 // ExecutionFilter narrows ListExecutions.
 type ExecutionFilter struct {
 	WorkspaceID string

@@ -514,6 +514,7 @@ func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		StartNode   string         `json:"startNode"`
 		TriggerData map[string]any `json:"triggerData"`
+		UpTo        string         `json:"upTo"`  // the last step to run: what leads to it, and nothing after it
 		Check       bool           `json:"check"` // a check run: change nothing, answer with a plan
 	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 5<<20)).Decode(&in)
@@ -521,7 +522,23 @@ func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Invalid("graph", "add nodes before running the workflow"))
 		return
 	}
-	ex := &domain.Execution{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeManual, Graph: wf.Graph,
+	graph := wf.Graph
+	if in.UpTo != "" {
+		if graph.Node(in.UpTo) == nil {
+			s.fail(w, r, domain.Invalid("upTo", graph.NoStep(in.UpTo).Error()))
+			return
+		}
+		graph = s.Engine.UpTo(graph, in.UpTo)
+	}
+	if in.StartNode != "" {
+		n := graph.Node(in.StartNode)
+		if n == nil {
+			s.fail(w, r, domain.Invalid("startNode", graph.NoStep(in.StartNode).Error()))
+			return
+		}
+		in.StartNode = n.ID
+	}
+	ex := &domain.Execution{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeManual, Graph: graph,
 		StartNode: in.StartNode, TriggerData: in.TriggerData, Check: in.Check, CreatedBy: userFrom(r).ID}
 	if err := s.Engine.SubmitNow(r.Context(), ex); err != nil {
 		s.fail(w, r, err)

@@ -38,6 +38,8 @@ type Store interface {
 	SavePausedSteps(ctx context.Context, executionID string, put []domain.PausedStep, drop []string) error
 	DropPausedSteps(ctx context.Context, executionID string) error
 	DeleteNodeRuns(ctx context.Context, executionID string) error
+	// LastOutputs is what steps gave the last time they worked (fromhere.go).
+	LastOutputs(ctx context.Context, workflowID string, nodeIDs []string) (map[string]map[string][]domain.Item, error)
 	Setting(ctx context.Context, key string) (string, error)
 	SetSetting(ctx context.Context, key, value string) error
 	Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error)
@@ -390,11 +392,17 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) (runs []dom
 	place := scopeOf(ctx)
 	place.follow = place.follow || follows(g)
 	begin := beginning(trigger, place.follow)
+	last, before, err := e.lastTime(ctx, ex)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	inputs := map[string]map[string]lot{}
 	for _, s := range starts {
-		inputs[s] = map[string]lot{"main": begin}
+		if inputs[s] = last; len(last) == 0 {
+			inputs[s] = map[string]lot{"main": begin}
+		}
 	}
-	runs, gave, err := e.runScope(inScope(ctx, place), ex, starts, inputs, nil, nil)
+	runs, gave, err := e.runScope(inScope(ctx, place), ex, starts, inputs, before, nil)
 	return runs, gave.items, within(begin.from, gave.from), err
 }
 

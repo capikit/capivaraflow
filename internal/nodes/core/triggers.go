@@ -48,7 +48,7 @@ func triggers() []nodes.Node {
 			Description: "Runs the published workflow on a schedule (cron expression or fixed interval).",
 			Params: []nodes.ParamSpec{
 				{Name: "mode", Label: "Mode", Type: nodes.TOptions, Default: "interval", NoExpr: true, Options: []nodes.Option{
-					{Value: "interval", Label: "Every X minutes"}, {Value: "cron", Label: "Cron expression"}}},
+					{Value: "interval", Label: "Every X minutes"}, {Value: "cron", Label: "At set times"}}},
 				{Name: "minutes", Label: "Every (minutes)", Type: nodes.TNumber, Default: 60, NoExpr: true, ShowIf: map[string][]string{"mode": {"interval"}}},
 				{Name: "cron", Label: "Cron expression", Type: nodes.TString, Placeholder: "0 8 * * 1-5", NoExpr: true,
 					Description: "Standard 5-field cron (minute hour day month weekday).", ShowIf: map[string][]string{"mode": {"cron"}}},
@@ -75,6 +75,7 @@ func triggers() []nodes.Node {
 			AgentHints: `Production URL: /webhook/<path> (published + active). Test URL: /webhook-test/<path> (draft). Output item: {"body":..., "query":{...}, "headers":{...}, "method":"POST"}. Reference fields with {{ $json.body.field }}. ` +
 				`To choose the answer, add a core.respond step (status, headers, JSON/text/HTML body or redirect): with respond "auto" (the default) the call waits for it, up to 2 minutes, and gets the last step's items when the run ends without one. ` +
 				`With no such step the call gets 202 {"executionId"} at once. respond "lastNode" answers with the last step's items; "immediately" answers 202 even with a core.respond step, which then does nothing.`,
+			Sample: map[string]any{"body": map[string]any{"name": "Ana Lima", "email": "ana@example.com"}, "query": map[string]any{}, "headers": map[string]any{}, "method": "POST"},
 		}, passTrigger),
 		define(nodes.Descriptor{
 			Type: "trigger.git", DisplayName: "When the code changes", Category: "trigger", Icon: "git-branch", Kind: nodes.KindTrigger,
@@ -98,6 +99,9 @@ func triggers() []nodes.Node {
 			AgentHints: `Production URL: /webhook/<path> (published + active); test URL: /webhook-test/<path>. The secret is required. ` +
 				`Output item: {"provider","event": push|tag|pull_request,"repository":"owner/name","url","cloneUrl","ref","branch","tag","commit","before","message","author","sender","number","title","action","baseBranch","payload": the host's own body}. ` +
 				`Usual CI: trigger.git -> git.fetch (the code into a volume) -> image.build or job.run (tests) -> infra.action (restart the container that runs the tag).`,
+			Sample: map[string]any{"provider": "github", "event": "push", "repository": "harbor-coffee/shop", "url": "https://git.example.com/harbor-coffee/shop",
+				"cloneUrl": "https://git.example.com/harbor-coffee/shop.git", "ref": "refs/heads/main", "branch": "main", "tag": "", "commit": "4f2a9c1",
+				"before": "9b1e07d", "message": "New prices", "author": "Ana Lima", "sender": "ana"},
 		}, passTrigger),
 		define(nodes.Descriptor{
 			Type: "trigger.called", DisplayName: "When called by another workflow", Category: "trigger", Icon: "corner-down-right", Kind: nodes.KindTrigger,
@@ -105,6 +109,7 @@ func triggers() []nodes.Node {
 			AgentHints: `Start node of a reusable workflow (like a function). It outputs the items the caller sent. ` +
 				`The items produced by the last steps (steps with no outgoing connection) are returned to the caller. ` +
 				`The caller runs the published version; draft test runs may call an unpublished one.`,
+			Sample: map[string]any{"name": "Ana Lima", "email": "ana@example.com"},
 		}, passTrigger),
 	}
 }
