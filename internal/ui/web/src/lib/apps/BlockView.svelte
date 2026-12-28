@@ -215,11 +215,12 @@
 		try {
 			const r = await pressButton(slug, block.id);
 			toast.success(r.output || r.message || t('Done.'));
+			changed();
 		} catch (err) {
 			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
+			changed(); // part of it may have been done
 		} finally {
 			pressing = false;
-			changed(); // also when it failed: part of it may have been done
 		}
 	}
 </script>

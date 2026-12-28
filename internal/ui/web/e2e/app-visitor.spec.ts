@@ -297,13 +297,17 @@ for (const mode of ['light', 'dark'] as const) {
 	});
 }
 
-test('what a button did shows as soon as it is done', async ({ page }) => {
+test('what a button did shows as soon as it is done, also when it failed half way', async ({ page }) => {
 	const s = await shop(page, (table) => [
 		{
 			title: 'Orders',
 			path: '',
 			refresh: -1,
-			blocks: [block('stat', [0, 0, 6, 3], { label: 'Orders', table, op: 'count' }), block('button', [6, 0, 6, 2], { label: 'One more coffee' })]
+			blocks: [
+				block('stat', [0, 0, 6, 3], { label: 'Orders', table, op: 'count' }),
+				block('button', [6, 0, 6, 1], { label: 'One more coffee' }),
+				block('button', [6, 1, 6, 1], { label: 'A coffee and a tea' })
+			]
 		}
 	]);
 	const send = async (method: 'post' | 'put', path: string, data: object) => {
@@ -311,28 +315,32 @@ test('what a button did shows as soon as it is done', async ({ page }) => {
 		expect(r.ok(), await r.text()).toBeTruthy();
 		return r.json();
 	};
-	const { id } = await send('post', '/workflows', {
-		name: 'Keep a coffee',
-		graph: {
-			nodes: [
-				{ id: 'a', type: 'trigger.called', name: 'Called', params: {}, position: { x: 0, y: 0 } },
-				{ id: 'b', type: 'table.insert', name: 'Keep it', params: { table: s.table, values: [{ name: 'item', value: 'Coffee' }] }, position: { x: 300, y: 0 } }
-			],
-			edges: [{ id: 'ab', source: 'a', sourcePort: 'main', target: 'b', targetPort: 'main' }]
-		}
-	});
-	try {
+	const step = (id: string, type: string, name: string, params: object, x: number) => ({ id, type, name, params, position: { x, y: 0 } });
+	const link = (source: string, target: string) => ({ id: source + target, source, sourcePort: 'main', target, targetPort: 'main' });
+	const made: string[] = [];
+	const workflow = async (name: string, more: object[], links: object[]) => {
+		const keep = [step('a', 'trigger.called', 'Called', {}, 0), step('b', 'table.insert', 'Keep it', { table: s.table, values: [{ name: 'item', value: 'Coffee' }] }, 300)];
+		const { id } = await send('post', '/workflows', { name, graph: { nodes: [...keep, ...more], edges: [link('a', 'b'), ...links] } });
+		made.push(id);
 		await send('post', `/workflows/${id}/publish`, {});
+		return id;
+	};
+	try {
 		const app = await s.saved();
-		app.pages[0].sections[0].blocks.find((b: any) => b.type === 'button').props.workflow = id;
+		const buttons = app.pages[0].sections[0].blocks.filter((b: any) => b.type === 'button');
+		buttons[0].props.workflow = await workflow('Keep a coffee', [], []);
+		buttons[1].props.workflow = await workflow('Keep a coffee and a tea', [step('c', 'core.stop', 'No tea', { message: 'There is no tea today' }, 600)], [link('b', 'c')]);
 		await send('put', `/apps/${s.id}`, app);
 		await page.goto(`/apps/${s.id}`);
 		const number = page.locator('.app-block').filter({ hasText: 'Orders' }).first();
 		await expect(number).toContainText('2');
 		await page.getByRole('button', { name: 'One more coffee' }).click();
 		await expect(number).toContainText('3');
+		await page.getByRole('button', { name: 'A coffee and a tea' }).click();
+		await expect(page.getByText(/There is no tea today/)).toBeVisible();
+		await expect(number).toContainText('4');
 	} finally {
-		await page.request.delete(`${s.api}/workflows/${id}`, { headers: H });
+		for (const id of made) await page.request.delete(`${s.api}/workflows/${id}`, { headers: H });
 		await s.remove();
 	}
 });
