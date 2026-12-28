@@ -107,7 +107,7 @@ var reference = []endpoint{
 	{"Connections", "POST", "/workspaces/{ws}/credentials", "edit", "create a connection {name, type, data}"},
 	{"Connections", "GET", "/workspaces/{ws}/credentials/{id}", "view", "a connection without its secrets"},
 	{"Connections", "PATCH", "/workspaces/{ws}/credentials/{id}", "manageConnections", "change a connection"},
-	{"Connections", "DELETE", "/workspaces/{ws}/credentials/{id}", "manageConnections", "delete a connection"},
+	{"Connections", "DELETE", "/workspaces/{ws}/credentials/{id}", "manageConnections", "delete a connection; when steps use it the answer names them, and ?confirm=1 deletes it all the same"},
 	{"Connections", "POST", "/workspaces/{ws}/credentials/{id}/oauth/start", "manageConnections", "the address to open to connect the connection to an account {origin}; answers {url, redirectUri}"},
 	{"Connections", "DELETE", "/workspaces/{ws}/credentials/{id}/oauth", "manageConnections", "forget the account's tokens"},
 	{"Projects", "GET", "/workspaces/{ws}/projects", "view", "projects, each with how many workflows, folders, tables, apps and infrastructure resources it holds (infra; and by kind)"},

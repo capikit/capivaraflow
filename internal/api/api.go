@@ -829,7 +829,10 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 // fail maps domain errors to HTTP responses.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var ve *domain.ValidationError
+	var no *refusal
 	switch {
+	case errors.As(err, &no):
+		no.write(w)
 	case errors.As(err, &ve):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid", "message": ve.Error(), "field": ve.Field}})
 	case errors.Is(err, domain.ErrInvalid):

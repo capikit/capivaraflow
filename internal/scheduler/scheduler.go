@@ -142,6 +142,23 @@ func (s *Scheduler) Start(ctx context.Context) error {
 // NormalizePath trims slashes from a webhook path.
 func NormalizePath(p string) string { return strings.Trim(strings.TrimSpace(p), "/") }
 
+// Address is where the outside reaches a trigger. Forms have their addresses;
+// webhooks and the events of git hosts share theirs.
+type Address struct {
+	Form bool
+	Path string
+}
+
+// AddressOf is the address of a step (false: it has none).
+func AddressOf(n domain.Node) (Address, bool) {
+	if n.Disabled || n.Type != "trigger.form" && n.Type != "trigger.webhook" && n.Type != "trigger.git" {
+		return Address{}, false
+	}
+	path, _ := n.Params["path"].(string)
+	a := Address{Form: n.Type == "trigger.form", Path: NormalizePath(path)}
+	return a, a.Path != ""
+}
+
 // Reload rebuilds cron jobs and webhook routes from active workflows.
 func (s *Scheduler) Reload(ctx context.Context) error {
 	active, err := s.store.ActiveWorkflows(ctx)
@@ -209,11 +226,12 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 				schedules[aw.Workflow.ID] = append(schedules[aw.Workflow.ID], timed{versionID: aw.Version.ID, nodeID: n.ID, when: when})
 				jobs++
 			case "trigger.webhook":
-				path := NormalizePath(fmt.Sprint(n.Params["path"]))
-				if path == "" || path == "<nil>" {
+				a, ok := AddressOf(n)
+				path := a.Path
+				if !ok {
 					continue
 				}
-				if _, dup := hooks[path]; dup {
+				if _, dup := hooks[path]; dup { // published before that was refused
 					s.log.Warn("duplicate webhook path ignored", "path", path, "workflow", aw.Workflow.ID)
 					continue
 				}
@@ -221,11 +239,12 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					NodeID: n.ID, Method: param(n.Params, "method", "POST"), Respond: core.RespondOf(aw.Version.Graph, n),
 					Secret: param(n.Params, "secret", ""), Graph: aw.Version.Graph}
 			case "trigger.git":
-				path := NormalizePath(fmt.Sprint(n.Params["path"]))
-				if path == "" || path == "<nil>" {
+				a, ok := AddressOf(n)
+				path := a.Path
+				if !ok {
 					continue
 				}
-				if _, dup := hooks[path]; dup {
+				if _, dup := hooks[path]; dup { // published before that was refused
 					s.log.Warn("duplicate webhook path ignored", "path", path, "workflow", aw.Workflow.ID)
 					continue
 				}
@@ -233,8 +252,9 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					NodeID: n.ID, Method: "POST", Respond: core.RespondNow, Secret: param(n.Params, "secret", ""),
 					Graph: aw.Version.Graph, Git: GitHookOf(n.Params)}
 			case "trigger.form":
-				path := NormalizePath(fmt.Sprint(n.Params["path"]))
-				if path == "" || path == "<nil>" {
+				a, ok := AddressOf(n)
+				path := a.Path
+				if !ok {
 					continue
 				}
 				if _, dup := forms[path]; dup {

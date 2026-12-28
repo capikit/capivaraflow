@@ -383,6 +383,14 @@ func (s *Server) publishWorkflow(r *http.Request, wf *domain.Workflow, message s
 			return v, nil, domain.Invalid("graph", fmt.Sprintf("step %q: %s", n.Name, strings.Join(probs, "; ")))
 		}
 	}
+	if err := s.complete(r.Context(), wf.WorkspaceID, wf.Graph); err != nil {
+		return v, nil, err
+	}
+	if activate || wf.Active {
+		if err := s.addressesFree(r.Context(), userFrom(r).ID, *wf, wf.Graph); err != nil {
+			return v, nil, err
+		}
+	}
 	// Its infrastructure first: checked whole, then applied; a workflow
 	// whose resources cannot be made is not published.
 	if _, err := s.declareInfra(r, *wf, true); err != nil {
@@ -436,6 +444,16 @@ func (s *Server) activate(w http.ResponseWriter, r *http.Request) {
 	if in.Active && wf.PublishedVersionID == nil {
 		s.fail(w, r, domain.Invalid("active", "publish the workflow before activating it"))
 		return
+	}
+	if in.Active && !wf.Active {
+		v, err := s.Store.Version(r.Context(), *wf.PublishedVersionID)
+		if err == nil {
+			err = s.addressesFree(r.Context(), userFrom(r).ID, wf, v.Graph)
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if err := s.Store.SetWorkflowActive(r.Context(), wf.ID, in.Active); err != nil {
 		s.fail(w, r, err)

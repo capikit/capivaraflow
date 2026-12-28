@@ -815,10 +815,26 @@ func connectionRemoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			var full struct {
+				Uses []struct {
+					Workflow string   `json:"workflow"`
+					Steps    []string `json:"steps"`
+				} `json:"uses"`
+			}
+			at := c.ws("/credentials/" + url.PathEscape(cred.ID))
+			if err := c.Do(cmd.Context(), "GET", at, nil, &full); err != nil {
+				return err
+			}
+			if len(full.Uses) > 0 {
+				fmt.Fprintln(os.Stderr, "These steps use it and stop working without it:")
+				for _, u := range full.Uses {
+					fmt.Fprintf(os.Stderr, "  %s: %s\n", u.Workflow, strings.Join(u.Steps, ", "))
+				}
+			}
 			if err := confirmDelete(yes, "connection", cred.Name); err != nil {
 				return err
 			}
-			if err := c.Do(cmd.Context(), "DELETE", c.ws("/credentials/"+url.PathEscape(cred.ID)), nil, nil); err != nil {
+			if err := c.Do(cmd.Context(), "DELETE", at+"?confirm=1", nil, nil); err != nil {
 				return err
 			}
 			fmt.Printf("Deleted connection %q.\n", cred.Name)
