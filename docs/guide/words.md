@@ -9,7 +9,7 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Activity | The list of who created, changed, ran or published something in a [workspace](workspaces.md#see-who-did-what). |
 | Administrator | A person who looks after the whole server: accounts, updates, backups. The Admin role is something else: it counts in one workspace only. |
 | Agent | An AI model that does a task with a name and an instruction of its own. Agents talk in [rooms](rooms.md), and agents from outside connect [over MCP](mcp.md). |
-| API | A way for programs to ask things of each other, as a screen is for people. |
+| API | A way for programs to ask things of each other, as a screen is for people. A [REST API](api.md) does it through web addresses. |
 | App | A [screen you make](apps.md) for your team or your customers, with lists, numbers, charts, forms and buttons. |
 | App password | A separate password that a mail service creates for one program, such as capivaraflow. |
 | Approval | A [step that stops the work](people.md) until somebody says yes or no. |
@@ -52,6 +52,7 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Health check | A question that the server asks a program from time to time, to know [whether it still works](containers.md#say-when-a-copy-works). |
 | Helper | A small container that works beside a program, or prepares something before it starts. |
 | History | The page with every run, and whether it worked. |
+| HTML | The language that web pages are written in. |
 | HTTP and HTTPS | The way browsers and servers talk to each other. With the S, nobody on the way can read what passes. |
 
 ## I to O
@@ -70,6 +71,7 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Kind | In files and commands, what a thing is: a container, a domain, a job, a volume. |
 | Log | The lines that a program writes while it works. They tell what it did and what went wrong. |
 | Loop | A part of a workflow that repeats, once for each item or group of items. |
+| Markdown | Plain text with a few marks for titles, bold and lists. |
 | Master key | The key that opens all the passwords kept on the server. Without it nobody reads them again, not even from a backup. |
 | MCP | The way an AI agent from outside [uses capivaraflow](mcp.md) to build and run things. |
 | Member | A person who takes part in a workspace. |
@@ -106,11 +108,12 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Script | A text file with commands that run one after the other. |
 | Secret | A password or key that the server [keeps for a program](volumes-and-secrets.md) and does not show again. |
 | Server | The computer where capivaraflow is installed. It stays on, so that the work goes on without you. |
-| Service | What another company or program does for you at a distance, such as e-mail or payments. |
+| Service | What another company or program does for you at a distance, such as e-mail or payments. In infrastructure files, one name for all the copies of a program. |
 | Session | The time between signing in and signing out, on one browser. |
 | Signature | A mark on a file or a message that proves who sent it, and that nobody changed it. |
 | Simulate | To try a workflow [without sending or changing anything](runs.md#see-what-it-would-do-without-doing-it). |
 | SMTP | The way a program sends e-mail. |
+| SQL | The language for asking a database for information, or for changing it. |
 | SSH | A safe way to give commands to another computer. |
 | Step | One action of a workflow, such as sending an e-mail or saving a row. [All the steps](steps.md) lists them. |
 | sudo | Written before a command, it runs the command as the administrator of that computer. |
@@ -133,4 +136,5 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Webhook | An address that another system calls to say that something happened, such as a sale. The call starts a workflow. |
 | Workflow | [Steps that run in order](workflows.md), by themselves. It is also called an automation. |
 | Workspace | The space of [one client, company or team](workspaces.md), apart from all the others. |
+| XML | An older way to write information as text, with a name around each part. |
 | YAML | A way to write settings as [text that people can read](yaml.md), used to keep workflows and programs as files. |
