@@ -48,7 +48,7 @@ func Commands(annotations map[string]string) []*cobra.Command {
 	table := rename(cur["tables"], "table", "tables")
 	table.Short = "Data tables: list and create them; their columns, rows, CSV import and export"
 	app := rename(cur["apps"], "app")
-	app.Short = "Low-code apps: list them, print one as YAML, who can open it, its pictures"
+	app.Short = "Low-code apps: list them, print one as YAML, who can open it, its versions, its pictures"
 	app.AddCommand(cur["media"])
 	infra := cur["infra"]
 	infra.Short = "The overview of it all, events, CPU and memory, and the finer kinds (network, firewall, image...)"

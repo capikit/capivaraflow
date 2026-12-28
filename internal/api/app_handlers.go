@@ -63,7 +63,7 @@ func (s *Server) createApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out, err := s.Store.SaveApp(r.Context(), a)
+	out, err := s.Store.SaveApp(revisionCtx(r.Context(), r, ""), a)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -88,7 +88,7 @@ func (s *Server) saveApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out, err := s.Store.SaveApp(r.Context(), a)
+	out, err := s.Store.SaveApp(revisionCtx(r.Context(), r, ""), a)
 	if err != nil {
 		s.fail(w, r, err)
 		return

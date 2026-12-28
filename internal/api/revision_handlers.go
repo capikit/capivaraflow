@@ -8,9 +8,9 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// revisionCtx says who changes an application and from where, so the
-// revision the change makes records it: the CLI (capi infra/ctl), an
-// external agent over MCP, another API client, or else the page's form.
+// revisionCtx says who changes a container or an app and from where, so the
+// version the change makes records it: the CLI (capi), an external agent
+// over MCP, another API client, or else the panel's own page.
 // source overrides that guess when set (restart, rollback, file).
 func revisionCtx(ctx context.Context, r *http.Request, source string) context.Context {
 	if source == "" {

@@ -1369,6 +1369,18 @@ address), served by the embedded UI.
   Download button and `?download=1` answers with `Content-Disposition: attachment` and
   a plain file name.
 
+- **Versions** (`domain/app_version.go`, table `app_versions`, `store/app_versions.go`):
+  what an app was after each change, kept in the transaction that saves it. A version is
+  a change as people count them: saves of the same person, the same way in (the editor,
+  the assistant, `capi`, the API, an external agent), less than ten minutes apart go on
+  with the same version, for an hour at most, and the one before the first of them stays.
+  So an assistant that builds a site page by page makes one. The last 30 are kept, fewer
+  when together they pass 8 MB, always the one before; they go with the app. A version
+  holds the whole `domain.App` except what tells which app it is and who opens it
+  (`App.Shape`), so a new field is kept without more code. `GET …/apps/{app}/versions`
+  lists them with who, when, from where and which pages changed, `…/versions/{n}` answers
+  one, `POST …/versions/{n}/restore` makes the app that again, as a new version; its
+  address, short name, project and access stay (`capi app versions`, `capi app restore`).
 - Access is the author's choice: `internal` (signed-in members of the workspace),
   `restricted` (members, and the holders of the app's personal links) or `public`
   (anyone).

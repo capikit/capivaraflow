@@ -28,6 +28,7 @@ var rowModels = []any{
 	(*projectRow)(nil),
 	(*folderRow)(nil),
 	(*appRow)(nil),
+	(*appVersionRow)(nil),
 	(*imageBuildRow)(nil),
 	(*inviteRow)(nil),
 	(*triggerEventRow)(nil),
