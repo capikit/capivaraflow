@@ -180,6 +180,10 @@ func TestAnotherCopyAnswers(t *testing.T) {
 		if w.Code != c.code || d.dials != c.dials {
 			t.Errorf("%s: %d after %d connections, want %d after %d", c.name, w.Code, d.dials, c.code, c.dials)
 		}
+		// Whoever visits reads what is wrong and who can see why.
+		if says := w.Body.String(); c.code == 502 && !strings.HasPrefix(says, "The program behind this address is not answering. Its owner can see why") {
+			t.Errorf("%s: the page says %q", c.name, says)
+		}
 	}
 }
 
