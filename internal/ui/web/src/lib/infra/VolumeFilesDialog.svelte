@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Folder, File as FileIcon, Upload, Download, Trash2, RefreshCw } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import { api } from '#lib/api.js';
+	import { api, refusal } from '#lib/api.js';
 	import { can, wsPath } from '#lib/session.svelte.js';
 	import { t, i18n } from '#lib/i18n/index.svelte.js';
 	import type { VolumeEntry } from '#lib/types.js';
@@ -70,7 +70,7 @@
 				});
 				if (!res.ok) {
 					const data = await res.json().catch(() => ({}));
-					throw new Error(data?.error?.message ?? res.statusText);
+					throw new Error(refusal(data, res));
 				}
 				toast.success(t('infra.files.uploaded', { name: f.name }));
 			} catch (e: any) {

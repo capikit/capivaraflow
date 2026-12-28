@@ -54,7 +54,7 @@ func (s *Store) createUser(ctx context.Context, db bun.IDB, u *domain.User) erro
 		IsAdmin: u.IsAdmin, Locale: u.Locale, CreatedAt: u.CreatedAt}
 	if _, err := db.NewInsert().Model(row).Exec(ctx); err != nil {
 		if isUnique(err) {
-			return domain.Invalid("email", "already in use")
+			return domain.Invalid("email", "another account has this e-mail")
 		}
 		return err
 	}
@@ -105,7 +105,7 @@ func (s *Store) UpdateAccount(ctx context.Context, u domain.User) error {
 		Set("name = ?", u.Name).Set("email = ?", u.Email).Set("is_admin = ?", u.IsAdmin).Set("disabled_at = ?", u.DisabledAt).
 		Where("id = ?", u.ID).Exec(ctx)
 	if isUnique(err) {
-		return domain.Invalid("email", "already in use")
+		return domain.Invalid("email", "another account has this e-mail")
 	}
 	return err
 }

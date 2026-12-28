@@ -43,7 +43,7 @@ The owner and the admins of a workspace can do this.
 
 Nobody is told about it, so tell the person yourself. They load the page again and choose your workspace at the top right.
 
-The message `no user with this e-mail` means that the account does not exist yet, or uses another e-mail.
+The message **No user with this e-mail; ask an administrator to create the account first** means that the account does not exist yet, or uses another e-mail.
 
 ## What each role may do
 

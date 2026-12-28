@@ -1,6 +1,8 @@
 import { dict } from './dict';
 import nodeTexts from './nodes.json';
 import infraTexts from './infra.json';
+import saidTexts from './said.json';
+import { sentence } from './said';
 
 // In the user guide (docs/guide) a text in bold is a name on the screen: a
 // button, a menu, a field, a step. This finds each one among the texts of the
@@ -30,6 +32,8 @@ function translations(): Map<string, Map<string, { 'pt-BR': string; es: string }
 	for (const [en, pt, es] of Object.values(dict)) add(en, pt, es);
 	for (const texts of [nodeTexts, infraTexts] as unknown as Record<string, [string, string]>[])
 		for (const [en, [pt, es]] of Object.entries(texts)) add(en, pt, es);
+	// What the server answers, as the screen shows it.
+	for (const [en, [pt, es]] of Object.entries(saidTexts as unknown as Record<string, [string, string]>)) add(sentence(en), pt, es);
 	return all;
 }
 
