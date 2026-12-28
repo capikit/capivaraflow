@@ -4,6 +4,7 @@
 package api
 
 import (
+	"bufio"
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/media"
 	"capivaraflow/internal/orchestrator"
@@ -12,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"mime"
 	"net"
@@ -875,6 +877,20 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
+}
+
+// decodeOptional is decode for a request that needs no body: an empty one
+// leaves v as it is, and one that is not JSON is refused, never ignored.
+func decodeOptional(w http.ResponseWriter, r *http.Request, v any) bool {
+	body := bufio.NewReader(r.Body)
+	if _, err := body.Peek(1); err == io.EOF {
+		return true
+	}
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{body, r.Body}
+	return decode(w, r, v)
 }
 
 // jsonBody reports whether the request says its body is JSON

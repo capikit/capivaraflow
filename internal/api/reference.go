@@ -134,7 +134,7 @@ var reference = []endpoint{
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/publish", "edit", "publish the draft as the running version; the infrastructure its steps declare is applied first; what they no longer declare stays with no owner (released), and turnOff names containers of it to turn off"},
 	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}/infra", "view", "the infrastructure resources the workflow manages"},
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/infra/plan", "view", "what publishing the draft would change in the infrastructure (created, updated, kept with no owner)"},
-	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/run", "edit", "test run the draft {startNode, triggerData, check}; check: change nothing, the execution then carries a plan"},
+	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/run", "edit", "test run the draft {startNode, triggerData, check}, all optional; check: change nothing, the execution then carries a plan"},
 	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}/versions", "view", "published versions"},
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/versions/{vid}/restore", "edit", "make an old version the draft"},
 	{"Assistant", "POST", "/workspaces/{ws}/interactions/{iid}", "edit", "answer an assistant request {approved, answers, message}"},

@@ -349,7 +349,9 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		// instead of leaving them running.
 		TurnOff []string `json:"turnOff"`
 	}
-	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in)
+	if !decodeOptional(w, r, &in) {
+		return
+	}
 	v, left, err := s.publishWorkflow(r, &wf, in.Message, in.Activate == nil || *in.Activate, in.TurnOff...)
 	if err != nil {
 		s.fail(w, r, err)
@@ -498,7 +500,9 @@ func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
 		TriggerData map[string]any `json:"triggerData"`
 		Check       bool           `json:"check"` // a check run: change nothing, answer with a plan
 	}
-	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 5<<20)).Decode(&in)
+	if !decodeOptional(w, r, &in) {
+		return
+	}
 	if len(wf.Graph.Nodes) == 0 {
 		s.fail(w, r, domain.Invalid("graph", "add nodes before running the workflow"))
 		return
