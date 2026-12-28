@@ -673,7 +673,7 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 	e.bus.Publish(topic, "node.finished", map[string]any{"executionId": ex.ID, "nodeId": node.ID, "status": run.Status,
 		"error": run.Error, "durationMs": run.DurationMs, "items": counts})
 	if err != nil {
-		return nodeResult{nodeID: node.ID, run: run, branch: branch, err: fmt.Errorf("node %q: %w", node.Name, err)}
+		return nodeResult{nodeID: node.ID, run: run, branch: branch, err: fmt.Errorf("step %q: %w", node.Name, err)}
 	}
 	return nodeResult{nodeID: node.ID, out: trail.lots(node.Name, out, from), run: run, branch: branch}
 }
@@ -803,7 +803,7 @@ func (e *Engine) checkPart(ex *domain.Execution, node domain.Node) string {
 func safeExecute(n nodes.Node, c nodes.Context) (out nodes.Result, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("node crashed: %v", r)
+			err = fmt.Errorf("the step crashed: %v", r)
 		}
 	}()
 	return n.Execute(c)

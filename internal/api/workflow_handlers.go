@@ -375,7 +375,7 @@ func (s *Server) publishWorkflow(r *http.Request, wf *domain.Workflow, message s
 			if reg := s.Engine.Registry(); nodes.Retired(n.Type) || reg.ShelvedModule(n.Type) != "" {
 				return v, nil, domain.Invalid("graph", fmt.Sprintf("step %q: %v", n.Name, reg.UnknownType(n.Type)))
 			}
-			return v, nil, domain.Invalid("graph", fmt.Sprintf("node %q uses an unknown type %s", n.Name, n.Type))
+			return v, nil, domain.Invalid("graph", fmt.Sprintf("step %q uses an unknown type %s", n.Name, n.Type))
 		}
 		// A setting the step cannot read, or code that does not parse, would
 		// run "successfully" without doing what was asked: refuse it here.

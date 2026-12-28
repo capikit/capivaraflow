@@ -153,7 +153,7 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 		}
 		if op.Name != "" && op.Name != n.Name {
 			if other := g.Node(op.Name); other != nil && other.ID != n.ID {
-				return Invalid("name", "another node already uses this name")
+				return Invalid("name", "another step already uses this name")
 			}
 			g.renameRefs(n.Name, op.Name)
 			n.Name = op.Name
