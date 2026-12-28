@@ -26,6 +26,14 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == container.InitArg {
 		container.InitMain(os.Args[2])
 	}
+	// The server under test starts its roles with this same program: they
+	// are capi then, not the tests once more.
+	if len(os.Args) > 2 && os.Args[1] == "local" && os.Args[2] == "role" {
+		if err := Execute(); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	os.Exit(m.Run())
 }
 
