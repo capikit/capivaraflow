@@ -22,8 +22,9 @@ const inLangs = asked.some((a) => langs.includes(a)) ? langs.filter((l) => asked
 const only = asked.filter((a) => !langs.includes(a));
 
 /** The size of a picture: a small window, so that its words can still be read
- *  in the column of a page. */
+ *  in the column of a page. A screen with more in it asks for a wide one. */
 const size = { width: 1120, height: 700 };
+const wide = { width: 1280, height: 760 };
 
 /** Each picture: the screen, and what to do there before it is taken. */
 const pictures = {
@@ -34,6 +35,7 @@ const pictures = {
 
 	// The first automation, as the page tells to ask for it.
 	'assistant-asks': async ({ page, api, t, w }) => {
+		await page.setViewportSize(wide);
 		const first = await firstDay(api);
 		await page.evaluate((id) => sessionStorage.setItem('shots.ws', id), first);
 		play(w.quoteRequests, [
@@ -43,7 +45,7 @@ const pictures = {
 				args: {
 					summary: w.did,
 					operations: [
-						{ op: 'add_node', id: 'form', type: 'trigger.form', name: w.formSent, params: { path: `${w.quotesTable}-new`, title: w.formTitle, fields: [{ label: w.name, name: w.nameKey, type: 'text', required: true }, { label: w.phone, name: w.phoneKey, type: 'text' }, { label: w.need, name: w.needKey, type: 'textarea', required: true }] } },
+						{ op: 'add_node', id: 'form', type: 'trigger.form', name: w.formSent, params: { path: `harbor-${w.quotesTable}`, title: w.formTitle, fields: [{ label: w.name, name: w.nameKey, type: 'text', required: true }, { label: w.phone, name: w.phoneKey, type: 'text' }, { label: w.need, name: w.needKey, type: 'textarea', required: true }] } },
 						{ op: 'add_node', id: 'save', type: 'table.insert', name: w.saveQuote, params: { table: w.quotesTable, values: [w.nameKey, w.phoneKey, w.needKey].map((name) => ({ name, value: `{{ $json.${name} }}` })) } },
 						{ op: 'connect', source: 'form', target: 'save' }
 					]
@@ -60,6 +62,7 @@ const pictures = {
 	canvas: async ({ page, ids, t }) => {
 		await page.goto(`/workflow/${ids.orders}`);
 		await page.locator('.svelte-flow__node').first().waitFor();
+		await wait(700); // the steps get their size
 		await page.getByRole('button', { name: t('Fit view') }).click();
 	},
 	'step-settings': async ({ page, ids, w }) => {
@@ -76,6 +79,7 @@ const pictures = {
 		await page.goto('/executions');
 	},
 	table: async ({ page, w }) => {
+		await page.setViewportSize(wide);
 		await page.goto(`/data?table=${w.quotesTable}`);
 		await page.getByText('Marta Dias').locator('visible=true').first().waitFor();
 	},
@@ -140,7 +144,7 @@ try {
 		const w = of(lang);
 		const t = (key) => (dict[key] ?? [key, key, key])[langs.indexOf(lang)];
 		const ids = await shop(door.request, lang);
-		const ctx = await browser.newContext({ baseURL: base, storageState, viewport: size, locale: lang === 'en' ? 'en-US' : lang, timezoneId: 'America/Sao_Paulo', colorScheme: 'dark', deviceScaleFactor: 1.25 });
+		const ctx = await browser.newContext({ baseURL: base, storageState, viewport: size, locale: lang === 'en' ? 'en-US' : lang, timezoneId: 'America/Sao_Paulo', colorScheme: 'dark', deviceScaleFactor: 1 });
 		await ctx.addInitScript(([ws, locale]) => {
 			localStorage.setItem('capivaraflow.ws', sessionStorage.getItem('shots.ws') ?? ws);
 			localStorage.setItem('capivaraflow.locale', locale);
@@ -156,6 +160,7 @@ try {
 		for (const [name, open] of Object.entries(pictures)) {
 			if (only.length && !only.includes(name)) continue;
 			try {
+				await page.setViewportSize(size);
 				await page.evaluate(() => (sessionStorage.removeItem('shots.ws'), localStorage.setItem('capivaraflow.dock.open', '0')));
 				await open({ page, api: door.request, ids, w, t });
 				await wait(900);

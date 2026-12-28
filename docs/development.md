@@ -248,13 +248,34 @@ $capi workspace connection create smtp --name "Team mailbox" --from-file mailbox
 $capi apply -f sales.yaml -f order.yaml -f stack.yaml --publish
 $capi apply -f fw.yaml        # after the stack's domains exist
 # 4. The pictures (1280 px wide, dark theme), written to docs/images.
-cd .. && SHOT_EMAIL=ana@harbor.example SHOT_PASSWORD=... node shots.mjs
+cd .. && SHOT_EMAIL=ana@harbor.example SHOT_PASSWORD=... bun shots.mjs
 ```
 
 The stack pulls three small public images the first time. Look at every picture before committing it
 ([the checklist](frontend.md#reviewing-pictures)): no real names, addresses or data, no
 warning banner of the machine it was taken on, nothing cut off. A new picture is added
 to `shots.mjs` and to the three languages of the README.
+
+### Pictures of the user guide
+
+The pages of `docs/guide` show pictures too, one of each per language of the interface, in
+`internal/ui/web/static/guide/<language>`. One command takes them all. It starts a server
+of its own in a temporary folder, fills it with a made-up shop in each language
+(`screenshots/guide-shop.mjs`; the words are in `guide-words.mjs`), plays the AI provider
+and the mail server, and stops everything at the end:
+
+```bash
+make build
+cd internal/ui/web
+CAPI_BIN=../../../dist/capi bun screenshots/guide.mjs               # all, in every language
+CAPI_BIN=../../../dist/capi bun screenshots/guide.mjs pt-BR canvas  # one, in one language
+```
+
+Take a picture again when its screen changes. A new one is a function in `guide.mjs`
+that opens the screen, and a line in the page: the pages name the English picture, and a
+site written in another language shows the one of that language. Pictures go inside the
+binary, so each stays small (about 25 KB): a small window, and only the screens that words
+alone do not explain. Look at each one, as above.
 
 ## Database migrations
 

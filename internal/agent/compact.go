@@ -44,7 +44,7 @@ Rules:
 
 // compactWorkspaceTools are those of a compact run with no workflow open.
 var compactWorkspaceTools = map[string]bool{
-	"list_workflows": true, "list_executions": true, "get_execution": true, "list_tables": true, "query_table": true, "create_table": true, "edit_table": true,
+	"list_workflows": true, "list_executions": true, "get_execution": true, "list_tables": true, "query_table": true, "create_table": true,
 	"list_apps": true, "get_app": true, "app_guide": true, "save_app": true, "save_app_page": true, "product_docs": true, "write_site": true, "list_projects": true, "create_project": true,
 	"infra_overview": true, "list_infra": true, "get_infra": true, "infra_kinds": true, "apply_infra": true, "ask_user": true,
 }

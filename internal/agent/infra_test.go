@@ -871,8 +871,9 @@ func (f refusingDelete) Delete(ctx context.Context, ws, kind, name string, opt i
 func TestRefusedDeleteIsNotAudited(t *testing.T) {
 	e := newInfraEnv(t)
 	f := refusingDelete{&fakeInfra{outcomes: []infra.Outcome{{Kind: "service", Name: "shop", Action: infra.ActDeleted}}}}
-	r, _ := e.run(f, domain.AgentAuto)
-	if _, err := r.deleteInfra(map[string]any{"kind": "service", "name": "shop"}); err == nil {
+	r, a := e.run(f, domain.AgentAuto)
+	del := func() (any, error) { return r.deleteInfra(map[string]any{"kind": "service", "name": "shop"}) }
+	if _, err, _ := answered(t, a, e.wf, Answer{Approved: true}, del); err == nil {
 		t.Fatal("the refusal was lost")
 	}
 	evs, err := e.st.ListAudit(context.Background(), domain.AuditQuery{WorkspaceID: e.ws, ActionPrefix: "infra.", Limit: 10})
