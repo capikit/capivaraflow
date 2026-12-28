@@ -10,13 +10,13 @@ for (const mode of ['light', 'dark'] as const) {
 			await theme(ana, mode);
 			await ana.goto('/settings/workspace#providers');
 			const providers = ana.locator('#providers');
-			await expect(providers.getByText('Only the owner of this workspace adds or removes AI providers.')).toBeVisible();
+			await expect(providers.getByText('Only the owner of this workspace adds, changes or removes AI providers.')).toBeVisible();
 			await expect(providers.getByRole('button')).toHaveCount(0);
 			// Members are theirs to manage.
 			const members = ana.locator('#members');
 			await expect(members.getByRole('button', { name: 'Add member' })).toBeVisible();
 			if (isMobile)
-				for (const target of [members.getByLabel('Role').first(), members.getByRole('button', { name: 'Delete' }).first()])
+				for (const target of [members.getByLabel('Role').first(), members.getByRole('button', { name: /^Remove / }).first()])
 					expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(40);
 			await noSidewaysScroll(ana);
 			await shot(ana, 'roles-providers');

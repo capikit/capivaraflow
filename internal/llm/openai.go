@@ -126,8 +126,7 @@ func (o *OpenAICompat) Models(ctx context.Context) ([]string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 2000))
-		return nil, fmt.Errorf("%s: HTTP %d: %s", o.kind, resp.StatusCode, b)
+		return nil, httpError(o.kind, resp)
 	}
 	var body struct {
 		Data []struct {
@@ -135,7 +134,7 @@ func (o *OpenAICompat) Models(ctx context.Context) ([]string, error) {
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: this address does not answer with a list of models: check it", o.kind)
 	}
 	out := make([]string, 0, len(body.Data))
 	for _, m := range body.Data {

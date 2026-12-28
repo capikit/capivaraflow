@@ -15,8 +15,8 @@ A provider is the service that runs the model. Most of them ask only for a key, 
 3. In **Type**, choose the provider. In **Name**, write a short name. Workflows use it to say which provider they want.
 4. Paste the key in **API key**.
 5. In **Default model**, write the name of a model, or leave it empty and capivaraflow picks one from the provider's list.
-6. Press **Save**. The provider appears in the list.
-7. Press **Open the assistant**, the round button in the corner, and write "hello". An answer means that everything works. The key is not tested before that.
+6. Press **Save**. capivaraflow saves the provider and asks it for its list of models, which tests the address and the key. When something is wrong, the form stays open with what the provider answered.
+7. Press **Open the assistant**, the round button in the corner, and write "hello". An answer means that everything works.
 
 | Provider | Where to make the key | What it costs |
 |---|---|---|
@@ -28,7 +28,11 @@ A provider is the service that runs the model. Most of them ask only for a key, 
 | Cerebras | `cloud.cerebras.ai` | See its site |
 | OpenRouter | `openrouter.ai` | Many models, some free |
 
-Each workspace has its own providers, and only its owner adds or removes them. The monthly plan of a chat site does not include a key. To use such a plan, see [Use a plan you already pay](#use-a-plan-you-already-pay).
+OpenRouter and NVIDIA show their list of models to anybody. With them the screen says so, and it is the first message that tests the key.
+
+To change a provider, press the pencil beside it. The key can stay empty: the provider keeps the one it has.
+
+Each workspace has its own providers, and only its owner adds, changes or removes them. The monthly plan of a chat site does not include a key. To use such a plan, see [Use a plan you already pay](#use-a-plan-you-already-pay).
 
 ### Another service that works like OpenAI
 
@@ -104,7 +108,7 @@ capi workspace provider models Groq
 capi workspace provider edit Groq --ask-key
 ```
 
-The third command lists the models that your key can use, which also shows that the key works. The last one changes the key. On the screen, a provider is removed and added again instead.
+The second and the last command also test the provider, as the screen does. The third lists the models that your key can use, and the last one changes the key.
 
 ## What is sent to the provider
 

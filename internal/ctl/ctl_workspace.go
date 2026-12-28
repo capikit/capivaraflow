@@ -936,12 +936,12 @@ func providerKindsCmd() *cobra.Command {
 func providerSaveCmd(create bool) *cobra.Command {
 	var name, baseURL, model, keyFile string
 	var askKey bool
-	use, short := "edit NAME", "Change a provider's name, address, default model or API key"
+	use, short := "edit NAME", "Change a provider's name, address, default model or API key, and test it"
 	example := `  capi workspace provider edit Claude --model claude-sonnet-5-5
   capi workspace provider edit Claude --ask-key
   capi workspace provider edit Claude --api-key-file ~/.secrets/anthropic`
 	if create {
-		use, short = "create KIND", "Add an AI provider (see: capi workspace provider kinds)"
+		use, short = "create KIND", "Add an AI provider and test it (see: capi workspace provider kinds)"
 		example = `  capi workspace provider create anthropic --name Claude
   printf %s "$OPENAI_KEY" | capi workspace provider create openai --api-key-file -
   capi workspace provider create openai_compat --name Groq --base-url https://api.groq.com/openai/v1 --ask-key`
@@ -994,6 +994,7 @@ func providerSaveCmd(create bool) *cobra.Command {
 					return err
 				}
 				fmt.Printf("Added provider %q (%s).\n", p.Name, p.Kind)
+				tryProvider(cmd, c, p.ID)
 				return nil
 			}
 			p, err := c.findProvider(cmd, args[0])
@@ -1019,6 +1020,7 @@ func providerSaveCmd(create bool) *cobra.Command {
 				return err
 			}
 			fmt.Printf("Updated provider %q.\n", p.Name)
+			tryProvider(cmd, c, p.ID)
 			return nil
 		},
 	}
@@ -1028,6 +1030,24 @@ func providerSaveCmd(create bool) *cobra.Command {
 	cmd.Flags().StringVar(&keyFile, "api-key-file", "", "file holding the API key; - for standard input")
 	cmd.Flags().BoolVar(&askKey, "ask-key", false, "type the API key at a prompt, without echo")
 	return cmd
+}
+
+// tryProvider asks a provider that was just saved for its models and says what
+// came of it. The provider is saved whatever it answers: some have no list.
+func tryProvider(cmd *cobra.Command, c *Client, id string) {
+	var out struct {
+		Models []string `json:"models"`
+		Tested string   `json:"tested"`
+	}
+	err := c.Do(cmd.Context(), "GET", c.ws("/providers/"+url.PathEscape(id)+"/models?test=1"), nil, &out)
+	switch {
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "note: it is saved, but asking for its models failed: %v\n", err)
+	case out.Tested == "address":
+		fmt.Println("It answered, but it shows its models to anybody: the key is only tried by the first message.")
+	case out.Tested == "all":
+		fmt.Printf("It answered with %s.\n", countOf(int64(len(out.Models)), "model"))
+	}
 }
 
 func providerModelsCmd() *cobra.Command {

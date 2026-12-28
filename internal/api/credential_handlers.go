@@ -233,6 +233,17 @@ type providerInput struct {
 	DefaultModel string  `json:"defaultModel"`
 }
 
+// check refuses what a provider of a kind cannot work with, made or changed.
+func (in *providerInput) check(kind llm.KindInfo) error {
+	in.Name = strings.TrimSpace(in.Name)
+	in.BaseURL = strings.TrimRight(strings.TrimSpace(in.BaseURL), "/")
+	in.DefaultModel = strings.TrimSpace(in.DefaultModel)
+	if kind.BaseURL == "required" && in.BaseURL == "" {
+		return domain.Invalid("baseUrl", "required for "+kind.Name)
+	}
+	return nil
+}
+
 func (s *Server) createProvider(w http.ResponseWriter, r *http.Request) {
 	var in providerInput
 	if !decode(w, r, &in) {
@@ -247,15 +258,15 @@ func (s *Server) createProvider(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Invalid("kind", "choose "+strings.Join(names, ", ")))
 		return
 	}
-	if kind.BaseURL == "required" && in.BaseURL == "" {
-		s.fail(w, r, domain.Invalid("baseUrl", "required for "+kind.Name))
+	if err := in.check(kind); err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	if kind.Key == "required" && (in.APIKey == nil || *in.APIKey == "") {
 		s.fail(w, r, domain.Invalid("apiKey", "required"))
 		return
 	}
-	p := &domain.LLMProvider{WorkspaceID: wsID(r), Kind: in.Kind, Name: strings.TrimSpace(in.Name), BaseURL: strings.TrimRight(in.BaseURL, "/"), DefaultModel: in.DefaultModel}
+	p := &domain.LLMProvider{WorkspaceID: wsID(r), Kind: in.Kind, Name: in.Name, BaseURL: in.BaseURL, DefaultModel: in.DefaultModel}
 	if p.Name == "" {
 		p.Name = kind.Name
 	}
@@ -286,11 +297,15 @@ func (s *Server) updateProvider(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	kind, _ := llm.Kind(p.Kind)
+	if err := in.check(kind); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if in.Name != "" {
 		p.Name = in.Name
 	}
-	p.BaseURL = strings.TrimRight(in.BaseURL, "/")
-	p.DefaultModel = in.DefaultModel
+	p.BaseURL, p.DefaultModel = in.BaseURL, in.DefaultModel
 	p.APIKey = nil
 	if in.APIKey != nil && *in.APIKey != "" {
 		enc, err := s.Vault.Encrypt(r.Context(), wsID(r), []byte(*in.APIKey))
@@ -325,6 +340,8 @@ func (s *Server) deleteProvider(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// providerModels lists the models a provider offers. With ?test=1, for one
+// that was just saved, it also says how much of it that tried (llm.Test).
 func (s *Server) providerModels(w http.ResponseWriter, r *http.Request) {
 	p, _, err := s.LLM.Get(r.Context(), wsID(r), chi.URLParam(r, "id"))
 	if err != nil {
@@ -333,12 +350,22 @@ func (s *Server) providerModels(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	models, err := p.Models(ctx)
+	out := map[string]any{"default": p.DefaultModel()}
+	if r.URL.Query().Get("test") != "" {
+		out["models"], out["tested"], err = llm.Test(ctx, p)
+	} else {
+		out["models"], err = p.Models(ctx)
+	}
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "provider_error", err.Error())
+		code := "provider_error"
+		if llm.NoModelList(p, err) {
+			code = "no_model_list"
+		}
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": map[string]any{"code": code, "message": err.Error(),
+			"problem": llm.Problem(err), "said": llm.Words(err)}})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"models": models, "default": p.DefaultModel()})
+	writeJSON(w, http.StatusOK, out)
 }
 
 func toString(v any) string {
