@@ -16,6 +16,7 @@
 	import { standFor } from '#lib/apps/homescreen.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { innerLink, provideLinks, provideSite } from '#lib/apps/links.js';
+	import { provideChanged } from '#lib/apps/source.js';
 	import ReadingView from '#lib/apps/ReadingView.svelte';
 	import AppSignIn from '#lib/apps/AppSignIn.svelte';
 	import AskDialogs from '#lib/ask/AskDialogs.svelte';
@@ -92,6 +93,7 @@
 		app ? innerLink(href, app.pages.map((p) => p.path), (path) => appHref(app!.id, path)) : undefined
 	);
 	provideSite(() => (app ? { pages: app.pages, address: (path) => appHref(app!.id, path) } : undefined));
+	provideChanged(() => version++);
 	// The page's content arrives after the address was opened, so a link to a
 	// heading is followed once the heading is there. Going back, the browser puts
 	// the page where it was.

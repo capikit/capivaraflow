@@ -16,3 +16,9 @@ const KEY = Symbol('app source');
 export const provideSource = (source: Source) => setContext(KEY, source);
 /** Without a provider, the page is the saved app. */
 export const useSource = (): Source | undefined => getContext<Source | undefined>(KEY);
+
+const CHANGED = Symbol('app data changed');
+/** What a page does when somebody changed data on it (sent a form, pressed a
+ *  button, wrote in a table): every block may show something else now. */
+export const provideChanged = (again: () => void) => setContext(CHANGED, again);
+export const useChanged = (): (() => void) | undefined => getContext<(() => void) | undefined>(CHANGED);

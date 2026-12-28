@@ -577,6 +577,10 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
   canvas never waits for that: with `provideSource(preview(…))` (`source.ts`,
   `preview.ts`) blocks and filters read for the page on the screen instead of the saved
   app; only a video waits for the save, since a file is played from the saved app.
+- When a visitor sends a form, presses a button or changes a table, the whole page is read
+  again (`provideChanged` in `source.ts`): a number beside the form counts the new row at once.
+- The heading of a column is the title the block gives it or its name in plain words
+  (`columnTitle` in `lib/data/format.ts`), never `created_at`.
 - A block is asked for only when it has what it needs (`needs.ts`); until then it says
   what is still to be chosen. Each block sits in a `<svelte:boundary>`: one that cannot
   be drawn shows `BlockFailed` in its place and the rest of the page stays.

@@ -29,7 +29,7 @@
 	import type { AppBlock, ColumnType } from '#lib/types.js';
 	import { appData, submitForm, pressButton } from './client.js';
 	import { DATA_BLOCKS, needs } from './needs.js';
-	import { useSource } from './source.js';
+	import { useChanged, useSource } from './source.js';
 	import TableBlock from './TableBlock.svelte';
 	import { Download } from '@lucide/svelte';
 	import { cn } from '#lib/utils.js';
@@ -57,6 +57,8 @@
 	// While the page is edited it reads for the block as it is on the screen,
 	// which the server may not have yet.
 	const source = useSource();
+	// Somebody changed data here: the whole page is read again, or this block.
+	const changed = useChanged() ?? load;
 	let turn = 0;
 	function load() {
 		const mine = ++turn;
@@ -186,6 +188,7 @@
 			const r = await submitForm(slug, block.id, $state.snapshot(values));
 			sent = r.output || r.message || t('Sent.');
 			values = {};
+			changed();
 		} catch (err) {
 			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
 		} finally {
@@ -209,6 +212,7 @@
 		try {
 			const r = await pressButton(slug, block.id);
 			toast.success(r.output || r.message || t('Done.'));
+			changed();
 		} catch (err) {
 			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
 		} finally {
@@ -513,7 +517,7 @@
 				/>{:else if !data.rows.length && !data.can?.includes('add')}
 				{@render notice(t('No rows yet'))}
 			{:else}
-				<TableBlock {slug} block={block.id} {data} onchanged={load} />
+				<TableBlock {slug} block={block.id} {data} onchanged={changed} />
 			{/if}
 		</Card.Content>
 	</Card.Root>
