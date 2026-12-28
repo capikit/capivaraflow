@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -44,11 +46,12 @@ func fill(t *testing.T, st *Store, ws string) {
 			case v.Kind() == reflect.String && parents[f.Name] != "":
 				v.SetString(ws + "-" + parents[f.Name])
 			case v.Kind() == reflect.String:
-				v.SetString(ws + " " + strings.ToLower(f.Name))
+				// Its own in each workspace, and short: some columns take 16 letters.
+				v.SetString(ws[:1] + ws[len(ws)-8:] + "-" + strings.ToLower(f.Name[:min(len(f.Name), 6)]))
 			case v.Type() == reflect.TypeOf(time.Time{}):
 				v.Set(reflect.ValueOf(now()))
 			case v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Uint8:
-				v.SetBytes([]byte(ws))
+				v.SetBytes([]byte(strconv.Quote(ws))) // JSON, which some of them must be
 			}
 		}
 		if _, err := st.db.NewInsert().Model(row.Interface()).Exec(context.Background()); err != nil {
@@ -82,9 +85,27 @@ func left(t *testing.T, st *Store, ws string) []string {
 // the others as they were. A new table fails here until deleteWorkspaceRows
 // knows it.
 func TestDeleteWorkspace(t *testing.T) {
+	checkDeleteWorkspace(t, newStore(t), "gone0000", "stays000")
+}
+
+// The same on the other databases (see TestMigrationLockElsewhere).
+func TestDeleteWorkspaceElsewhere(t *testing.T) {
+	driver, dsn := os.Getenv("CAPIVARAFLOW_TEST_DB_DRIVER"), os.Getenv("CAPIVARAFLOW_TEST_DB_DSN")
+	if dsn == "" {
+		t.Skip("no database named in CAPIVARAFLOW_TEST_DB_DSN")
+	}
+	st, err := Open(driver, dsn)
+	must(t, err)
+	defer st.Close()
+	if _, err := st.Migrate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	id := strconv.FormatInt(time.Now().UnixNano(), 36)
+	checkDeleteWorkspace(t, st, "gone"+id, "stays"+id)
+}
+
+func checkDeleteWorkspace(t *testing.T, st *Store, gone, stays string) {
 	ctx := context.Background()
-	st := newStore(t)
-	const gone, stays = "gone0000", "stays000"
 	fill(t, st, gone)
 	fill(t, st, stays)
 	before := left(t, st, stays)

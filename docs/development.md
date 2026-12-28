@@ -283,8 +283,8 @@ records each in `bun_migrations`; the server applies pending ones when it starts
   middle does not keep the next one from starting. An older version put back on a newer
   database works, as migrations only add, and says so in the log.
 - **On the other databases too.** `scripts/test-databases.sh` starts a Postgres, a MySQL and
-  a MariaDB with Docker, runs the migrations and the store's own test on each and removes
-  them; CI runs it when Go changes. MySQL's times get their microseconds after the
+  a MariaDB with Docker, runs the migrations and the store's tests whose names end in
+  `Elsewhere` on each and removes them; CI runs it when Go changes. MySQL's times get their microseconds after the
   migrations (`internal/store/mysql_times.go`), and a text column there takes a default only
   between parentheses (`default:('')`).
 - **Row types and migrations must agree.** `internal/store/schema_test.go` migrates an
