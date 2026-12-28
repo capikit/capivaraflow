@@ -362,10 +362,8 @@ func (s *Server) followResourceLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var ve *domain.ValidationError
-	switch why, missing := strings.CutPrefix(err.Error(), domain.ErrNotFound.Error()+": "); {
-	case missing: // a job that never ran, a run it does not have
-		writeError(w, http.StatusNotFound, "not_found", why)
-	case errors.Is(err, domain.ErrNotFound), errors.As(err, &ve):
+	switch {
+	case errors.Is(err, domain.ErrNotFound), errors.As(err, &ve): // before anything was written
 		s.failResource(w, r, k.Name, resourceName(r), err)
 	default:
 		fmt.Fprintf(w, "error: %s\n", err)

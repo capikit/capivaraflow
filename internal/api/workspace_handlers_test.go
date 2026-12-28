@@ -253,8 +253,9 @@ func TestWorkspaceCommands(t *testing.T) {
 	ctlFails(t, "delete its infrastructure (1 secret)", "workspace", "delete", "Harbor", "--yes")
 	ctlOK(t, "secret", "delete", "db", "--yes")
 	has(t, ctlOK(t, "workspace", "delete", "Harbor", "--yes"), "Deleted the workspace Harbor.", "Choose another with: capi use Main")
-	ctlFails(t, "no workspace chosen", "table")
-	ctlFails(t, "no workspace chosen", "workspace", "show")
+	// With none chosen and only one left, commands go there.
+	ctlOK(t, "table")
+	has(t, ctlOK(t, "workspace", "show"), "Main")
 
 	// The owner passes the workspace on, and then may leave it.
 	ctlOK(t, "use", "Main")

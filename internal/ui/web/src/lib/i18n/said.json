@@ -215,7 +215,7 @@
     "O workspace do sistema é do servidor e fica como está",
     "El espacio del sistema es del servidor y se queda como está"
   ],
-  "the system workspace has no members: every instance administrator manages it": [
+  "the system workspace has no members: every administrator of the server manages it": [
     "O workspace do sistema não tem membros: todos os administradores do servidor cuidam dele",
     "El espacio del sistema no tiene miembros: lo gestionan todos los administradores del servidor"
   ],

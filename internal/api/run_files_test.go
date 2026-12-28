@@ -188,7 +188,7 @@ func TestRunActsAsAPerson(t *testing.T) {
 	if err := r.st.UpsertMember(context.Background(), r.ws, r.user.ID, domain.RoleViewer); err != nil {
 		t.Fatal(err)
 	}
-	r.refused(t, "your role does not allow this action", "a.yaml", "kind: volume\nname: other\n")
+	r.refused(t, "your role in this workspace only looks", "a.yaml", "kind: volume\nname: other\n")
 	if err := r.st.RemoveMember(context.Background(), r.ws, r.user.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestRunActsAsAPerson(t *testing.T) {
 	const job = "kind: job\nname: report\nimage: test/report:1\nenv: {KEY: {secret: shop-db, key: password}}\n"
 	r.run.Secrets = nil
 	r.refused(t, "a.yaml (secret/shop-db): not allowed: the step does not let its files use the secret shop-db: name it there", "a.yaml", secret)
-	r.refused(t, "a.yaml, document 2 (job/report): secrets: the step does not let its files use the secret shop-db: name it there", "a.yaml", volume+"---\n"+job)
+	r.refused(t, "a.yaml, document 2 (job/report): the step does not let its files use the secret shop-db: name it there", "a.yaml", volume+"---\n"+job)
 	r.run.Secrets = []string{"shop-db"}
 	r.want(t, "a.yaml job/report created", "a.yaml", job)
 	r.run.Secrets = nil
