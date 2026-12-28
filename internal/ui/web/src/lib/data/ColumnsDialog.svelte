@@ -26,7 +26,7 @@
 			<Item.Group class="gap-1">
 				{#each table.columns as c (c.name)}
 					<Item.Root size="xs" class="flex-nowrap">
-						<Item.Content class="min-w-0 flex-row items-center gap-2">
+						<Item.Content class="min-w-0 flex-row items-center group-data-[size=xs]/item:gap-2">
 							<span class="truncate font-mono text-sm">{c.name}</span>
 							<Badge variant="outline">{t('coltype.' + c.type)}</Badge>
 						</Item.Content>

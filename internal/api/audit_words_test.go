@@ -64,13 +64,13 @@ func TestTheServersOwnActivity(t *testing.T) {
 	f := ctlServer(t)
 	ctx := t.Context()
 	for _, action := range []string{"auth.login", "user.create", "module.install"} {
-		if err := f.st.Audit(ctx, domain.AuditEvent{Actor: "user", UserID: f.admin.ID, Action: action, Target: "ana@example.com"}); err != nil {
+		if err := f.st.Audit(ctx, domain.AuditEvent{Actor: "user", UserID: f.admin.ID, Action: action, Target: "ana@example.com", IP: "203.0.113.7"}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	ctlOK(t, "workspace", "project", "create", "Finance") // recorded in the workspace
 	all := ctlOK(t, "admin", "audit")
-	has(t, all, "auth.login", "user.create", "module.install")
+	has(t, all, "auth.login", "user.create", "module.install", "FROM", "203.0.113.7")
 	if strings.Contains(all, "project.create") {
 		t.Errorf("a workspace's event is among the server's:\n%s", all)
 	}

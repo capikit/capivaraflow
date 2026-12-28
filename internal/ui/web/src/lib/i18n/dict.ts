@@ -1974,6 +1974,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'room.agent.example': ['Reviewer', 'Revisor', 'Revisor'],
 	'audit.member.leave': ['left the workspace', 'saiu do workspace', 'salió del espacio de trabajo'],
 	'audit.was': ['was “{name}”', 'era “{name}”', 'era “{name}”'],
+	'activity.from': ['from {ip}', 'de {ip}', 'desde {ip}'],
 	'audit.workspace.quota': ['changed the limits of the workspace', 'alterou os limites do workspace', 'cambió los límites del espacio'],
 	'audit.infra.ssh.file': ['managed a file over SSH on', 'gerenciou um arquivo via SSH em', 'gestionó un archivo por SSH en'],
 	'audit.infra.ssh.line': ['changed a line in a file over SSH on', 'alterou uma linha de arquivo via SSH em', 'cambió una línea de un archivo por SSH en'],

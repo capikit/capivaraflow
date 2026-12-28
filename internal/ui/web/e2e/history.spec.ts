@@ -41,10 +41,11 @@ for (const mode of ['light', 'dark'] as const) {
 		}
 
 		await page.goto('/executions');
-		await expect(page.getByText(`Finished ${name}`)).toBeVisible();
+		const run = (of: string) => page.getByRole('link', { name: of, exact: true }).filter({ visible: true });
+		await expect(run(`Finished ${name}`)).toBeVisible();
 		await pick(page, 'Status', 'Waiting', isMobile);
-		await expect(page.getByText(name, { exact: true })).toBeVisible();
-		await expect(page.getByText(`Finished ${name}`)).toHaveCount(0);
+		await expect(run(name)).toBeVisible();
+		await expect(run(`Finished ${name}`)).toHaveCount(0);
 		await noSidewaysScroll(page);
 		await shot(page, 'history-waiting');
 	});
@@ -85,6 +86,7 @@ for (const mode of ['light', 'dark'] as const) {
 		await signIns();
 		await expect(activity.getByText(email)).toHaveCount(0);
 		await expect(activity.getByText('signed in').first()).toBeVisible();
+		await expect(activity.getByText(/^from [\d.:a-f]+$/).first()).toBeVisible(); // the address they came from
 		await noSidewaysScroll(page);
 	});
 
@@ -95,7 +97,7 @@ for (const mode of ['light', 'dark'] as const) {
 		);
 		await page.goto('/settings/server#updates');
 		await expect(page.getByText('Could not check for updates. This server needs to reach the internet')).toBeVisible();
-		await expect(page.getByText('no such host')).toHaveCount(0);
+		await expect(page.getByText('no such host')).toBeHidden();
 		await page.getByRole('button', { name: 'Technical details' }).click();
 		await expect(page.getByText('no such host')).toBeVisible();
 		await noSidewaysScroll(page);
@@ -108,7 +110,8 @@ for (const mode of ['light', 'dark'] as const) {
 		const ws = await workspace(page);
 		const made = await page.request.post(`/api/v1/workspaces/${ws}/rooms`, { headers: H, data: { name: `Opening ${Date.now()}` } });
 		expect(made.ok(), await made.text()).toBeTruthy();
-		await page.goto(`/rooms/${(await made.json()).id}`);
+		const body = await made.json();
+		await page.goto(`/rooms/${(body.room ?? body).id}`);
 		const box = page.getByRole('textbox').last();
 		await expect(box).toBeVisible();
 		const button = page.getByRole('button', { name: 'Open the assistant' });
