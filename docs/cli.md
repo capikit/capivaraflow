@@ -308,11 +308,12 @@ leave out the leading `capi`.
 | `table move NAME` | `--project`, `--folder`, `--root`, `--no-project`; the name, columns and rows stay, so steps and apps keep finding it | `PATCH /tables/{t}` (`projectId`, `folderId`) |
 | `table edit NAME` | `--add NAME[:TYPE]`, `--rename OLD=NEW`, `--drop COL` | `PATCH /tables/{t}` |
 | `table delete NAME` | drop the table and its rows | `DELETE /tables/{t}` |
-| `table row list TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
+| `table row list TABLE` | `--search WORDS` (in any column, whatever the accents), `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
 | `table row create TABLE` | `--set COL=VALUE` (JSON values), or an object or list with `--data`/`-f FILE` (`-` stdin) | `POST /tables/{t}/rows` |
 | `table row edit TABLE ID`, `table row delete TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
-| `table import TABLE FILE.csv` | add CSV rows, read as the country that wrote them does ([spreadsheets](#spreadsheets-csv)); `--create`, `--column NAME:TYPE`; `-` stdin | `POST /tables/{t}/import` |
-| `table export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
+| `table import TABLE FILE.csv` | add CSV rows, read as the country that wrote them does ([spreadsheets](#spreadsheets-csv)); `--create` (`--project`, `--folder`), `--column NAME:TYPE`; `-` stdin | `POST /tables/{t}/import` |
+| `table export TABLE` | every row as CSV; `-o FILE`; for a spreadsheet program `--separator semicolon\|comma\|tab`, `--bom`, `--tz ZONE` | `GET /tables/{t}/export.csv` |
+| `table uses TABLE` | the workflows, with their steps, and the apps that name the table; `--column NAME` only those that mention the column | `GET /tables/{t}/uses` |
 | `app`, `app show APP`, `app access APP internal\|restricted\|public`, `app delete APP` | low-code apps, by name, slug or id: list with each app's project (`--project NAME`, `--project none`); the `app:` file; who can open it; delete | `GET /apps[?project=]`, `GET`/`PUT`/`DELETE /apps/{id}` |
 | `app move APP` | `--project NAME` or `--no-project`; the slug, address and links stay | `POST /apps/{id}/move` (`projectId`) |
 | `app link APP`, `app link create APP --for NAME`, `app link delete APP ID` | personal links to a restricted app: list; make one (printed once); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
@@ -468,7 +469,7 @@ that saved it writes in its country (`internal/sheet`):
   |---|---|
   | number | `1234.50`, `1,234.50`, `1.234,50`, `R$ 10,00`; the column is read together, since `1.234` alone could be either |
   | date | `2026-03-01`, `01/03/2026`, `2026-03-01 14:30`. Whether the day or the month comes first is told by the other dates of the column, or by a file that writes decimals with a comma; when nothing tells, it stays text (`--column when:date` reads the day first) |
-  | boolean | `true` and `false` |
+  | boolean | `yes` and `no`, `sim` and `não`, `sí` and `no`, `true` and `false`. A letter or a digit alone (`S`, `1`) stays what it is |
   | text | everything else, and codes: `007`, a phone number |
 
 - `--column code:text` says the type of a new column when its values would tell another.

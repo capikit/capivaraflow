@@ -1,5 +1,5 @@
 import type { ColumnType } from '#lib/types.js';
-import { i18n } from '#lib/i18n/index.svelte.js';
+import { i18n, t } from '#lib/i18n/index.svelte.js';
 import { dateFromInput, dateToInput, showDate } from './days.js';
 
 // Converts stored values to form inputs and back.
@@ -31,7 +31,7 @@ export function show(type: ColumnType | undefined, v: unknown): string {
 	const lang = i18n.locale;
 	if (type === 'date') return showDate(v, lang);
 	if (type === 'number' && typeof v === 'number') return v.toLocaleString(lang, { maximumFractionDigits: 6 });
-	if (type === 'boolean') return v ? '✓' : '—';
+	if (type === 'boolean') return t(v ? 'Yes' : 'No');
 	if (typeof v === 'object') return JSON.stringify(v);
 	return String(v);
 }

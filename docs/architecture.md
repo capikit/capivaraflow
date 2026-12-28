@@ -1303,7 +1303,11 @@ database capivaraflow itself uses. The file holds its own table definitions
   unique per workspace: steps, app blocks and MCP find a table by name wherever it is.
   A table the assistant creates, or that a `table.insert`/`table.upsert` step creates,
   goes into the project of the workflow it belongs to.
-- One writer per workspace file; queries return at most 1000 rows.
+- One writer per workspace file; queries return at most 1000 rows. A search finds words in
+  any column whatever the accents and the case: `plain()`, a function the package gives to
+  its SQLite connections.
+- Nothing adjusts a step or a block when a table or a column goes: `/tables/{t}/uses` says
+  which ones name it, and the Data page shows them before asking for the confirmation.
 - Reached by the `table.*` steps (`Context.Tables()`), the REST API
   (`/workspaces/{ws}/tables…`, rows, query, CSV import and export), the Data page, the
   assistant (`list_tables`, `create_table`, `query_table`), MCP and `ctl`.

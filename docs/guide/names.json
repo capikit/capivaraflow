@@ -99,6 +99,10 @@
 		"pt-BR": "Adicionar coluna",
 		"es": "Añadir columna"
 	},
+	"Add filter": {
+		"pt-BR": "Adicionar filtro",
+		"es": "Añadir filtro"
+	},
 	"Add item": {
 		"pt-BR": "Adicionar item",
 		"es": "Añadir elemento"
@@ -274,6 +278,18 @@
 	"Base URL": {
 		"pt-BR": "URL base",
 		"es": "URL base"
+	},
+	"Basic auth": {
+		"pt-BR": "Usuário e senha (Basic auth)",
+		"es": "Usuario y contraseña (Basic auth)"
+	},
+	"Bearer token": {
+		"pt-BR": "Token (Bearer)",
+		"es": "Token (Bearer)"
+	},
+	"Between the values": {
+		"pt-BR": "Entre os valores",
+		"es": "Entre los valores"
 	},
 	"Build image": {
 		"pt-BR": "Construir imagem",
@@ -559,10 +575,6 @@
 		"pt-BR": "Excluir",
 		"es": "Eliminar"
 	},
-	"Delete column": {
-		"pt-BR": "Excluir coluna",
-		"es": "Eliminar columna"
-	},
 	"Delete folder": {
 		"pt-BR": "Excluir pasta",
 		"es": "Eliminar carpeta"
@@ -763,6 +775,10 @@
 		"pt-BR": "Filtros da página",
 		"es": "Filtros de la página"
 	},
+	"Find in the rows": {
+		"pt-BR": "Buscar nas linhas",
+		"es": "Buscar en las filas"
+	},
 	"Firewalls": {
 		"pt-BR": "Firewalls",
 		"es": "Firewalls"
@@ -778,6 +794,14 @@
 	"Folder": {
 		"pt-BR": "Pasta",
 		"es": "Carpeta"
+	},
+	"For a spreadsheet program": {
+		"pt-BR": "Para um programa de planilhas",
+		"es": "Para un programa de hojas de cálculo"
+	},
+	"For another program": {
+		"pt-BR": "Para outro programa",
+		"es": "Para otro programa"
 	},
 	"Form": {
 		"pt-BR": "Formulário",
@@ -850,6 +874,10 @@
 	"HTTPS": {
 		"pt-BR": "HTTPS",
 		"es": "HTTPS"
+	},
+	"Header auth": {
+		"pt-BR": "Chave em um cabeçalho (Header auth)",
+		"es": "Clave en un encabezado (Header auth)"
 	},
 	"Heading": {
 		"pt-BR": "Título",
@@ -1127,6 +1155,10 @@
 		"pt-BR": "Minha conta",
 		"es": "Mi cuenta"
 	},
+	"MySQL / MariaDB database": {
+		"pt-BR": "Banco de dados MySQL / MariaDB",
+		"es": "Base de datos MySQL / MariaDB"
+	},
 	"MySQL: run SQL": {
 		"pt-BR": "MySQL: executar SQL",
 		"es": "MySQL: ejecutar SQL"
@@ -1363,6 +1395,10 @@
 		"pt-BR": "Planejar",
 		"es": "Planificar"
 	},
+	"PostgreSQL database": {
+		"pt-BR": "Banco de dados PostgreSQL",
+		"es": "Base de datos PostgreSQL"
+	},
 	"PostgreSQL: run SQL": {
 		"pt-BR": "PostgreSQL: executar SQL",
 		"es": "PostgreSQL: ejecutar SQL"
@@ -1402,6 +1438,10 @@
 	"Published port": {
 		"pt-BR": "Porta publicada",
 		"es": "Puerto publicado"
+	},
+	"Query auth": {
+		"pt-BR": "Chave no endereço (Query auth)",
+		"es": "Clave en la dirección (Query auth)"
 	},
 	"Queued": {
 		"pt-BR": "Na fila",
@@ -1503,10 +1543,6 @@
 		"pt-BR": "Remover linhas",
 		"es": "Eliminar filas"
 	},
-	"Rename column": {
-		"pt-BR": "Renomear coluna",
-		"es": "Renombrar columna"
-	},
 	"Rename fields": {
 		"pt-BR": "Renomear campos",
 		"es": "Renombrar campos"
@@ -1514,6 +1550,10 @@
 	"Rename folder": {
 		"pt-BR": "Renomear pasta",
 		"es": "Renombrar carpeta"
+	},
+	"Rename or delete columns": {
+		"pt-BR": "Renomear ou excluir colunas",
+		"es": "Renombrar o eliminar columnas"
 	},
 	"Repeat the password": {
 		"pt-BR": "Repita a senha",
@@ -1850,6 +1890,10 @@
 	"Tablet": {
 		"pt-BR": "Tablet",
 		"es": "Tableta"
+	},
+	"Take them from a CSV file": {
+		"pt-BR": "Pegar de um arquivo CSV",
+		"es": "Tomarlas de un archivo CSV"
 	},
 	"Task result": {
 		"pt-BR": "Resultado da tarefa",

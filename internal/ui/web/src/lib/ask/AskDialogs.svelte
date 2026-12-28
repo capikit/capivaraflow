@@ -26,7 +26,7 @@
 	<AlertDialog.Content class="z-[60]">
 		<AlertDialog.Header>
 			<AlertDialog.Title>{c?.title}</AlertDialog.Title>
-			{#if c?.body}<AlertDialog.Description>{c.body}</AlertDialog.Description>{/if}
+			{#if c?.body}<AlertDialog.Description class="break-words whitespace-pre-line">{c.body}</AlertDialog.Description>{/if}
 		</AlertDialog.Header>
 		<AlertDialog.Footer class="max-sm:*:h-10">
 			<AlertDialog.Cancel onclick={() => done(false)}>{t('Cancel')}</AlertDialog.Cancel>
@@ -40,7 +40,7 @@
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{p?.title}</Dialog.Title>
-			{#if p?.body}<Dialog.Description>{p.body}</Dialog.Description>{/if}
+			{#if p?.body}<Dialog.Description class="break-words whitespace-pre-line">{p.body}</Dialog.Description>{/if}
 		</Dialog.Header>
 		<form
 			onsubmit={(e) => {
