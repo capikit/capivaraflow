@@ -1061,7 +1061,7 @@ export const dict: Record<string, [string, string, string]> = {
 	"publish.first.hint": ["Put this version to work: the workflow is switched on", "Coloca esta versão para trabalhar: o fluxo fica ligado", "Pone esta versión a trabajar: el flujo queda encendido"],
 	'publish.again.hint': ['Replace the running version with this draft', 'Troca a versão em execução por este rascunho', 'Reemplaza la versión en ejecución por este borrador'],
 	'Activate': ['Activate', 'Ativar', 'Activar'],
-	"idle.draft": ["This workflow only runs on its own once published. Until then, only test runs happen.", "Este fluxo só roda sozinho depois de publicado. Até lá, só rodam os testes.", "Este flujo solo corre solo cuando está publicado. Hasta entonces, solo corren las pruebas."],
+	"idle.draft": ["This workflow only runs on its own once published. Until then, only test runs happen.", "Este fluxo só roda sozinho depois de publicado. Até lá, só rodam os testes.", "Este flujo solo se ejecuta por su cuenta cuando está publicado. Hasta entonces, solo se ejecutan las pruebas."],
 	"idle.inactive": ["Published but switched off: nothing starts it.", "Publicado, mas desligado: nada o inicia.", "Publicado pero apagado: nada lo inicia."],
 	'layer.flow': ['Automations', 'Automações', 'Automatizaciones'],
 	'layer.infra': ['Infrastructure', 'Infraestrutura', 'Infraestructura'],
