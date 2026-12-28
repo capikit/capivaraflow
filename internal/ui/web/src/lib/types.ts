@@ -325,6 +325,16 @@ export interface App {
 	/** Where people open it when a domain leads to it; the server says it, nothing saves it. */
 	url?: string;
 }
+/** An app as it was after a change (GET /apps/{id}/versions; app only when one is asked for). */
+export interface AppVersion {
+	number: number;
+	/** Where the change came from; empty for what the app was before versions were kept. */
+	source: '' | 'form' | 'assistant' | 'cli' | 'api' | 'mcp';
+	actorName?: string; restoredFrom?: number; current?: boolean; createdAt: string; updatedAt: string;
+	/** What it changed: the titles of the pages, and the rest of the app. */
+	changes: { added?: string[]; changed?: string[]; removed?: string[]; order?: boolean; look?: boolean; details?: boolean };
+	app?: App;
+}
 /** An app as the page that opens it receives it: whole for who may edit it, and
  *  what its pages are drawn from for everybody else. */
 export interface PublicApp { id: string; name: string; description?: string; icon?: string; theme: App['theme']; pages: AppPage[]; canEdit: boolean; signedIn?: boolean }

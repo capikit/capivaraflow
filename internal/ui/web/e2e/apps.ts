@@ -15,9 +15,10 @@ export interface Shop {
 	remove(): Promise<void>;
 }
 
-/** A table of made-up orders and an app over it. pages gets the table's name. */
-export async function shop(page: Page, pages: (table: string) => object[] = () => [{ title: 'Home', path: '' }], extra: object = {}): Promise<Shop> {
-	const ws = await workspace(page);
+/** A table of made-up orders and an app over it, in the first workspace or in
+ *  one of the test's own (at). pages gets the table's name. */
+export async function shop(page: Page, pages: (table: string) => object[] = () => [{ title: 'Home', path: '' }], extra: object = {}, at = ''): Promise<Shop> {
+	const ws = at || (await workspace(page));
 	// Two projects run at once on one server: every name is of this test.
 	const tag = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 	const table = `orders_${tag}`;
@@ -57,6 +58,16 @@ export async function shop(page: Page, pages: (table: string) => object[] = () =
 export async function add(page: Page, block: string) {
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	await page.getByRole('menuitem', { name: new RegExp(`^${block}\\b`) }).first().click();
+}
+
+/** Whether the page is shown as on a phone. */
+export const onPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
+
+/** Chooses what the editor has in its header: on a phone it is under More. */
+export async function choose(page: Page, name: 'App settings' | 'Theme' | 'Versions' | 'Redo') {
+	if (!onPhone(page)) return page.getByRole('button', { name, exact: true }).click();
+	await page.getByRole('button', { name: 'More', exact: true }).click();
+	await page.getByRole('menuitem', { name, exact: true }).click();
 }
 
 /** Waits until the app is saved as it is on the screen. */

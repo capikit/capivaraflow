@@ -48,7 +48,7 @@ You can also change it with your own hands:
 ![The editor of the app: the page in the middle and the settings of the chosen part at the side](../../internal/ui/web/static/guide/en/app-editor.webp)
 
 > [!NOTE]
-> An app has no draft. What you change is saved as you go, and people see it the next time they open the page. **Undo**, at the top, takes back the last change.
+> An app has no draft. What you change is saved as you go, and people see it the next time they open the page. **Undo**, at the top, takes back the last change, and [**Versions**](apps.md#go-back-to-a-version) has the ones of other days.
 
 ## Choose who can open it
 

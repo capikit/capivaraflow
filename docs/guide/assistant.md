@@ -77,9 +77,9 @@ In every mode but **Plan**, it makes tables and workflows, and makes or changes 
 | To ask in another way | Press the pencil under your message, **Edit message**. The answers after it leave the conversation |
 | Another answer | Press **Try again**, under the answer |
 | The workflow as it was before | Press **Undo**, at the top of the workflow. For a version from days ago, see [Build a workflow](workflows.md#take-back-a-change) |
-| A screen as it was before | Say so: "put back the column you took out" |
+| A screen as it was before | Press **Undo**, at the top of its editor. For a version from days ago, see [Build a screen](apps.md#go-back-to-a-version) |
 
-In a screen, **Undo** takes back only what you changed by hand. Rows that a test saved and messages that it sent stay, whatever you undo.
+**Undo** takes back at once all that the assistant did about one message. Rows that a test saved and messages that it sent stay, whatever you undo.
 
 ## Choose the model
 

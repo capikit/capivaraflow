@@ -39,12 +39,25 @@ A page is made of sections, bands one under the other. Each section holds blocks
 | Change the order of sections | Choose one, then **Move up** or **Move down** |
 | Add a page | **Page**, beside the names of the pages |
 | Rename, move or delete a page | **Page options**, the three dots beside the names of the pages |
-| Take back a change | **Undo**, at the top, one change at a time. **Redo** puts it back. Both forget when you close the editor |
+| Take back a change | **Undo**, at the top, one change at a time. What the assistant did about one message counts as one. **Redo** puts it back. Both forget when you close the editor |
+| See how the app was before | **Versions**, the clock at the top. [Go back to a version](#go-back-to-a-version) says more |
 
 At the top, the icons **Computer**, **Tablet** and **Phone** show the page at each size. On a phone, the blocks go one under the other, in the order you read them.
 
 > [!NOTE]
-> Moving a block and changing its size need a mouse. On a phone or a tablet you can still add blocks and change their settings.
+> On a phone the top has room for the main icons only. **Redo**, **Versions**, **Layers**, **Theme** and **App settings** are in **More**, the three dots.
+
+## Go back to a version
+
+The app keeps how it was after each change: the last 30 versions, with the newest first.
+
+1. Choose **Versions**, at the top.
+2. Pick one from the list. Each says who changed the app, when, and which pages. The app shows as it was, with what your tables have now.
+3. Press **Go back to this one**.
+
+People see that version at once. The one you left stays in the list, so you can return to it. The rows of your tables, the address and who can open the app stay as they are.
+
+What one person changes in a row, stopping for less than ten minutes, is one version.
 
 ## Every block
 
@@ -133,6 +146,8 @@ An app can be written as a file and kept with your code:
 ```bash
 capi app show quotes > quotes.yaml
 capi apply -f quotes.yaml
+capi app versions quotes
+capi app restore quotes 3
 capi explain app
 ```
 

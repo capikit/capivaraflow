@@ -561,6 +561,18 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
   keeps undo and redo as snapshots, `clipboard.svelte.ts` the copied block and
   style, `templates.ts` the ready-made sections. Keys: Ctrl+Z, Ctrl+Shift+Z, Ctrl+C,
   Ctrl+V, Ctrl+D, Delete.
+- What the assistant saves while the editor is open enters its history as one step for each
+  message of the person (`dock.turns`), however many times it saved. *Versions*
+  (`AppVersions.svelte`) lists what the app was, draws the version chosen with
+  `AppPageView`, for looking only (`AppVersionView`), and goes back to it: one more step of
+  Undo.
+- On a phone the editor's header has the name, *Save*, *Undo*, *Add* and *More* (the rest),
+  and the settings are docked below the page. While they are open the assistant's button
+  goes above them (`dock.lift`).
+- A setting that names a column has the type `column` (`ColumnPicker`): a list of the
+  columns of the block's table or, for the page's filters, of every table on the page
+  (`provideColumns` in `lib/data/columns.ts`); a name that is not there yet can be typed.
+  A filter is saved once it has its column.
 - The editor saves half a second after each change (or by hand, see autosave). Its
   canvas never waits for that: with `provideSource(preview(…))` (`source.ts`,
   `preview.ts`) blocks and filters read for the page on the screen instead of the saved
