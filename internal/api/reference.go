@@ -46,7 +46,7 @@ var reference = []endpoint{
 	{"System", "DELETE", "/https", "signedIn", "turn it off: forgets the token and deletes the certificate (administrators)"},
 	{"System", "POST", "/https/renew", "signedIn", "request the certificate again now (administrators)"},
 	{"System", "GET", "/audit", "signedIn", "what happened to the server itself: sign-ins, accounts, invites, modules, backups, updates (administrators; the filters of a workspace's audit log)"},
-	{"System", "GET", "/backups", "signedIn", "backups of the whole server, the schedule and where they are kept (administrators)"},
+	{"System", "GET", "/backups", "signedIn", "backups of the whole server, the schedule, where they are kept and how full the disks are (administrators)"},
 	{"System", "POST", "/backups", "signedIn", "start a backup now, in the background (GET /backups shows running and lastError): database, users' tables, volumes, certificates, modules (administrators)"},
 	{"System", "PUT", "/backups/settings", "signedIn", "when backups are made and how long they are kept {schedule (cron; empty: off), keep (count; 0: no limit), keepDays (0: no limit)}; applies at once (administrators)"},
 	{"System", "GET", "/backups/{name}", "signedIn", "download a backup (.tar.gz; administrators)"},

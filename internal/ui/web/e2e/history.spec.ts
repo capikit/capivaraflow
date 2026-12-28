@@ -151,4 +151,30 @@ for (const mode of ['light', 'dark'] as const) {
 		await noSidewaysScroll(page);
 		await shot(page, 'room-tokens');
 	});
+
+	test(`administrators see how full the server's disk is (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		const GB = 1024 ** 3;
+		await page.goto('/settings/server#backups');
+		const data = page.getByRole('group', { name: 'Disk of the server' });
+		await expect(data.getByText(/ free of /)).toBeVisible(); // what this computer has
+		// One that is almost full, and backups on another one.
+		await page.route(/\/api\/v1\/backups(\?.*)?$/, async (r) => {
+			const res = await r.fetch();
+			const disks = [
+				{ path: '/var/lib/capivaraflow', used: 36 * GB, free: 4 * GB },
+				{ path: '/mnt/copies', used: 20 * GB, free: 80 * GB }
+			];
+			await r.fulfill({ response: res, json: { ...(await res.json()), disks } });
+		});
+		await page.reload();
+		await expect(data.getByText('4.0 GB free of 40.0 GB')).toBeVisible();
+		await expect(data.getByText('Almost full. Keep fewer backups')).toBeVisible();
+		const copies = page.getByRole('group', { name: 'Disk of the backups' });
+		await expect(copies.getByText('80.0 GB free of 100.0 GB')).toBeVisible();
+		await expect(copies.getByText('Almost full')).toHaveCount(0);
+		await copies.scrollIntoViewIfNeeded();
+		await noSidewaysScroll(page);
+		await shot(page, 'server-disk');
+	});
 }
