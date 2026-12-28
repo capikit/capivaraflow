@@ -149,6 +149,46 @@ func TestSecureCookiesSet(t *testing.T) {
 	}
 }
 
+// A file written by capivaraflow leaves secure_cookies to it, unless it was
+// given a value; one that turns it off beside public_host is told.
+func TestWrittenFileLeavesSecureCookiesOut(t *testing.T) {
+	set := func(data []byte) (probs []Problem, isSet bool) {
+		t.Helper()
+		p := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		v := New()
+		if err := ReadFile(v, p); err != nil {
+			t.Fatal(err)
+		}
+		return Validate(data), Load(v).SecureCookiesSet
+	}
+	v := New()
+	written := Template(func(k Key) any { return v.Get(k.Name) })
+	if probs, isSet := set(written); len(probs) != 0 || isSet || !strings.Contains(string(written), "\n# secure_cookies: false\n") {
+		t.Errorf("a new file sets it (%v), problems %v", isSet, probs)
+	}
+	t.Setenv("CAPIVARAFLOW_SECURE_COOKIES", "true")
+	v = New()
+	if _, isSet := set(Template(func(k Key) any { return v.Get(k.Name) })); !isSet {
+		t.Error("the value given was not written")
+	}
+	os.Unsetenv("CAPIVARAFLOW_SECURE_COOKIES")
+	for data, warned := range map[string]bool{
+		"public_host: flow.example.com\nsecure_cookies: false\n": true,
+		"public_host: flow.example.com\nsecure_cookies: true\n":  false,
+		"public_host: flow.example.com\n":                        false,
+		"public_host: \"\"\nsecure_cookies: false\n":             false,
+		"secure_cookies: false\n":                                false,
+	} {
+		probs := Validate([]byte(data))
+		if got := len(probs) == 1 && probs[0].Warning && probs[0].Key == "secure_cookies" && probs[0].Line == 2; got != warned || !warned && len(probs) > 0 {
+			t.Errorf("%q: %v", data, probs)
+		}
+	}
+}
+
 // Every key belongs to a section of the example file; one that does not
 // would be left out of it without a word.
 func TestEveryKeyHasASection(t *testing.T) {

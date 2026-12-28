@@ -24,10 +24,10 @@ public_host: ""
 data_dir: ""
 # file holding the master key; the key itself never goes in this file (or set CAPIVARAFLOW_MASTER_KEY)
 master_key_file: ""
-# workflow steps run at the same time
+# how many runs of workflows go on at the same time; the others wait their turn. A run that waits for a time, a call or an approval does not count
 workers: 8
-# mark session cookies Secure (and send HSTS); on automatically when tls is set, and for requests to public_host when not set here; set true behind an HTTPS proxy, false if public_host is served over plain HTTP
-secure_cookies: false
+# mark session cookies Secure (and send HSTS). Left out, capivaraflow does it by itself when it serves HTTPS and for requests to public_host; true does it for every address (behind an HTTPS proxy), false never (public_host served over plain HTTP)
+# secure_cookies: false
 # apply database migrations on start
 auto_migrate: true
 # Docker daemon address, used when container_engine is docker (or auto without the built-in engine)
@@ -36,7 +36,7 @@ docker_host: unix:///var/run/docker.sock
 container_engine: auto
 # host environment variables workflows may read as $env
 allowed_env: []
-# write data_dir/ctl.yaml, an administrator's API key for capi on this machine (used without logging in, like k3s.yaml); false removes nothing, revoke the key in Settings
+# write data_dir/ctl.yaml, an administrator's API key that capi uses on this machine without signing in; false removes nothing, revoke the key in Settings
 ctl_file: true
 # addresses or CIDR ranges of reverse proxies in front of capivaraflow whose X-Forwarded-For is believed; everyone else's is ignored. A proxy on this machine counts only when listed (127.0.0.1, ::1)
 trusted_proxies: []
@@ -143,7 +143,7 @@ backup:
   keep: 7
   # folder for backups (empty: data_dir/backups); another disk is safer
   dir: ""
-  # include the files of named volumes (applications' and jobs' data)
+  # include the files of named volumes (what containers and jobs keep there)
   volumes: true
   # include the images built on this server that a container or a job uses: no registry has them. Off makes smaller backups; after a restore on another server those images have to be built again
   images: true

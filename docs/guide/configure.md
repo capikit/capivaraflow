@@ -59,7 +59,7 @@ CAPIVARAFLOW_DB_DSN=postgres://capivaraflow:PASSWORD@db.example.com:5432/capivar
 | `acme.email` | empty | Where Let's Encrypt can write to you |
 | `tls.cert_file`, `tls.key_file` | empty | A certificate of your own for the panel's port. A renewed file is read within a minute |
 | `trusted_proxies` | none | Web servers in front of capivaraflow whose word counts about a visitor's address |
-| `secure_cookies` | `false` | `true` when a web server in front does the HTTPS |
+| `secure_cookies` | not set | Where signing in needs HTTPS: at the domain of the panel when not set, at every address with `true` |
 | `routes.tcp_ports` | `30000-30999` | Ports that programs may publish |
 
 > [!WARNING]

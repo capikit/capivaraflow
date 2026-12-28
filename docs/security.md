@@ -209,8 +209,10 @@ Authentication is in [`internal/auth`](../internal/auth):
   release newer than the running one, from the configured repository, checked by its
   SHA-256, after a backup, and it is audited.
 - `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`). Left unset,
-  it also counts as on for requests to `public_host`, and a trusted proxy's
-  `X-Forwarded-Proto: https` marks a request's cookies Secure too.
+  as in the `config.yaml` a new server gets, it also counts as on for requests to
+  `public_host`, and a trusted proxy's `X-Forwarded-Proto: https` marks a request's
+  cookies Secure too. `capi local config validate` points out a `false` beside
+  `public_host`.
 - Terminal sign-in (`capi login URL`, `/cli-auth`): the terminal gets a short code
   to show and a 256-bit secret; a person signed in to the panel sees the code, the
   machine's name and IP, and authorizes it. The new key is handed out once, only to the
