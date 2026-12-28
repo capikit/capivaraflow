@@ -510,17 +510,18 @@ file system holding `<data_dir>/containers` is at least `containers.image_gc_hig
 `containers.image_gc_low` (default 80%). It is checked every
 `containers.image_gc_interval` (5 min) and before each download (at most every 30 s);
 `image_gc_high: 0` turns it off. Never removed: images a container uses (running or
-not), images named by a container, job or build of any workspace
+not), images named by a container, job, helper or build of any workspace
 (its `local/NAME` tag, built image id and `FROM` images), and images used or stored in
 the last 10 minutes (a pull whose container has not started yet). No collection runs
 while an image is being built. When an image was last used is the time of an empty
 `images/<id>/used` file, touched when a container is created from it (no database
 row: images live in the store's files); without it, when it was stored. Each removal
 is an event (kind `image`, reason `ImageRemoved`) in every workspace with
-infrastructure, and an audit entry `image.gc` by the system. Administrators can remove
-every unused image at once (the image kind's `prune` action: `POST /infra/image/actions/prune`,
-the button on the Images tab, `capi infra image prune`), audited as `infra.image.prune`. Docker keeps
-its own images (`docker image prune`).
+infrastructure, and an audit entry `image.gc` by the system. Administrators can collect at
+once too (the image kind's `prune` action: `POST /infra/image/actions/prune`, the button on
+the Images tab, `capi infra image prune`), audited as `infra.image.prune`: with `all` it
+removes every unused image, and without it does what the collection would, which below
+`image_gc_high` is nothing, and says so. Docker keeps its own images (`docker image prune`).
 
 Containers and jobs choose a `network`: `default` (the workspace's network,
 `container.WorkspaceNetwork`, so they reach the internet and each other by name, a
@@ -556,8 +557,9 @@ Builds reach the product two ways:
 - **Builds** (`kind: build`; `domain.ImageBuild`, table `image_builds`; the *Builds* tab,
   `capi infra build`):
   a recipe or Dockerfile, an optional build context (a folder of one of the workspace's
-  volumes) and args. Saving one builds it in the background when the
-  definition's hash changed, one build at a time, keeping a live log; the outcome
+  volumes) and args. Saving one reads it first (what cannot be read is refused) and builds
+  it in the background when the definition's hash changed, one build at a time, keeping a
+  live log; one changed during its build is built again when that ends. The outcome
   (status, image ID, the log's end, steps and cached steps) is stored on the definition.
   The image is `local/<name>:latest`; names are unique on the server since images are
   shared. Builds cut short by a restart are marked failed on start.

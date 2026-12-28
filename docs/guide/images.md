@@ -60,7 +60,7 @@ On the screen, open **Infrastructure** → **Builds** and choose New build. Writ
 
 ### What a recipe may have
 
-A recipe says what the image needs, and capivaraflow works out how to install it. Only `from` is required.
+A recipe says what the image needs, and capivaraflow works out how to install it. Only `from` is required. `capi explain build` lists every key.
 
 | Key | What it does |
 |---|---|
@@ -119,13 +119,13 @@ capi infra image delete local/shop:1.3
 capi infra image prune --all
 ```
 
-The last one removes every image that no container, job or build uses, and only an administrator of the server may delete or prune. On the screen, these are in **Images**.
+The last one removes every image that no container, job or build uses. Without `--all` it only makes room when the disk is too full, and otherwise says why it removed nothing. Only an administrator of the server may delete or prune. On the screen, these are in **Images**.
 
 You rarely need it. When the disk is 85% full, capivaraflow removes unused images by itself, starting with the ones unused for longest, until it is below 80%. An earlier version that you named counts as unused too, so keep its code as well.
 
 ## When a build fails
 
-The output stops at the step that failed, with what it wrote. For a build kept on the server, the list shows **The build failed** and `capi infra build logs` has the output.
+The output stops at the step that failed, with what it wrote. For a build kept on the server, the list shows **The build failed** and `capi infra build logs` has the output. One that cannot be read, such as a recipe with a key that does not exist, is refused when you save it.
 
 | What you see | What to do |
 |---|---|

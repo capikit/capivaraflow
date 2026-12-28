@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"unicode/utf8"
 
 	"capivaraflow/internal/container"
@@ -91,8 +92,10 @@ func (k volumeKind) object(ctx context.Context, r store.InfraResource, sizes map
 		o.Status.State = resource.StateReady
 	}
 	if v, ok := sizes[r.Ref]; ok && v.SizeMB >= 0 {
-		details["sizeMb"] = v.SizeMB
-		o.Status.Summary = fmt.Sprintf("%.1f MB", v.SizeMB)
+		details["sizeMb"] = math.Round(v.SizeMB*100) / 100
+		if o.Status.Summary = sizeText(v.SizeMB); spec.SizeMB > 0 && o.Status.Summary == "empty" {
+			o.Status.Summary = "0 MB"
+		}
 		if spec.SizeMB > 0 {
 			o.Status.Summary += fmt.Sprintf(" of %d MB", spec.SizeMB)
 			if v.SizeMB > float64(spec.SizeMB) {
@@ -102,6 +105,21 @@ func (k volumeKind) object(ctx context.Context, r store.InfraResource, sizes map
 		}
 	}
 	return o
+}
+
+// sizeText is a size for people: small files are not 0.0 MB.
+func sizeText(mb float64) string {
+	switch b := math.Round(mb * (1 << 20)); {
+	case b <= 0:
+		return "empty"
+	case b < 1<<10:
+		return fmt.Sprintf("%.0f B", b)
+	case b < 1<<20:
+		return fmt.Sprintf("%.1f KB", b/(1<<10))
+	case mb < 1<<10:
+		return fmt.Sprintf("%.1f MB", mb)
+	}
+	return fmt.Sprintf("%.1f GB", mb/(1<<10))
 }
 
 func (k volumeKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {

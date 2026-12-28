@@ -432,3 +432,99 @@ func TestImageKindsClosedStore(t *testing.T) {
 		t.Error("build list")
 	}
 }
+
+// countingBuilder builds one definition at a time, when told to.
+type countingBuilder struct {
+	next  chan struct{}
+	mu    sync.Mutex
+	built []string
+}
+
+func (b *countingBuilder) BuildImage(ctx context.Context, def domain.ImageBuild, _ bool, _ func(string)) (supply.BuildOutcome, error) {
+	b.mu.Lock()
+	b.built = append(b.built, def.Dockerfile)
+	b.mu.Unlock()
+	select {
+	case <-b.next:
+		return supply.BuildOutcome{ImageID: "sha256:abc", Steps: 1}, nil
+	case <-ctx.Done():
+		return supply.BuildOutcome{}, ctx.Err()
+	}
+}
+
+func (b *countingBuilder) list() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]string{}, b.built...)
+}
+
+// What changes in a definition while it is being built is built afterwards;
+// a build somebody stopped stays stopped.
+func TestAChangeDuringABuildIsBuilt(t *testing.T) {
+	m, _ := objSetup(t)
+	ctx := context.Background()
+	b := &countingBuilder{next: make(chan struct{})}
+	m.Builder = b
+	save := func(dockerfile string) {
+		t.Helper()
+		if _, err := m.Apply(ctx, "ws", []resource.Object{objOf("build", "tools", map[string]any{"dockerfile": dockerfile})}, Opts{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor := func(n int) {
+		t.Helper()
+		for i := 0; len(b.list()) != n; i++ {
+			if i > 300 {
+				t.Fatalf("built %q, want %d builds", b.list(), n)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	save("FROM alpine:3")
+	waitFor(1)
+	save("FROM alpine:4")
+	b.next <- struct{}{}
+	waitFor(2)
+	if got := b.list(); got[1] != "FROM alpine:4" {
+		t.Fatalf("built %q", got)
+	}
+	b.next <- struct{}{}
+	waitBuild(t, m, "tools", resource.StateReady)
+
+	save("FROM alpine:5")
+	waitFor(3)
+	save("FROM alpine:6")
+	if _, err := m.Act(ctx, "ws", "build", "tools", "stop", nil, Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	waitBuild(t, m, "tools", resource.StateFailed)
+	time.Sleep(50 * time.Millisecond)
+	if got := b.list(); len(got) != 3 {
+		t.Fatalf("a stopped build went on: %q", got)
+	}
+}
+
+// What cannot be built is refused when it is written, by a dry run too.
+func TestADefinitionIsReadBeforeItIsKept(t *testing.T) {
+	m, _ := objSetup(t)
+	ctx := context.Background()
+	for name, tc := range map[string]struct {
+		spec map[string]any
+		want string
+	}{
+		"a key it has not":   {map[string]any{"recipe": "from: alpine:3\npackagez: [git]"}, `recipe: there is no key "packagez"; a recipe has from, packages, pip`},
+		"no image to start":  {map[string]any{"recipe": "packages: [git]"}, "recipe: from is required"},
+		"an old instruction": {map[string]any{"dockerfile": "FROM alpine:3\nONBUILD RUN true"}, "dockerfile: line 2"},
+		"an address to add":  {map[string]any{"dockerfile": "FROM alpine:3\nADD https://example.com/a.tar /a"}, "dockerfile: line 2: ADD takes files of the build's folder"},
+	} {
+		for _, dry := range []bool{true, false} {
+			_, err := m.Apply(ctx, "ws", []resource.Object{objOf("build", "tools", tc.spec)}, Opts{DryRun: dry})
+			if !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("%s (dry run %v): %v, want %q", name, dry, err, tc.want)
+			}
+		}
+	}
+	if list, _ := m.List(ctx, "ws", "build", ""); len(list) != 0 {
+		t.Errorf("kept: %+v", list)
+	}
+}

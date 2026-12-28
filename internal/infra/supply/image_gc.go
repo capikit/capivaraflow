@@ -117,6 +117,9 @@ func (d *Desk) PruneImages(ctx context.Context, all bool) (container.PruneResult
 	if err != nil {
 		return res, err
 	}
+	if res.Skipped != "" {
+		res.Skipped = notFull(res.DiskBefore, d.gc.HighPercent)
+	}
 	for _, im := range res.Removed {
 		name := imageName(im)
 		for _, ws := range wss {
@@ -129,6 +132,15 @@ func (d *Desk) PruneImages(ctx context.Context, all bool) (container.PruneResult
 		}
 	}
 	return res, nil
+}
+
+// notFull says why nothing was removed, and how to remove it anyway.
+func notFull(disk float64, high int) string {
+	why := fmt.Sprintf("the disk is %.0f%% full, and images are only cleaned up above %d%%", disk, high)
+	if high <= 0 {
+		why = "this server does not clean images up because of the disk"
+	}
+	return why + ". To remove every image nothing uses now, use all (--all)"
 }
 
 func imageName(im container.RemovedImage) string {
