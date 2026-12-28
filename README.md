@@ -111,11 +111,11 @@ its addresses in `trusted_proxies`) and run `sudo capi local restart`. With publ
 ports set, domains answer only there and port 7731 is left for the panel alone
 (`routes.own_port`).
 
-Without `--public-ports`, a `config.yaml` that asks for :80 or :443 keeps the service
-from starting: its log (`sudo capi local logs`) says "listen on :443 … permission
-denied". Run `sudo capi local install --public-ports` once; later installs and
-updates keep it. `uninstall --purge` removes it with everything else, so after a clean
-reinstall pass `--public-ports` again.
+A server that only your own network reaches needs the same right to open the free name
+you set in *Settings → Server → Domain and HTTPS*. On a server already installed, run
+`sudo capi local install --public-ports` once; later installs and updates keep it.
+`uninstall --purge` removes it with everything else, so after a clean reinstall pass
+`--public-ports` again.
 
 #### Managing the service
 
@@ -309,11 +309,11 @@ também os endereços dele em `trusted_proxies`) e rode `sudo capi local restart
 portas públicas definidas, os domínios respondem só nelas e a porta 7731 fica só para o
 painel (`routes.own_port`).
 
-Sem o `--public-ports`, um `config.yaml` que pede :80 ou :443 impede o serviço de subir: o
-log (`sudo capi local logs`) diz "listen on :443 … permission denied". Rode
-`sudo capi local install --public-ports` uma vez; as instalações e atualizações
-seguintes mantêm a permissão. O `uninstall --purge` apaga ela junto com todo o resto, então
-numa reinstalação limpa passe o `--public-ports` de novo.
+Um servidor que só a sua rede alcança precisa do mesmo direito para abrir o nome gratuito
+que você define em *Configurações → Servidor → Domínio e HTTPS*. Num servidor já
+instalado, rode `sudo capi local install --public-ports` uma vez; as instalações e
+atualizações seguintes mantêm a permissão. O `uninstall --purge` apaga ela junto com todo o
+resto, então numa reinstalação limpa passe o `--public-ports` de novo.
 
 #### Gerenciando o serviço
 
@@ -509,9 +509,9 @@ también sus direcciones en `trusted_proxies`) y ejecuta `sudo capi local restar
 los puertos públicos definidos, los dominios responden solo en ellos y el puerto 7731 queda
 solo para el panel (`routes.own_port`).
 
-Sin `--public-ports`, un `config.yaml` que pide :80 o :443 impide que el servicio arranque:
-su registro (`sudo capi local logs`) dice "listen on :443 … permission denied".
-Ejecuta `sudo capi local install --public-ports` una vez; las instalaciones y
+Un servidor al que solo llega tu red necesita el mismo derecho para abrir el nombre
+gratuito que defines en *Configuración → Servidor → Dominio y HTTPS*. En un servidor ya
+instalado, ejecuta `sudo capi local install --public-ports` una vez; las instalaciones y
 actualizaciones siguientes lo mantienen. `uninstall --purge` lo borra junto con todo lo
 demás, así que en una reinstalación limpia pasa `--public-ports` otra vez.
 

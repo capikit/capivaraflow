@@ -53,12 +53,16 @@ type Deps struct {
 	Vault         *crypto.Vault
 	Log           *slog.Logger
 	SecureCookies bool
-	// SecureHost: requests for this host (public_host, served over HTTPS)
-	// are treated as HTTPS, for cookies and HSTS, even when secure_cookies is
-	// off; set only when secure_cookies was not set explicitly.
-	SecureHost string
-	Version    string
-	SPA        http.Handler
+	// PanelHost says the panel's own domain now ("", or nil: none): the
+	// address MCP sign-in names in its metadata (https://PanelHost), which is
+	// otherwise the one the agent used.
+	PanelHost func() string
+	// SecurePanel: requests for PanelHost, served over HTTPS, are treated as
+	// such for cookies and HSTS even when secure_cookies is off; set only when
+	// secure_cookies was not set explicitly.
+	SecurePanel bool
+	Version     string
+	SPA         http.Handler
 	// TrustedProxies are the addresses (or CIDR ranges) of reverse proxies in
 	// front of capivaraflow; only they, and this machine itself, are believed
 	// when they say who the visitor is (X-Forwarded-For).
@@ -98,9 +102,6 @@ type Deps struct {
 	// allowed to call it (agents send none).
 	MCP        bool
 	MCPOrigins []string
-	// PublicHost is public_host: when set, the address MCP sign-in names
-	// in its metadata (https://PublicHost); otherwise the one the agent used.
-	PublicHost string
 	// LegalOperator and LegalContact say who runs this server, for the
 	// terms of use and the privacy notice.
 	LegalOperator, LegalContact string

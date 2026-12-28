@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/mholt/acmez/v3"
@@ -24,8 +25,9 @@ type TLSOptions struct {
 	// network and the names right under it; nil without one. Its name is
 	// also one capivaraflow's own pages answer at.
 	Private PrivateCerts
-	// UIHost is capivaraflow's own domain on the public listeners; empty keeps
-	// capivaraflow's pages off them (they stay on address:port).
+	// UIHost is capivaraflow's own domain on the public listeners while no
+	// domain leads to the panel; empty keeps capivaraflow's pages off them
+	// (they stay on address:port).
 	UIHost string
 	// HTTPS reports whether the public HTTPS listener runs, and HTTPSPort is
 	// its port (443 leaves it out of redirects).
@@ -51,20 +53,42 @@ func (r *Router) private(host string) bool {
 // ui reports whether host is one capivaraflow's own pages answer at on the
 // public listeners. Called with r.mu held.
 func (r *Router) ui(host string) bool {
-	return host != "" && (host == r.tls.UIHost || (r.tls.Private != nil && host == r.tls.Private.Domain()))
+	return host != "" && (slices.Contains(r.panelDomains(), host) || (r.tls.Private != nil && host == r.tls.Private.Domain()))
+}
+
+// panelDomains are the domains people open the panel at: those that lead to
+// it now, or public_host while none does. Called with r.mu held.
+func (r *Router) panelDomains() []string {
+	var out []string
+	for _, rt := range r.routes {
+		if h := normHost(rt.Host); rt.Panel && h != "" && !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	if len(out) == 0 && r.tls.UIHost != "" {
+		out = append(out, r.tls.UIHost)
+	}
+	return out
+}
+
+// PanelDomain is the domain people open the panel at, "" without one.
+func (r *Router) PanelDomain() string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if own := r.panelDomains(); len(own) > 0 {
+		return own[0]
+	}
+	return ""
 }
 
 // PanelNames are the addresses capivaraflow's own pages answer at on the
-// public listeners: public_host and the DNS certificate's name.
+// public listeners: the panel's own domain and the DNS certificate's name.
 func (r *Router) PanelNames() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	var out []string
-	if r.tls.UIHost != "" {
-		out = append(out, r.tls.UIHost)
-	}
+	out := r.panelDomains()
 	if r.tls.Private != nil {
-		if d := normHost(r.tls.Private.Domain()); d != "" && d != r.tls.UIHost {
+		if d := normHost(r.tls.Private.Domain()); d != "" && !slices.Contains(out, d) {
 			out = append(out, d)
 		}
 	}
@@ -102,7 +126,9 @@ func (r *Router) autoHosts() []string {
 			out = append(out, h)
 		}
 	}
-	add(r.tls.UIHost)
+	for _, h := range r.panelDomains() {
+		add(h)
+	}
 	for _, rt := range r.routes {
 		// A wildcard needs a certificate proved through DNS, and no
 		// authority signs .localhost: neither is asked for one.

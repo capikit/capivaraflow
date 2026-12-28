@@ -2,7 +2,6 @@ package app
 
 import (
 	"net"
-	"net/netip"
 	"strconv"
 
 	"capivaraflow/internal/config"
@@ -17,8 +16,8 @@ import (
 func servedPorts(cfg *config.Config) []netguard.Ports {
 	var out []netguard.Ports
 	add := func(host, port string) {
-		if ip, err := netip.ParseAddr(host); host == "localhost" || (err == nil && ip.IsLoopback()) {
-			return // only this machine reaches it
+		if onlyHere(host) {
+			return
 		}
 		if n, err := strconv.ParseUint(port, 10, 16); err == nil && n > 0 {
 			out = append(out, netguard.Ports{From: uint16(n), To: uint16(n)})

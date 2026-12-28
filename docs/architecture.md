@@ -248,7 +248,9 @@ Steps that steer the run itself reach the engine through the optional interface
   (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a
   per-process key: links and waits both end with the process, and a restart fails
   waiting runs like running ones. `$execution.resumeUrl` and `$execution.approvalUrl`
-  give the links (absolute with `public_host`, else the listen address).
+  give the links, whole (`internal/app/address.go`, asked for each one): the panel's own
+  domain, else the name of *Domain and HTTPS* once the network can open it, else the
+  listen address.
 - **What a run did so far** (`engine/live.go`). The stored run gets its steps when it
   ends; until then `Engine.Execution` adds the ones it finished and the ones it is at
   (`running` or `waiting`), so a run that waits days for somebody shows what it did

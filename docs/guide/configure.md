@@ -54,7 +54,7 @@ CAPIVARAFLOW_DB_DSN=postgres://capivaraflow:PASSWORD@db.example.com:5432/capivar
 |---|---|---|
 | `address` | `127.0.0.1` | Who reaches the panel's own port: only this machine. `0.0.0.0` is every network the server is on |
 | `port` | `7731` | The panel's own port |
-| `public_host` | empty | The domain of the panel, read the first time only. It is also used in links that capivaraflow sends |
+| `public_host` | empty | The domain of the panel, read the first time only |
 | `acme.enabled` | `false` | Certificates for all your domains, on ports 80 and 443 |
 | `acme.email` | empty | Where Let's Encrypt can write to you |
 | `tls.cert_file`, `tls.key_file` | empty | A certificate of your own for the panel's port. A renewed file is read within a minute |
@@ -67,7 +67,7 @@ CAPIVARAFLOW_DB_DSN=postgres://capivaraflow:PASSWORD@db.example.com:5432/capivar
 
 The service cannot read files under `/home` or `/root`. Keep a certificate of your own somewhere else, such as `/etc/ssl/capivaraflow`, and let the user `capivaraflow` read it.
 
-After the first start, the panel keeps its domain in the workspace **System**, and `public_host` no longer counts. See [how to change it](domains.md#change-the-address-of-the-panel).
+After the first start, the panel keeps its domain in the workspace **System**, and `public_host` no longer counts. See [how to change it](domains.md#change-the-address-of-the-panel). The links that capivaraflow writes, such as those of an approval, use that domain. Without one, they use the name you set in **Domain and HTTPS**.
 
 ## Database
 

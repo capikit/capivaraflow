@@ -62,9 +62,6 @@ type Options struct {
 	// CodeTimeout bounds one container Code run (default 5 minutes).
 	CodeTimeout time.Duration
 	EnvVars     map[string]any
-	// PublicURL is where people reach capivaraflow (https://flows.example.com),
-	// used for the links of paused runs; empty gives paths.
-	PublicURL string
 }
 
 // Engine runs executions.
@@ -94,20 +91,27 @@ type Engine struct {
 	resolve func(ctx context.Context, c domain.Credential, data map[string]any) (map[string]any, error)
 	// workers, when set, runs portable steps in the worker process.
 	workers *Workers
+	// publicURL says where people reach capivaraflow now
+	// (https://flows.example.com), for the links of paused runs; nil gives
+	// paths.
+	publicURL func() string
 }
+
+// SetPublicURL sets what says where people reach capivaraflow.
+func (e *Engine) SetPublicURL(f func() string) { e.publicURL = f }
 
 // SetCredentialResolver sets what finishes a connection's values for a step.
 func (e *Engine) SetCredentialResolver(f func(ctx context.Context, c domain.Credential, data map[string]any) (map[string]any, error)) {
 	e.resolve = f
 }
 
-// New creates an engine.
 // SetImages gives workflows the image builder.
 func (e *Engine) SetImages(im nodes.Images) { e.opts.Images = im }
 
 // SetInfra gives steps the infrastructure manager.
 func (e *Engine) SetInfra(in nodes.Infra) { e.opts.Infra = in }
 
+// New creates an engine.
 func New(reg *nodes.Registry, js *script.Engine, store Store, bus *eventbus.Bus, vault *crypto.Vault, llm nodes.LLM, opts Options, log *slog.Logger) *Engine {
 	if opts.Workers <= 0 {
 		opts.Workers = 8

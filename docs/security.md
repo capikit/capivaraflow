@@ -541,8 +541,12 @@ certificate. Settings → Server → *Domain and HTTPS* (`capi admin https`,
 - capivaraflow's own port answers both HTTP and HTTPS (the first byte of a connection tells
   them apart), so `https://name:7731` works the moment the certificate exists; plain
   requests for the name are redirected to HTTPS. When no public listener is configured
-  and capivaraflow may bind them, ports 443 and 80 are opened too, and the address needs no
-  port.
+  and capivaraflow may bind them (`--public-ports`), ports 443 and 80 are opened too, and
+  the address needs no port.
+- A server that listens only inside its machine (`address: 127.0.0.1`, what the installer
+  writes) and may not open 443 is found nowhere on the network. The panel and `capi admin
+  https` then say so, with what to do (`closed` in the API), and links keep the address
+  that works.
 
 What to know:
 

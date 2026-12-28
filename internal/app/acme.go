@@ -100,8 +100,7 @@ func (s sealedStorage) Exists(ctx context.Context, key string) bool {
 
 // setupRouteTLS configures the router for the public listeners and returns
 // the ACME manager (nil when automatic HTTPS is off).
-func (a *App) setupRouteTLS(ctx context.Context, certs *certReloader) *routing.Certs {
-	a.DNSCert = a.setupDNSCert(ctx)
+func (a *App) setupRouteTLS(certs *certReloader) *routing.Certs {
 	opts := routing.TLSOptions{UIHost: a.Cfg.PublicHost, HTTPS: a.Cfg.HTTPSAddr != "", Private: a.DNSCert}
 	if _, port, err := net.SplitHostPort(a.Cfg.HTTPSAddr); err == nil {
 		opts.HTTPSPort = port
@@ -168,6 +167,11 @@ func (a *App) listenPublic(addr string, h http.Handler, tlsCfg *tls.Config) (*ht
 	if err != nil {
 		return nil, listenError(addr, err)
 	}
+	return a.servePublic(ln, h, tlsCfg), nil
+}
+
+// servePublic serves h on ln, over TLS with tlsCfg.
+func (a *App) servePublic(ln net.Listener, h http.Handler, tlsCfg *tls.Config) *http.Server {
 	srv := &http.Server{Handler: h, TLSConfig: tlsCfg, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	scheme := "http://"
 	if tlsCfg != nil {
@@ -182,8 +186,8 @@ func (a *App) listenPublic(addr string, h http.Handler, tlsCfg *tls.Config) (*ht
 			err = srv.Serve(ln)
 		}
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			a.Log.Error("public listener stopped", "addr", addr, "error", err)
+			a.Log.Error("public listener stopped", "addr", ln.Addr().String(), "error", err)
 		}
 	}()
-	return srv, nil
+	return srv
 }

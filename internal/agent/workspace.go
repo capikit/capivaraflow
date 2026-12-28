@@ -71,8 +71,8 @@ func (r *run) workspaceNote() string {
 		}
 	}
 	server := ""
-	if r.a.publicURL != "" {
-		server = "; this server's address: " + r.a.publicURL
+	if u := r.a.link(""); u != "" {
+		server = "; this server's address: " + u
 	}
 	return fmt.Sprintf("[context: mode=%s; workspace assistant, %s; screen: %s; user: %s; now: %s%s]",
 		r.opts.Mode, open, where, r.user.Name, r.clock(time.Now()), server)

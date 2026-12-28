@@ -9,7 +9,10 @@ import (
 // invent the domain in front of it.
 func TestLinksCarryTheServerAddress(t *testing.T) {
 	a := &Agent{}
-	a.SetPublicURL("https://flows.example.com/")
+	if got := a.link("/apps/abc"); got != "/apps/abc" {
+		t.Fatalf("link without an address = %q", got)
+	}
+	a.SetPublicURL(func() string { return "https://flows.example.com/" })
 	if got := a.link("/apps/abc"); got != "https://flows.example.com/apps/abc" {
 		t.Fatalf("link = %q", got)
 	}
