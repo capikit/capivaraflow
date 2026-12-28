@@ -62,9 +62,9 @@ always open a step and change it yourself.
 
 *The table behind it, filled by a workflow.*
 
-![A workflow that declares its own infrastructure: a database, an API, a site and a nightly task.](docs/images/stack.png)
+![A workflow that declares its own infrastructure: a database, an API, a site and a nightly job.](docs/images/stack.png)
 
-*A workflow that declares its own infrastructure: a database, an API, a site and a nightly task.*
+*A workflow that declares its own infrastructure: a database, an API, a site and a nightly job.*
 
 ![The API it started: its domain, who may come in, and its two copies.](docs/images/infra.png)
 
@@ -260,9 +260,9 @@ pode abrir um passo e mudar por conta própria.
 
 *A tabela por trás dele, preenchida por um fluxo.*
 
-![Um fluxo que declara a própria infraestrutura: um banco de dados, uma API, um site e uma tarefa noturna.](docs/images/stack.png)
+![Um fluxo que declara a própria infraestrutura: um banco de dados, uma API, um site e um job noturno.](docs/images/stack.png)
 
-*Um fluxo que declara a própria infraestrutura: um banco de dados, uma API, um site e uma tarefa noturna.*
+*Um fluxo que declara a própria infraestrutura: um banco de dados, uma API, um site e um job noturno.*
 
 ![A API que ele subiu: o domínio, quem pode entrar e as duas cópias.](docs/images/infra.png)
 
@@ -459,9 +459,9 @@ abrir un paso y cambiarlo tú.
 
 *La tabla que hay detrás, rellenada por un flujo.*
 
-![Un flujo que declara su propia infraestructura: una base de datos, una API, un sitio y una tarea nocturna.](docs/images/stack.png)
+![Un flujo que declara su propia infraestructura: una base de datos, una API, un sitio y un job nocturno.](docs/images/stack.png)
 
-*Un flujo que declara su propia infraestructura: una base de datos, una API, un sitio y una tarea nocturna.*
+*Un flujo que declara su propia infraestructura: una base de datos, una API, un sitio y un job nocturno.*
 
 ![La API que puso en marcha: su dominio, quién puede entrar y sus dos copias.](docs/images/infra.png)
 
