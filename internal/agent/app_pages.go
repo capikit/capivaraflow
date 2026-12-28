@@ -3,8 +3,6 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -91,7 +89,7 @@ func (r *run) storeApp(a domain.App, action string) (any, error) {
 	r.did.savedApp(out.ID)
 	res := map[string]any{"saved": out.Slug, "id": out.ID, "address": r.a.link("/apps/" + out.ID), "editor": r.a.link("/apps/" + out.ID + "/edit"),
 		"access": out.Access, "opensFor": whoOpens(out.Access), "pages": pageNames(out), "blocks": blocks}
-	if n := append(AppNotes(out), r.appTrouble(out)...); len(n) > 0 {
+	if n := append(domain.AppNotes(out), r.appTrouble(out)...); len(n) > 0 {
 		res["look"] = n
 	}
 	return res, nil
@@ -141,12 +139,6 @@ var otherNames = map[string][]struct {
 	"list":   {{"title", []string{"label"}}},
 }
 
-// styleNames are the parts of a block's style that take one of a few words.
-var styleNames = map[string][]string{
-	"size": {"sm", "lg", "xl"}, "align": {"left", "center", "right"}, "valign": {"top", "middle", "bottom"},
-	"weight": {"normal", "medium", "bold"}, "shadow": {"sm", "md", "lg"}, "frame": {"card", "plain"},
-}
-
 func shapeBlocks(list any) {
 	bs, _ := list.([]any)
 	placed := len(bs) < 2
@@ -189,7 +181,7 @@ func shapeBlocks(list any) {
 		}
 		// How a block looks, written among what it says.
 		style, _ := b["style"].(map[string]any)
-		for k, looks := range styleNames {
+		for k, looks := range domain.AppStyleWords {
 			if v, _ := props[k].(string); slices.Contains(looks, v) && !slices.Contains(domain.AppBlockProps[kind], k) {
 				if style == nil {
 					style = map[string]any{}
@@ -417,112 +409,4 @@ func realBreaks(v string) string {
 		return v
 	}
 	return strings.ReplaceAll(strings.ReplaceAll(v, `\r`, ""), `\n`, "\n")
-}
-
-var (
-	mdLink    = regexp.MustCompile(`\]\(([#/][^)\s]*)\)`)
-	mdHeading = regexp.MustCompile(`(?m)^#{1,6} +(.+?) *#*$`)
-	mdMarks   = regexp.MustCompile("[*_`]|\\]\\([^)]*\\)|\\[")
-)
-
-// anchors are the places of a page a link can jump to: its headings.
-func anchors(p domain.AppPage) map[string]bool {
-	out := map[string]bool{}
-	for _, b := range p.AllBlocks() {
-		text, _ := b.Props["text"].(string)
-		if b.Type == "heading" {
-			out[domain.SlugOf(text)] = true
-			continue
-		}
-		for _, m := range mdHeading.FindAllStringSubmatch(text, -1) {
-			out[domain.SlugOf(mdMarks.ReplaceAllString(m[1], ""))] = true
-		}
-	}
-	return out
-}
-
-// AppNotes says what a person would notice on opening the app: links that
-// lead nowhere, pages with nothing on them, settings no block reads (their
-// words are on no page).
-func AppNotes(a domain.App) []string {
-	pages := map[string]map[string]bool{}
-	for _, p := range a.Pages {
-		pages[p.Path] = anchors(p)
-	}
-	groups := map[string]bool{}
-	for _, p := range a.Pages {
-		groups[p.Group] = true
-	}
-	var out []string
-	for _, p := range a.Pages {
-		if len(p.AllBlocks()) == 0 {
-			out = append(out, fmt.Sprintf("page %q has no blocks", p.Title))
-		}
-		seen := map[string]bool{}
-		for _, b := range p.AllBlocks() {
-			if list, _ := b.Props["groups"].([]any); b.Type == "pages" {
-				for _, g := range list {
-					if g, _ := g.(map[string]any); g != nil && !groups[s(g, "name")] {
-						out = append(out, fmt.Sprintf("page %q: no page is in the group %q that it lists, so nobody sees it: give the pages that group", p.Title, s(g, "name")))
-					}
-				}
-			}
-			for _, k := range slices.Sorted(maps.Keys(b.Props)) {
-				if reads := domain.AppBlockProps[b.Type]; !slices.Contains(reads, k) && !seen[b.Type+"."+k] {
-					seen[b.Type+"."+k] = true
-					note := fmt.Sprintf("page %q: a %s has no %q, so nobody sees it", p.Title, b.Type, k)
-					if looks := styleNames[k]; looks != nil {
-						note += fmt.Sprintf("; it goes in the block's style: %s", strings.Join(looks, ", "))
-					} else if len(reads) > 0 {
-						note += "; it has " + strings.Join(reads, ", ")
-					}
-					out = append(out, note)
-				}
-			}
-			var links []string
-			for _, k := range []string{"text", "link"} {
-				v, _ := b.Props[k].(string)
-				if k == "link" {
-					links = append(links, v)
-					continue
-				}
-				for _, m := range mdLink.FindAllStringSubmatch(v, -1) {
-					links = append(links, m[1])
-				}
-			}
-			for _, l := range links {
-				if why := deadLink(l, p.Path, pages); why != "" && !seen[l] {
-					seen[l] = true
-					out = append(out, fmt.Sprintf("page %q: the link %s leads nowhere: %s", p.Title, l, why))
-				}
-			}
-		}
-	}
-	if len(out) > 12 {
-		out = append(out[:12], fmt.Sprintf("and %d more", len(out)-12))
-	}
-	return out
-}
-
-// deadLink says why an address inside the app has nothing at the other end.
-func deadLink(l, from string, pages map[string]map[string]bool) string {
-	if l == "" || (l[0] != '#' && l[0] != '/') || strings.HasPrefix(l, "//") {
-		return ""
-	}
-	path, anchor, _ := strings.Cut(l, "#")
-	page := from
-	if path != "" {
-		page = strings.Trim(path, "/")
-		if strings.Contains(page, "/") { // another address of the server
-			return ""
-		}
-	}
-	marks, ok := pages[page]
-	if !ok {
-		return "no page has the path /" + page
-	}
-	if anchor != "" && !marks[domain.SlugOf(anchor)] {
-		return "no heading there is called that"
-	}
-	return ""
 }

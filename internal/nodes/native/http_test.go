@@ -2,6 +2,7 @@ package native
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -92,6 +93,28 @@ func TestHTTPKeepsTheAddress(t *testing.T) {
 				t.Errorf("sent %v\nwant %s", got, c.want)
 			}
 		})
+	}
+}
+
+// A call that reaches nobody names the host and the reason, and not the rest
+// of the address.
+func TestHTTPUnreachable(t *testing.T) {
+	srv := echoQuery(t)
+	srv.Close()
+	n := httpRequest()
+	ctx := httpCtx{fakeCtx: &fakeCtx{desc: n.Descriptor(), params: map[string]any{"url": srv.URL + "/orders?token=typed"}, in: []domain.Item{{}}}}
+	ctx.credType, ctx.cred = "httpQuery", map[string]any{"name": "key", "value": "k-1"}
+	_, err := n.Execute(ctx)
+	if err == nil {
+		t.Fatal("nobody answers there")
+	}
+	host := strings.TrimPrefix(srv.URL, "http://")
+	if msg := err.Error(); !strings.HasPrefix(msg, "could not reach "+host+": ") || !strings.Contains(msg, "refused") ||
+		strings.Contains(msg, "k-1") || strings.Contains(msg, "typed") {
+		t.Errorf("the message: %s", msg)
+	}
+	if err := errors.New("another"); nodes.CallError(err) != err {
+		t.Error("an error that is not of a call changed")
 	}
 }
 

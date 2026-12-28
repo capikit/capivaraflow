@@ -1149,8 +1149,11 @@ func exportCmd() *cobra.Command {
 		Use:   "export WORKFLOW | export --kind app|table|KIND [NAME]",
 		Short: "Print a workflow, an app, a table or an infrastructure resource as a YAML file",
 		Long: `Prints the workflow's draft as a simple YAML file, to keep in git, review and
-apply elsewhere. Secrets are never included: connections, and the workflows a
-step or an app calls, appear by name.
+apply elsewhere. Connections, and the workflows a step or an app calls, appear
+by name; the secrets of connections and secret settings stay on the server.
+What is typed into a step is in the file as it was typed: when that looks like
+a key, in a header or in an address, the command names the step, so that you
+can keep it in a connection.
 See the format with: capi explain workflow`,
 		Example: `  capi export "Daily report" > daily-report.yaml
   capi export "Daily report" -o daily-report.yaml
@@ -1220,6 +1223,11 @@ See the format with: capi explain workflow`,
 				if err := c.Do(cmd.Context(), "GET", c.ws("/workflows/"+wf.ID+"/export"), nil, &data); err != nil {
 					return err
 				}
+				if m, _ := manifest.Parse(data); m != nil {
+					for _, k := range m.TypedKeys() {
+						fmt.Fprintf(os.Stderr, "note: %s looks like a key, and is in the file as it was typed; a connection keeps it on the server\n", k)
+					}
+				}
 			}
 			if out == "" || out == "-" {
 				_, err = os.Stdout.Write(data)
@@ -1247,14 +1255,14 @@ func exportInfra(ctx context.Context, c *Client, kind, name string) ([]byte, err
 }
 
 // applyResource applies an app, table or infrastructure file and says what happened.
-func applyResource(ctx context.Context, c *Client, kind string, data []byte, dryRun bool) (Applied, error) {
+func applyResource(ctx context.Context, c *Client, kind string, data []byte, o ApplyOptions) (Applied, error) {
 	switch kind {
 	case "app":
-		return applyApp(ctx, c, data, dryRun)
+		return applyApp(ctx, c, data, o)
 	case "table":
-		return applyTable(ctx, c, data, dryRun)
+		return applyTable(ctx, c, data, o.DryRun)
 	case "infra":
-		results, err := applyInfra(ctx, c, map[string]any{"yaml": string(data), "dryRun": dryRun})
+		results, err := applyInfra(ctx, c, map[string]any{"yaml": string(data), "dryRun": o.DryRun})
 		var lines []string
 		for _, o := range results {
 			lines = append(lines, o.line())
@@ -1295,19 +1303,19 @@ func (e *refusedOne) reason() string { return strings.TrimPrefix(e.Err.Error(), 
 
 // applyApp creates the app of a file or replaces it; an app that is as the
 // file says is left alone.
-func applyApp(ctx context.Context, c *Client, data []byte, dryRun bool) (Applied, error) {
-	a, cur, o, err := compareApp(ctx, c, data)
+func applyApp(ctx context.Context, c *Client, data []byte, opts ApplyOptions) (Applied, error) {
+	a, cur, o, notes, err := compareApp(ctx, c, data, opts)
 	if err != nil {
-		return Applied{}, err
+		return Applied{Notes: notes}, err
 	}
-	out := Applied{Name: a.Slug, Action: o.Action, Changes: o.Changes}
+	out := Applied{Name: a.Slug, Action: o.Action, Changes: o.Changes, Notes: notes}
 	var saved domain.App
 	switch {
 	case o.Action == desk.ActUnchanged:
 		out.Message = fmt.Sprintf("app %q unchanged, at /apps/%s", cur.Name, cur.ID)
-	case dryRun && o.Action == desk.ActCreated:
+	case opts.DryRun && o.Action == desk.ActCreated:
 		out.Message = fmt.Sprintf("app %q would be created", a.Name)
-	case dryRun:
+	case opts.DryRun:
 		out.Message = fmt.Sprintf("app %q would be updated (/apps/%s)", a.Name, cur.ID)
 	case o.Action == desk.ActCreated:
 		err = c.Do(ctx, "POST", c.ws("/apps"), a, &saved)
@@ -1368,8 +1376,9 @@ func applyCmd() *cobra.Command {
 nothing. --publish also publishes it and turns its triggers on.
 
 A setting a step cannot read (pairs in a shape it does not know, JavaScript
-that does not parse) is an error. An unknown setting is a warning; --strict
-makes it an error too, so a pipeline stops on a typo.
+that does not parse) is an error. A setting that a step or a block of an app
+does not have, and a table that is not there, are warnings; --strict makes
+them errors too, so a pipeline stops on a typo.
 
 A file that starts with app: creates or replaces the app with that slug; one
 that starts with table: creates the table or adds the columns it lacks (it
@@ -1396,13 +1405,14 @@ app|table|infrastructure`,
 			if err != nil {
 				return err
 			}
+			inputs, tables, err := readInputs(files)
+			if err != nil {
+				return err
+			}
 			bad := 0
-			for _, f := range files {
-				data, err := readInput(f)
-				if err != nil {
-					return err
-				}
-				res, err := ApplyWith(cmd.Context(), c, data, ApplyOptions{Publish: publish, Strict: strict})
+			for _, in := range inputs {
+				f := in.name
+				res, err := ApplyWith(cmd.Context(), c, in.data, ApplyOptions{Publish: publish, Strict: strict, Tables: tables})
 				for _, n := range res.Notes {
 					fmt.Fprintf(os.Stderr, "%s: %s\n", f, n)
 				}
@@ -1410,7 +1420,7 @@ app|table|infrastructure`,
 					if res.Kind == "" || res.Kind == "workflow" && len(res.Notes) == 0 && !errors.Is(err, errUnprocessable) {
 						return fmt.Errorf("%s: %w", f, err)
 					}
-					if len(res.Notes) == 0 || res.Kind != "workflow" { // a workflow's errors are among its notes
+					if !res.refused() {
 						fmt.Fprintf(os.Stderr, "%s: error: %v\n", f, err)
 					}
 					bad++
@@ -1427,7 +1437,7 @@ app|table|infrastructure`,
 	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "workflow, app, table or infrastructure file (repeat for several; - for standard input)")
 	cmd.Flags().BoolVar(&publish, "publish", false, "publish after applying and turn its triggers on")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only show what would change (the same as capi diff)")
-	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow files that have warnings (an unknown setting)")
+	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow and app files that have warnings (an unknown setting, a table that is not there)")
 	return cmd
 }
 

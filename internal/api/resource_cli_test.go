@@ -452,12 +452,14 @@ func TestResourceCLIWorkloads(t *testing.T) {
 	capiFails(t, "write PORT or LOCAL:PORT", "container", "port-forward", "web", "http")
 	capiFails(t, "write PORT or LOCAL:PORT", "container", "port-forward", "web", "70000")
 	capiFails(t, "", "container", "port-forward", "web", "1:8080", "--address", "256.0.0.1")
-	// A tunnel the server refuses is told on each connection.
+	// A name that is not there is told before anything listens; a tunnel that
+	// the server refuses, on each connection.
 	port = cliFreePort(t)
+	capiFails(t, `service "nope" not found`, "infra", "service", "port-forward", "nope", strconv.Itoa(port))
 	ctx, cancel = context.WithCancel(context.Background())
 	go func() {
 		var err error
-		pfOut, err = cliRunCtx(t, ctx, "infra", "service", "port-forward", "nope", strconv.Itoa(port))
+		pfOut, err = cliRunCtx(t, ctx, "container", "port-forward", "web", strconv.Itoa(port)+":1")
 		done <- err
 	}()
 	cliWait(t, "a refused tunnel", 20*time.Second, func() bool {

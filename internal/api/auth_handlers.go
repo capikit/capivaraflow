@@ -373,7 +373,7 @@ func (s *Server) deleteAPIKey(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators can list users")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server can list users")
 		return
 	}
 	us, err := s.Store.ListUsers(r.Context())
@@ -386,7 +386,7 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators can create users")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server can create users")
 		return
 	}
 	var in credentialsInput
@@ -431,7 +431,7 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if wsID(r) == domain.SystemWorkspaceID {
-		s.fail(w, r, domain.Invalid("email", "the system workspace has no members: every instance administrator manages it"))
+		s.fail(w, r, domain.Invalid("email", "the system workspace has no members: every administrator of the server manages it"))
 		return
 	}
 	if !in.Role.Valid() || in.Role == domain.RoleOwner {

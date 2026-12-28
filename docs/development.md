@@ -521,7 +521,7 @@ every day, weekdays, certain days of the week, once a week, once a month (day 1 
 a custom cron line, with the next three runs previewed by `GET /api/v1/schedule/next`.
 It is stored as a cron line of 5 fields (minute hour day month weekday).
 
-The same setting is `GET`/`PUT /api/v1/update/auto` (instance administrators; a change
+The same setting is `GET`/`PUT /api/v1/update/auto` (administrators of the server; a change
 needs a person in the panel or a capi key that is not read-only, never MCP). `PUT` takes
 `{mode: notify | auto, schedule: "0 4 * * 1-5"}`, or the older `{mode, at: "04:00"}`
 meaning every day at that time; a schedule that is not 5 valid fields (robfig/cron's

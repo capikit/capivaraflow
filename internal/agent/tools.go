@@ -191,7 +191,7 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"container": str("container id or name"), "tail": map[string]any{"type": "integer", "description": "how many lines; default 300"}}, "container")},
 		{Name: "container_action", Description: "Stop, start or remove one running copy (the user approves). A container puts its copies back: use infra_action on the container instead.",
 			Schema: obj(map[string]any{"container": str("container id or name"), "action": map[string]any{"type": "string", "enum": []string{"stop", "start", "remove"}}}, "container", "action")},
-		{Name: "get_quota", Description: "The workspace's quota (memory, CPUs, copies) and what is in use: check it before adding copies. Only an instance administrator changes it.",
+		{Name: "get_quota", Description: "The workspace's quota (memory, CPUs, copies) and what is in use: check it before adding copies. Only an administrator of the server changes it.",
 			Schema: obj(map[string]any{})},
 		{Name: "infra_action", Description: "Run an action of a resource: logs, exec, restart, stop, start, rollback, revisions, events, request (HTTP from inside a copy or service), run (a job), runs, check (a domain), files/read/write (a volume)… infra_kinds lists each kind's actions and arguments. Actions that change something are approved by the user.",
 			Schema: obj(map[string]any{"kind": kindEnum(), "name": str("the resource; empty for an action of the whole kind"), "action": str("the action"),

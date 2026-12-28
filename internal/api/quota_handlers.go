@@ -74,7 +74,7 @@ func (s *Server) quotaWorkspace(w http.ResponseWriter, r *http.Request, set bool
 		return false
 	}
 	if set {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators set workspace quotas")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server set workspace quotas")
 		return false
 	}
 	return true

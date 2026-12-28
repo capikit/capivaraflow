@@ -11,7 +11,7 @@ import (
 // instance administrators: it changes how the whole server is reached.
 func (s *Server) httpsAdmin(w http.ResponseWriter, r *http.Request) bool {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators change the server's HTTPS")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server change the server's HTTPS")
 		return false
 	}
 	if s.HTTPS == nil {

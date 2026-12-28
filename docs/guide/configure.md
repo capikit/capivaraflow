@@ -33,7 +33,7 @@ To get the name of the variable, write the setting in capital letters, with `CAP
 On an installed server the variables go in `/opt/capivaraflow/capivaraflow.env`, one on each line. Keep there what is secret, such as the password of a database:
 
 ```text
-CAPIVARAFLOW_DB_DSN=postgres://capivaraflow:PASSWORD@db.example.com:5432/capivaraflow
+CAPIVARAFLOW_DB_DSN=postgres://capivaraflow:PASSWORD@example.com:5432/capivaraflow
 ```
 
 ## See the settings

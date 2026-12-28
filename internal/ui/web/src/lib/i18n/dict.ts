@@ -1497,7 +1497,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'ws.delete.again': ['Check again', 'Verificar de novo', 'Comprobar de nuevo'],
 	'ws.deleted': ['Workspace “{name}” deleted', 'Workspace “{name}” excluído', 'Espacio de trabajo “{name}” eliminado'],
 	'ws.system': ['System', 'Sistema', 'Sistema'],
-	"ws.system.note": ["This is capivaraflow's own workspace, seen only by instance administrators. Its domains decide the address of the panel; what you create here serves the whole server.", "Este é o workspace do próprio capivaraflow, visto só por administradores da instância. Os domínios dele decidem o endereço do painel; o que você cria aqui serve o servidor inteiro.", "Este es el workspace del propio capivaraflow, visto solo por administradores de la instancia. Sus dominios deciden la dirección del panel; lo que creas aquí sirve a todo el servidor."],
+	"ws.system.note": ["This is capivaraflow's own workspace, seen only by administrators of the server. Its domains decide the address of the panel; what you create here serves the whole server.", "Este é o workspace do próprio capivaraflow, visto só por administradores do servidor. Os domínios dele decidem o endereço do painel; o que você cria aqui serve o servidor inteiro.", "Este es el workspace del propio capivaraflow, visto solo por administradores del servidor. Sus dominios deciden la dirección del panel; lo que creas aquí sirve a todo el servidor."],
 	"An app": ["An app", "Um app", "Una app"],
 	"An application": ["An application", "Uma aplicação", "Una aplicación"],
 	"App {name}": ["App {name}", "App {name}", "App {name}"],

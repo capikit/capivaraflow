@@ -40,7 +40,7 @@ func TestParseEnvFile(t *testing.T) {
 		`# a comment`,
 		`; another`,
 		``,
-		`PLAIN=postgres://ana:pa$$word@db.example.com:5432/shop?sslmode=disable`,
+		`PLAIN=postgres://ana:pa$$word@example.com:5432/shop?sslmode=disable`,
 		`  SPACES = two words   `,
 		`DOUBLE="a \"quoted\" \$1 \n # not a comment"`,
 		`SINGLE='as \it is $HOME'`,
@@ -66,7 +66,7 @@ func TestParseEnvFile(t *testing.T) {
 		got[e.name], lines[e.name] = e.value, e.line
 	}
 	want := map[string]string{
-		"PLAIN": "postgres://ana:pa$$word@db.example.com:5432/shop?sslmode=disable", "SPACES": "two words",
+		"PLAIN": "postgres://ana:pa$$word@example.com:5432/shop?sslmode=disable", "SPACES": "two words",
 		"DOUBLE": `a "quoted" $1 \n # not a comment`, "SINGLE": `as \it is $HOME`, "JOINED": "onetwo", "LINES": "first\nsecond",
 		"INNER": `it"s 'fine'`, "BACK": `a b\c`, "EMPTY": "", "TWO": "ab", "SHARP": "a#b", "CR": "dos", "LAST": "no end",
 	}

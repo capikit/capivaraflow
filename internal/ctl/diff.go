@@ -41,7 +41,7 @@ It also checks the files: one that capi apply would refuse is an error here.`,
 		},
 	}
 	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "workflow, app, table or infrastructure file (repeat for several; - for standard input)")
-	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow files that have warnings (an unknown setting)")
+	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow and app files that have warnings (an unknown setting, a table that is not there)")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "yaml or json")
 	return cmd
 }
@@ -53,15 +53,17 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 	if err != nil {
 		return err
 	}
+	inputs, tables, err := readInputs(files)
+	if err != nil {
+		return err
+	}
+	opts := ApplyOptions{DryRun: true, Strict: strict, Tables: tables}
 	results := []outcome{}
 	var infra []byte
 	apps := []string{} // a domain may lead to one of them
 	bad := 0
-	for _, f := range files {
-		data, err := readInput(f)
-		if err != nil {
-			return err
-		}
+	for _, in := range inputs {
+		f, data := in.name, in.data
 		kind, err := manifest.Kind(data)
 		if err != nil {
 			return fmt.Errorf("%s: %w", f, err)
@@ -74,11 +76,11 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 		var notes []string
 		switch kind {
 		case "app":
-			o, err = diffApp(ctx, c, data)
+			o, notes, err = diffApp(ctx, c, data, opts)
 		case "table":
 			o, notes, err = diffTable(ctx, c, data)
 		default:
-			o, notes, err = diffWorkflow(ctx, c, data, strict)
+			o, notes, err = diffWorkflow(ctx, c, data, opts)
 		}
 		for _, n := range notes {
 			fmt.Fprintf(os.Stderr, "%s: %s\n", f, n)
@@ -114,14 +116,9 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 	return err
 }
 
-func diffWorkflow(ctx context.Context, c *Client, data []byte, strict bool) (outcome, []string, error) {
-	q := url.Values{"dry_run": {"1"}}
-	if strict {
-		q.Set("strict", "1")
-	}
-	var res applyResult
+func diffWorkflow(ctx context.Context, c *Client, data []byte, opts ApplyOptions) (outcome, []string, error) {
 	var notes, errs []string
-	err := c.Do(ctx, "POST", c.ws("/workflows/apply?"+q.Encode()), data, &res)
+	res, err := applyWorkflowFile(ctx, c, data, opts)
 	for _, p := range res.Problems {
 		if p.Warning {
 			notes = append(notes, "warning: "+p.String())
@@ -151,24 +148,32 @@ func diffWorkflow(ctx context.Context, c *Client, data []byte, strict bool) (out
 	return o, notes, nil
 }
 
-func diffApp(ctx context.Context, c *Client, data []byte) (outcome, error) {
-	_, _, o, err := compareApp(ctx, c, data)
-	return o, err
+func diffApp(ctx context.Context, c *Client, data []byte, opts ApplyOptions) (outcome, []string, error) {
+	_, _, o, notes, err := compareApp(ctx, c, data, opts)
+	return o, notes, err
 }
 
-// compareApp reads an app file and compares it with the workspace's app
-// (cur, empty when there is none yet).
-func compareApp(ctx context.Context, c *Client, data []byte) (a, cur domain.App, o outcome, err error) {
+// compareApp reads an app file, says what a person would miss in the app
+// (notes) and compares it with the one of the workspace (cur, empty when there
+// is none yet).
+func compareApp(ctx context.Context, c *Client, data []byte, opts ApplyOptions) (a, cur domain.App, o outcome, notes []string, err error) {
 	if a, err = appOfFile(ctx, c, data); err != nil {
-		return a, cur, o, err
+		return a, cur, o, nil, err
 	}
+	if notes, err = appNotes(ctx, c, a, opts.Tables); err != nil {
+		return a, cur, o, nil, err
+	}
+	if opts.Strict && len(notes) > 0 {
+		return a, cur, o, leveled("error", notes), errors.New(strings.Join(notes, "; "))
+	}
+	notes = leveled("warning", notes)
 	o = outcome{Name: a.Slug, Action: desk.ActCreated}
 	if err := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur); err != nil {
-		return a, cur, o, unlessMissing(err)
+		return a, cur, o, notes, unlessMissing(err)
 	}
 	names, err := c.workflowNames(ctx)
 	if err != nil {
-		return a, cur, o, err
+		return a, cur, o, notes, err
 	}
 	var found []resource.Change
 	before, err := manifest.ExportApp(cur, func(ref string) string {
@@ -178,14 +183,14 @@ func compareApp(ctx context.Context, c *Client, data []byte) (a, cur domain.App,
 		return names.Name(ref)
 	})
 	if err != nil {
-		return a, cur, o, err
+		return a, cur, o, notes, err
 	}
 	after, err := manifest.ExportApp(a, func(ref string) string { return names.Name(names.OrSame(ref)) })
 	if err != nil {
-		return a, cur, o, err
+		return a, cur, o, notes, err
 	}
 	if o.Changes, err = manifest.Changes(before, after); err != nil {
-		return a, cur, o, err
+		return a, cur, o, notes, err
 	}
 	if len(o.Changes) == 0 {
 		o.Changes = found
@@ -197,7 +202,7 @@ func compareApp(ctx context.Context, c *Client, data []byte) (a, cur domain.App,
 	if len(o.Changes) > 0 {
 		o.Action = desk.ActUpdated
 	}
-	return a, cur, o, nil
+	return a, cur, o, notes, nil
 }
 
 func diffTable(ctx context.Context, c *Client, data []byte) (outcome, []string, error) {

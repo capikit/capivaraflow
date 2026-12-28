@@ -114,7 +114,7 @@ func (k imageKind) Save(ctx context.Context, ws string, obj resource.Object, cur
 
 func (k imageKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
 	if !opt.Admin {
-		return fmt.Errorf("%w: only instance administrators remove images: every workspace shares them", domain.ErrForbidden)
+		return fmt.Errorf("%w: only administrators of the server remove images: every workspace shares them", domain.ErrForbidden)
 	}
 	if err := k.d.engine.RemoveImage(ctx, obj.Name); err != nil {
 		return domain.Invalid("name", err.Error())
@@ -144,7 +144,7 @@ func (k imageKind) Act(ctx context.Context, ws string, obj *resource.Object, act
 		return map[string]any{"message": fmt.Sprintf("image %s is also named %s", obj.Name, as)}, nil
 	case "prune":
 		if !opt.Admin {
-			return nil, fmt.Errorf("%w: only instance administrators remove images: every workspace shares them", domain.ErrForbidden)
+			return nil, fmt.Errorf("%w: only administrators of the server remove images: every workspace shares them", domain.ErrForbidden)
 		}
 		if opt.DryRun {
 			return map[string]any{"message": "unused images would be removed"}, nil

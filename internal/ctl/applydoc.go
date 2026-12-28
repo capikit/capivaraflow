@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
+	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/manifest"
@@ -23,7 +25,12 @@ type Applied struct {
 	Changes []resource.Change
 	Version int      // the version a workflow was published as
 	Message string   // "workflow \"X\" updated, published as version 3"
-	Notes   []string // "warning: …" / "error: …" lines about a workflow or table file
+	Notes   []string // "warning: …" / "error: …" lines about a workflow, app or table file
+}
+
+// refused says whether the notes already tell why the file was not applied.
+func (a Applied) refused() bool {
+	return slices.ContainsFunc(a.Notes, func(n string) bool { return strings.HasPrefix(n, "error: ") })
 }
 
 // Apply applies one YAML document of any kind (workflow, app, table,
@@ -38,34 +45,92 @@ func Apply(ctx context.Context, c *Client, data []byte, publish, dryRun bool) (A
 type ApplyOptions struct {
 	Publish bool // also publish a workflow and turn its triggers on
 	DryRun  bool // only check the file
-	Strict  bool // refuse a workflow file that has warnings
+	Strict  bool // refuse a workflow or an app file that has warnings
+	// Tables are the ones other files of the same command make: to use one is
+	// no mistake, even before it is there.
+	Tables []string
+}
+
+// inputFile is a file given with -f.
+type inputFile struct {
+	name string
+	data []byte
+}
+
+// readInputs reads every file before anything is done with the first one, and
+// names the tables they make.
+func readInputs(names []string) (files []inputFile, tables []string, err error) {
+	for _, name := range names {
+		data, err := readInput(name)
+		if err != nil {
+			return nil, nil, err
+		}
+		files = append(files, inputFile{name, data})
+		tables = append(tables, tablesMade(data)...)
+	}
+	return files, tables, nil
+}
+
+// tablesMade are the tables a file makes: a table file, steps that add rows,
+// forms.
+func tablesMade(data []byte) []string {
+	switch kind, _ := manifest.Kind(data); kind {
+	case "table":
+		if t, err := manifest.ParseTable(data); err == nil {
+			return []string{t.Table}
+		}
+	case "app":
+		if a, err := manifest.ParseApp(data); err == nil {
+			return manifest.AppTablesMade(a)
+		}
+	case "workflow":
+		if m, _ := manifest.Parse(data); m != nil {
+			return m.TablesMade()
+		}
+	}
+	return nil
+}
+
+// appNotes says what a person would miss in an app: settings its blocks do
+// not have, links that lead nowhere, tables that are not there. tables are
+// the ones that come with the same command.
+func appNotes(ctx context.Context, c *Client, a domain.App, tables []string) ([]string, error) {
+	notes := domain.AppNotes(a)
+	if len(manifest.AppMissingTables(a, tables)) == 0 {
+		return notes, nil
+	}
+	var have []tableInfo
+	if err := c.Do(ctx, "GET", c.ws("/tables"), nil, &have); err != nil {
+		return nil, err
+	}
+	for _, t := range have {
+		tables = append(tables, t.Name)
+	}
+	return append(notes, manifest.AppMissingTables(a, tables)...), nil
+}
+
+// leveled writes notes as the lines a command prints.
+func leveled(level string, notes []string) []string {
+	out := make([]string, len(notes))
+	for i, n := range notes {
+		out[i] = level + ": " + n
+	}
+	return out
 }
 
 // ApplyWith is Apply with every option.
 func ApplyWith(ctx context.Context, c *Client, data []byte, o ApplyOptions) (Applied, error) {
-	publish, dryRun := o.Publish, o.DryRun
 	kind, err := manifest.Kind(data)
 	if err != nil {
 		return Applied{}, err
 	}
 	out := Applied{Kind: kind}
 	if kind != "workflow" {
-		out, err = applyResource(ctx, c, kind, data, dryRun)
+		out, err = applyResource(ctx, c, kind, data, o)
 		out.Kind = kind
 		return out, err
 	}
-	q := url.Values{}
-	if publish {
-		q.Set("publish", "1")
-	}
-	if dryRun {
-		q.Set("dry_run", "1")
-	}
-	if o.Strict {
-		q.Set("strict", "1")
-	}
-	var res applyResult
-	err = c.Do(ctx, "POST", c.ws("/workflows/apply?"+q.Encode()), data, &res)
+	res, err := applyWorkflowFile(ctx, c, data, o)
 	if err != nil && !errors.Is(err, errUnprocessable) {
 		return out, err
 	}
@@ -114,4 +179,20 @@ func ApplyWith(ctx context.Context, c *Client, data []byte, o ApplyOptions) (App
 		out.Message += "\n" + o.Message
 	}
 	return out, nil
+}
+
+// applyWorkflowFile sends a workflow file to the server, which reads, checks
+// and saves it.
+func applyWorkflowFile(ctx context.Context, c *Client, data []byte, o ApplyOptions) (res applyResult, err error) {
+	q := url.Values{}
+	for name, on := range map[string]bool{"publish": o.Publish, "dry_run": o.DryRun, "strict": o.Strict} {
+		if on {
+			q.Set(name, "1")
+		}
+	}
+	if len(o.Tables) > 0 {
+		q.Set("tables", strings.Join(o.Tables, ","))
+	}
+	err = c.Do(ctx, "POST", c.ws("/workflows/apply?"+q.Encode()), data, &res)
+	return res, err
 }

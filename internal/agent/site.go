@@ -575,7 +575,7 @@ func firstLine(text string) string {
 	if first, _, ok := strings.Cut(line, ". "); ok {
 		line = first + "."
 	}
-	return strings.TrimSpace(mdMarks.ReplaceAllString(line, ""))
+	return strings.TrimSpace(domain.PlainMarkdown(line))
 }
 
 // siteAt is the app a site is written in, whatever else changes in it
@@ -838,7 +838,7 @@ func (r *run) siteAnswer(a domain.App, did siteResult) (any, error) {
 	}
 	res["note"] = note
 	if did.left == 0 {
-		if n := append(AppNotes(a), r.appTrouble(a)...); len(n) > 0 {
+		if n := append(domain.AppNotes(a), r.appTrouble(a)...); len(n) > 0 {
 			res["look"] = n
 		}
 	}

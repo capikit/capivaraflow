@@ -160,7 +160,7 @@ func TestWriteSite(t *testing.T) {
 			t.Errorf("%s: its title or its links: %.200s", g.Name, text)
 		}
 	}
-	if notes := agent.AppNotes(a); len(notes) > 0 {
+	if notes := domain.AppNotes(a); len(notes) > 0 {
 		t.Errorf("what is wrong with it: %s", strings.Join(notes, "\n"))
 	}
 
@@ -228,7 +228,7 @@ func TestWriteSiteGoesOn(t *testing.T) {
 		t.Fatalf("going on: %s", said)
 	}
 	a, _ = f.st.App(ctx, f.ws.ID, "guia-do-capivaraflow")
-	if notes := agent.AppNotes(a); len(a.Pages) != len(docs.GuidePages())+1 || len(notes) > 0 || model.indexs != 2 {
+	if notes := domain.AppNotes(a); len(a.Pages) != len(docs.GuidePages())+1 || len(notes) > 0 || model.indexs != 2 {
 		t.Fatalf("%d pages, %d indexes; %s", len(a.Pages), model.indexs, strings.Join(notes, "\n"))
 	}
 	groups := map[string]bool{}
@@ -271,7 +271,7 @@ func TestWriteSiteInAnAppThatIsThere(t *testing.T) {
 	if p := b.Pages[1]; p.Path != domain.SlugOf(p.Title) || p.ID != a.Pages[1].ID {
 		t.Fatalf("a page in another language: /%s %q", p.Path, p.Title)
 	}
-	if notes := agent.AppNotes(b); len(notes) > 0 {
+	if notes := domain.AppNotes(b); len(notes) > 0 {
 		t.Fatalf("notes: %s", strings.Join(notes, "\n"))
 	}
 }

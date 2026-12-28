@@ -36,7 +36,7 @@ workflow/Quote requests would be updated
 
 A `+` is something new, a `-` is something that leaves and a `~` is something that changes. Applying the same file twice changes nothing the second time.
 
-A setting that does not exist is only a warning. With `--strict` it becomes an error, which is better for an automated job. To give several files at once, write `capi apply -f workflows/*.yaml`. A mistake in one file does not stop the others, and the command still ends with an error.
+A setting that a step or a block does not have is only a warning, and so is a table that does not exist. With `--strict` it becomes an error, which is better for an automated job. To give several files at once, write `capi apply -f workflows/*.yaml`. A mistake in one file does not stop the others, and the command still ends with an error.
 
 ## A workflow
 
@@ -162,7 +162,7 @@ An export leaves out what was saved as a secret. A connection appears by its nam
 On another server there is no saved value yet. Create the connections there first, with the same names, and write the value where the dots are.
 
 > [!WARNING]
-> A key typed in an ordinary field, such as a header or the address of a call, goes out in the file as it is. Keep keys in a [connection](connections.md), and read a file before you put it in git.
+> A key typed in an ordinary field, such as a header or the address of a call, goes out in the file as it is, and `capi export` names the steps where it finds one. Keep keys in a [connection](connections.md), and read a file before you put it in git.
 
 ## Projects and folders
 

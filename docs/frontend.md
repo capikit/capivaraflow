@@ -504,7 +504,7 @@ A row with a "⋯" menu writes its items once, in a snippet that takes the menu 
 
 The Settings page is three tabs, each with its own path (`/settings`, `/settings/workspace`,
 `/settings/server`; an old `?tab=` address is replaced): my account (profile, API keys), workspace
-(its name, connections, AI providers, members, deleting it) and, for instance administrators, server
+(its name, connections, AI providers, members, deleting it) and, for administrators of the server, server
 (updates, users in `lib/users/UsersPanel.svelte`, invites, domain and HTTPS, backups, modules, manifests
 folder). What only the owner of the workspace may do (`can('workspace')`) is not drawn for the others.
 Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the section.

@@ -14,7 +14,7 @@
 // Steps run in the order they are written: each one passes its result to the
 // step below it. `next:` is only needed to branch, to skip ahead or to end a
 // path (`next: end`). Positions on the canvas are worked out automatically,
-// connections are referred to by name and secrets never appear in the file.
+// connections are referred to by name and their secrets stay on the server.
 package manifest
 
 import (

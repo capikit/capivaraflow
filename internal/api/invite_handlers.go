@@ -19,7 +19,7 @@ const inviteMaxDays = 30
 
 func (s *Server) listInvites(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage invites")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage invites")
 		return
 	}
 	list, err := s.Store.Invites(r.Context())
@@ -33,7 +33,7 @@ func (s *Server) listInvites(w http.ResponseWriter, r *http.Request) {
 // createInvite answers with the token, the only time it is ever shown.
 func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage invites")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage invites")
 		return
 	}
 	var in struct {
@@ -71,7 +71,7 @@ func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) deleteInvite(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage invites")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage invites")
 		return
 	}
 	inv, err := s.Store.DeleteInvite(r.Context(), chi.URLParam(r, "id"))

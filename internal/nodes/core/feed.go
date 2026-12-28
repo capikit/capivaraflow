@@ -209,7 +209,7 @@ func FetchFeed(ctx context.Context, url string) (Feed, error) {
 	req.Header.Set("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5")
 	res, err := feedClient.Do(req)
 	if err != nil {
-		return Feed{}, fmt.Errorf("fetch feed: %w", err)
+		return Feed{}, fmt.Errorf("fetch feed: %w", nodes.CallError(err))
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 300 {

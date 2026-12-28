@@ -118,8 +118,9 @@ func (d *fileDoc) read() (err error) {
 
 // fileSet is the documents of the files, in the order they are applied in.
 type fileSet struct {
-	c    *Client
-	docs []*fileDoc
+	c      *Client
+	docs   []*fileDoc
+	tables []string // the ones the files make: using one is no mistake
 }
 
 // readFiles reads every document. Files that describe the same thing twice
@@ -153,6 +154,7 @@ func readFiles(files []nodes.File) (*fileSet, error) {
 			}
 			seen[key] = d
 			s.docs = append(s.docs, d)
+			s.tables = append(s.tables, tablesMade(d.doc.Text)...)
 		}
 	}
 	if len(bad) > 0 {
@@ -314,7 +316,7 @@ func (s *fileSet) apply(ctx context.Context) error {
 
 // one applies a table, a workflow or an app.
 func (s *fileSet) one(ctx context.Context, d *fileDoc, dryRun bool) error {
-	a, err := ApplyWith(ctx, s.c, d.doc.Placed(), ApplyOptions{Publish: true, DryRun: dryRun})
+	a, err := ApplyWith(ctx, s.c, d.doc.Placed(), ApplyOptions{Publish: true, DryRun: dryRun, Tables: s.tables})
 	if err != nil {
 		return d.refused(err)
 	}

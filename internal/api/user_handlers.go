@@ -21,7 +21,7 @@ import (
 // account finds the user of the route, for administrators only.
 func (s *Server) account(w http.ResponseWriter, r *http.Request) (domain.User, bool) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators can manage users")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server can manage users")
 		return domain.User{}, false
 	}
 	id := chi.URLParam(r, "uid")

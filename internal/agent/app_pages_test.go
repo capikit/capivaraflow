@@ -112,41 +112,6 @@ func TestCloseRows(t *testing.T) {
 	}
 }
 
-func TestAppNotes(t *testing.T) {
-	a := domain.App{Pages: []domain.AppPage{
-		{Title: "Home", Sections: []domain.AppSection{{Blocks: []domain.AppBlock{
-			block("heading", 0, 1, "Visão geral"),
-			block("text", 1, 1, "[a](#visao-geral) [b](#Vis\u00e3o-geral) [c](#nope) [d](/cli#the-run-command) [e](/cli#gone) [f](/gone) [g](https://example.com/x) [h](/apps/other) [c](#nope)"),
-			{Type: "button", Props: map[string]any{"link": "/lost"}},
-			{Type: "card", Props: map[string]any{"title": "Steps", "summary": "What they do"}},
-			{Type: "card", Props: map[string]any{"title": "Apps", "summary": "What they show"}},
-			{Type: "divider", Props: map[string]any{"color": "red", "size": 2}},
-			{Type: "pages", Props: map[string]any{"groups": []any{map[string]any{"name": "Every day"}, map[string]any{"name": "Every year"}}}},
-		}}}},
-		{Title: "CLI", Path: "cli", Group: "Every day", Sections: []domain.AppSection{{Blocks: []domain.AppBlock{block("text", 0, 1, "## The `run` command\n\ntext")}}}},
-		{Title: "Blank", Path: "blank", Sections: []domain.AppSection{{}}},
-	}}
-	got := strings.Join(AppNotes(a), "\n")
-	for _, want := range []string{"#nope", "/cli#gone", "path /gone", "path /lost", `"Blank" has no blocks`,
-		`page "Home": a card has no "summary", so nobody sees it; it has eyebrow, title, text, image, link, linkLabel`, `a divider has no "color", so nobody sees it`,
-		`a divider has no "size", so nobody sees it; it goes in the block's style: sm, lg, xl`,
-		`no page is in the group "Every year"`} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %s in:\n%s", want, got)
-		}
-	}
-	if n := len(AppNotes(a)); n != 9 {
-		t.Errorf("%d notes:\n%s", n, got)
-	}
-	var many []domain.AppBlock
-	for i := range 20 {
-		many = append(many, block("text", i, 1, "[x](/gone"+string(rune('a'+i))+")"))
-	}
-	if n := AppNotes(domain.App{Pages: []domain.AppPage{{Title: "P", Sections: []domain.AppSection{{Blocks: many}}}}}); len(n) != 13 {
-		t.Errorf("%d notes, want 12 and how many more", len(n))
-	}
-}
-
 // Blocks written without "props", with YAML's "with" or without places are
 // read as they were meant; a text block that says nothing is refused.
 func TestShapePage(t *testing.T) {
