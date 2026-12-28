@@ -154,7 +154,7 @@
 				<Table.Root class="text-[14px]">
 					<Table.Header class="list-head">
 						<Table.Row>
-							<Table.Head class="px-4">{t('Workflow')}</Table.Head>
+							<Table.Head class="min-w-48 px-4">{t('Workflow')}</Table.Head>
 							<Table.Head>{t('Status')}</Table.Head>
 							<Table.Head class="hidden sm:table-cell">{t('Trigger')}</Table.Head>
 							<Table.Head>{t('Started')}</Table.Head>
@@ -165,16 +165,18 @@
 						{#each list as e (e.id)}
 							<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
 							<Table.Row {...props} class="relative">
-								<Table.Cell class="px-4 py-3.5 font-medium">
+								<!-- It takes the room the others leave, and no more: a long
+								     error does not push them out of the window. -->
+								<Table.Cell class="w-full max-w-0 px-4 py-3.5 font-medium">
 									<a
 										href="/workflow/{e.workflowId}?execution={e.id}"
-										class="after:absolute after:inset-0"
+										class="block truncate after:absolute after:inset-0"
 									>
 										{e.workflowName || '—'}
 									</a>
 									{#if e.error}<Tip text={e.error}>
 											{#snippet trigger(tip)}<div
-													class="max-w-md truncate text-xs font-normal text-destructive"
+													class="truncate text-xs font-normal text-destructive"
 													{...tip}
 												>
 													{e.error}

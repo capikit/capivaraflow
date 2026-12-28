@@ -94,8 +94,8 @@
 {/if}
 
 <div class="flex flex-col gap-2 not-first:mt-6 sm:flex-row sm:items-center">
-	<OptionSelect bind:value={filter.since} options={sinceOptions} size="sm" class="max-sm:data-[size=sm]:h-10 sm:w-44" aria-label={t('infra.access.when')} />
-	<OptionSelect bind:value={filter.status} options={statusOptions} size="sm" class="max-sm:data-[size=sm]:h-10 sm:w-40" aria-label={t('infra.access.answer')} />
+	<OptionSelect bind:value={filter.since} options={sinceOptions} size="sm" class="max-sm:data-[size=sm]:h-10 sm:w-auto sm:min-w-44" aria-label={t('infra.access.when')} />
+	<OptionSelect bind:value={filter.status} options={statusOptions} size="sm" class="max-sm:data-[size=sm]:h-10 sm:w-auto sm:min-w-40" aria-label={t('infra.access.answer')} />
 	{#if kind === 'domain'}
 		<Input bind:value={filter.path} placeholder={t('infra.access.path')} aria-label={t('infra.access.path')} class="h-10 sm:h-8 sm:max-w-xs" />
 	{/if}
