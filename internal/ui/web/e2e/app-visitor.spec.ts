@@ -326,3 +326,35 @@ for (const mode of ['light', 'dark'] as const) {
 		}
 	});
 }
+
+test('turning a phone keeps what was being typed', async ({ page }) => {
+	const s = await shop(page, (table) => [
+		{
+			title: 'Orders',
+			path: '',
+			blocks: [
+				block('form', [0, 3, 12, 6], { table, title: 'A new order', fields: [{ label: 'What is it?', column: 'item', type: 'text', required: true }] }),
+				block('stat', [0, 0, 6, 3], { label: 'Orders', table, op: 'count' })
+			]
+		}
+	]);
+	const what = page.getByLabel('What is it?');
+	const turn = async (width: number, height: number, inGrid: number) => {
+		await page.setViewportSize({ width, height });
+		// Side by side on a grid, or one under the other.
+		await expect(page.locator('.app-inner')).toHaveCount(inGrid);
+	};
+	try {
+		await page.goto(`/apps/${s.id}`);
+		await turn(390, 844, 0);
+		await what.fill('Apple cake');
+		await turn(844, 390, 2);
+		await expect(what).toHaveValue('Apple cake');
+		await turn(390, 844, 0);
+		await expect(what).toHaveValue('Apple cake');
+		await page.getByRole('button', { name: 'Send', exact: true }).click();
+		await expect(page.locator('.app-block').filter({ hasText: 'Orders' }).first()).toContainText('3');
+	} finally {
+		await s.remove();
+	}
+});

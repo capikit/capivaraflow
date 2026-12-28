@@ -545,7 +545,8 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
   just made narrower).
 - `lib/apps/AppGrid.svelte` lays a section's blocks on the grid (drag to move, corner
   to resize, arrows to nudge; `settle` pushes overlapping blocks down). On phones it
-  renders one column in reading order instead. A finger scrolls the page: it drags only the
+  renders one column in reading order instead, with the same blocks (turning a phone keeps
+  what somebody was typing in a form). A finger scrolls the page: it drags only the
   block chosen before;
 - what the mouse does with a block has buttons too, for a finger and for the keyboard:
   *Move up* and *Move down* in its settings (`shift` in `layout.ts`: it changes places with
