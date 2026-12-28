@@ -197,7 +197,7 @@ backs up, installs the release (SHA-256 checked) and restarts, and the command w
 the new version answers (`--timeout`, 5 minutes by default, plus however long the server
 lets running work finish); if it does not come up, the
 server puts the previous binary back and the command says so. Only newer published releases
-are accepted. It needs an instance administrator's API key that is not read-only, and a
+are accepted. It needs a server administrator's API key that is not read-only, and a
 server installed as a service. Afterwards, when this machine's capi is older and this
 machine is not a server, it suggests `capi local update`.
 
@@ -340,7 +340,7 @@ leave out the leading `capi`.
 | Command | Does | REST |
 |---|---|---|
 | `workspace`, `workspace use NAME`, `workspace create NAME` | yours (`*` in use); switch, as `capi use NAME`; create one | `GET`/`POST /workspaces` |
-| `workspace quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it, in any workspace, with a key that is not read-only (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
+| `workspace quota [--cpus N] [--memory MB] [--copies N] [--clear]` | the workspace's quota and what is in use; administrators of the server set it, in any workspace, with a key that is not read-only (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
 | `workspace member`, `workspace member add EMAIL --role R`, `workspace member edit MEMBER --role R`, `workspace member delete MEMBER` | members and roles (admin, editor, viewer) | `/members` |
 | `key` | your API keys (start, scopes, last use) | `GET /api-keys` |
 | `workspace project`, `workspace project show NAME` | list with how many workflows, tables, apps and infrastructure resources each holds; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` (`counts`) |
@@ -348,7 +348,7 @@ leave out the leading `capi`.
 | `workspace folder` (`--project`) | folders by path, with workflow counts | `GET /projects/{id}` |
 | `workspace folder create NAME`, `workspace folder edit FOLDER --name NEW`, `workspace folder move FOLDER`, `workspace folder delete FOLDER` | `--parent`, `--root`; only empty folders (no subfolders, workflows or tables) are deleted | `POST`/`PATCH`/`DELETE /projects/{id}/folders` |
 | `workspace audit` | activity log; `--project`, `--workflow`, `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
-| `admin user` | the server's accounts, with who is an administrator, who is disabled and the last sign-in (instance administrators) | `GET /users` |
+| `admin user` | the server's accounts, with who is an administrator, who is disabled and the last sign-in (administrators of the server) | `GET /users` |
 | `admin user show EMAIL`, `admin user edit EMAIL [--name N] [--email E]` | an account and its workspaces; change its name or e-mail | `GET`/`PATCH /users/{id}` |
 | `admin user disable\|enable EMAIL`, `admin user signout EMAIL` | switch an account off (no sign-in; its sessions and API keys stop; nothing is deleted) and back on; end every session and revoke its API keys | `PATCH /users/{id}`, `POST /users/{id}/signout` |
 | `admin invite`, `admin invite delete ID` | invites to create an account: list, cancel | `GET`/`DELETE /invites` |
@@ -363,8 +363,8 @@ leave out the leading `capi`.
 | `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`) and infrastructure (documents with `kind:`) from YAML; `--dry-run`, `--publish`, `--strict` (warnings are errors); several `-f`, or `-f -` |
 | `diff -f FILE` | what `apply` would change, field by field, changing nothing: workflows (their draft), apps, tables and infrastructure; it also checks the files (`--strict`: warnings are errors), `-o json` |
 | `export WORKFLOW`, `export --app APP`, `export --kind table\|KIND [NAME]`, `export --kind infra` | the workflow, app, table or infrastructure resources as a YAML file (`-o file`); secrets without values, connections and called workflows by name |
-| `explain workflow\|app\|table\|infrastructure\|KIND\|types\|TYPE` | the file format, one infrastructure kind's fields (`explain firewall`), the step types, one type's settings with an example |
-| `api [SECTION \| WORD \| PATH]` | the REST API: alone, its sections; a section's routes, or those about a word, a line each; up to 5 in full, with who may call them (`-o json`, `-o markdown` for the whole reference) |
+| `explain [workflow\|app\|table\|infrastructure\|KIND\|types\|TYPE]` | alone, what it can explain; the file format, one infrastructure kind's fields (`explain firewall`), the step types, one type's settings with an example |
+| `api [SECTION \| WORD \| PATH]` | the REST API: alone, its sections; a section's routes, or those about a word, a line each; up to 5 in full, with who may call them; the addresses outside `/api/v1` (webhooks, MCP) are a section too (`-o json`, `-o markdown` for the whole reference) |
 
 Secrets: the client never prints a secret value back (connections, provider keys). Give
 them in a file, on standard input or at the prompt; `--set` with a secret field works
@@ -389,7 +389,7 @@ Invites follow the same rule: making one needs a person (Settings in the panel, 
 `capi admin invite` lists them and `capi admin invite delete ID` cancels one.
 
 `GET /api/v1/routes` lists the routes of every workspace, capivaraflow's own (the
-system workspace, which holds the panel's domain) included; instance administrators only.
+system workspace, which holds the panel's domain) included; administrators of the server only.
 
 ## Parity: panel action, REST endpoint, command
 

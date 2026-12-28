@@ -834,9 +834,9 @@ finish and shows each step. The command fails when the execution fails, so it
 can gate a CI job. Data for the trigger comes from --data or --data-file.
 
 With --check nothing is changed: steps that only read run as usual, steps
-that manage containers, applications, jobs or send HTTP calls say what they
-would do, and other steps with side effects are not run. The plan is shown
-instead of the result.`,
+that manage containers and jobs, write rows, send e-mails or make HTTP calls say
+what they would do, and other steps with side effects are not run. The plan is
+shown instead of the result.`,
 		Example: `  capi workflow run "Daily report"
   capi workflow run "New customer" --data '{"email": "ana@example.com"}'
   capi workflow run "Import" --data-file input.json --no-wait
@@ -1478,21 +1478,26 @@ func (c *Client) resourcesChoice(ctx context.Context, wf workflowSummary, given 
 
 // --- explain ----------------------------------------------------------------
 
-func explainCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "explain workflow | app | table | infrastructure | KIND | types | TYPE",
-		Short: "Explain the file formats and the step types",
-		Long: `Quick reference without leaving the terminal:
-
-  capi explain workflow         the YAML format, field by field
+// explainable is what capi explain can explain.
+const explainable = `  capi explain workflow         the YAML format, field by field
   capi explain app              app files and every block
   capi explain table            table files
   capi explain infrastructure   infrastructure files: every kind, its fields and actions
   capi explain container        one kind (container, domain, job, volume…)
   capi explain types            every step type, by category
-  capi explain http.request     one type: its settings and an example`,
-		Args: cobra.ExactArgs(1),
+  capi explain http.request     one type: its settings and an example`
+
+func explainCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "explain [workflow | app | table | infrastructure | KIND | types | TYPE]",
+		Short: "Explain the file formats and the step types",
+		Long:  "Quick reference without leaving the terminal:\n\n" + explainable,
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				fmt.Println("Say what to explain:\n\n" + explainable)
+				return nil
+			}
 			if args[0] == "workflow" || args[0] == "workflows" || args[0] == "file" {
 				fmt.Print(manifest.Reference)
 				return nil

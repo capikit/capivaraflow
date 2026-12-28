@@ -295,7 +295,7 @@ is already restarting (an update asked for in the panel), "capi admin update --n
 stops that wait.
 
 Without VERSION it installs the latest release; "capi admin update list" shows the
-releases the server can install. It needs an instance administrator's API key
+releases the server can install. It needs a server administrator's API key
 that is not read-only, and a server installed as a service.
 
 --auto makes the server install new releases on its own, with the same backup

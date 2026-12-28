@@ -184,7 +184,7 @@ ends that wait.`,
 	var take bool
 	allow := &cobra.Command{
 		Use:   "allow-containers",
-		Short: "Let this capi run containers where the system keeps a list of who may (Ubuntu 23.10 and later)",
+		Short: "Let this program run containers where the system keeps a list of who may (Ubuntu 23.10 and later)",
 		Long: `Ubuntu 23.10 and later let only the programs on a list run containers as a
 normal user. "sudo capi local install" puts the server on it. This does the same for
 a capi that you installed only for yourself, to try capivaraflow on your computer with

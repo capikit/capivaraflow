@@ -350,7 +350,8 @@ var AppReference = `App files (capi apply -f app.yaml):
   project: Finance             # optional: the project it belongs to (by name); left
                                # out, an app stays where it is (a new one: no project)
   slug: quotes                 # its name in files and domains (it opens at /apps/<id>)
-  access: internal             # internal (signed-in members) or public (anyone)
+  access: internal             # internal (signed-in members), restricted (also the
+                               # people with a personal link) or public (anyone)
   description: Dollar and euro today
   theme: { accent: "#0a84c6", mode: dark, headingFont: serif, radius: 8 }
   pages:
@@ -377,7 +378,7 @@ var AppReference = `App files (capi apply -f app.yaml):
 Applying replaces the app that has the same slug. Export one with:
 capi export --app quotes
 
-` + domain.AppGuide + "\n"
+` + domain.AppFormat + "\n"
 
 // TableReference explains table files.
 const TableReference = `Table files (capi apply -f table.yaml):

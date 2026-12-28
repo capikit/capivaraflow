@@ -15,7 +15,7 @@ func invitesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "invites",
 		Aliases: []string{"invite"},
-		Short:   "List and cancel invites: single-use links to create an account (instance administrators)",
+		Short:   "List and cancel invites: single-use links to create an account (administrators of the server)",
 		Long: `An invite is a link that lets one person create their own account, with a
 workspace of their own. No e-mail is sent: the administrator hands the link
 over. Making one needs a person: in the panel (Settings), or on the server

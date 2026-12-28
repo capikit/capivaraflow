@@ -158,7 +158,7 @@ user. From anywhere else, "capi admin user" does the day-to-day through the API.
 	}
 	create.Flags().StringVar(&email, "email", "", "e-mail")
 	create.Flags().StringVar(&name, "name", "", "display name")
-	create.Flags().BoolVar(&admin, "admin", false, "make the user an instance administrator")
+	create.Flags().BoolVar(&admin, "admin", false, "make the user an administrator of the server")
 	cmd.AddCommand(create)
 
 	var pwEmail string

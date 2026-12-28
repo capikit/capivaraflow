@@ -910,7 +910,7 @@ export const dict: Record<string, [string, string, string]> = {
 	"infra.unavailable.paused": ["This server is paused, so the containers stay off. Without the setting paused, they start with it.", "Este servidor está em pausa, então os contêineres ficam desligados. Sem a configuração paused, eles começam junto com ele.", "Este servidor está en pausa, así que los contenedores quedan apagados. Sin el ajuste paused, empiezan con él."],
 	"infra.limits.title": ["Memory and CPU limits are not enforced", "Limites de memória e CPU não estão sendo aplicados", "Los límites de memoria y CPU no se aplican"],
 	"infra.containers.empty": ["No containers in this workspace", "Nenhum contêiner neste workspace", "No hay contenedores en este espacio"],
-	"infra.containers.serviceNote": ["Containers of applications and jobs are managed by capivaraflow. Change the application or job instead.", "Contêineres de aplicações e tarefas são gerenciados pelo capivaraflow. Altere a aplicação ou a tarefa em vez disso.", "Los contenedores de aplicaciones y tareas los gestiona capivaraflow. Cambia la aplicación o la tarea en su lugar."],
+	"infra.containers.serviceNote": ["capivaraflow manages the copies of a container and the runs of a job. Change the container or the job instead.", "O capivaraflow gerencia as cópias de um contêiner e as execuções de uma tarefa. Altere o contêiner ou a tarefa em vez disso.", "capivaraflow gestiona las copias de un contenedor y las ejecuciones de una tarea. Cambia el contenedor o la tarea en su lugar."],
 	"Usage": ["Usage", "Uso", "Uso"],
 	"CPU": ["CPU", "CPU", "CPU"],
 	"CPU · memory": ["CPU · memory", "CPU · memória", "CPU · memoria"],

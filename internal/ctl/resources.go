@@ -277,6 +277,12 @@ func describe(o resource.Object) {
 // fieldFlags adds a flag per field of the kind; read gives what was
 // typed, as an object to create or merge.
 func fieldFlags(cmd *cobra.Command, k resource.Kind) func() (resource.Object, error) {
+	// A field of the kind itself, one with a path when it has any.
+	setExamples := map[string]string{
+		"container": "health.readiness.path=/ready", "job": "env.REGION=south", "service": "match.app=web",
+		"domain": "to=shop", "volume": "sizeMb=2048", "secret": "data.PASSWORD=...", "config": "data.LANG=en",
+		"addresses": "refreshMin=30", "firewall": "mode=observe", "image": "registry=harbor", "build": "args.VERSION=2",
+	}
 	typed := map[string]*[]string{}
 	for _, f := range k.Fields {
 		v := new([]string)
@@ -294,7 +300,7 @@ func fieldFlags(cmd *cobra.Command, k resource.Kind) func() (resource.Object, er
 			cmd.Flags().Lookup(resource.FlagName(f.Name)).NoOptDefVal = "true"
 		}
 	}
-	sets := cmd.Flags().StringArray("set", nil, "set any field by its path: health.readiness.path=/ready (repeat)")
+	sets := cmd.Flags().StringArray("set", nil, "set any field by its path: "+cmp.Or(setExamples[k.Name], "field.sub=value")+" (repeat)")
 	labels := cmd.Flags().StringArray("label", nil, "a label, KEY=value (KEY- removes it; repeat)")
 	project := cmd.Flags().String("project", "", "the project it is in")
 	return func() (resource.Object, error) {

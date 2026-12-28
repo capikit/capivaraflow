@@ -17,7 +17,7 @@ var notCommands = map[string]bool{
 	"from": true, "with": true, "that": true, "it": true, "at": true, "e": true, "y": true, "de": true,
 	"yourself": true, "again": true, "for": true, "was": true, "has": true, "works": true, "runs": true,
 	"keeps": true, "can": true, "does": true, "there": true, "here": true, "only": true, "key": true,
-	"opens": true, "needs": true, "reads": true, "offers": true, "ends": true, "looks": true, "gets": true,
+	"opens": true, "needs": true, "reads": true, "offers": true, "ends": true, "looks": true, "gets": true, "uses": true, "installed": true,
 }
 
 var capiRe = regexp.MustCompile(`(?:^|[^\w./-])capi((?: [a-z][a-z0-9-]*)+)`)
