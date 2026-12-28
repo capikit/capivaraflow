@@ -27,6 +27,7 @@ var capiRe = regexp.MustCompile(`(?:^|[^\w./-])capi((?: [a-z][a-z0-9-]*)+)`)
 // or a command that does not exist fails here.
 func TestMentionedCommandsExist(t *testing.T) {
 	root := newRoot()
+	root.InitDefaultCompletionCmd() // cobra adds it when it runs
 	var files []string
 	for _, f := range []string{"README.md", "AGENTS.md", "deploy/config.example.yaml"} {
 		files = append(files, filepath.Join("..", "..", f))
@@ -108,6 +109,7 @@ func child(c *cobra.Command, w string) *cobra.Command {
 // there and takes the flags shown.
 func TestHelpExamplesExist(t *testing.T) {
 	root := newRoot()
+	root.InitDefaultCompletionCmd() // cobra adds it when it runs
 	seen := 0
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {

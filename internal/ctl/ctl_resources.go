@@ -53,7 +53,7 @@ func confirmDelete(yes bool, what, name string) error {
 		return nil
 	}
 	if connected != nil {
-		announceTarget(connected.Context, connected.Server)
+		connected.announceTarget(true)
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return errors.New("add --yes to delete without a terminal to confirm on")

@@ -35,7 +35,7 @@ func covServer(t *testing.T, handle func(w http.ResponseWriter, r *http.Request)
 	scratch(t)
 	t.Setenv("CAPIVARAFLOW_SERVER", srv.URL)
 	t.Setenv("CAPIVARAFLOW_TOKEN", "lf_ok")
-	t.Setenv("CAPIVARAFLOW_WORKSPACE", "w")
+	t.Setenv("CAPIVARAFLOW_WORKSPACE", testWorkspace)
 	return srv
 }
 
@@ -48,7 +48,7 @@ type inContainer func(start map[string]any, in io.Reader, out, errOut io.Writer)
 func joinedServer(t *testing.T, commands map[string]inContainer) {
 	t.Helper()
 	covServer(t, func(w http.ResponseWriter, r *http.Request) {
-		run := commands[strings.TrimPrefix(r.URL.Path, "/api/v1/workspaces/w/")]
+		run := commands[strings.TrimPrefix(r.URL.Path, "/api/v1/workspaces/"+testWorkspace+"/")]
 		if run == nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusNotFound)

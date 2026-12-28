@@ -157,7 +157,7 @@ func (c *Client) restartingNow(ctx context.Context, now bool, timeout time.Durat
 	if !now {
 		return true, errors.New(h.waiting() + "; capi admin update --now stops waiting")
 	}
-	announceTarget(c.Context, c.Server)
+	c.announceTarget(false)
 	if err := c.stopWaiting(ctx); err != nil {
 		return true, err
 	}
@@ -385,7 +385,7 @@ func (c *Client) update(ctx context.Context, version string, yes, now bool, time
 			return errors.New("the server could not look for releases: " + st.Error)
 		}
 		if !st.Available || st.Latest == nil {
-			announceTarget(c.Context, c.Server)
+			c.announceTarget(false)
 			fmt.Printf("The server runs %s, the latest release.\n", st.Current)
 			return nil
 		}
@@ -394,7 +394,7 @@ func (c *Client) update(ctx context.Context, version string, yes, now bool, time
 	if !st.CanApply {
 		return errors.New("this server cannot update itself (it is not installed as a service); on its machine run: sudo capi local recover --install " + want)
 	}
-	announceTarget(c.Context, c.Server)
+	c.announceTarget(false)
 	if err := confirm(yes, fmt.Sprintf("Server: %s → %s. Back up, install and restart?", st.Current, want)); err != nil {
 		return err
 	}
@@ -515,7 +515,7 @@ func autoUpdate(ctx context.Context, c *Client, value, days string) error {
 		if st.Schedule != "" {
 			in["schedule"] = st.Schedule // kept for when it is turned on again
 		}
-		announceTarget(c.Context, c.Server)
+		c.announceTarget(false)
 		if err := c.Do(ctx, "PUT", "/update/auto", in, nil); err != nil {
 			return err
 		}
@@ -524,7 +524,7 @@ func autoUpdate(ctx context.Context, c *Client, value, days string) error {
 		if err != nil {
 			return err
 		}
-		announceTarget(c.Context, c.Server)
+		c.announceTarget(false)
 		if err := c.Do(ctx, "PUT", "/update/auto", map[string]string{"mode": "auto", "schedule": sched}, nil); err != nil {
 			return err
 		}

@@ -1,0 +1,326 @@
+package ctl
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+const (
+	wsMain      = "01a20000-0000-7000-8000-00000000000a"
+	wsMarketing = "01a20000-0000-7000-8000-00000000000b"
+)
+
+// officeServer has three workspaces, containers in one of them, and keeps
+// the paths it was asked for.
+type officeServer struct {
+	*httptest.Server
+	mu    sync.Mutex
+	asked []string
+}
+
+func (s *officeServer) take() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.asked
+	s.asked = nil
+	return out
+}
+
+func newOffice(t *testing.T, names ...string) *officeServer {
+	t.Helper()
+	list := []workspace{{wsMain, "Main", "owner"}, {wsMarketing, "Marketing", "editor"}, {"system", "System", "owner"}}
+	for i, n := range names {
+		list[i].Name = n
+	}
+	s := &officeServer{}
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		s.asked = append(s.asked, r.Method+" "+strings.TrimPrefix(r.URL.Path, "/api/v1"))
+		s.mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer lf_ok" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		send := func(v any) { json.NewEncoder(w).Encode(v) }
+		switch path := strings.TrimPrefix(r.URL.Path, "/api/v1"); {
+		case path == "/auth/me":
+			send(map[string]any{"user": map[string]any{"name": "Ana", "email": "ana@example.com"}, "workspaces": list})
+		case path == "/workspaces" && r.Method == "GET":
+			send(list)
+		case path == "/workspaces/"+wsMarketing+"/infra/container":
+			send([]map[string]any{{"kind": "container", "name": "api"}, {"kind": "container", "name": "site"}})
+		case r.Method == "GET" && (strings.HasSuffix(path, "/infra/container") || strings.HasSuffix(path, "/credentials") || strings.HasSuffix(path, "/projects")):
+			send([]any{})
+		case r.Method == "POST" || r.Method == "PUT" || r.Method == "PATCH":
+			send(map[string]any{"id": "x", "name": "x"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+// One login covers every workspace of the account: switching asks the server
+// which one is meant and never signs in again.
+func TestSwitchWorkspaceWithoutLogin(t *testing.T) {
+	scratch(t)
+	srv := newOffice(t)
+	out, _, err := run(t, "login", srv.URL, "--name", "prod", "--token", "lf_ok")
+	if err != nil || !strings.Contains(out, `workspace "Main"`) || !strings.Contains(out, "covers all your workspaces (Main, Marketing, System): switch with capi use NAME") {
+		t.Fatalf("login: %q %v", out, err)
+	}
+	for _, c := range []struct {
+		args     []string
+		want, id string
+	}{
+		{[]string{"use", "marketing"}, "Now in the workspace Marketing of prod (" + srv.URL + ").", wsMarketing},
+		{[]string{"use", "System"}, "Now in the workspace System of prod", "system"},
+		{[]string{"use", wsMain}, "Now in the workspace Main of prod", wsMain},
+		{[]string{"use", "prod/Marketing"}, "Now in the workspace Marketing of prod", wsMarketing},
+		{[]string{"workspace", "use", "Main"}, "Now in the workspace Main of prod", wsMain},
+		{[]string{"use", "prod"}, "Switched to prod (" + srv.URL + "), in the workspace Main.", wsMain},
+	} {
+		out, _, err := run(t, c.args...)
+		if err != nil || !strings.Contains(out, c.want) {
+			t.Errorf("%v: %q %v", c.args, out, err)
+		}
+		if s, err := Load(); err != nil || s.Workspace != c.id || s.Token != "lf_ok" || s.Context != "prod" {
+			t.Errorf("%v left %+v %v", c.args, s, err)
+		}
+	}
+	if slices.Contains(srv.take(), "POST /cli-auth") {
+		t.Error("it signed in again")
+	}
+	// A name that is neither: what there is, and nothing changes.
+	if _, _, err := run(t, "use", "Sales"); err == nil || !strings.Contains(err.Error(), `no workspace named "Sales" in prod (yours: Main, Marketing, System)`) {
+		t.Errorf("an unknown name: %v", err)
+	}
+	// Signing in again keeps the workspace in use; --workspace says another.
+	run(t, "use", "Marketing")
+	if out, _, err := run(t, "login", srv.URL, "--token", "lf_ok"); err != nil || !strings.Contains(out, `workspace "Marketing"`) || !strings.Contains(out, `context "prod"`) {
+		t.Errorf("a second login: %q %v", out, err)
+	}
+	if out, _, err := run(t, "login", srv.URL, "--token", "lf_ok", "--workspace", "system"); err != nil || !strings.Contains(out, `workspace "System"`) {
+		t.Errorf("a login that names one: %q %v", out, err)
+	}
+	if _, _, err := run(t, "login", srv.URL, "--token", "lf_ok", "--workspace", "Sales"); err == nil || !strings.Contains(err.Error(), "yours: Main, Marketing, System") {
+		t.Errorf("a login that names none of them: %v", err)
+	}
+}
+
+// A workspace of another server is not found here, but it is named.
+func TestWorkspaceOfAnotherServer(t *testing.T) {
+	scratch(t)
+	a, b := newOffice(t), newOffice(t, "Kitchen")
+	Save(Settings{Server: a.URL, Token: "lf_ok", Workspace: wsMain, Context: "a"})
+	Save(Settings{Server: b.URL, Token: "lf_ok", Workspace: wsMain, Context: "b"})
+	run(t, "use", "a")
+	if _, _, err := run(t, "use", "Kitchen"); err == nil || !strings.Contains(err.Error(), "there is one in another server: capi use b/Kitchen") {
+		t.Errorf("a workspace of b: %v", err)
+	}
+	if _, _, err := run(t, "use", "Garden"); err == nil || !strings.Contains(err.Error(), "servers you are signed in to: a, b") {
+		t.Errorf("nowhere: %v", err)
+	}
+	if _, _, err := run(t, "use", "b/Kitchen"); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := Load(); s.Context != "b" || s.Workspace != wsMain {
+		t.Errorf("both at once: %+v", s)
+	}
+	// Each server remembers its own.
+	run(t, "use", "a/Marketing")
+	run(t, "use", "b")
+	out, _, _ := run(t, "use", "a")
+	if !strings.Contains(out, "in the workspace Marketing") {
+		t.Errorf("a forgot its workspace: %q", out)
+	}
+	out, _, err := run(t, "status")
+	if err != nil || !regexpLine(out, "* ", "a  ") || !strings.Contains(out, "WORKSPACE") || !strings.Contains(out, "capi use SERVER/WORKSPACE") {
+		t.Fatalf("status:\n%s %v", out, err)
+	}
+	stars := 0
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(l, "* ") {
+			stars++
+		}
+	}
+	if stars != 2 || !regexpLine(out, "* ", "Marketing") || !regexpLine(out, "Kitchen", "b") {
+		t.Errorf("one server and one workspace are in use:\n%s", out)
+	}
+	// Alone, capi use shows the same.
+	if out, _, err := run(t, "use"); err != nil || !strings.Contains(out, "Kitchen") {
+		t.Errorf("use alone: %q %v", out, err)
+	}
+}
+
+// --workspace and CAPIVARAFLOW_WORKSPACE take a name or an id, for one
+// command or one terminal, and switch nothing.
+func TestWorkspaceForOneCommand(t *testing.T) {
+	scratch(t)
+	srv := newOffice(t)
+	Save(Settings{Server: srv.URL, Token: "lf_ok", Workspace: wsMain, WorkspaceName: "Main", Context: "prod"})
+	for _, name := range []string{"Marketing", "marketing", wsMarketing} {
+		workspaceFlag = ""
+		srv.take()
+		out, _, err := run(t, "container", "list", "--workspace", name)
+		if err != nil || !strings.Contains(out, "site") {
+			t.Errorf("--workspace %s: %q %v", name, out, err)
+		}
+		if asked := slices.Contains(srv.take(), "GET /workspaces"); asked != (name != wsMarketing) {
+			t.Errorf("--workspace %s asked for the list: %v", name, asked)
+		}
+	}
+	workspaceFlag = ""
+	t.Setenv("CAPIVARAFLOW_WORKSPACE", "Marketing")
+	if out, _, err := run(t, "container", "list"); err != nil || !strings.Contains(out, "site") {
+		t.Errorf("from the environment: %q %v", out, err)
+	}
+	// What capi use chooses is kept, and the environment is named as the one that wins.
+	if out, errOut, err := run(t, "use", "System"); err != nil || !strings.Contains(out, "System") || !strings.Contains(errOut, "CAPIVARAFLOW_WORKSPACE is set") {
+		t.Errorf("use with the environment set: %q %q %v", out, errOut, err)
+	}
+	t.Setenv("CAPIVARAFLOW_WORKSPACE", "Sales")
+	if _, _, err := run(t, "container", "list"); err == nil || !strings.Contains(err.Error(), `no workspace named "Sales" in prod`) {
+		t.Errorf("an unknown one: %v", err)
+	}
+	os.Unsetenv("CAPIVARAFLOW_WORKSPACE")
+	if s, _ := Load(); s.Workspace != "system" || s.WorkspaceName != "System" {
+		t.Errorf("what is saved: %+v", s)
+	}
+	// A login that is only in the environment has nothing to save a choice in.
+	scratch(t)
+	t.Setenv("CAPIVARAFLOW_SERVER", srv.URL)
+	t.Setenv("CAPIVARAFLOW_TOKEN", "lf_ok")
+	if _, _, err := run(t, "use", "Marketing"); err == nil || !strings.Contains(err.Error(), `set CAPIVARAFLOW_WORKSPACE="Marketing"`) {
+		t.Errorf("without a saved login: %v", err)
+	}
+	if _, _, err := run(t, "container", "list"); err == nil || !strings.Contains(err.Error(), "capi use NAME") {
+		t.Errorf("no workspace chosen: %v", err)
+	}
+}
+
+// A list with nothing in it says where it looked and where there is some,
+// away from the data.
+func TestEmptyListSaysWhere(t *testing.T) {
+	scratch(t)
+	srv := newOffice(t)
+	Save(Settings{Server: srv.URL, Token: "lf_ok", Workspace: wsMain, Context: "prod"})
+	out, errOut, err := run(t, "container", "list")
+	if err != nil || strings.Contains(out, "Nothing here") || !strings.Contains(out, "NAME") {
+		t.Fatalf("out: %q %v", out, err)
+	}
+	if !strings.Contains(errOut, "Nothing here: this is the workspace Main.\n") || !strings.Contains(errOut, "There is something in: Marketing (2). Switch with: capi use Marketing\n") {
+		t.Errorf("the hint: %q", errOut)
+	}
+	if _, errOut, _ := run(t, "container", "list", "-o", "json"); errOut != "" {
+		t.Errorf("with -o json: %q", errOut)
+	}
+	if _, errOut, _ := run(t, "workspace", "connection", "list"); !strings.Contains(errOut, "workspace Main") || strings.Contains(errOut, "There is something") {
+		t.Errorf("empty everywhere: %q", errOut)
+	}
+	if _, errOut, _ := run(t, "container", "list", "--workspace", "Marketing"); errOut != "" {
+		t.Errorf("a list with something in it: %q", errOut)
+	}
+}
+
+// The line before a change names the workspace it goes to, and only the
+// server when the change is the whole server's.
+func TestTargetNamesTheWorkspace(t *testing.T) {
+	scratch(t)
+	srv := newOffice(t)
+	Save(Settings{Server: srv.URL, Token: "lf_ok", Workspace: wsMarketing, Context: "prod"})
+	_, errOut, err := run(t, "workspace", "project", "create", "Billing")
+	if err != nil || errOut != "→ prod ("+srv.URL+"), workspace Marketing\n" {
+		t.Errorf("a project: %q %v", errOut, err)
+	}
+	if _, errOut, _ := run(t, "workspace", "create", "Sales"); errOut != "→ prod ("+srv.URL+")\n" {
+		t.Errorf("a workspace: %q", errOut)
+	}
+	Begin(newTestCommand("capi", "admin", "backup"))
+	c, err := connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	stderr = &b
+	defer func() { stderr = os.Stderr }()
+	c.announceTarget(true)
+	if b.String() != "→ prod ("+srv.URL+")\n" {
+		t.Errorf("the whole server: %q", b.String())
+	}
+}
+
+// This machine's own server has no saved login: the workspace chosen for it
+// is kept apart, in the user's file.
+func TestWorkspaceOfTheLocalServer(t *testing.T) {
+	file := scratch(t)
+	srv := newOffice(t)
+	local := serverFiles()[0]
+	os.MkdirAll(filepath.Dir(local), 0o700)
+	os.WriteFile(local, []byte("server: "+srv.URL+"\ntoken: lf_ok\nworkspace: "+wsMain+"\n"), 0o600)
+	if out, _, err := run(t, "use", "local/Marketing"); err != nil || !strings.Contains(out, "Marketing of local") {
+		t.Fatalf("use local/Marketing: %q %v", out, err)
+	}
+	if s, _ := Load(); s.Context != LocalContext || s.Workspace != wsMarketing || s.Token != "lf_ok" {
+		t.Errorf("chosen: %+v", s)
+	}
+	if b, _ := os.ReadFile(file); strings.Contains(string(b), "lf_ok") {
+		t.Errorf("the server's key was copied: %s", b)
+	}
+	if out, _, err := run(t, "status"); err != nil || !regexpLine(out, "* ", "Marketing") {
+		t.Errorf("status:\n%s %v", out, err)
+	}
+	os.Remove(local)
+	if _, _, err := run(t, "use", "local"); err == nil || !strings.Contains(err.Error(), "no capivaraflow server on this machine") {
+		t.Errorf("without a server: %v", err)
+	}
+}
+
+// The shell completes the names of servers and workspaces.
+func TestCompleteNames(t *testing.T) {
+	scratch(t)
+	srv := newOffice(t)
+	Save(Settings{Server: srv.URL, Token: "lf_ok", Workspace: wsMain, Context: "prod"})
+	for want, args := range map[string][]string{
+		"prod\nMain\nMarketing\nSystem\n": {"__complete", "use", ""},
+		"Main\nMarketing\nSystem\n":       {"__complete", "container", "list", "--workspace", ""},
+		"prod\n":                          {"__complete", "container", "list", "--context", ""},
+	} {
+		if out, _, err := run(t, args...); err != nil || !strings.HasPrefix(out, want) {
+			t.Errorf("%v: %q %v", args, out, err)
+		}
+	}
+	if out, _, _ := run(t, "__complete", "workspace", "use", ""); !strings.HasPrefix(out, "Main\n") {
+		t.Errorf("workspace use: %q", out)
+	}
+	for _, args := range [][]string{{"use", "x", ""}, {"workspace", "use", "x", ""}} {
+		if out, _, _ := run(t, append([]string{"__complete"}, args...)...); strings.Contains(out, "Main") {
+			t.Errorf("%v offers a second name: %q", args, out)
+		}
+	}
+	os.Remove(os.Getenv("CAPIVARAFLOW_CTL_CONFIG"))
+	if n := workspaceNames(nil); n != nil {
+		t.Errorf("not signed in: %v", n)
+	}
+}
+
+func TestQuotedNames(t *testing.T) {
+	for name, want := range map[string]string{"Main": "Main", "My team": `"My team"`, `a"b $c`: `"a\"b \$c"`, "b/Ana & Bia": `"b/Ana & Bia"`} {
+		if got := quoted(name); got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
+		}
+	}
+	for body, want := range map[string]int{"[]": 0, " null\n": 0, `[1,2]`: 2, `{"items":[]}`: -1, "": -1, "[1,": -1} {
+		if got := itemsIn([]byte(body)); got != want {
+			t.Errorf("%q has %d items, want %d", body, got, want)
+		}
+	}
+}
