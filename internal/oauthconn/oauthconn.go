@@ -41,11 +41,14 @@ type Tokens struct {
 	ExpiresAt    time.Time `json:"expiresAt,omitempty"`
 	Scope        string    `json:"scope,omitempty"`
 	ConnectedAt  time.Time `json:"connectedAt"`
+	// Ended: the service refused to renew the access. A new sign-in clears it.
+	Ended bool `json:"ended,omitempty"`
 }
 
 // Status is what may be shown about them.
 type Status struct {
 	Connected   bool       `json:"connected"`
+	Ended       bool       `json:"ended,omitempty"` // it was connected, and somebody has to sign in again
 	ExpiresAt   *time.Time `json:"expiresAt,omitempty"`
 	Renews      bool       `json:"renews"` // it has a refresh token: no need to authorize again
 	ConnectedAt *time.Time `json:"connectedAt,omitempty"`
@@ -246,7 +249,7 @@ func short(err error) error {
 
 func fromToken(tok *oauth2.Token, old Tokens) Tokens {
 	t := old
-	t.AccessToken, t.TokenType, t.ExpiresAt = tok.AccessToken, tok.TokenType, tok.Expiry.UTC()
+	t.AccessToken, t.TokenType, t.ExpiresAt, t.Ended = tok.AccessToken, tok.TokenType, tok.Expiry.UTC(), false
 	if tok.RefreshToken != "" {
 		t.RefreshToken = tok.RefreshToken // some services send it only the first time
 	}
@@ -275,6 +278,7 @@ func Read(data map[string]any) (Tokens, bool) {
 	t := Tokens{AccessToken: text(m["accessToken"]), RefreshToken: text(m["refreshToken"]), TokenType: text(m["tokenType"]), Scope: text(m["scope"])}
 	t.ExpiresAt, _ = time.Parse(time.RFC3339Nano, text(m["expiresAt"]))
 	t.ConnectedAt, _ = time.Parse(time.RFC3339Nano, text(m["connectedAt"]))
+	t.Ended, _ = m["ended"].(bool)
 	return t, t.AccessToken != ""
 }
 
@@ -284,7 +288,8 @@ func StatusOf(data map[string]any) Status {
 	if !ok {
 		return Status{}
 	}
-	st := Status{Connected: true, Renews: t.RefreshToken != "", ConnectedAt: &t.ConnectedAt}
+	ended := t.Ended || t.RefreshToken == "" && !t.ExpiresAt.IsZero() && time.Now().After(t.ExpiresAt)
+	st := Status{Connected: !ended, Ended: ended, Renews: t.RefreshToken != "" && !ended, ConnectedAt: &t.ConnectedAt}
 	if !t.ExpiresAt.IsZero() {
 		st.ExpiresAt = &t.ExpiresAt
 	}
@@ -367,6 +372,13 @@ func (s *Service) renewed(ctx context.Context, ws, credID string) (Tokens, map[s
 	src := conf.TokenSource(context.WithValue(ctx, oauth2.HTTPClient, s.client()), &oauth2.Token{RefreshToken: t.RefreshToken})
 	tok, err := src.Token()
 	if err != nil {
+		// Refused for good (taken back, or unused for too long), not a service
+		// that is down for a while: the connection shows as not connected.
+		var refused *oauth2.RetrieveError
+		if errors.As(err, &refused) && refused.ErrorCode == "invalid_grant" {
+			t.Ended = true
+			_ = s.save(ctx, c, data, t)
+		}
 		return t, nil, fmt.Errorf("could not renew the access of the connection %q (%w): connect the account again under Connections", c.Name, short(err))
 	}
 	t = fromToken(tok, t)

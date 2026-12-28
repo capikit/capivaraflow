@@ -366,19 +366,24 @@ func (c *nodeContext) WorkflowID() string { return c.ex.WorkflowID }
 // guard (internal/netguard): loopback, metadata and private addresses are
 // refused unless the server configuration opens them.
 func (c *nodeContext) Dial(ctx context.Context, addr string) (net.Conn, error) {
+	return c.eng.Dial(ctx, c.ex.WorkspaceID, addr)
+}
+
+// Dial reaches an address as the steps of a workspace do.
+func (e *Engine) Dial(ctx context.Context, workspaceID, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
 	}
-	if d, ok := c.eng.opts.Services.(interface {
+	if d, ok := e.opts.Services.(interface {
 		DialService(ctx context.Context, workspaceID, name string, port int) (net.Conn, error)
 	}); ok && appName(host) {
-		if _, err := c.eng.opts.Services.Get(ctx, c.ex.WorkspaceID, host); err == nil {
+		if _, err := e.opts.Services.Get(ctx, workspaceID, host); err == nil {
 			n, err := strconv.Atoi(port)
 			if err != nil {
 				return nil, fmt.Errorf("port %q of %s is not a number", port, host)
 			}
-			return d.DialService(ctx, c.ex.WorkspaceID, host, n)
+			return d.DialService(ctx, workspaceID, host, n)
 		}
 	}
 	return netguard.DialTimeout(15*time.Second)(ctx, "tcp", addr)

@@ -51,12 +51,15 @@
 			<Command.Input placeholder={t('Search')} />
 			<Command.List class="max-h-64">
 				<Command.Empty>{t('Nothing found')}</Command.Empty>
-				{#each options as o (o.value)}
-					<Command.Item value={o.label} keywords={[o.value, ...(o.keywords ?? [])]} onSelect={() => pick(o.value)}>
-						<span class="truncate">{o.label}</span>
-						<Check class={cn('ml-auto', o.value !== value && 'opacity-0')} />
-					</Command.Item>
-				{/each}
+				<!-- Only inside a group does the list put the best answers first. -->
+				<Command.Group>
+					{#each options as o (o.value)}
+						<Command.Item value={o.label} keywords={[o.value, ...(o.keywords ?? [])]} onSelect={() => pick(o.value)}>
+							<span class="truncate">{o.label}</span>
+							<Check class={cn('ml-auto', o.value !== value && 'opacity-0')} />
+						</Command.Item>
+					{/each}
+				</Command.Group>
 			</Command.List>
 		</Command.Root>
 	</Popover.Content>

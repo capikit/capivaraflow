@@ -102,8 +102,8 @@ export interface ModuleInfo {
 }
 /** How a connection signs in to an account at the service (it is then authorized in the browser). */
 export interface OAuthSpec { authUrl: string; tokenUrl: string; scopes?: string[]; help?: string }
-export interface OAuthStatus { connected: boolean; renews: boolean; expiresAt?: string; connectedAt?: string }
-export interface CredentialType { name: string; displayName: string; icon: string; fields: ParamSpec[]; oauth?: OAuthSpec }
+export interface OAuthStatus { connected: boolean; /** it was connected, and somebody has to sign in again */ ended?: boolean; renews: boolean; expiresAt?: string; connectedAt?: string }
+export interface CredentialType { name: string; displayName: string; icon: string; fields: ParamSpec[]; oauth?: OAuthSpec; /** the server can try it */ tests?: boolean }
 export interface Credential { id: string; name: string; type: string; createdAt: string; updatedAt: string; connected?: boolean }
 /** How capivaraflow reaches a provider: an official API, or a coding tool installed on the server. */
 export type ProviderAccess = 'api' | 'cli';

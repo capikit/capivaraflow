@@ -112,6 +112,15 @@ func (a Account) dial(ctx context.Context) (*client.Client, error) {
 	return c, nil
 }
 
+// Try signs in to an account and leaves.
+func Try(ctx context.Context, a Account) error {
+	c, err := a.dial(ctx)
+	if err != nil {
+		return err
+	}
+	return c.Logout()
+}
+
 // Read fetches the messages a query asks for.
 func Read(ctx context.Context, a Account, q Query) (Result, error) {
 	var res Result

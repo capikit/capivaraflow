@@ -112,6 +112,8 @@ var reference = []endpoint{
 	{"Connections", "GET", "/workspaces/{ws}/credentials", "view", "connections (secrets are never returned)"},
 	{"Connections", "POST", "/workspaces/{ws}/credentials", "edit", "create a connection {name, type, data}"},
 	{"Connections", "GET", "/workspaces/{ws}/credentials/{id}", "view", "a connection without its secrets"},
+	{"Connections", "POST", "/workspaces/{ws}/credentials/test", "edit", "try a connection that is not saved {type, data}: the server signs in and leaves, for the types with tests: true in GET /credential-types; {ok: true}, or an error with problem (login, address or empty)"},
+	{"Connections", "POST", "/workspaces/{ws}/credentials/{id}/test", "edit", "try a saved connection; with {data}, as it would be after that change (manageConnections)"},
 	{"Connections", "PATCH", "/workspaces/{ws}/credentials/{id}", "manageConnections", "change a connection"},
 	{"Connections", "DELETE", "/workspaces/{ws}/credentials/{id}", "manageConnections", "delete a connection"},
 	{"Connections", "POST", "/workspaces/{ws}/credentials/{id}/oauth/start", "manageConnections", "the address to open to connect the connection to an account {origin}; answers {url, redirectUri}"},

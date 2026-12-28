@@ -18,7 +18,8 @@ You can also create it yourself:
 2. In **Type**, choose the kind of service. Type part of its name, or what it is for, such as `mail`. The table below helps.
 3. In **Name**, write something you will recognise in a list, such as `Shop mailbox`.
 4. Fill in the other fields. A red mark shows the ones that cannot be empty.
-5. Choose **Save**. The connection appears in the list.
+5. Choose **Test**, where there is one: capivaraflow signs in and leaves, without sending or changing anything. If it fails, the form says whether to look at the password or at the address.
+6. Choose **Save**. The connection appears in the list.
 
 ![The list of connections, with the form to add a new one](../../internal/ui/web/static/guide/en/connections.webp)
 
@@ -48,7 +49,7 @@ Some services, such as the ones from Google and Microsoft, do not take a passwor
 
 Somebody with the role **Editor** fills in the form and chooses **Save**. The connection waits in the list as **Not connected**, until an admin or the owner opens it and chooses **Connect account**.
 
-capivaraflow renews the access by itself when the service lets it. When it cannot, the step that uses the connection fails and says to connect the account again: open the connection and choose **Connect again**.
+capivaraflow renews the access by itself when the service lets it. When it cannot, the step that uses the connection fails and says to connect the account again, and the list shows **Not connected**. Open the connection and choose **Connect again**.
 
 ## Use it in a step
 
@@ -61,7 +62,7 @@ capivaraflow renews the access by itself when the service lets it. When it canno
 
 ![A step open, with its connection chosen and the + to create another](../../internal/ui/web/static/guide/en/step-settings.webp)
 
-The page **Connections** has no button to try a connection. Running a workflow that uses it is how you find out whether it works.
+To try only the connection, use **Test** beside it in **Connections**. E-mail, mailboxes, databases and `SSH` have this button. For the other types, running a workflow that uses the connection is how you find out whether it works.
 
 ## Who can use and change it
 
@@ -70,7 +71,7 @@ What each person may do depends on their role in the workspace. [Invite people](
 | Role | What they can do with connections |
 |---|---|
 | **Viewer** | See their names |
-| **Editor** | Create them and use them in steps |
+| **Editor** | Create them, test them and use them in steps |
 | **Admin** and **Owner** | Also change them, sign in to the account and delete them |
 
 > [!NOTE]
@@ -82,7 +83,7 @@ When you change a password in the service, change it here too.
 
 1. In **Connections**, choose the pencil beside the connection.
 2. In the password field, choose **Change** and type the new one.
-3. Choose **Save**. Every step that uses the connection uses the new password from its next run.
+3. Choose **Test**, to see whether the service takes it, and then **Save**. Every step that uses the connection uses the new password from its next run.
 
 The saved password is never shown again, not even to whoever typed it. If you lost it, create a new one in the service and save it here.
 
@@ -108,6 +109,7 @@ Connections can be listed, created and changed from a terminal. Secret values ar
 capi workspace connection
 capi workspace connection create smtp --name "Shop mailbox"
 capi workspace connection edit "Shop mailbox" --ask password
+capi workspace connection test "Shop mailbox"
 ```
 
 A database that you started on this server from a template needs no connection. Its name is already in the list of the step, followed by "container here": see [Run a program](containers.md).

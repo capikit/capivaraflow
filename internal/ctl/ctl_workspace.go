@@ -535,7 +535,7 @@ history.`,
 		},
 	}
 	outputFlag(cmd, &output)
-	cmd.AddCommand(connectionTypesCmd(), connectionGetCmd(), connectionSaveCmd(true), connectionSaveCmd(false), connectionRemoveCmd(), connectionConnectCmd(), connectionDisconnectCmd())
+	cmd.AddCommand(connectionTypesCmd(), connectionGetCmd(), connectionSaveCmd(true), connectionSaveCmd(false), connectionRemoveCmd(), connectionTestCmd(), connectionConnectCmd(), connectionDisconnectCmd())
 	return cmd
 }
 
@@ -1639,6 +1639,34 @@ func auditCmd(server bool) *cobra.Command {
 	cmd.Flags().StringVar(&actor, "actor", "", "only this actor")
 	cmd.Flags().IntVar(&limit, "limit", 50, "most entries")
 	return cmd
+}
+
+// connectionTestCmd has the server sign in with a connection and leave.
+func connectionTestCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "test NAME",
+		Short: "Try a connection: the server signs in with it and leaves",
+		Long: `The server opens the connection with what it holds, as a step would, and closes
+it. Nothing is sent, read or changed there. For e-mail, mailboxes, SSH and
+databases; other types are tried by running a step that uses them.`,
+		Example: `  capi workspace connection test "Shop mailbox"`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			cred, err := c.findConnection(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "POST", c.ws("/credentials/"+url.PathEscape(cred.ID)+"/test"), map[string]any{}, nil); err != nil {
+				return err
+			}
+			fmt.Printf("%q works.\n", cred.Name)
+			return nil
+		},
+	}
 }
 
 // connectionConnectCmd gives a connection access to an account: it prints the

@@ -72,6 +72,16 @@ Rotation works like this:
   also encrypted.
 - Encrypt with the owning workspace id; decrypt with the id of the row being read.
 
+### Testing a connection
+
+`POST /credentials/{id}/test` (and `/credentials/test`, for one that is not saved yet) has the
+server open the connection with what it holds and close it: nothing is sent, read or
+changed there. It goes through the guard of [outbound connections](#outbound-connections-ssrf-guard)
+as a step does, takes 20 seconds at most, and is recorded (`credential.test`). Whoever may edit
+tests what is typed, or a saved connection as it is. Trying a saved one with other values
+needs the right to manage connections, as changing it does, because the kept password goes
+to the address given.
+
 ### Connections that sign in to an account (OAuth 2)
 
 Some connections are authorized in the browser (`internal/oauthconn`, on top of
