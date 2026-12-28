@@ -85,7 +85,7 @@ That page answers for whoever opens it, as explained in [Forms and approvals](pe
 
 ## See what it did
 
-In **History** → **Activity**, what an agent changed appears with your name and **via an AI agent (MCP)**. The runs it started are in **Executions**, with all the others. [Who sees this list](workspaces.md#see-who-did-what) depends on the role.
+In **History** → **Activity**, what an agent changed appears with your name and **via an AI agent (MCP)**. The runs it started are in **Runs**, with all the others. [Who sees this list](workspaces.md#see-who-did-what) depends on the role.
 
 ## Take its access away
 

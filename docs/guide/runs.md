@@ -17,9 +17,17 @@ A test runs the whole workflow now, as it is on the screen, even if you never pu
 
 ### Test a form or a webhook
 
-**Test run** cannot guess what a person would write, so it starts a form with an empty answer. Use the test address of the form instead: put `form-test` where the address has `form`, as in `https://example.com/form-test/quotes`. It works before you publish, and runs the workflow as it is on the screen now.
+**Test run** cannot guess what a person would write. When the workflow starts with a form, it offers **Open the form**: fill it in as a visitor would. What you send runs the workflow as it is on the screen now, also before you publish. **Repeat the last answers** starts again with what was sent last.
 
-For a workflow that another program calls, the test address has `webhook-test` in place of `webhook`.
+When another program starts the workflow, **Test run** shows an example of what arrives. Change it to what you want to test.
+
+The first step also shows the address for tests, under **To test this draft**. The one of a form opens only for people of the workspace who can edit.
+
+### Test up to one step
+
+**Test**, inside a step, runs the workflow up to that step and stops there. What comes after it does not run.
+
+To run only from one step on, click it with the right button and choose **Run from here**. The steps before it do not run again: it receives what they gave the last time they ran, up to 200 items of each.
 
 ### Use the same example every time
 
@@ -37,6 +45,8 @@ At the end, a line says that nothing was changed or sent. **Run for real**, besi
 
 Choose **Publish**. The workflow becomes a numbered version and starts to work at once: the switch beside the button says **Active**. From now on its form opens, and its set times and new messages start it.
 
+A workflow that could not work is not published, and the message says why: a step without something it needs, a step without its connection, or a form with the address of another workflow.
+
 | Word | What it means |
 |---|---|
 | Draft | What you see and change on the canvas. Only tests run it |
@@ -45,11 +55,11 @@ Choose **Publish**. The workflow becomes a numbered version and starts to work a
 
 After a change, the button says **Publish changes**. Until you choose it, the version from before goes on working.
 
-To pause a workflow, turn its switch off. Nothing starts it any more, and its form says that it was not found. Turning it on again brings back the published version. **Publish changes** also turns it on.
+To pause a workflow, turn its switch off. Nothing starts it any more, and its form says that it was not found. Turning it on again brings back the published version. **Publish changes** also turns it on, and says so.
 
 ## See what ran
 
-**History**, in the menu, lists the runs of all your workflows, the latest first. At the top you can choose **Succeeded**, **Failed** or **Running**. For one workflow only, open it and choose **Executions**: it has the last 30.
+**History**, in the menu, lists the runs of all your workflows, the latest first. At the top you can choose **Succeeded**, **Failed** or **Running**. For one workflow only, open it and choose **Runs**: it has the last 30.
 
 ![The history: each run with its workflow, how it ended, what started it and how long it took](../../internal/ui/web/static/guide/en/history.webp)
 
@@ -78,7 +88,7 @@ A run cannot be repeated with a button. After you correct the workflow, start it
 
 ## Decide what happens after an error
 
-An error stops the run. For a step that depends on another service, you can be more patient. Open the step and choose **Node settings**, which a phone calls **Settings**:
+An error stops the run. For a step that depends on another service, you can be more patient. Open the step and choose **Settings**:
 
 - **If it fails, try again** repeats the step, up to four more times, with a few seconds between them. Use it for services that are sometimes slow.
 - **Go on if it still fails** lets the run continue. The next step receives the reason in a field called `error`.

@@ -270,7 +270,7 @@ leave out the leading `capi`.
 |---|---|---|
 | `workflow` | list (`--project`), each `active`, `inactive` (published, switched off) or `draft` | `GET /workflows` |
 | `workflow show NAME` | steps, versions and state; `-o json\|yaml` | `GET /workflows/{id}` |
-| `workflow run NAME` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. A step that waits for a person, a call or a date says so, with the command that answers it. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout`; `--check` changes nothing and prints what the run would change (the plan) | `POST /workflows/{id}/run` |
+| `workflow run NAME` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. A step that waits for a person, a call or a date says so, with the command that answers it. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout`; `--up-to STEP` stops after that step and `--from STEP` begins with it, going on from what the steps before it gave last; `--check` changes nothing and prints what the run would change (the plan) | `POST /workflows/{id}/run` |
 | `workflow export NAME` | the workflow as a YAML file (`-o file`) | `GET /workflows/{id}/export` |
 | `workflow create NAME` | an empty workflow; `--project`, `--folder`, `--description` | `POST /workflows` |
 | `workflow edit NAME` | `--name`, `--description`, `--error-workflow NAME` (`""` clears) | `PATCH /workflows/{id}` |
@@ -325,7 +325,7 @@ leave out the leading `capi`.
 | `workspace connection`, `workspace connection types [TYPE]` | list; connection types and their fields (`*` secret, `!` required) | `GET /credentials`, `GET /credential-types` |
 | `workspace connection show NAME` | type and non-secret fields; secrets show only as set | `GET /credentials/{id}` |
 | `workspace connection create TYPE`, `workspace connection edit NAME` | `--name`, `--set F=V`, `--from-file FILE` (`-` stdin), `--stdin-field F`, `--ask F`; required fields left out are asked on a terminal (secrets without echo) | `POST`/`PATCH /credentials` |
-| `workspace connection delete NAME` | delete | `DELETE /credentials/{id}` |
+| `workspace connection delete NAME` | says which steps use it, asks and deletes (`--yes` does not ask) | `DELETE /credentials/{id}` |
 | `workspace connection connect NAME`, `workspace connection disconnect NAME` | for connections that sign in to an account: prints the callback address and the address to open in a browser, then waits (`--wait 10m`, `0` only prints); `disconnect` forgets the account | `POST /credentials/{id}/oauth/start`, `DELETE /credentials/{id}/oauth` |
 | `workspace provider`, `workspace provider kinds` | AI providers; the kinds and what each needs | `GET /providers`, `GET /provider-kinds` |
 | `workspace provider create KIND`, `workspace provider edit NAME` | `--name`, `--base-url`, `--model`, `--api-key-file FILE` (`-` stdin) or `--ask-key`; a required key is asked for | `POST`/`PATCH /providers` |

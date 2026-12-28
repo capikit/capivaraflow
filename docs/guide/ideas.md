@@ -99,7 +99,7 @@ Make a screen where my team keeps the stock: product, how many there are and the
 It needs an e-mail account.
 
 > [!NOTE]
-> The steps for e-mail work with the text of the messages. They do not open a file that comes attached, and they do not send one.
+> The steps that read e-mail work with the text of the messages. They do not open a file that comes attached. **Send e-mail** can send one that a step before it made, with **Make a file**.
 
 ## Money
 

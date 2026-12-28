@@ -43,7 +43,7 @@ The assistant tests what it builds, with answers it makes up. After a test, each
 
 ![The result of a test: the step that saves the row, open, with what it gave](../../internal/ui/web/static/guide/en/test-run.webp)
 
-You can also fill in the form yourself before you publish it. The first step of the workflow shows the end of its address, such as `/form/quotes`. After the address of your capivaraflow, write it with `form-test` in place of `form`: `https://example.com/form-test/quotes`. A line at the top says that it is a test form.
+You can also fill in the form yourself before you publish it: choose **Test run**, then **Open the form**. A line at the top of the page says that it is a test form.
 
 > [!NOTE]
 > A test is real: it leaves its row in the table. To take the row out, open **Data** on a computer, press the three dots at the end of the row and choose **Delete row**.
@@ -53,7 +53,7 @@ You can also fill in the form yourself before you publish it. The first step of 
 Until you publish, the form is a draft, and its address says that there is no form there.
 
 1. Press **Publish**, at the top. On a phone, it is the arrow that points up. The switch **Active** turns on: from now on, each form sent starts the workflow.
-2. Open the address of the form, from the assistant's last message. Fill it in as a customer would, and send it. The page answers **Thank you! Your answer was sent.**
+2. Open the address of the form, from the assistant's last message or from the first step, in **Address of the form**. Fill it in as a customer would, and send it. The page answers **Thank you! Your answer was sent.**
 3. Open **Data** and choose the table `quotes`. Your answer is in the last row.
 4. Open **History**. The run is at the top, with **Succeeded**. Press it to see what each step did.
 

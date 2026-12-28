@@ -11,7 +11,7 @@ To build it yourself:
 1. In **Automations**, choose **New workflow**. An empty canvas opens, the space where the steps are drawn.
 2. Choose **or add the first step yourself**. A list opens, with the steps in groups.
 3. Choose **Start the workflow**, then what starts it, such as **On form sent**. [When a workflow starts](triggers.md) helps you decide.
-4. If a window opens, fill in the settings and close it. The step is on the canvas, with **Starts the flow** above it.
+4. If a window opens, fill in the settings and close it. The step is on the canvas, with **Starts the workflow** above it.
 5. Click **Untitled workflow**, at the top, and write a name of your own.
 
 ## Add the next steps
@@ -28,7 +28,7 @@ The line is the path of the work: what one step gives goes to the next. [Use dat
 |---|---|
 | Join two steps | Drag from the circle at the right of one to the circle at the left of the other |
 | Take a line out | Right-click it and choose **Remove connection** |
-| Put a step between two | Take the line out, add the step with the + of the first, and join it to the second |
+| Put a step between two | Right-click the line and choose **Insert a step here** |
 | Copy a step or take it out | Right-click it and choose **Duplicate** or **Delete** |
 | Move a step | Drag it. **Arrange** lines all of them up |
 | Move around | Drag an empty part of the canvas |
@@ -43,7 +43,7 @@ Double-click a step to open it. Its settings are on the left. On the right, **In
 - **Parameters** says what the step does: which table, which address, which text. A star marks what cannot be empty.
 - **Connection** appears when the step needs an account, such as your e-mail: see [Connect your accounts](connections.md).
 - **Advanced** has what most people never need to change.
-- **Node settings** is the same for every step. There you turn the step off for a while, make it try again after an error, and write notes about it.
+- **Settings** is the same for every step. There you turn the step off for a while, make it try again after an error, and write notes about it.
 
 You can change the name at the top of the window. Names that say what happens, such as "Save the quote", make the workflow easy to read months later. Values in other steps that use the old name are corrected by themselves.
 
@@ -53,7 +53,9 @@ Each change is saved as you make it, in a draft. What is already published goes 
 
 At the bottom, **Steps** shows a list in the order the steps run, and **Canvas** shows the drawing. Tap a step to open it. **Add step**, at the end of the list, joins the new step to the last one.
 
-A computer is easier for drawing. On a phone, ask [the assistant](assistant.md) for the larger changes, such as taking a step out.
+To copy a step or take it out, open it and choose **Duplicate** or **Delete** in the menu with three dots.
+
+A computer is easier for drawing. On a phone, ask [the assistant](assistant.md) for the larger changes.
 
 ## Choose between paths
 
@@ -62,7 +64,7 @@ Not every run has to do the same thing. These steps are in the group **Condition
 | Step | What it is for |
 |---|---|
 | **Condition** | A question with two answers. What fits leaves by **true**, the rest by **false** |
-| **Route by rules** | Three or more paths, each with a name. What fits no rule leaves by `fallback` |
+| **Route by rules** | Three or more paths, each with a name. What fits no rule leaves by **none of them** |
 | **Filter** | Lets through only what matters. The rest stops there |
 | **Join branches** | Waits for two paths and makes them one again |
 
@@ -106,7 +108,13 @@ To show that some steps belong together, right-click one and choose **Frame with
 
 **Undo** takes back the last change, yours or the assistant's, and **Redo** puts it in place again. They remember the latest changes made in this tab of the browser, even if you leave the page and come back.
 
-Each time you publish, capivaraflow also keeps that version. Going back to one of them is done from a terminal, not on the screen: see the end of this page.
+Each time you publish, capivaraflow also keeps that version. To go back to one:
+
+1. Open the workflow, choose the three dots at the top and then **Versions**.
+2. Choose a version. The list shows its steps, and which of them are different now.
+3. Choose **Go back to this version**.
+
+The version goes to the draft. What is published goes on working until you choose **Publish changes**. If you change your mind, **Undo** brings back the draft from before.
 
 ## Keep your workflows in order
 

@@ -35,8 +35,8 @@ The other messages are in [AI models](models.md#when-it-does-not-answer). Your p
 
 Look for it in **History**. If it is there, even in red, it did start: go to the next section. If not, open the workflow and look for one of these:
 
-- A line at the top says **This workflow only runs on its own once published and active. Until then, only test runs happen.** Choose **Publish** beside it.
-- The line says **Published but inactive: the schedule or web address does not start it yet.** Choose **Switch on**.
+- A line at the top says **This workflow only runs on its own once published. Until then, only test runs happen.** Choose **Publish** beside it.
+- The line says **Published but switched off: nothing starts it.** Choose **Switch on**.
 - The button at the top says **Publish changes**. What runs is still the version from before your last changes. Choose the button.
 - The hour is not the one you think. A schedule follows the clock of the server, unless **Timezone** in its first step names a place, such as `America/New_York`.
 - The server was off at that hour. [What was missed](triggers.md#what-happens-when-the-server-was-off) is not done later.

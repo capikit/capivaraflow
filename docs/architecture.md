@@ -252,8 +252,15 @@ Steps that steer the run itself reach the engine through the optional interface
   (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a key
   the server makes once and keeps sealed by the vault (the setting `engine.link_key`), so
   a link that was sent still works after a restart. `$execution.resumeUrl` and
-  `$execution.approvalUrl` give the links (absolute with `public_host`, else the listen
-  address).
+  `$execution.approvalUrl` give the whole links. They begin with the address people use now
+  (`app/address.go`, asked for each link, so a change needs no restart): the panel's domain,
+  `public_host`, the name of Domain and HTTPS once its certificate is there, the address an
+  administrator opens the panel at in a browser (the setting `server.reached_at`), else the
+  listen address.
+- **Testing a part** (`POST …/run`): `upTo` keeps only the steps that lead to one, whole
+  loops among them (`Engine.UpTo`); `startNode` begins with one in the middle, which gets
+  what the steps before it gave the last time they worked in one of the latest 50 runs, or
+  their pinned data (`engine/fromhere.go`; expressions read those steps by name too).
 - **Runs that wait survive a restart** (`engine/kept.go`, table `paused_steps`). From its
   first pause on, a run is written down as it goes: one row per step, when it starts and
   when it ends, with everything it gave (the run's own record keeps only the first items of
@@ -342,7 +349,7 @@ another workflow or workspace. Available helpers:
 - `$node["Name"].json`, the output of another step (its first item), and `$("Name").item`, the
   item of that step the current one came from (below);
 - `$input`;
-- `$workflow`, `$execution` and `$vars`;
+- `$workflow` and `$execution`;
 - `$now` and `$today`;
 - `$env`, limited to allow-listed variables;
 - `$if` and the `$h` utility helpers: `uuid`, `sha256`, `sha1`, `md5`, `base64`, `base64url` (and
@@ -1139,7 +1146,7 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
 - **webhooks**: `/webhook/<path>` runs the published version, and `/webhook-test/<path>`
   runs the draft while the editor listens;
 - **hosted forms** (`trigger.form`): the SPA page `/form/<path>` (`/form-test/<path>` for
-  the draft) reads `GET /api/v1/forms/<path>` and posts the answers to it; the server
+  the draft, which opens only for people who are signed in and may edit the workflow) reads `GET /api/v1/forms/<path>` and posts the answers to it; the server
   checks them (`core.Form.Check`: required, e-mail, number as people write it, date,
   choices) and starts
   the run with one item of answers (mode `form`). Submissions are rate limited per
@@ -1152,6 +1159,11 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
 - **feeds** (`trigger.feed`): checked every N minutes (`scheduler/poll.go`); the ids
   seen are kept per workflow and step in `trigger_states`, so each new entry starts at
   most one run, also across restarts.
+
+**Publishing** is refused, with the reason, when a step misses a setting it needs or a
+connection (`nodes.Missing`), or when another published workflow already answers at the
+address of a form or webhook (`api/refusal.go`; the other one is named only to people of
+its workspace). What was published before these checks goes on working.
 
 **Workflows calling workflows**:
 - A workflow that starts with `trigger.called` is a reusable unit.
