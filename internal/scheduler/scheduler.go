@@ -78,13 +78,17 @@ type Scheduler struct {
 	store Store
 	sub   Submitter
 	log   *slog.Logger
-	mu    sync.RWMutex
-	cron  *wallcron.Cron
-	hooks map[string]Webhook    // path -> route
-	mods  map[string]ModuleHook // "<workflow id>" and "<workflow id>/<node id>" -> module trigger
-	forms map[string]Form       // path -> hosted form
-	jobs  int
-	polls sync.Map // workflow/node -> polling now
+	// reading is held while the triggers are read again. Without it, of two
+	// workflows published close to each other, the reading that began first
+	// could end last and leave the other one out.
+	reading sync.Mutex
+	mu      sync.RWMutex
+	cron    *wallcron.Cron
+	hooks   map[string]Webhook    // path -> route
+	mods    map[string]ModuleHook // "<workflow id>" and "<workflow id>/<node id>" -> module trigger
+	forms   map[string]Form       // path -> hosted form
+	jobs    int
+	polls   sync.Map // workflow/node -> polling now
 	// anchors: workflow/node/interval -> when that interval started counting.
 	anchors sync.Map
 	// Secrets reads a connection's values, for triggers that sign in
@@ -163,8 +167,11 @@ func AddressOf(n domain.Node) (Address, bool) {
 	return a, a.Path != ""
 }
 
-// Reload rebuilds cron jobs and webhook routes from active workflows.
+// Reload rebuilds cron jobs and webhook routes from active workflows. Once it
+// returns, what was published before it began is what runs.
 func (s *Scheduler) Reload(ctx context.Context) error {
+	s.reading.Lock()
+	defer s.reading.Unlock()
 	active, err := s.store.ActiveWorkflows(ctx)
 	if err != nil {
 		return err

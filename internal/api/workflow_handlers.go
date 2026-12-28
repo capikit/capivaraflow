@@ -327,14 +327,15 @@ func (s *Server) patchGraph(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusConflict, "conflict", "the workflow kept changing; try again")
 }
 
+// reloadTriggers puts in force which workflows start, and in which version.
+// The answer waits for it: whoever hears that a version is published may call
+// its address at once, and one that was switched off starts no more.
 func (s *Server) reloadTriggers() {
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if err := s.Scheduler.Reload(ctx); err != nil {
-			s.Log.Error("reload triggers", "error", err)
-		}
-	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := s.Scheduler.Reload(ctx); err != nil {
+		s.Log.Error("reload triggers", "error", err)
+	}
 }
 
 func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
