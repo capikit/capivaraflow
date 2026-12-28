@@ -23,19 +23,19 @@ func callDepth(ctx context.Context) int {
 
 // callWorkflow runs another workflow of the same workspace inline, as a child
 // execution recorded under the callee, and returns the items its last steps
-// produced. Production runs use the callee's published version; a draft run
+// produced and which of the given items each came from. Production runs use the callee's published version; a draft run
 // (testing in the editor) may call a callee that has not been published yet.
-func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, workflowID string, items []domain.Item) ([]domain.Item, error) {
+func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, workflowID string, items []domain.Item) ([]domain.Item, [][]int, error) {
 	depth := callDepth(ctx) + 1
 	if depth > MaxCallDepth {
-		return nil, fmt.Errorf("workflows called each other more than %d levels deep", MaxCallDepth)
+		return nil, nil, fmt.Errorf("workflows called each other more than %d levels deep", MaxCallDepth)
 	}
 	if workflowID == "" {
-		return nil, errors.New("choose the workflow to call")
+		return nil, nil, errors.New("choose the workflow to call")
 	}
 	wf, err := e.store.Workflow(ctx, parent.WorkspaceID, workflowID)
 	if err != nil {
-		return nil, fmt.Errorf("workflow %q not found in this workspace", workflowID)
+		return nil, nil, fmt.Errorf("workflow %q not found in this workspace", workflowID)
 	}
 	if items == nil {
 		items = []domain.Item{}
@@ -48,7 +48,7 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 		// The server restarted in the middle of the call.
 		ex, err := e.store.Execution(ctx, parent.WorkspaceID, r.Child)
 		if err != nil {
-			return nil, fmt.Errorf("the run of workflow %q that was under way: %w", wf.Name, err)
+			return nil, nil, fmt.Errorf("the run of workflow %q that was under way: %w", wf.Name, err)
 		}
 		e.again(ctx, &ex)
 		child = &ex
@@ -58,11 +58,11 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 		}
 	} else {
 		if child, err = e.childOf(ctx, parent, wf); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		child.Input = items
 		if err := e.store.CreateExecution(ctx, child); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		place.kept.put(place.path, &record{Child: child.ID})
 		_ = e.store.MarkExecutionRunning(ctx, child.ID, started)
@@ -71,11 +71,11 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 
 	back := liveOf(ctx).aside(nil)
 	childCtx, forget := e.track(context.WithValue(ctx, depthKey{}, depth), child.ID)
-	runs, out, runErr := e.runGraph(childCtx, child)
+	runs, out, from, runErr := e.runGraph(childCtx, child)
 	forget()
 	back()
 	if runErr != nil && place.kept.leaving(ctx) {
-		return nil, runErr // it goes on when the server is back
+		return nil, nil, runErr // it goes on when the server is back
 	}
 
 	status, msg := domain.StatusSuccess, ""
@@ -96,12 +96,12 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 	e.bus.Publish(topic, "execution.finished", map[string]any{"executionId": child.ID, "status": status, "error": msg,
 		"durationMs": time.Since(started).Milliseconds()})
 	if runErr != nil {
-		return nil, fmt.Errorf("workflow %q failed: %w", wf.Name, runErr)
+		return nil, nil, fmt.Errorf("workflow %q failed: %w", wf.Name, runErr)
 	}
 	if out == nil {
 		out = []domain.Item{}
 	}
-	return out, nil
+	return out, from, nil
 }
 
 // childOf is the run of a workflow another one calls.

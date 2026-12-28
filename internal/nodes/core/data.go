@@ -69,7 +69,7 @@ Container languages have no network access and only the language's standard libr
 			}
 			if mode == "each" {
 				var out []domain.Item
-				for i := range c.Input() {
+				for i, it := range c.Input() {
 					v, err := run(code, i, false)
 					if err != nil {
 						return nil, fmt.Errorf("item %d: %w", i, err)
@@ -77,6 +77,9 @@ Container languages have no network access and only the language's standard libr
 					items, err := nodes.ToItems(v)
 					if err != nil {
 						return nil, err
+					}
+					for _, made := range items {
+						nodes.From(c, made, it)
 					}
 					out = append(out, items...)
 				}

@@ -88,7 +88,9 @@ func loopNode() nodes.Node {
 					return nil, fmt.Errorf("batch %d: %w", i/n+1, err)
 				}
 				c.Log("batch %d failed: %v", i/n+1, err)
-				out = append(out, domain.Item{"error": err.Error(), "batch": i/n + 1})
+				failed := domain.Item{"error": err.Error(), "batch": i/n + 1}
+				nodes.From(c, failed, in[i:end]...)
+				out = append(out, failed)
 				continue
 			}
 			out = append(out, res...)

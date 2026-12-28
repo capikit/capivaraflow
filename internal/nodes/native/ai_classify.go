@@ -361,6 +361,9 @@ func runClassify(c nodes.Context, cats []category, o classifyOptions) (nodes.Res
 		for k, p := range ports[i] {
 			if k > 0 { // each output gets its own copy
 				it = copyItem(it)
+				if i < len(in) {
+					nodes.From(c, it, in[i])
+				}
 			}
 			out[fmt.Sprint(p)] = append(out[fmt.Sprint(p)], it)
 		}

@@ -314,7 +314,7 @@ func (e *Engine) run(parent context.Context, ex domain.Execution, kept *keeper) 
 		}
 	}()
 
-	runs, out, runErr := e.runGraph(ctx, &ex)
+	runs, out, _, runErr := e.runGraph(ctx, &ex)
 	if runErr != nil && kept.leaving(ctx) {
 		return
 	}
@@ -361,7 +361,7 @@ func (e *Engine) run(parent context.Context, ex domain.Execution, kept *keeper) 
 // nodeResult is sent from a node goroutine back to the scheduler.
 type nodeResult struct {
 	nodeID string
-	out    nodes.Result
+	out    map[string]lot
 	run    domain.NodeRun
 	branch []domain.NodeRun // runs of a loop's body, run inside the step
 	err    error
@@ -369,15 +369,16 @@ type nodeResult struct {
 
 // runGraph runs an execution's graph from its start steps. It also returns
 // the main output of the steps that ran last (those with no outgoing
-// connection), which is what a called workflow gives back.
-func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.NodeRun, []domain.Item, error) {
+// connection), which is what a called workflow gives back, and which of the
+// items it began with each of those came from.
+func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) (runs []domain.NodeRun, out []domain.Item, from [][]int, err error) {
 	g := ex.Graph
 	if err := g.Validate(); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	starts := e.startNodes(ex)
 	if len(starts) == 0 {
-		return nil, nil, errors.New("the workflow has no nodes to run")
+		return nil, nil, nil, errors.New("the workflow has no nodes to run")
 	}
 	trigger := []domain.Item{{}}
 	if ex.TriggerData != nil {
@@ -386,11 +387,15 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.N
 	if ex.Input != nil {
 		trigger = ex.Input
 	}
-	inputs := map[string]map[string][]domain.Item{}
+	place := scopeOf(ctx)
+	place.follow = place.follow || follows(g)
+	begin := beginning(trigger, place.follow)
+	inputs := map[string]map[string]lot{}
 	for _, s := range starts {
-		inputs[s] = map[string][]domain.Item{"main": trigger}
+		inputs[s] = map[string]lot{"main": begin}
 	}
-	return e.runScope(ctx, ex, starts, inputs, nil, nil)
+	runs, gave, err := e.runScope(inScope(ctx, place), ex, starts, inputs, nil, nil)
+	return runs, gave.items, within(begin.from, gave.from), err
 }
 
 // runScope schedules nodes by readiness, from starts (which run even with no
@@ -399,8 +404,8 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.N
 // itself through Flow.RunBranch). seed gives $node the outputs of steps that
 // ran outside the scope. Only this goroutine mutates the scheduling state;
 // node goroutines report back on a channel.
-func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []string, inputs map[string]map[string][]domain.Item,
-	seed map[string][]domain.Item, exclude map[string]bool) ([]domain.NodeRun, []domain.Item, error) {
+func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []string, inputs map[string]map[string]lot,
+	seed map[string][]domain.Item, exclude map[string]bool) ([]domain.NodeRun, lot, error) {
 	g := ex.Graph
 	place := scopeOf(ctx)
 	reach := e.reachable(g, starts, exclude)
@@ -417,7 +422,7 @@ func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []st
 	}
 	var outMu sync.RWMutex
 	var runs []domain.NodeRun
-	var leaf []domain.Item
+	var leaf lot
 	isStart := map[string]bool{}
 	for _, s := range starts {
 		isStart[s] = true
@@ -441,8 +446,8 @@ func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []st
 		path := place.step(id)
 		in, order := gather(inputs[id], arrived[id], place.kept.at(path))
 		total := 0
-		for _, items := range in {
-			total += len(items)
+		for _, l := range in {
+			total += len(l.items)
 		}
 		if !isStart[id] && total == 0 {
 			now := time.Now()
@@ -454,7 +459,7 @@ func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []st
 				"executionId": ex.ID, "nodeId": id, "status": domain.StatusSkipped})
 			// Propagate an empty result so downstream nodes are not blocked.
 			go func() {
-				results <- nodeResult{nodeID: id, out: nodes.Result{}, run: domain.NodeRun{Status: domain.StatusSkipped}}
+				results <- nodeResult{nodeID: id, run: domain.NodeRun{Status: domain.StatusSkipped}}
 			}()
 			running++
 			return
@@ -500,13 +505,13 @@ func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []st
 			continue
 		}
 		node := g.Node(res.nodeID)
-		var main []domain.Item
+		var main lot
 		if node != nil {
 			main = firstPort(res.out, e.afterPorts(*node))
 		}
 		outMu.Lock()
 		if node != nil {
-			outputs[node.Name] = main
+			outputs[node.Name] = main.items
 		}
 		outMu.Unlock()
 		last := true
@@ -522,20 +527,17 @@ func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []st
 			}
 		}
 		if last && node != nil {
-			leaf = append(leaf, main...)
+			leaf = leaf.and(main)
 		}
 	}
 	return runs, leaf, firstErr
 }
 
-func firstPort(r nodes.Result, ports []string) []domain.Item {
-	if items, ok := r["main"]; ok {
-		return items
+func firstPort(out map[string]lot, ports []string) lot {
+	if l, ok := out["main"]; ok || len(ports) == 0 {
+		return l
 	}
-	if len(ports) > 0 {
-		return r[ports[0]]
-	}
-	return nil
+	return out[ports[0]]
 }
 
 func (e *Engine) outputsOf(n domain.Node) []string {
@@ -600,15 +602,20 @@ func capItems(items []domain.Item) []domain.Item {
 	return items
 }
 
-func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.Node, in map[string][]domain.Item, order []string, outputs map[string][]domain.Item) nodeResult {
+func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.Node, got map[string]lot, order []string, outputs map[string][]domain.Item) nodeResult {
 	place := scopeOf(ctx)
 	path := place.step(node.ID)
 	before := place.kept.at(path)
-	if before != nil && before.Ended { // it ran before the server restarted
-		res := before.result(node.ID)
-		liveOf(ctx).passed(append(append([]domain.NodeRun{}, res.branch...), res.run)...)
-		return res
+	var trail *trail
+	if place.follow {
+		trail = newTrail(got)
 	}
+	if before != nil && before.Ended { // it ran before the server restarted
+		run := before.run()
+		liveOf(ctx).passed(append(append([]domain.NodeRun{}, before.Branch...), run)...)
+		return nodeResult{nodeID: node.ID, out: trail.lots(node.Name, before.Out, before.From), run: run, branch: before.Branch}
+	}
+	in := itemsIn(got)
 	topic := eventbus.WorkflowTopic(ex.WorkflowID)
 	start := time.Now()
 	if before != nil && before.Run != nil {
@@ -616,9 +623,9 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 	}
 	e.bus.Publish(topic, "node.started", map[string]any{"executionId": ex.ID, "nodeId": node.ID})
 	run := domain.NodeRun{ExecutionID: ex.ID, NodeID: node.ID, NodeName: node.Name, StartedAt: start, Input: capItems(in["main"])}
-	if run.Input == nil || len(run.Input) == 0 {
-		for _, items := range in {
-			run.Input = append(run.Input, capItems(items)...)
+	if len(run.Input) == 0 {
+		for _, port := range sortedPorts(in) {
+			run.Input = append(run.Input, capItems(in[port])...)
 		}
 	}
 
@@ -629,7 +636,9 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 	if place.kept != nil && !e.repeats(node) {
 		place.kept.stepStarted(path, run, order)
 	}
-	out, err := e.callNode(ctx, ex, node, in, outputs, logs, &branch, place.kept, path, before != nil)
+	out, err := e.callNode(&nodeContext{ctx: ctx, eng: e, ex: ex, node: node, in: in, outputs: outputs, logs: logs, branch: &branch,
+		kept: place.kept, path: path, trail: trail}, before != nil)
+	from := trail.sources(out)
 	end := time.Now()
 	run.Logs = logs.lines()
 	run.FinishedAt = &end
@@ -650,25 +659,26 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 		return nodeResult{nodeID: node.ID, err: err} // it goes on when the server is back
 	}
 	if err == nil {
-		place.kept.stepEnded(path, run, out, branch)
+		place.kept.stepEnded(path, run, out, from, branch)
 	}
 	e.bus.Publish(topic, "node.finished", map[string]any{"executionId": ex.ID, "nodeId": node.ID, "status": run.Status,
 		"error": run.Error, "durationMs": run.DurationMs, "items": counts})
 	if err != nil {
 		return nodeResult{nodeID: node.ID, run: run, branch: branch, err: fmt.Errorf("node %q: %w", node.Name, err)}
 	}
-	return nodeResult{nodeID: node.ID, out: out, run: run, branch: branch}
+	return nodeResult{nodeID: node.ID, out: trail.lots(node.Name, out, from), run: run, branch: branch}
 }
 
-// callNode does what a step does. kept and path say where the run remembers
-// it; cut, that the server stopped while the step was running.
-func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain.Node, in map[string][]domain.Item, outputs map[string][]domain.Item,
-	logs *logBuffer, branch *[]domain.NodeRun, kept *keeper, path string, cut bool) (nodes.Result, error) {
+// callNode does what a step does. cut says that the server stopped while the
+// step was running.
+func (e *Engine) callNode(nc *nodeContext, cut bool) (nodes.Result, error) {
+	ctx, ex, node, in := nc.ctx, nc.ex, nc.node, nc.in
 	typ, ok := e.reg.Get(node.Type)
 	if !ok {
 		return nil, e.reg.UnknownType(node.Type)
 	}
 	desc := typ.Descriptor()
+	nc.desc = desc
 	ports := nodes.OutputsFor(desc, node)
 	// Pinned data is sample data for building and testing: it stands in for
 	// the step in runs of the draft only. A published version runs for real,
@@ -685,10 +695,9 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 	if e.checkPart(ex, node) == domain.CheckSkipped {
 		// It changes things and cannot say what: its input goes on, so the
 		// steps after it are still checked.
-		logs.add("check run: this step was not run")
+		nc.logs.add("check run: this step was not run")
 		return nodes.Result{firstOr(ports, "main"): in["main"]}, nil
 	}
-	nc := &nodeContext{ctx: ctx, eng: e, ex: ex, node: node, desc: desc, in: in, outputs: outputs, logs: logs, branch: branch, kept: kept, path: path}
 	attempts := node.RetryOnFail + 1
 	if attempts > 5 {
 		attempts = 5
@@ -696,7 +705,7 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 	var out nodes.Result
 	var err error
 	if cut && !desc.Resumes && !e.repeats(node) {
-		e.abandon(ctx, kept, path)
+		e.abandon(ctx, nc.kept, nc.path)
 		attempts, err = 0, errCut
 	}
 	lost := false
@@ -740,6 +749,7 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 				m[k] = v
 			}
 			m["error"] = err.Error()
+			nc.From(m, it)
 			items = append(items, m)
 		}
 		if len(items) == 0 {

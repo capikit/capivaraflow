@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 
 	"capivaraflow/internal/domain"
@@ -162,16 +163,14 @@ func logic() []nodes.Node {
 				out := make([]domain.Item, n)
 				for i := 0; i < n; i++ {
 					m := domain.Item{}
-					if i < len(a) {
-						for k, v := range a[i] {
-							m[k] = v
+					var from []domain.Item
+					for _, side := range [][]domain.Item{a, b} {
+						if i < len(side) {
+							from = append(from, side[i])
+							maps.Copy(m, side[i])
 						}
 					}
-					if i < len(b) {
-						for k, v := range b[i] {
-							m[k] = v
-						}
-					}
+					nodes.From(c, m, from...)
 					out[i] = m
 				}
 				return nodes.Main(out), nil
@@ -191,6 +190,7 @@ func logic() []nodes.Node {
 								m[k] = v
 							}
 						}
+						nodes.From(c, m, it, match)
 						out = append(out, m)
 					}
 				}

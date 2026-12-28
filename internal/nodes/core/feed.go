@@ -277,7 +277,9 @@ func feedNode() nodes.Node {
 				if limit > 0 && n >= int(limit) {
 					break
 				}
-				out = append(out, withFeed(e, f, url))
+				entry := withFeed(e, f, url)
+				nodes.From(c, entry, in[i])
+				out = append(out, entry)
 				n++
 			}
 			c.Log("%s: %d entries", url, n)

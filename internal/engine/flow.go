@@ -439,7 +439,8 @@ func (c *nodeContext) RunBranch(port string, items []domain.Item) ([]domain.Item
 	}
 	g := c.ex.Graph
 	after := []string{}
-	inputs := map[string]map[string][]domain.Item{}
+	given := c.trail.lot(items)
+	inputs := map[string]map[string]lot{}
 	var starts []string
 	for _, ed := range g.Outgoing(c.node.ID) {
 		if ed.SourcePort != port {
@@ -447,10 +448,10 @@ func (c *nodeContext) RunBranch(port string, items []domain.Item) ([]domain.Item
 			continue
 		}
 		if inputs[ed.Target] == nil {
-			inputs[ed.Target] = map[string][]domain.Item{}
+			inputs[ed.Target] = map[string]lot{}
 			starts = append(starts, ed.Target)
 		}
-		inputs[ed.Target][ed.TargetPort] = append(inputs[ed.Target][ed.TargetPort], items...)
+		inputs[ed.Target][ed.TargetPort] = inputs[ed.Target][ed.TargetPort].and(given)
 	}
 	if len(starts) == 0 {
 		return items, nil // nothing connected: the batch passes through
@@ -466,15 +467,25 @@ func (c *nodeContext) RunBranch(port string, items []domain.Item) ([]domain.Item
 	if r := c.kept.at(place); r != nil && r.Ended { // before the server restarted
 		*c.branch = append(*c.branch, r.Branch...)
 		liveOf(c.ctx).passed(r.Branch...)
-		return r.gave()
+		return c.gaveBack(items, r)
 	}
 	defer liveOf(c.ctx).aside(nil)()
-	runs, out, err := c.eng.runScope(c.inside(place), c.ex, starts, inputs, c.outputs, exclude)
+	runs, gave, err := c.eng.runScope(c.inside(place), c.ex, starts, inputs, c.outputs, exclude)
 	*c.branch = append(*c.branch, runs...)
+	out, from := gave.items, within(given.from, gave.from)
 	if out == nil {
 		out = []domain.Item{}
 	}
-	c.kept.callEnded(c.ctx, place, out, runs, err)
+	c.kept.callEnded(c.ctx, place, out, from, runs, err)
+	c.trail.handed(items, out, from)
+	return out, err
+}
+
+// gaveBack is what a turn of a loop or a called workflow gave back for items,
+// before the server restarted.
+func (c *nodeContext) gaveBack(items []domain.Item, r *record) ([]domain.Item, error) {
+	out, err := r.gave()
+	c.trail.handed(items, out, r.From["main"])
 	return out, err
 }
 

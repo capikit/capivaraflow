@@ -339,7 +339,8 @@ Expressions use JavaScript in `{{ … }}`, evaluated with
 runtime of its own, so nothing an expression leaves on a global or a prototype reaches
 another workflow or workspace. Available helpers:
 - `$json`, the current item, and `$itemIndex`;
-- `$node["Name"].json`, the output of another node;
+- `$node["Name"].json`, the output of another step (its first item), and `$("Name").item`, the
+  item of that step the current one came from (below);
 - `$input`;
 - `$workflow`, `$execution` and `$vars`;
 - `$now` and `$today`;
@@ -351,6 +352,16 @@ another workflow or workspace. Available helpers:
   as a last argument (`"America/Sao_Paulo"`); without one they use the server's. A date
   with no time (`2026-12-10`, or its midnight in UTC, as tables keep it) is that day in
   every time zone; asked for its hour, it is a moment like any other.
+
+**Where an item came from.** `$("Name").item` follows the items of a run from step to step
+(`internal/engine/origin.go`), so it is right also after steps that leave items out, change
+their order or make several of one. A step says what it made an item from with `nodes.From`
+(`nodes.PerItem` does it for the steps built on it); the engine tells the rest by itself: an
+item passed on as it is, and one item given for each one received, in the same order. Turns of
+a loop, called workflows, the worker process and runs that go on after a restart carry it too.
+When an item came from several, or nobody can tell from which, the expression fails and says
+to use `.all()` or `.first()`, instead of answering with another item's data. Items are followed only
+in workflows that have such an expression.
 
 ## Container engine
 

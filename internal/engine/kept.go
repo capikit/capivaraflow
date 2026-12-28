@@ -54,6 +54,9 @@ type record struct {
 	Order []string                 `json:"order,omitempty"`
 	Ended bool                     `json:"ended,omitempty"`
 	Out   map[string][]domain.Item `json:"out,omitempty"`
+	// From says which of the items it got each of Out was made from (see
+	// origin.go).
+	From map[string][][]int `json:"from,omitempty"`
 	// Branch are the runs of the steps inside a loop.
 	Branch []domain.NodeRun `json:"branch,omitempty"`
 	Error  string           `json:"error,omitempty"`
@@ -260,19 +263,22 @@ func (k *keeper) stepStarted(path string, run domain.NodeRun, order []string) {
 }
 
 // stepEnded records what a step gave.
-func (k *keeper) stepEnded(path string, run domain.NodeRun, out nodes.Result, branch []domain.NodeRun) {
+func (k *keeper) stepEnded(path string, run domain.NodeRun, out nodes.Result, from map[string][][]int, branch []domain.NodeRun) {
 	run.Output = nil
-	k.put(path, &record{Run: &run, Ended: true, Out: out, Branch: branch})
+	k.put(path, &record{Run: &run, Ended: true, Out: out, From: from, Branch: branch})
 }
 
 // callEnded records what a turn of a loop or a called workflow gave back.
-func (k *keeper) callEnded(ctx context.Context, path string, items []domain.Item, branch []domain.NodeRun, err error) {
+func (k *keeper) callEnded(ctx context.Context, path string, items []domain.Item, from [][]int, branch []domain.NodeRun, err error) {
 	r := &record{Ended: true, Out: map[string][]domain.Item{"main": items}, Branch: branch}
+	if len(from) > 0 {
+		r.From = map[string][][]int{"main": from}
+	}
 	if err != nil {
 		if k.leaving(ctx) {
 			return // it is not over
 		}
-		r.Out, r.Error = nil, err.Error()
+		r.Out, r.From, r.Error = nil, nil, err.Error()
 	}
 	k.put(path, r)
 }
@@ -296,14 +302,14 @@ func (r *record) answer() (nodes.WaitAnswer, error) {
 	return nodes.WaitAnswer{Data: r.Answer}, nil
 }
 
-// result is how a step that ended went, as the engine needs it.
-func (r *record) result(id string) nodeResult {
+// run is how a step that ended went.
+func (r *record) run() domain.NodeRun {
 	run := *r.Run
 	run.Output = map[string][]domain.Item{}
 	for port, items := range r.Out {
 		run.Output[port] = capItems(items)
 	}
-	return nodeResult{nodeID: id, out: r.Out, run: run, branch: r.Branch}
+	return run
 }
 
 // open reads what the database holds of a run.
@@ -359,6 +365,8 @@ type scope struct {
 	// whole says the step these run in cannot be entered again (an AI agent
 	// that called a workflow): what it began is worth finishing.
 	whole bool
+	// follow says that the items of these steps are followed (origin.go).
+	follow bool
 }
 
 func scopeOf(ctx context.Context) scope {
@@ -390,7 +398,9 @@ func (c *nodeContext) nextCall() string {
 
 // inside is the context of the steps this step runs at a place.
 func (c *nodeContext) inside(path string) context.Context {
-	return inScope(c.ctx, scope{kept: c.kept, path: path, whole: scopeOf(c.ctx).whole || !c.desc.Resumes})
+	place := scopeOf(c.ctx)
+	place.path, place.whole = path, place.whole || !c.desc.Resumes
+	return inScope(c.ctx, place)
 }
 
 // leaving reports whether a run ends only because the server stops, and goes
@@ -542,24 +552,24 @@ func (e *Engine) again(ctx context.Context, ex *domain.Execution) {
 
 // arrival is what one connection brought to a step.
 type arrival struct {
-	edge  domain.Edge
-	items []domain.Item
+	edge domain.Edge
+	lot
 }
 
 // gather puts together the items of each input of a step: what it was
 // started with, then what each connection brought, in the order they came. A
 // step that is entered again gets them in the order they had come.
-func gather(start map[string][]domain.Item, arrived []arrival, before *record) (in map[string][]domain.Item, order []string) {
+func gather(start map[string]lot, arrived []arrival, before *record) (in map[string]lot, order []string) {
 	if before != nil && len(before.Order) > 0 {
 		at := func(a arrival) int { return slices.Index(before.Order, a.edge.ID) }
 		slices.SortStableFunc(arrived, func(a, b arrival) int { return at(a) - at(b) })
 	}
-	in = map[string][]domain.Item{}
-	for port, items := range start {
-		in[port] = append(in[port], items...)
+	in = map[string]lot{}
+	for port, l := range start {
+		in[port] = in[port].and(l)
 	}
 	for _, a := range arrived {
-		in[a.edge.TargetPort] = append(in[a.edge.TargetPort], a.items...)
+		in[a.edge.TargetPort] = in[a.edge.TargetPort].and(a.lot)
 		order = append(order, a.edge.ID)
 	}
 	if len(order) < 2 {

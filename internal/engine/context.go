@@ -37,6 +37,7 @@ type nodeContext struct {
 	kept  *keeper
 	path  string
 	calls atomic.Int64
+	trail *trail // where the items came from (origin.go)
 	// remote is set in the worker process: what comes from the server.
 	remote *remoteContext
 }
@@ -55,8 +56,8 @@ func (c *nodeContext) Input() []domain.Item {
 		return items
 	}
 	var all []domain.Item
-	for _, items := range c.in {
-		all = append(all, items...)
+	for _, port := range sortedPorts(c.in) {
+		all = append(all, c.in[port]...)
 	}
 	return all
 }
@@ -75,6 +76,7 @@ func (c *nodeContext) env(item int) *script.Env {
 		JSON: cur, Items: in, ItemIndex: item, Nodes: nodesOut, EnvVars: c.eng.opts.EnvVars,
 		Execution: c.executionVars(),
 		Workflow:  map[string]any{"id": c.ex.WorkflowID},
+		Origin:    func(step string) (map[string]any, error) { return c.itemOf(step, item) },
 	}
 }
 
@@ -195,6 +197,9 @@ func (c *nodeContext) RunCode(code string, item int, all bool) (any, error) {
 	// In "all" mode $json is the first item, as people and models expect
 	// when a step gets one item; the whole input is in items.
 	env := c.env(item)
+	if in := env.Items; all && c.trail != nil {
+		env.Same = func(out map[string]any, item int) { c.From(out, in[item]) }
+	}
 	return c.eng.js.RunCode(c.ctx, code, env, func(s string) {
 		c.Log("%s", s)
 	})
@@ -216,7 +221,11 @@ func (c *nodeContext) RunLanguage(lang, code string, item int, all bool) (any, e
 		runner = &script.ContainerRunner{Engine: c.eng.opts.Containers, Timeout: c.eng.opts.CodeTimeout}
 	}
 	labels := map[string]string{container.LabelManaged: "true", container.LabelWorkspace: c.ex.WorkspaceID, container.LabelWorkflow: c.ex.WorkflowID, container.LabelRole: "code"}
-	return runner.Run(c.ctx, rt, code, req, labels, func(s string) { c.Log("%s", s) })
+	out, err := runner.Run(c.ctx, rt, code, req, labels, func(s string) { c.Log("%s", s) })
+	if all && err == nil {
+		c.sameAs(out, env.Items)
+	}
+	return out, err
 }
 
 func (c *nodeContext) Credential() (string, map[string]any, error) {
@@ -294,10 +303,11 @@ func (c *nodeContext) Audit(action, target string, details map[string]any) {
 func (c *nodeContext) CallWorkflow(workflowID string, items []domain.Item) ([]domain.Item, error) {
 	place := c.nextCall()
 	if r := c.kept.at(place); r != nil && r.Ended {
-		return r.gave()
+		return c.gaveBack(items, r)
 	}
-	out, err := c.eng.callWorkflow(c.inside(place), c.ex, workflowID, items)
-	c.kept.callEnded(c.ctx, place, out, nil, err)
+	out, from, err := c.eng.callWorkflow(c.inside(place), c.ex, workflowID, items)
+	c.kept.callEnded(c.ctx, place, out, from, nil, err)
+	c.trail.handed(items, out, from)
 	return out, err
 }
 

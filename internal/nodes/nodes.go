@@ -304,6 +304,19 @@ type Context interface {
 	Audit(action, target string, details map[string]any)
 }
 
+// From tells the run which items of its input a step made an item from (none:
+// from all of them together), so that $("Step").item in a later step finds its
+// way back. It needs no word when the step passes the item on as it is, gives
+// one item for each it got, in the same order, or goes through them with
+// PerItem.
+func From(c Context, out domain.Item, in ...domain.Item) {
+	if f, ok := c.(interface {
+		From(out domain.Item, in ...domain.Item)
+	}); ok {
+		f.From(out, in...)
+	}
+}
+
 // Node is a block type.
 type Node interface {
 	Descriptor() Descriptor
