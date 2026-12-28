@@ -1,5 +1,14 @@
 import { parse } from 'yaml';
 
+/**
+ * The kind of resource a step declares (infra.container: container), or empty:
+ * infra.action and infra.apply act on resources without declaring any.
+ */
+export function declaredKind(type: string | undefined): string {
+	if (!type?.startsWith('infra.') || type === 'infra.action' || type === 'infra.apply') return '';
+	return type.slice('infra.'.length);
+}
+
 const plain = (target: unknown) => String(target).replace(/^(container|service)\//, '');
 
 /**
