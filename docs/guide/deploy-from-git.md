@@ -4,14 +4,15 @@ Keep the code of a program on GitHub, GitLab, Gitea or Forgejo, and let each pus
 
 ## How it works
 
-A push is what sends your changes to the place where the code is kept, the git host. The host then calls your server, and a workflow of five steps does the rest:
+A push is what sends your changes to the place where the code is kept, the git host. The host then calls your server, and a workflow does the rest:
 
 | Step | What it does |
 |---|---|
 | **When the code changes** | Receives the call and makes sure it came from your git host |
 | **Get the code** | Downloads the files of that push to a volume |
-| **Apply files** | Puts in force what the files of the repository say about containers, domains and the rest |
+| **Apply files** | Reads, in the repository, how the image is made |
 | **Build image** | Makes the image of the new version |
+| **Apply files**, again | Puts in force what the repository says of the container, its domain and the rest |
 | **Infrastructure action** | Changes the container to the new version, one copy at a time |
 
 If a step fails, the ones after it do not run, and the version that was working goes on working.
@@ -24,23 +25,28 @@ If a step fails, the ones after it do not run, and the version that was working 
 
 ## 1. Say what runs
 
-Put this file in the repository, as `deploy/shop.yaml`. It says that the image comes from the code in a volume, and that a container runs it:
+Put two files in the repository, in a folder called `deploy`. The first is `deploy/build.yaml`, and says that the image is made from the code in a volume:
 
 ```yaml
-kind: volume
-name: shop-code
----
 kind: build
 name: shop
 context: {volume: shop-code, path: src, dockerfile: Dockerfile}
----
+```
+
+The second is `deploy/shop.yaml`. It says that a container runs that image, and that a domain leads to it:
+
+```yaml
 kind: container
 name: shop
 image: local/shop
 port: 8080
+---
+kind: domain
+name: shop.example.com
+to: shop
 ```
 
-From now on this file is where you change the program's settings. To give it more memory or another address, edit the file and push.
+From now on these files are where you change the program's settings. To give it more memory or another address, edit the file and push. The same folder can hold the files of jobs, tables, workflows and apps.
 
 ## 2. Make the workflow
 
@@ -55,22 +61,30 @@ steps:
   - name: Get the code
     type: git.fetch
     with: {volume: shop-code}
-  - name: Apply files
+  - name: How the image is made
     type: infra.apply
-    with: {volume: shop-code, folder: src/deploy}
+    with: {volume: shop-code, folder: src/deploy/build.yaml}
   - name: Build image
     type: image.build
     with: {image: shop}
+  - name: What the repository says
+    type: infra.apply
+    with: {volume: shop-code, folder: src/deploy}
   - name: Put it to work
     type: infra.action
     with: {kind: container, name: shop, action: restart}
 ```
+
+Keep this file out of the folder `deploy`: a workflow does not change itself.
 
 The workflow is created as a draft. Open it on the screen and finish it there:
 
 1. Open the first step and write a long password in **Secret**. Copy it: the git host needs the same one.
 2. If the repository is private, open **Get the code** and choose the + beside **Connection**. The type is `Bearer token`, and the token is an access token of your git host that may read this repository.
 3. Choose **Publish**.
+
+> [!NOTE]
+> The files are applied in the name of whoever published the workflow, with what that person may do. If they leave the workspace, somebody else publishes it again.
 
 ## 3. Tell the git host
 
@@ -90,6 +104,17 @@ Change a line of the program and push it to the branch `main`. In **History**, a
 
 The first time takes longer, because the image is built from nothing. The next ones reuse what did not change.
 
+Open the run to see what each **Apply files** did. It lists every thing the files describe, and whether it was created, changed or left as it was.
+
+## What a push can change
+
+Whoever can push to the repository decides what runs in your workspace. Two limits protect you:
+
+- A file gives a program only the passwords you name. Write them in the step, in **Secrets the files may use**, and an owner or an admin publishes the workflow. The passwords themselves never go in the repository: see [Volumes and secrets](volumes-and-secrets.md).
+- Taking a file out of the repository deletes nothing. To delete a container or a domain, do it on the screen or with `capi`.
+
+All the files are checked before anything changes. If one of them has a mistake, nothing is touched, and the step says which file and why.
+
 ## When something goes wrong
 
 | What you see | What to do |
@@ -98,6 +123,8 @@ The first time takes longer, because the image is built from nothing. The next o
 | The git host shows an answer 401 | The password there is not the one in **Secret** |
 | Nothing happens, and the answer says `ignored` | The push was to a branch that is not in **Only these branches** |
 | `a private repository answers this way without a token` | Choose a connection in **Get the code** |
+| **Apply files** fails and names a file | Correct what it says in that file, and push again |
+| `the step does not let its files use the secret` | Write the name of that secret in **Secrets the files may use** and publish again |
 | **Build image** fails | Its output has the last lines of the build. See [Make an image](images.md#when-a-build-fails) |
 | The last step fails | The new version did not start, and the step says why. The one before goes on working |
 

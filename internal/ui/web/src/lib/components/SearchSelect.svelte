@@ -15,6 +15,7 @@
 		onValueChange,
 		placeholder = '',
 		id,
+		class: className = '',
 		'aria-label': ariaLabel
 	}: {
 		value?: string;
@@ -22,6 +23,7 @@
 		onValueChange?: (v: string) => void;
 		placeholder?: string;
 		id?: string;
+		class?: string;
 		'aria-label'?: string;
 	} = $props();
 
@@ -39,7 +41,7 @@
 <Popover.Root bind:open>
 	<Popover.Trigger>
 		{#snippet child({ props })}
-			<Button {...props} {id} variant="outline" role="combobox" aria-expanded={open} aria-label={ariaLabel} class="w-full min-w-0 justify-between font-normal">
+			<Button {...props} {id} variant="outline" role="combobox" aria-expanded={open} aria-label={ariaLabel} class={cn('w-full min-w-0 justify-between font-normal', className)}>
 				<span class={cn('truncate', !chosen && 'text-muted-foreground')}>{chosen?.label ?? placeholder}</span>
 				<ChevronsUpDown class="opacity-50" />
 			</Button>
