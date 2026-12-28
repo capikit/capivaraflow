@@ -338,7 +338,6 @@ export const dict: Record<string, [string, string, string]> = {
 	'Parameters': ['Parameters', 'Parâmetros', 'Parámetros'],
 	'Input': ['Input', 'Entrada', 'Entrada'],
 	'Output': ['Output', 'Saída', 'Salida'],
-	'Node settings': ['Node settings', 'Configurações do nó', 'Ajustes del nodo'],
 	'Notes': ['Notes', 'Notas', 'Notas'],
 	'Disabled': ['Disabled', 'Desativado', 'Desactivado'],
 	'Disable': ['Disable', 'Desativar', 'Desactivar'],
@@ -348,7 +347,6 @@ export const dict: Record<string, [string, string, string]> = {
 	'Credential': ['Connection', 'Conexão', 'Conexión'],
 	'Select a credential': ['Select a connection', 'Selecione uma conexão', 'Selecciona una conexión'],
 	'New credential': ['New connection', 'Nova conexão', 'Nueva conexión'],
-	'Execute node': ['Execute node', 'Executar nó', 'Ejecutar nodo'],
 	"Execute from here": ["Run from here", "Executar a partir daqui", "Ejecutar desde aquí"],
 	'Pin output': ['Pin output', 'Fixar saída', 'Fijar salida'],
 	'Unpin': ['Unpin', 'Desafixar', 'Desfijar'],
@@ -971,9 +969,9 @@ export const dict: Record<string, [string, string, string]> = {
 		'Pega esta dirección en la configuración de webhook del servicio. Responde mientras el flujo esté publicado y activo.'
 	],
 	'hook.address.off': [
-		'Paste this address in the service\'s webhook settings, then publish and activate the workflow: until then it does not answer.',
-		'Cole este endereço nas configurações de webhook do serviço e depois publique e ative o fluxo: até lá ele não responde.',
-		'Pega esta dirección en la configuración de webhook del servicio y luego publica y activa el flujo: hasta entonces no responde.'
+		'Paste this address in the service\'s webhook settings, then publish the workflow: until then it does not answer.',
+		'Cole este endereço nas configurações de webhook do serviço e depois publique o fluxo: até lá ele não responde.',
+		'Pega esta dirección en la configuración de webhook del servicio y luego publica el flujo: hasta entonces no responde.'
 	],
 	'summary.call': ['Runs another workflow and waits', 'Executa outro fluxo e espera', 'Ejecuta otro flujo y espera'],
 	'summary.aiSort': ['Sorts into {n} outputs', 'Separa em {n} saídas', 'Separa en {n} salidas'],
