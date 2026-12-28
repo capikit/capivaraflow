@@ -224,7 +224,8 @@ func TestAddressesOfAPausedRunGoToWhoMayAnswer(t *testing.T) {
 }
 
 // An external agent that saves an app is told what its visitors would miss: a
-// link that leads nowhere, words in a setting no block reads.
+// link that leads nowhere, words in a setting no block reads, a table nobody
+// made.
 func TestAppsOfExternalAgentsAreLookedAt(t *testing.T) {
 	f := ctlServer(t)
 	f.api.MCP = true
@@ -241,5 +242,15 @@ func TestAppsOfExternalAgentsAreLookedAt(t *testing.T) {
 	}
 	if out := f.tool(t, "save_app", app(map[string]any{"title": "Steps", "text": "What they do"})); strings.Contains(out, "look") {
 		t.Errorf("nothing is wrong now: %s", out)
+	}
+	count := map[string]any{"app": map[string]any{"name": "Counts", "pages": []any{map[string]any{"title": "Home", "path": "", "blocks": []any{
+		map[string]any{"type": "stat", "x": 0, "y": 0, "w": 4, "h": 2, "props": map[string]any{"label": "Orders", "table": "orders", "op": "count"}},
+	}}}}}
+	if out := f.tool(t, "save_app", count); !strings.Contains(out, `there is no table \"orders\" in this workspace`) {
+		t.Errorf("nothing about the table: %s", out)
+	}
+	ctlOK(t, "table", "create", "orders", "--column", "total:number")
+	if out := f.tool(t, "save_app", count); strings.Contains(out, "look") {
+		t.Errorf("the table is there now: %s", out)
 	}
 }

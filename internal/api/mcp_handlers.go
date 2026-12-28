@@ -808,7 +808,7 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		res := map[string]any{"saved": out["slug"], "id": out["id"], "address": "/apps/" + fmt.Sprint(out["id"]), "access": out["access"]}
 		var saved domain.App
 		if b, err := json.Marshal(out); err == nil && json.Unmarshal(b, &saved) == nil {
-			if look := domain.AppNotes(saved); len(look) > 0 {
+			if look := append(domain.AppNotes(saved), c.missingTables(saved)...); len(look) > 0 {
 				res["look"] = look
 			}
 		}
@@ -986,6 +986,24 @@ func (c *mcpCaller) findWorkflow(ref string) (mcpWorkflow, error) {
 		return mcpWorkflow{}, fmt.Errorf("%d workflows are named %q; use an id: %s", len(hits), ref, strings.Join(ids, ", "))
 	}
 	return mcpWorkflow{}, fmt.Errorf("no workflow named %q (see list_workflows)", ref)
+}
+
+// missingTables says which blocks of an app name a table that is not there.
+func (c *mcpCaller) missingTables(a domain.App) []string {
+	if len(manifest.AppMissingTables(a, nil)) == 0 {
+		return nil
+	}
+	var list []struct {
+		Name string `json:"name"`
+	}
+	if err := c.call("GET", c.wsPath("/tables"), nil, &list); err != nil {
+		return nil // the app is saved: what is only a note does not fail it
+	}
+	var have []string
+	for _, t := range list {
+		have = append(have, t.Name)
+	}
+	return manifest.AppMissingTables(a, have)
 }
 
 // listTables lists the tables with the names of their project and folder.
