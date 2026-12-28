@@ -6,6 +6,7 @@
 	import { columnTitle } from '#lib/data/format.js';
 	import type { AppFilter } from '#lib/types.js';
 	import { filterOptions } from './client.js';
+	import { PERIODS } from './periods.js';
 	import { useSource } from './source.js';
 
 	// The controls at the top of a page: a period, a choice, a search. What a
@@ -13,7 +14,6 @@
 	// column; the server decides that, this only collects the values.
 	let { slug, filters, values = $bindable({}) }: { slug: string; filters: AppFilter[]; values?: Record<string, string> } = $props();
 
-	export const PERIODS = ['today', '7d', '30d', '90d', 'year', 'all'];
 	// The choices read from a table, kept by where they come from: while the
 	// page is edited, a filter gets another table or column.
 	const source = useSource();
@@ -33,7 +33,7 @@
 		}
 	});
 	const ALL = '__all';
-	const labelOf = (f: AppFilter) => f.label || (f.kind === 'period' ? t('Period') : columnTitle(f.column ?? ''));
+	const labelOf = (f: AppFilter) => f.label || (f.kind === 'period' ? t('Period') : columnTitle(f.column ?? '') || t('filter.' + f.kind));
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function search(id: string, v: string) {
 		clearTimeout(timer);
@@ -49,6 +49,7 @@
 				{#if f.kind === 'period'}
 					<OptionSelect
 						size="sm"
+						class="pointer-coarse:h-10!"
 						value={values[f.id] ?? f.default ?? '30d'}
 						onValueChange={(v) => (values = { ...values, [f.id]: v })}
 						options={PERIODS.map((p) => ({ value: p, label: t('period.' + p) }))}
@@ -57,6 +58,7 @@
 				{:else if f.kind === 'select'}
 					<OptionSelect
 						size="sm"
+						class="pointer-coarse:h-10!"
 						value={values[f.id] ?? f.default ?? ALL}
 						onValueChange={(v) => (values = { ...values, [f.id]: v === ALL ? '' : v })}
 						options={[{ value: ALL, label: t('All') }, ...(f.options?.length ? f.options : (loaded[from(f)] ?? [])).map((o) => ({ value: o, label: o }))]}
@@ -66,7 +68,7 @@
 					<span class="relative">
 						<Search class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
 						<Input
-							class="h-8 pl-8 text-foreground"
+							class="h-8 pl-8 text-foreground pointer-coarse:h-10"
 							value={values[f.id] ?? f.default ?? ''}
 							oninput={(e) => search(f.id, e.currentTarget.value)}
 							aria-label={labelOf(f)}

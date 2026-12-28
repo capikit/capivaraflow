@@ -116,7 +116,44 @@ type AppFilter struct {
 }
 
 // AppPeriods are the values a period filter takes.
-var AppPeriods = []string{"today", "7d", "30d", "90d", "year", "all"}
+var AppPeriods = []string{"today", "week", "7d", "month", "30d", "90d", "year", "all"}
+
+// AppColumn is a column a table block shows and the title it gets there
+// (empty: its name in plain words).
+type AppColumn struct {
+	Column string `json:"column"`
+	Label  string `json:"label,omitempty"`
+}
+
+// ShownColumns are the columns a table block was told to show, in their
+// order: "a, b", or a list whose items are a name or {column, label}. None
+// means every column of the table.
+func (b AppBlock) ShownColumns() []AppColumn {
+	var out []AppColumn
+	add := func(column, label string) {
+		if column = strings.TrimSpace(column); column != "" {
+			out = append(out, AppColumn{column, strings.TrimSpace(label)})
+		}
+	}
+	switch v := b.Props["columns"].(type) {
+	case string:
+		for name := range strings.SplitSeq(v, ",") {
+			add(name, "")
+		}
+	case []any:
+		for _, x := range v {
+			switch x := x.(type) {
+			case string:
+				add(x, "")
+			case map[string]any:
+				column, _ := x["column"].(string)
+				label, _ := x["label"].(string)
+				add(column, label)
+			}
+		}
+	}
+	return out
+}
 
 // AppBlock is a piece of a section placed on its grid (X 0–11, W 1–12, rows
 // of 40 px). Props depend on the type; see AppBlockTypes.
@@ -544,7 +581,7 @@ An app: {name, slug (lowercase-with-dashes: its name in files and domains, uniqu
 A page: {title, path, group, summary, sections: [{name, style, blocks}], filters, refresh}. group is the heading the page is listed under when the menu is long, summary one line about what the page is for (shown in the index of pages, in the search and when the address is shared): give both to every page of a site of many pages. Sections are bands one under the other, each with its own background and width and its own grid of blocks; "blocks" straight on the page is accepted and becomes one section. Use sections to build real pages: an opening band with a dark background and a large centred heading, a band of numbers, a band of charts.
 theme (whole app): {accent, background, surface (cards), text: hex colours; mode: light|dark ("" follows the visitor); font and headingFont: sans|serif|rounded|mono; radius: 0–24; layout: "" (the menu is a line at the top, or at the side when the pages are more than six) or docs (a site to read, such as documentation or a manual: the menu at the side with the pages under their groups, a search over everything the pages say, the headings of the open page, the previous and the next page, a switch between light and dark)}.
 style (on a section or a block, all optional): {background, color, border: hex; image (https://… or /path) with overlay 0–90 (darkens it); padding (px: above and below a section, inside a block); radius; shadow: sm|md|lg; align: left|center|right (horizontal); valign: top|middle|bottom (vertical: where the content sits inside the block's box, or inside a section with minHeight); weight: normal|medium|bold (text); hide: [phone|tablet|desktop]}, plus on sections width: narrow|wide|full and minHeight (px, up to 1200), and on blocks size: sm|lg|xl (text) and frame: card|plain. To centre a title both ways: style {align: center, valign: middle}.
-filters (controls at the top of a page; each narrows every data block whose table has the column): [{label, kind: period (column defaults to created_at; default: today|7d|30d|90d|year|all), select (column; options: [..] or table to take the values from), search (column)}]. refresh: seconds between data reads (10, 30, 60, 300, 900; -1 never; 0 = every minute).
+filters (controls at the top of a page; each narrows every data block whose table has the column): [{label, kind: period (column defaults to created_at; default: today|week|7d|month|30d|90d|year|all; week and month are the ones that run now, from Monday and from the 1st), select (column; options: [..] or table to take the values from), search (column)}]. refresh: seconds between data reads (10, 30, 60, 300, 900; -1 never; 0 = every minute).
 Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 px; place blocks so they do not overlap (on phones they stack in reading order). A text, a heading or a card without a picture grows taller than its h when its content needs more room (what is below moves down), so a long text is never cut, and a box taller than its words is a hole in the page: give a text h 1 and let it grow. Blocks and their props:
 - heading {text, subtitle}
 - text {text} (Markdown: ## headings, **bold**, *italic*, [link](https://…), lists, numbered steps, tables, ![what it shows](/picture.webp) pictures, > quotes, notes set apart (a quote whose first line is [!NOTE], [!TIP] or [!WARNING]) and fenced code blocks, coloured when they name their language, with a copy button; good for long content such as a guide or documentation: several pages for a large site). Links inside the app: [Title](/path) to a page, [Title](#the-heading) to a heading of the same page, [Title](/path#the-heading)
@@ -552,7 +589,7 @@ Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 p
 - stat {label, table, op: count|sum|avg|min|max|latest, column (not for count), prefix, suffix, decimals, spark (true: a small line with the latest values of column), thresholds: [{from, color: good|warn|bad|accent}] (the number takes the colour of the highest "from" it reached), where}
 - gauge {label, table, op, column, min, max, prefix, suffix, decimals, thresholds, where} a half circle filled from min to max
 - chart {title, table, kind: line|area|bar|pie, x (column for the horizontal axis or the slices), y (value column), op: ""|count|sum|avg|min|max (combine rows grouped by x; "" draws one point per row; rows with an empty x show as "—" on a text axis and are left out on a date or number axis), series (a column: one line or bar colour per value, up to 8; needs op), stacked (bar and area), limit, where}
-- table {title, table, columns ("a, b, c"; empty = all), sort, desc, limit, where, edit (true: workspace members change a value by clicking its cell; a true/false column is a switch there, the way to mark a row as done: have the step that adds the row store false in it, such as done: false), add (true: they add rows), remove (true: they delete rows); signed-out visitors of a public app always get it read-only}
+- table {title, table, columns ("a, b, c", or a list whose items may be {column, label} to give a title; empty = all; without a title a column shows its name in plain words, due_date as "Due date"), sort, desc, limit, where, edit (true: workspace members change a value by clicking its cell; a true/false column is a switch there, the way to mark a row as done: have the step that adds the row store false in it, such as done: false), add (true: they add rows), remove (true: they delete rows); signed-out visitors of a public app always get it read-only}
 - list {title, table, titleColumn, subtitle, meta, sort, desc, limit, where}
 - form {title, fields: [{label, column (lower_snake_case), type: text|long|email|number|date|boolean|select, options: ["…", "…"] (the answers of a select: use one whenever the answers are known), required}], table (each answer becomes a row; table and columns are created when missing), workflow (a published workflow, by name, that starts with trigger.called; it receives the answers as the item; a "message" field in its output is shown), submit, success}
 - button {label, link (an address: the button is then a link) or workflow (by name; published, starts with trigger.called), variant: default|outline|secondary|ghost, big, confirm, success}

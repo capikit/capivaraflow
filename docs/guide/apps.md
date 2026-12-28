@@ -36,6 +36,8 @@ A page is made of sections, bands one under the other. Each section holds blocks
 | Choose a block or a section | Click it, or click its name in **Layers** |
 | Copy it or take it out | **Duplicate** or **Delete**, in its settings |
 | Add a ready-made section | **Add section**, then for example **Row of numbers** or **Contact form** |
+| Move a block | Drag it, or use **Move up** and **Move down**, in its settings |
+| Change its size | Drag its bottom right corner, or open **Style**: **Width** and **Height** are the first two |
 | Change the order of sections | Choose one, then **Move up** or **Move down** |
 | Add a page | **Page**, beside the names of the pages |
 | Rename, move or delete a page | **Page options**, the three dots beside the names of the pages |
@@ -78,9 +80,9 @@ What one person changes in a row, stopping for less than ten minutes, is one ver
 | **Video** | A video made by a job on your server | **Volume**, **File** |
 | **Divider**, **Space** | A line or an empty room between blocks | None |
 
-When a setting asks for a column, write its name as it is in **Data**.
+When a setting asks for a column, pick it from the list, or write its name as it is in **Data**. A **Table** block shows the name in plain words above the column. To write something else there, choose the column in **Columns** and fill in its **Title**.
 
-The blocks that read a table have **Only rows where**. With the column `answered`, the condition `≠` and the value `true`, a **Number** counts the quotes nobody has answered yet.
+The blocks that read a table have **Only rows where**. With the column `answered`, the condition `=` and the value `false`, a **Number** counts the quotes nobody has answered yet. A yes/no column that was never filled in counts as no.
 
 ## Let people change a table
 
@@ -105,11 +107,11 @@ The workflow has two minutes to finish. The person should keep the page open unt
 
 ## Filters at the top
 
-When no block is chosen, the side shows the settings of the page. **Page settings**, above the page, takes you back to them.
+When no block is chosen, the side shows the settings of the page. **Page settings**, above the page, takes you back to them. On a phone, that button opens them.
 
-In **Filters of the page** you can add a **Period**, a **Choice** and a **Search**. Each one asks for a column, and acts on every block whose table has that column. With a **Period** on the column `created_at`, people choose between today, the last 7 days and longer periods.
+In **Filters of the page** you can add a **Period**, a **Choice** and a **Search**. Each one asks for a column, and acts on every block whose table has that column. With a **Period** on the column `created_at`, people choose between today, this week, this month and longer periods. A week begins on Monday.
 
-**Read the data again** says how often an open page looks for news: every minute, unless you change it. **Refresh**, at the top of the app, looks at once.
+**Read the data again** says how often an open page looks for news: every minute, unless you change it. **Refresh**, at the top of the app, looks at once. So does the page, for whoever sends a form, presses a button or changes a value on it.
 
 ## Colours, fonts and pictures
 
@@ -151,4 +153,4 @@ capi app restore quotes 3
 capi explain app
 ```
 
-The last command describes every block and its settings. See [Files instead of clicks](yaml.md).
+`versions` lists how the app was, and `restore` goes back to one of them. The last command describes every block and its settings. See [Files instead of clicks](yaml.md).

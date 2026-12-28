@@ -75,7 +75,8 @@
 	import { clip, copyBlock } from '#lib/apps/clipboard.svelte.js';
 	import { themeClass, themeStyle } from '#lib/apps/style.js';
 	import { bottom, settle } from '#lib/apps/layout.js';
-	import type { App, AppBlock, AppPage, AppSection, AppStyle } from '#lib/types.js';
+	import { columnsOf, provideColumns } from '#lib/data/columns.js';
+	import type { App, AppBlock, AppPage, AppSection, AppStyle, DataTable } from '#lib/types.js';
 
 	// Edits an app: its pages, their sections, the blocks in them, how each
 	// looks and the theme they share. The canvas draws the page exactly as
@@ -136,18 +137,22 @@
 		version++;
 	}
 
+	// What the settings that ask for a column choose from: the columns of the
+	// block's table or, for the filters, those of every table on the page.
+	let tables = $state<DataTable[]>([]);
+	const loadTables = async () => (tables = await api.get<DataTable[]>(wsPath('/tables')).catch(() => tables));
+	onMount(loadTables);
+
 	// The assistant saved this app (from the dock): show its version, unless
 	// changes made here wait to be saved; then say so and keep them.
 	onAssistantChange(async () => {
+		loadTables();
 		if (!app) return;
-		if (unsavedNow() || status === 'saving') {
-			toast.info(t('apps.assistant.changed'));
-			return;
-		}
 		try {
 			const next = await api.get<App>(wsPath(`/apps/${app.id}`));
-			// It may have changed something else, or the person may have gone on.
-			if (next.updatedAt !== savedAt && status === 'saved') show(next, `assistant ${dock.turns}`);
+			if (next.updatedAt === savedAt) return; // it changed something else
+			if (status === 'saved') show(next, `assistant ${dock.turns}`);
+			else toast.info(t('apps.assistant.changed'));
 		} catch {
 			/* deleted or out of reach: the page stays as it is */
 		}
@@ -160,6 +165,8 @@
 	provideSource(preview(() => app?.id ?? '', () => current?.filters ?? []));
 	const section = $derived(current?.sections.find((s) => s.id === sectionId));
 	const block = $derived(current?.sections.flatMap((s) => s.blocks).find((b) => b.id === selected));
+	const columns = $derived(columnsOf(tables, block ? [block.props.table] : (current?.sections ?? []).flatMap((s) => s.blocks.map((b) => b.props.table))));
+	provideColumns(() => columns);
 	const editable = $derived(can('edit'));
 	/** What the side panel is about. */
 	const focus = $derived(block ? 'block' : section ? 'section' : 'page');
@@ -192,7 +199,10 @@
 		clearTimeout(timer);
 		status = 'saving';
 		try {
-			const out = await api.put<App>(wsPath(`/apps/${app.id}`), $state.snapshot(app));
+			const now = $state.snapshot(app) as App;
+			// A filter is saved once it says which column it looks at.
+			for (const p of now.pages) p.filters = p.filters?.filter((f) => f.column);
+			const out = await api.put<App>(wsPath(`/apps/${app.id}`), now);
 			app.slug = out.slug;
 			savedAt = out.updatedAt;
 			status = 'saved';

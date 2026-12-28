@@ -48,9 +48,8 @@
 	let values = $state<Record<string, string>>({});
 	const query = $derived(
 		[
-			...Object.entries(values)
-				.filter(([, v]) => v !== '')
-				.map(([k, v]) => `f.${encodeURIComponent(k)}=${encodeURIComponent(v)}`),
+			// An empty one says that the visitor chose "All".
+			...Object.entries(values).map(([k, v]) => `f.${encodeURIComponent(k)}=${encodeURIComponent(v)}`),
 			// "Today" begins at the visitor's midnight, not the server's.
 			...(page.filters?.some((f) => f.kind === 'period') ? [`tz=${encodeURIComponent(timezone())}`] : [])
 		].join('&')

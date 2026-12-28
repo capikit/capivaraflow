@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -194,6 +195,19 @@ func TestAppGuideNamesWhatBlocksRead(t *testing.T) {
 			if !regexp.MustCompile(`\b` + name + `\b`).MatchString(line) {
 				t.Errorf("%s: the guide does not say %q", kind, name)
 			}
+		}
+	}
+}
+
+func TestShownColumns(t *testing.T) {
+	for want, columns := range map[string]any{
+		"[]":                       nil,
+		"[{item } {due_date }]":    " item, due_date ,",
+		"[{item } {amount Price}]": []any{"item", map[string]any{"column": "amount", "label": " Price "}},
+		"[{paid }]":                []any{map[string]any{"column": "paid"}, map[string]any{"label": "Nothing yet"}, 7},
+	} {
+		if got := fmt.Sprint(AppBlock{Props: map[string]any{"columns": columns}}.ShownColumns()); got != want {
+			t.Errorf("columns %v: %s, want %s", columns, got, want)
 		}
 	}
 }

@@ -71,7 +71,7 @@ func (s *Server) rowValues(w http.ResponseWriter, r *http.Request, st *userdata.
 		s.tableFail(w, r, err)
 		return nil, false
 	}
-	shown := propList(b.Props, "columns")
+	shown := b.ShownColumns()
 	allowed := map[string]bool{}
 	for _, c := range t.Columns {
 		if len(shown) == 0 {
@@ -79,7 +79,7 @@ func (s *Server) rowValues(w http.ResponseWriter, r *http.Request, st *userdata.
 		}
 	}
 	for _, c := range shown {
-		allowed[c] = true
+		allowed[c.Column] = true
 	}
 	for _, c := range []string{"id", "created_at", "updated_at"} {
 		delete(allowed, c)

@@ -10,6 +10,7 @@
 	import type { StudioContext } from './CodeStudio.svelte';
 	import WorkflowPicker from '#lib/workspace/WorkflowPicker.svelte';
 	import TablePicker from '#lib/workspace/TablePicker.svelte';
+	import ColumnPicker from '#lib/workspace/ColumnPicker.svelte';
 	import MediaPicker from '#lib/media/MediaPicker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -27,7 +28,8 @@
 		language,
 		languageLabel,
 		filename,
-		studio
+		studio,
+		id: given
 	}: {
 		spec: ParamSpec;
 		value: unknown;
@@ -40,7 +42,10 @@
 		filename?: string;
 		/** Lets the code window run the step and show its data. */
 		studio?: StudioContext;
+		/** Tells the field from others of the same name (each item of a list has its own). */
+		id?: string;
 	} = $props();
+	const id = $derived(given ?? `p-${spec.name}`);
 
 	const lang = $derived(
 		language || spec.language || (spec.type === 'json' ? 'json' : 'javascript')
@@ -112,7 +117,7 @@
 <div class="grid grid-cols-[minmax(0,1fr)] gap-1.5">
 	{#if !compact}
 		<div class="flex items-baseline justify-between gap-2">
-			<label class="text-[13px] font-medium" for="p-{spec.name}">
+			<label class="text-[13px] font-medium" for={id}>
 				{spec.label}{#if spec.required}<span class="text-destructive"> *</span>{/if}
 			</label>
 		</div>
@@ -120,25 +125,27 @@
 
 	{#if spec.type === 'boolean'}
 		<Switch
-			id="p-{spec.name}"
+			{id}
 			checked={!!value}
 			disabled={readonly}
 			onCheckedChange={(v) => onchange(v)}
 		/>
 	{:else if spec.type === 'options'}
 		<OptionSelect
-			id="p-{spec.name}"
+			{id}
 			disabled={readonly}
 			value={str || String(spec.default ?? '')}
 			options={(spec.options ?? []).map((o) => ({ value: String(o.value), label: o.label }))}
 			onValueChange={(v) => onchange(v)}
 		/>
 	{:else if spec.type === 'workflow'}
-		<WorkflowPicker id="p-{spec.name}" value={str} {readonly} onchange={(v) => onchange(v)} />
+		<WorkflowPicker {id} value={str} {readonly} onchange={(v) => onchange(v)} />
 	{:else if spec.type === 'table'}
-		<TablePicker id="p-{spec.name}" value={str} {readonly} onchange={(v) => onchange(v)} />
+		<TablePicker {id} value={str} {readonly} onchange={(v) => onchange(v)} />
+	{:else if spec.type === 'column'}
+		<ColumnPicker {id} value={str} placeholder={spec.placeholder} {readonly} onchange={(v) => onchange(v === '' ? undefined : v)} />
 	{:else if spec.type === 'image'}
-		<MediaPicker id="p-{spec.name}" value={str} placeholder={spec.placeholder} onchange={(v) => onchange(v === '' ? undefined : v)} />
+		<MediaPicker {id} value={str} placeholder={spec.placeholder} onchange={(v) => onchange(v === '' ? undefined : v)} />
 	{:else if spec.type === 'code' || (spec.type === 'json' && !isExpr)}
 		<CodeField
 			value={str}
@@ -153,7 +160,7 @@
 		/>
 	{:else if spec.type === 'json' || spec.multiline}
 		<Textarea
-			id="p-{spec.name}"
+			{id}
 			class={cn(
 				'min-h-24 resize-y leading-relaxed',
 				(spec.type !== 'string' || isExpr) && 'font-mono text-[12.5px]',
@@ -194,6 +201,7 @@
 							{#each (spec.fields ?? []).filter((f) => rowShows(row, f)) as f}
 								<Self
 									spec={f}
+									id="{id}-{i}-{f.name}"
 									value={row[f.name]}
 									filename={f.filenameFrom ? String(row[f.filenameFrom] ?? '') : undefined}
 									{readonly}
@@ -233,7 +241,7 @@
 	{:else if secretSet && !changing}
 		<InputGroup.Root>
 			<InputGroup.Addon><KeyRound /></InputGroup.Addon>
-			<InputGroup.Input id="p-{spec.name}" type="password" value={SECRET_MARK} readonly disabled aria-label={t('secret.set')} />
+			<InputGroup.Input {id} type="password" value={SECRET_MARK} readonly disabled aria-label={t('secret.set')} />
 			<InputGroup.Addon align="inline-end">
 				<InputGroup.Text class="text-xs">{t('secret.set')}</InputGroup.Text>
 				{#if !readonly}
@@ -246,7 +254,7 @@
 		<InputGroup.Root>
 			<!-- svelte-ignore a11y_autofocus -->
 			<InputGroup.Input
-				id="p-{spec.name}"
+				{id}
 				type="password"
 				autocomplete="new-password"
 				autofocus
@@ -265,7 +273,7 @@
 		</InputGroup.Root>
 	{:else}
 		<Input
-			id="p-{spec.name}"
+			{id}
 			class={cn(isExpr && exprCls)}
 			type={spec.secret ? 'password' : 'text'}
 			autocomplete={spec.secret ? 'new-password' : 'off'}

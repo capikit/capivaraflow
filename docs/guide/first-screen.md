@@ -27,9 +27,9 @@ On the page **Apps**, press **Open app**, the square with an arrow. The app open
 
 - The number counts the quotes of the period.
 - Each row of the list is one answer of the form.
-- The switch marks a quote as answered. It is saved as soon as you press it, for the whole team. On a phone, slide the list to the side to reach it.
+- The switch marks a quote as answered. It is saved as soon as you press it, for the whole team. On a phone it stays at the right, and the other columns slide beside it.
 
-A box at the top may say which period you see. It rules the number and the list together: choose **Last 7 days** for this week, or **All time** to see the old ones too.
+A box at the top may say which period you see. It rules the number and the list together: choose **This week**, which begins on Monday, or **All time** to see the old ones too.
 
 The page looks for new quotes by itself, normally every minute. To look now, press **Refresh**, the two arrows at the top.
 

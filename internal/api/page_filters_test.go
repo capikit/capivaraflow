@@ -69,10 +69,30 @@ func TestPeriodsFollowTheVisitorsClock(t *testing.T) {
 	if f := pageFilters(httptest.NewRequest("GET", "/", nil), st, "ws", page, "no_table"); f != nil {
 		t.Errorf("a table that is not there: %v", f)
 	}
+	// A choice that starts somewhere: "All" takes it away.
+	page = domain.AppPage{Filters: []domain.AppFilter{{ID: "k", Kind: "select", Column: "kind", Default: "new"}, {ID: "p", Kind: "period", Column: "day", Default: "all"}}}
+	for query, want := range map[string]int{"": 1, "f.k=": 2, "f.k=&f.p=": 2, "f.k=new": 1} {
+		v, _ := url.ParseQuery(query)
+		if got := count(v); got != want {
+			t.Errorf("%q: %d rows, want %d", query, got, want)
+		}
+	}
 	now := time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC)
-	for v, want := range map[string]string{"today": "2026-03-02", "7d": "2026-02-24", "30d": "2026-02-01", "90d": "2025-12-03", "year": "2026-01-01"} {
+	for v, want := range map[string]string{"today": "2026-03-02", "7d": "2026-02-24", "30d": "2026-02-01", "90d": "2025-12-03", "year": "2026-01-01", "week": "2026-03-02", "month": "2026-03-01"} {
 		if from, ok := periodStart(v, now); !ok || from.Format("2006-01-02") != want {
 			t.Errorf("%s begins %v, want %s", v, from, want)
+		}
+	}
+	// A week begins on Monday, also when that was last month.
+	sunday := time.Date(2026, 3, 1, 23, 0, 0, 0, time.UTC)
+	for v, want := range map[string]string{"week": "2026-02-23", "month": "2026-03-01"} {
+		if from, _ := periodStart(v, sunday); from.Format("2006-01-02") != want {
+			t.Errorf("on a Sunday %s begins %v, want %s", v, from, want)
+		}
+	}
+	for _, v := range domain.AppPeriods {
+		if _, ok := periodStart(v, now); ok == (v == "all") {
+			t.Errorf("the period %q has no start of its own", v)
 		}
 	}
 }

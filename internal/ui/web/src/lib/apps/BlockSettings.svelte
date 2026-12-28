@@ -5,7 +5,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { AppBlock } from '#lib/types.js';
-	import { blockKind } from './blocks.js';
+	import { blockKind, columnList } from './blocks.js';
 
 	// The settings of the selected block, drawn with the step parameter fields.
 	let {
@@ -21,6 +21,12 @@
 	} = $props();
 
 	const kind = $derived(blockKind(block.type));
+	// The columns of a table written as text ("item, amount") are a list here.
+	const values = $derived(
+		block.type === 'table' && block.props.columns
+			? { ...block.props, columns: columnList(block.props.columns) }
+			: block.props
+	);
 </script>
 
 {#if kind}
@@ -36,7 +42,7 @@
 			</div>
 		</div>
 		{#if kind.settings.length}
-			<SpecForm specs={kind.settings} values={block.props} {onchange} />
+			<SpecForm specs={kind.settings} {values} {onchange} />
 		{:else}
 			<Field.FieldDescription>{t('block.noSettings')}</Field.FieldDescription>
 		{/if}
