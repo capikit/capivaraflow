@@ -71,9 +71,15 @@ The address of an app is the one of your server, followed by a long code. For on
 
 The domain also has to point to your server. [Addresses and HTTPS](domains.md) explains that part, which is done once in the place where you rented it.
 
-The new address does not change who can open the app. Members sign in on the page of the app itself. Personal links keep the address of your server: to use them, send the link as you copied it.
+The new address does not change who can open the app. Members sign in on the page of the app itself. **App settings** now shows both addresses, and each personal link you make from then on leads to the new one. The links you sent before keep working.
 
 When the app is open to anyone, programs that show a preview of a link, such as a chat, use its name and its **Description**. You write both in **App settings**.
+
+## Put it on a phone
+
+An app can stay on the home screen of a phone, beside the others. Open its address in the browser of the phone, or the personal link, then open the browser's menu and choose to add the page to the home screen. The icon opens this app, with its name, in a window of its own.
+
+The icon is a capybara until you choose another: in **App settings**, press the button beside **Icon** and pick or upload a picture. A square one looks best. Choose it before people put the app on their phones, because one that is already there may stay as it was. The same picture shows in the browser's tab.
 
 ## When somebody cannot open it
 

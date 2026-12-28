@@ -78,6 +78,7 @@ type App struct {
 	Slug        string         `yaml:"slug,omitempty"`
 	Access      string         `yaml:"access,omitempty"`
 	Description string         `yaml:"description,omitempty"`
+	Icon        string         `yaml:"icon,omitempty"`
 	Accent      string         `yaml:"accent,omitempty"`
 	Theme       map[string]any `yaml:"theme,omitempty"`
 	Pages       []AppPage      `yaml:"pages"`
@@ -152,7 +153,7 @@ func ParseApp(data []byte) (domain.App, error) {
 	if err := alone(dec); err != nil {
 		return domain.App{}, fmt.Errorf("app file: %w", err)
 	}
-	a := domain.App{Name: f.App, Slug: f.Slug, Access: f.Access, Description: f.Description}
+	a := domain.App{Name: f.App, Slug: f.Slug, Access: f.Access, Description: f.Description, Icon: f.Icon}
 	if f.Theme != nil {
 		if err := loose("theme", jsonSafe(f.Theme), &a.Theme); err != nil {
 			return domain.App{}, err
@@ -217,7 +218,7 @@ func ParseApp(data []byte) (domain.App, error) {
 // ExportApp writes an app as a file. workflowName gives the name of the
 // workflow a form or a button runs: an id means nothing on another server.
 func ExportApp(a domain.App, workflowName func(id string) string) ([]byte, error) {
-	f := App{App: a.Name, Slug: a.Slug, Access: a.Access, Description: a.Description, Theme: tight(a.Theme)}
+	f := App{App: a.Name, Slug: a.Slug, Access: a.Access, Description: a.Description, Icon: a.Icon, Theme: tight(a.Theme)}
 	blocks := func(in []domain.AppBlock) []AppBlock {
 		out := []AppBlock{}
 		for _, b := range in {
@@ -352,6 +353,8 @@ var AppReference = `App files (capi apply -f app.yaml):
   slug: quotes                 # its name in files and domains (it opens at /apps/<id>)
   access: internal             # internal (signed-in members) or public (anyone)
   description: Dollar and euro today
+  icon: /api/v1/media/1f0c…    # optional: a square picture, for a phone's home screen
+                               # and the browser's tab (capi media list; or https://…)
   theme: { accent: "#0a84c6", mode: dark, headingFont: serif, radius: 8 }
   pages:
     - title: Quotes

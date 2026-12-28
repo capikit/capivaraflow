@@ -1380,8 +1380,28 @@ address), served by the embedded UI.
   lets the cookie's holder in as a visitor (never as a member, whoever they are signed
   in as). Only the key's hash is stored, and the key of one app opens no other. A
   restricted app without a link answers `403 app_link`, which the page shows as
-  "opens with a personal link" instead of the sign-in form. On a domain's own address
-  the same link works with that address in place of the panel's.
+  "opens with a personal link" instead of the sign-in form.
+- **Where an app is** (`api/app_address.go`): at `/apps/<id>` of capivaraflow, always, and
+  at the domain that leads to it when there is one and people can open it
+  (`routing.Router.AppURL`: a domain whose certificate is still to come does not count
+  yet). `GET /workspaces/{ws}/apps/{app}` says it as `url`, and a new personal link is
+  made for it (`url` beside `path` in the answer); a link made before keeps working at
+  the panel's address, and on the domain with that address in place of the panel's.
+- **What a visitor receives** (`api/app_visitor.go`) is what the pages are drawn from:
+  each block goes with the settings its picture is made of (`drawnFrom`) and whether it
+  has all it needs (`ready`). The table, the conditions and the workflow behind a block
+  stay on the server, which uses them when the page asks for the block by its id; what
+  its author hid on every screen is not sent and does not answer. Whoever may edit the
+  app gets its pages as they were saved. A new setting of a block stays on the server
+  until it is named in `drawnFrom` (a test asks for the choice). A block whose data
+  cannot be read tells a member why, and a visitor only that it could not be shown.
+- **On a home screen** an app is itself. While a page shows an app, its head names the
+  app (`lib/apps/homescreen.ts`): `GET /apps/{app}/manifest.webmanifest` gives the
+  phone its name, the address it opens (the one it was put there from) and its `icon`, a
+  picture its author chose. Phones only take a square PNG or WebP of 192 px or more, so
+  the editor makes one from another picture, and capivaraflow's own icon comes along when
+  the app's does not serve. The manifest answers who may open the app and carries no key:
+  the personal link's cookie goes with the page.
 - The page reads data through `/api/v1/apps/{app}/blocks/{block}/data`. The server
   answers from the block's saved settings only, so a block shows just the table and
   columns its author chose (`api/app_handlers.go`). The editor, whose page may not be

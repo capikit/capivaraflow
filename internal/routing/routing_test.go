@@ -93,6 +93,37 @@ func TestRouter(t *testing.T) {
 	}
 }
 
+// An app at a path of a domain is whole there: its page, its data, the files
+// they need and the icon of a phone's home screen; nothing else of
+// capivaraflow answers at that name.
+func TestAppAtAPathOfADomain(t *testing.T) {
+	rr := New(routes{{Name: "promo", Host: "promo.example.com", Path: "/promo", App: "landing", AppID: "landing"}}, NoServices{}, quietLog())
+	rr.AppPage = func(w http.ResponseWriter, _ *http.Request, id, base string) {
+		io.WriteString(w, "page "+id+" at "+base)
+	}
+	if err := rr.Reload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	h := rr.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "capivaraflow "+r.URL.Path) }))
+	public := rr.PublicHTTP(h)
+	for path, want := range map[string]string{
+		"/promo": "page landing at /promo", "/promo/prices": "page landing at /promo",
+		"/_app/start.js": "capivaraflow /_app/start.js", "/api/v1/apps/landing": "capivaraflow /api/v1/apps/landing",
+		"/api/v1/apps/landing/manifest.webmanifest": "capivaraflow /api/v1/apps/landing/manifest.webmanifest",
+		"/api/v1/media/abc":                         "capivaraflow /api/v1/media/abc", "/api/v1/auth/login": "capivaraflow /api/v1/auth/login",
+		"/icon-512.png": "capivaraflow /icon-512.png",
+		"/":             "", "/login": "", "/other": "", "/apps/other": "", "/api/v1/apps/other": "", "/api/v1/auth/me": "", "/api/v1/workspaces": "",
+	} {
+		for name, handler := range map[string]http.Handler{"own port": h, "public port": public} {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest("GET", "http://promo.example.com"+path, nil))
+			if got := w.Body.String(); (want == "") != (w.Code == http.StatusNotFound) || (want != "" && got != want) {
+				t.Errorf("%s on the %s: %d %q, want %q", path, name, w.Code, got, want)
+			}
+		}
+	}
+}
+
 // copies is an application with several copies: each connection goes to the
 // next one, which does with it what it does.
 type copies struct {

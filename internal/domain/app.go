@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // An App is a set of pages built from blocks (text, numbers, tables, charts,
@@ -13,18 +15,21 @@ import (
 // is low-code: no HTML is written, and its pages adapt to phones by
 // construction. Who may open it is the author's choice (Access).
 type App struct {
-	ID          string    `json:"id"`
-	WorkspaceID string    `json:"workspaceId"`
-	ProjectID   string    `json:"projectId,omitempty"`
-	Name        string    `json:"name"`
-	Slug        string    `json:"slug"`
-	Description string    `json:"description,omitempty"`
-	Access      string    `json:"access"` // internal: signed-in members | public: anyone
-	Theme       AppTheme  `json:"theme"`
-	Pages       []AppPage `json:"pages"`
-	CreatedBy   string    `json:"createdBy,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	ProjectID   string `json:"projectId,omitempty"`
+	Name        string `json:"name"`
+	Slug        string `json:"slug"`
+	Description string `json:"description,omitempty"`
+	// Icon is a picture (its address) that stands for the app on the home
+	// screen of a phone and in the browser's tab; capivaraflow's own without one.
+	Icon      string    `json:"icon,omitempty"`
+	Access    string    `json:"access"` // internal: signed-in members | public: anyone
+	Theme     AppTheme  `json:"theme"`
+	Pages     []AppPage `json:"pages"`
+	CreatedBy string    `json:"createdBy,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // AppTheme is the look shared by every page of an app. Colours are hex
@@ -278,6 +283,10 @@ func (a *App) Normalize() error {
 	default:
 		return Invalid("access", "access is internal, restricted or public")
 	}
+	a.Icon = strings.TrimSpace(a.Icon)
+	if a.Icon != "" && (len(a.Icon) > 2000 || !imageRE.MatchString(a.Icon)) {
+		return Invalid("icon", "the icon is the address of a picture, starting with https:// or /")
+	}
 	if err := a.Theme.normalize(); err != nil {
 		return err
 	}
@@ -492,6 +501,17 @@ func (p AppPage) AllBlocks() []AppBlock {
 	return out
 }
 
+// PlainName is the name of a table or a column as a title people read:
+// "due_date" is "Due date".
+func PlainName(name string) string {
+	name = strings.Join(strings.Fields(strings.ReplaceAll(name, "_", " ")), " ")
+	first, size := utf8.DecodeRuneInString(name)
+	if size == 0 {
+		return ""
+	}
+	return string(unicode.ToUpper(first)) + name[size:]
+}
+
 // SlugOf turns a name into a slug ("Painel de Vendas" → "painel-de-vendas").
 func SlugOf(name string) string {
 	repl := strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c", "ñ", "n")
@@ -520,7 +540,7 @@ func SlugOf(name string) string {
 // AppGuide explains apps and their blocks to a model or a person writing
 // one by hand (assistant, MCP, `capi explain app`).
 const AppGuide = `Apps are screens built from blocks; never write HTML in a Code step and never serve pages from a container for this: keep data in tables (table.* steps) and show it with an app.
-An app: {name, slug (lowercase-with-dashes: its name in files and domains, unique in the workspace; the app opens at /apps/<id>, and a domain gives it a public address), access ("internal": signed-in members, the default; "restricted": members and the people the user gives a personal link to, made in the app's settings (Who can open it), for an app only some people outside the workspace may see; "public": anyone — only when the user asked for it), description, pages: [{title, path ("" for the home page), blocks: [...]}]}.
+An app: {name, slug (lowercase-with-dashes: its name in files and domains, unique in the workspace; the app opens at /apps/<id>, and a domain gives it a public address), access ("internal": signed-in members, the default; "restricted": members and the people the user gives a personal link to, made in the app's settings (Who can open it), for an app only some people outside the workspace may see; "public": anyone — only when the user asked for it), description, icon (optional: the address of a square picture, see list_media, that stands for the app on a phone's home screen and in the browser's tab), pages: [{title, path ("" for the home page), blocks: [...]}]}.
 A page: {title, path, group, summary, sections: [{name, style, blocks}], filters, refresh}. group is the heading the page is listed under when the menu is long, summary one line about what the page is for (shown in the index of pages, in the search and when the address is shared): give both to every page of a site of many pages. Sections are bands one under the other, each with its own background and width and its own grid of blocks; "blocks" straight on the page is accepted and becomes one section. Use sections to build real pages: an opening band with a dark background and a large centred heading, a band of numbers, a band of charts.
 theme (whole app): {accent, background, surface (cards), text: hex colours; mode: light|dark ("" follows the visitor); font and headingFont: sans|serif|rounded|mono; radius: 0–24; layout: "" (the menu is a line at the top, or at the side when the pages are more than six) or docs (a site to read, such as documentation or a manual: the menu at the side with the pages under their groups, a search over everything the pages say, the headings of the open page, the previous and the next page, a switch between light and dark)}.
 style (on a section or a block, all optional): {background, color, border: hex; image (https://… or /path) with overlay 0–90 (darkens it); padding (px: above and below a section, inside a block); radius; shadow: sm|md|lg; align: left|center|right (horizontal); valign: top|middle|bottom (vertical: where the content sits inside the block's box, or inside a section with minHeight); weight: normal|medium|bold (text); hide: [phone|tablet|desktop]}, plus on sections width: narrow|wide|full and minHeight (px, up to 1200), and on blocks size: sm|lg|xl (text) and frame: card|plain. To centre a title both ways: style {align: center, valign: middle}.

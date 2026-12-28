@@ -107,7 +107,7 @@ To change one block or section, choose it and open **Style**: background, text s
 For a picture, press the button beside its address, then **Upload pictures**. It can be a PNG, JPEG, GIF or WebP file of up to 10 MB, and every app of the workspace can use it.
 
 > [!WARNING]
-> A picture opens for anyone who has its address, even when the app is for members only. **Hide on** does not keep a secret either: the hidden block still reaches the visitor's browser. Leave out what people should not see.
+> A picture opens for anyone who has its address, even when the app is for members only. **Hide on** is for the size of the screen, not for secrets: a block hidden on the phone still reaches a visitor who has a computer. One hidden on all three stays with you, in the editor.
 
 ## A site to read
 
@@ -124,7 +124,7 @@ The assistant can write the whole site. Tell it what the site is about, who read
 
 ## Who sees it
 
-A new app is only for the members of your workspace. [Share an app](share-an-app.md) shows how to open it to other people and give it an address of its own.
+A new app is only for the members of your workspace. [Share an app](share-an-app.md) shows how to open it to other people, give it an address of its own and put it on the home screen of a phone.
 
 ## For technical people
 

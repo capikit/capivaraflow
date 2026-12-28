@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { needs } from './needs';
 
-const of = (type: string, props: Record<string, unknown> = {}) => needs({ type, props });
+const of = (type: string, props: Record<string, unknown> = {}, ready?: boolean) => needs({ type, props, ready });
 const table = 'Choose a table in the block settings';
 const column = 'Choose the column in the block settings';
 const across = 'Choose the column of the horizontal axis in the block settings';
@@ -46,6 +46,16 @@ describe('what a block still needs', () => {
 	test('a video needs its volume and what to play', () => {
 		expect(of('video', { volume: 'films' })).toBe(film);
 		expect(of('video', { volume: 'films', file: 'a.mp4' })).toBe('');
-		expect(of('video', { volume: 'films', table: 'films' })).toBe('');
+		expect(of('video', { volume: 'films', table: 'films' })).toBe(column);
+		expect(of('video', { volume: 'films', table: 'films', column: 'file' })).toBe('');
+	});
+	test('a picture needs its address', () => {
+		expect(of('image')).toBe('Set the image address');
+		expect(of('image', { url: '/a.png' })).toBe('');
+	});
+	test('who only opens the app is not told what to choose', () => {
+		expect(of('table', {}, true)).toBe('');
+		expect(of('table', {}, false)).toBe('block.unfinished');
+		expect(of('image', {}, false)).toBe('block.unfinished');
 	});
 });

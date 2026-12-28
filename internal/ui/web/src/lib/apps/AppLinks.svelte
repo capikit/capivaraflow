@@ -29,8 +29,9 @@
 		if (!label.trim()) return;
 		busy = true;
 		try {
-			const res = await api.post<{ link: AppLink; path: string }>(path(), { label: label.trim() });
-			fresh = { label: res.link.label, url: location.origin + res.path };
+			const res = await api.post<{ link: AppLink; path: string; url?: string }>(path(), { label: label.trim() });
+			// url: at the app's own domain, when one leads to it.
+			fresh = { label: res.link.label, url: res.url ?? location.origin + res.path };
 			label = '';
 			load();
 		} catch (err) {

@@ -31,6 +31,8 @@ type TLSOptions struct {
 	// its port (443 leaves it out of redirects).
 	HTTPS     bool
 	HTTPSPort string
+	// HTTPPort is the port of the public HTTP listener; empty without one.
+	HTTPPort string
 }
 
 // PrivateCerts is the wildcard certificate kept by internal/dnscert.
@@ -76,6 +78,13 @@ func (r *Router) PanelNames() []string {
 func (r *Router) SetHTTPS(port string) {
 	r.mu.Lock()
 	r.tls.HTTPS, r.tls.HTTPSPort = true, port
+	r.mu.Unlock()
+}
+
+// SetHTTP records the port of a public HTTP listener started after SetTLS.
+func (r *Router) SetHTTP(port string) {
+	r.mu.Lock()
+	r.tls.HTTPPort = port
 	r.mu.Unlock()
 }
 
@@ -306,11 +315,20 @@ func (r *Router) publicAllowed(req *http.Request) bool {
 }
 
 // appPath reports whether p is one capivaraflow serves itself for an app route:
-// the app page, its data API, uploaded pictures and the shared assets.
+// the app page, its data API, uploaded pictures, the shared assets, the icons
+// of a phone's home screen, and signing in and out.
 func appPath(id, p string) bool {
-	page := "/apps/" + id
-	return p == page || strings.HasPrefix(p, page+"/") || strings.HasPrefix(p, "/api/v1/apps/"+id+"/") ||
-		p == "/api/v1/apps/"+id || strings.HasPrefix(p, "/api/v1/media/") || strings.HasPrefix(p, "/_app/") || p == "/favicon.svg"
+	switch p {
+	case "/apps/" + id, "/api/v1/apps/" + id, "/api/v1/auth/login", "/api/v1/auth/logout",
+		"/favicon.svg", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png":
+		return true
+	}
+	for _, under := range []string{"/apps/" + id + "/", "/api/v1/apps/" + id + "/", "/api/v1/media/", "/_app/"} {
+		if strings.HasPrefix(p, under) {
+			return true
+		}
+	}
+	return false
 }
 
 // PublicTLSConfig is the TLS configuration of the public HTTPS listener; it

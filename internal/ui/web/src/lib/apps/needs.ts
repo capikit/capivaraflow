@@ -6,10 +6,17 @@ import type { AppBlock } from '#lib/types.js';
 /** The blocks drawn from the rows of a table. */
 export const DATA_BLOCKS = ['stat', 'gauge', 'chart', 'table', 'list'];
 
-/** The text (its key) that says what is still to be chosen; '' when nothing is. */
-export function needs(block: Pick<AppBlock, 'type' | 'props'>): string {
+/** The text (its key) that says what is still to be chosen; '' when nothing is.
+ *  Whoever only opens the app is told by the server that something is missing,
+ *  and not what: it is not theirs to choose. */
+export function needs(block: Pick<AppBlock, 'type' | 'props' | 'ready'>): string {
+	if (block.ready !== undefined) return block.ready ? '' : 'block.unfinished';
 	const p = block.props ?? {};
-	if (block.type === 'video') return p.volume && (p.file || p.table) ? '' : 'Choose the volume and the video file';
+	if (block.type === 'image') return p.url ? '' : 'Set the image address';
+	if (block.type === 'video') {
+		if (!p.volume || !(p.file || p.table)) return 'Choose the volume and the video file';
+		return p.file || p.column ? '' : 'Choose the column in the block settings';
+	}
 	if (!DATA_BLOCKS.includes(block.type)) return '';
 	if (!p.table) return 'Choose a table in the block settings';
 	const combines = ['sum', 'avg', 'min', 'max'].includes(p.op);

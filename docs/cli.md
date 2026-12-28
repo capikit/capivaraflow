@@ -315,7 +315,7 @@ leave out the leading `capi`.
 | `table export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
 | `app`, `app show APP`, `app access APP internal\|restricted\|public`, `app delete APP` | low-code apps, by name, slug or id: list with each app's project (`--project NAME`, `--project none`); the `app:` file; who can open it; delete | `GET /apps[?project=]`, `GET`/`PUT`/`DELETE /apps/{id}` |
 | `app move APP` | `--project NAME` or `--no-project`; the slug, address and links stay | `POST /apps/{id}/move` (`projectId`) |
-| `app link APP`, `app link create APP --for NAME`, `app link delete APP ID` | personal links to a restricted app: list; make one (printed once); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
+| `app link APP`, `app link create APP --for NAME`, `app link delete APP ID` | personal links to a restricted app: list; make one (printed once; at the app's own domain when it has one); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
 | `app media`, `app media upload FILE`, `app media delete ID` | the pictures the workspace's apps use | `GET`/`POST /media`, `DELETE /media/{id}` |
 
 ### Integrations
@@ -445,7 +445,8 @@ the same slug. One that starts with `table:` creates the table or adds the colum
 lacks, never removing anything; its optional `project:` (by name) and `folder:` (a path
 in that project) place a new table and move an existing one there, while a file without
 them leaves the table where it is. An `app:` file's `project:` works the same way for
-the app. The `workflow:` of a form or a button is the workflow's name, like everywhere in
+the app. `icon:` is the address of a picture (`capi app media` lists the workspace's) that
+stands for the app on a phone's home screen. The `workflow:` of a form or a button is the workflow's name, like everywhere in
 these files (its id works too); the server keeps the id, so renaming the workflow breaks
 nothing. `capi export --kind table NAME` writes one back. `capi explain app` and `explain table` print
 the formats and every block (`internal/manifest/resources.go`).

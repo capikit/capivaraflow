@@ -23,7 +23,8 @@
 	import { t, i18n } from '#lib/i18n/index.svelte.js';
 	import { dateLabel, dayOf, localDay } from '#lib/data/days.js';
 	import { markdown, mdActions } from '#lib/editor/markdown.js';
-	import { show } from '#lib/data/format.js';
+	import { columnTitle, show } from '#lib/data/format.js';
+	import { plainName } from '#lib/data/names.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
 	import type { AppBlock, ColumnType } from '#lib/types.js';
 	import { appData, submitForm, pressButton } from './client.js';
@@ -46,6 +47,8 @@
 	const within = inner && { anchor: anchorOf, link: inner };
 	const linkTo = (href: unknown) => (typeof href === 'string' && inner?.(href)) || safeHref(href as string);
 
+	/** A number without a title is called after its table. */
+	const label = $derived(p.label || plainName(p.table));
 	/** What is still to be chosen before there is anything to ask for ('': nothing). */
 	const lacks = $derived(needs(block));
 	const asks = $derived((DATA_BLOCKS.includes(block.type) || block.type === 'video') && !lacks);
@@ -63,7 +66,7 @@
 				data = d;
 				error = '';
 			})
-			.catch((e) => mine === turn && (error = e instanceof ApiError ? e.message : String(e)));
+			.catch((e) => mine === turn && (error = e instanceof ApiError ? (e.code === 'unavailable' ? t('block.unavailable') : e.message) : String(e)));
 	}
 	// Read again when the question changes: what the visitor chose in the
 	// filters and each refresh or, while editing, the settings too. A video
@@ -130,7 +133,7 @@
 	const series = $derived(
 		seriesNames.length
 			? seriesNames.map((name, i) => ({ key: 's' + i, label: name, color: palette[i % palette.length] }))
-			: [{ key: 'y', label: p.title || p.y || t('Value'), color: 'var(--chart-1)' }]
+			: [{ key: 'y', label: p.title || (p.y ? columnTitle(p.y) : t('Value')), color: 'var(--chart-1)' }]
 	);
 	const chartConfig = $derived(Object.fromEntries(series.map((s) => [s.key, { label: s.label, color: s.color }])) satisfies Chart.ChartConfig);
 	const pieColors = palette;
@@ -270,7 +273,7 @@
 			loading="lazy"
 		/>
 	{:else}
-		{@render notice(t('Set the image address'))}
+		{@render notice(t(lacks))}
 	{/if}
 {:else if block.type === 'video'}
 	{#if lacks}
@@ -334,7 +337,7 @@
 				size={p.big ? 'lg' : 'default'}
 				class="w-full sm:w-auto"
 				onclick={press}
-				disabled={pressing || !p.workflow}
+				disabled={pressing || !(p.workflow || block.ready)}
 			>
 				{#if pressing}<Spinner data-icon="inline-start" />{/if}{p.label || t('Run')}
 			</Button>
@@ -356,7 +359,7 @@
 							{@const id = `${block.id}-${f.column}`}
 							<Field.Field orientation={f.type === 'boolean' ? 'horizontal' : 'vertical'} data-invalid={missing === f.column || undefined}>
 								<Field.FieldLabel for={id}>
-									{f.label || f.column}{#if f.required}<span class="text-destructive">*</span>{/if}
+									{f.label || columnTitle(f.column)}{#if f.required}<span class="text-destructive">*</span>{/if}
 								</Field.FieldLabel>
 								{#if f.type === 'long'}
 									<Textarea {id} required={f.required} bind:value={values[f.column]} />
@@ -409,7 +412,7 @@
 {:else if block.type === 'stat'}
 	<Card.Root class="h-full justify-center gap-1 py-5">
 		<Card.Header>
-			<Card.Description>{p.label || p.table}</Card.Description>
+			<Card.Description>{label}</Card.Description>
 			{#if error}{@render problem()}{:else if !data}<Skeleton class="h-9 w-24" />{:else}
 				<Card.Title class="app-figure font-display text-3xl tabular-nums" style={tone ? `color: ${tone}` : undefined}>
 					{p.prefix ?? ''}{num(data.value)}{p.suffix ?? ''}
@@ -435,7 +438,7 @@
 		<Card.Content class="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 px-4">
 			{#if error}{@render problem()}{:else if !data}<Skeleton class="h-24 w-40" />{:else}
 				<div class="relative w-full max-w-64">
-					<svg viewBox="0 0 200 108" class="w-full" role="img" aria-label={`${p.label || p.table}: ${num(data.value)}`}>
+					<svg viewBox="0 0 200 108" class="w-full" role="img" aria-label={`${label}: ${num(data.value)}`}>
 						<path d="M 14 100 A 86 86 0 0 1 186 100" fill="none" stroke="var(--muted)" stroke-width="14" stroke-linecap="round" />
 						<path
 							d="M 14 100 A 86 86 0 0 1 186 100"
@@ -456,7 +459,7 @@
 				</div>
 				<div class="flex w-full max-w-64 justify-between text-xs text-muted-foreground tabular-nums">
 					<span>{num(Number(p.min ?? 0))}</span>
-					<span class="truncate px-2 text-sm text-foreground">{p.label || p.table}</span>
+					<span class="truncate px-2 text-sm text-foreground">{label}</span>
 					<span>{num(Number(p.max ?? 100))}</span>
 				</div>
 			{/if}

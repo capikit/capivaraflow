@@ -331,7 +331,8 @@ real*. Clicking a step's name selects it on the canvas.
 with a copy button). The app page (`routes/apps/[slug]/[[page]]`) trades the `#key=` of
 a link for a cookie before it asks for the app, removes it from the address, tries again
 on `hashchange` (a link pasted into a tab already at the app's address), and shows
-"opens with a personal link" on `403 app_link`.
+"opens with a personal link" on `403 app_link`. A link leads to the app's own
+domain when it has one (`url` in the answer), and to `/apps/<id>` of the panel otherwise.
 
 ## Connections
 
@@ -513,6 +514,13 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 - an app opened through a route keeps the route's address: `lib/apps/mount.ts` reads the
   `capivaraflow-app` meta the server adds, `src/hooks.ts` (`reroute`) renders the app page for
   addresses under it, and links to an app's pages are built with `appHref()`, never by hand;
+- on a phone's home screen an app is itself: `standFor()` (`lib/apps/homescreen.ts`) puts its
+  name, icon and manifest in the head while a page shows it, and gives the panel's back
+  afterwards. Where the app has the window to itself (`alone` in `mount.ts`: at an address
+  of its own, or opened from the home screen) the page signs people in and out and has no
+  *Edit*;
+- the page an editor opens has the blocks as they were saved; everybody else's have only
+  what they are drawn from, and `ready` says whether a block has all it needs (`needs.ts`);
 - in a text, `[Title](/path)` is a page of the app and `[Title](#the-heading)` a heading of the
   page, resolved for visitors by `lib/apps/links.ts` (they open in place; every other link
   opens in a new tab). The server checks them by the same rule (`domain.SlugOf`);

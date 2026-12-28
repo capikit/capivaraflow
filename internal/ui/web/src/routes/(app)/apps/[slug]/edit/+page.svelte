@@ -58,6 +58,8 @@
 	import PageSettings from '#lib/apps/PageSettings.svelte';
 	import Layers from '#lib/apps/Layers.svelte';
 	import AppLinks from '#lib/apps/AppLinks.svelte';
+	import MediaPicker from '#lib/media/MediaPicker.svelte';
+	import { squareIcon } from '#lib/media/upload.js';
 	import { Link2 } from '@lucide/svelte';
 	import { BLOCKS, BLOCK_GROUPS, blockKind } from '#lib/apps/blocks.js';
 	import { provideSite } from '#lib/apps/links.js';
@@ -353,6 +355,23 @@
 		pageId = app.pages[0].id;
 		selected = sectionId = '';
 		changed();
+	}
+
+	/** The picture that stands for the app. Phones only take a square one, so
+	 *  another is made from a picture of the library that is not. */
+	async function setIcon(address: string) {
+		if (!app) return;
+		app.icon = address || undefined;
+		changed();
+		try {
+			const square = await squareIcon(address);
+			if (square && app?.icon === address) {
+				app.icon = square;
+				changed();
+			}
+		} catch {
+			/* not a picture this browser reads: it stays as it was chosen */
+		}
 	}
 
 	/** The page beside this one in the menu, which shows each group apart. */
@@ -683,12 +702,19 @@
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel>{t('Address')}</Field.FieldLabel>
-							<p class="rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-xs break-all">{location.origin}/apps/{app.id}</p>
-							<Field.FieldDescription>{t('app.address.help')}</Field.FieldDescription>
+							{#each [app.url, `${location.origin}/apps/${app.id}`] as at (at)}
+								{#if at}<p class="rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-xs break-all">{at}</p>{/if}
+							{/each}
+							<Field.FieldDescription>{t(app.url ? 'app.address.both' : 'app.address.help')}</Field.FieldDescription>
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="a-desc">{t('Description')}</Field.FieldLabel>
 							<Textarea id="a-desc" bind:value={app.description} oninput={() => changed()} />
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="a-icon">{t('app.icon')}</Field.FieldLabel>
+							<MediaPicker id="a-icon" value={app.icon ?? ''} onchange={setIcon} />
+							<Field.FieldDescription>{t('app.icon.help')}</Field.FieldDescription>
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel>{t('Who can open it')}</Field.FieldLabel>

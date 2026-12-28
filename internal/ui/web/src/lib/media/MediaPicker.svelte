@@ -12,6 +12,7 @@
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
+	import { uploadPicture, type Media } from './upload.js';
 
 	// A picture's address: typed or pasted, or chosen from the workspace's
 	// library, where pictures are uploaded.
@@ -22,8 +23,6 @@
 		placeholder = 'https://…',
 		class: cls = ''
 	}: { id?: string; value: string; onchange: (v: string) => void; placeholder?: string; class?: string } = $props();
-
-	type Media = { id: string; name: string; type: string; size: number; url: string; createdAt: string };
 
 	let open = $state(false);
 	let items = $state<Media[] | null>(null);
@@ -50,17 +49,7 @@
 		for (const f of list) {
 			busy++;
 			try {
-				const body = new FormData();
-				body.append('file', f);
-				const res = await fetch('/api/v1' + wsPath('/media'), {
-					method: 'POST',
-					credentials: 'same-origin',
-					headers: { 'X-Requested-With': 'capivaraflow' },
-					body
-				});
-				const data = await res.json().catch(() => ({}));
-				if (!res.ok) throw new Error(data?.error?.message ?? res.statusText);
-				last = data as Media;
+				last = await uploadPicture(f);
 				items = [last, ...(items ?? [])];
 			} catch (e: any) {
 				toast.error(`${f.name}: ${e.message}`);

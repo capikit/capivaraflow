@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"mime"
@@ -89,9 +91,11 @@ func videoClips(ctx context.Context, st *userdata.Store, ws string, b domain.App
 	return volume, out, nil
 }
 
-// videoSrc is the address the player reads a clip from.
+// videoSrc is the address the player reads a clip from. v is another one for
+// another file, so the browser never plays an old one it kept.
 func videoSrc(a domain.App, b domain.AppBlock, c videoClip) string {
-	q := url.Values{"v": {c.Path + "|" + c.Stamp}}
+	mark := sha256.Sum256([]byte(c.Path + "|" + c.Stamp))
+	q := url.Values{"v": {hex.EncodeToString(mark[:6])}}
 	if c.Row != "" {
 		q.Set("row", c.Row)
 	}
@@ -100,14 +104,14 @@ func videoSrc(a domain.App, b domain.AppBlock, c videoClip) string {
 
 // videoData answers a video block's data request: the clip to play and,
 // when the block has a list, the newest rows to pick from.
-func (s *Server) videoData(w http.ResponseWriter, r *http.Request, a domain.App, b domain.AppBlock) {
+func (s *Server) videoData(w http.ResponseWriter, r *http.Request, a domain.App, who opener, b domain.AppBlock) {
 	list := 0
 	if propStr(b.Props, "file") == "" {
 		list = propInt(b.Props, "list", 0, videoListMax)
 	}
 	_, clips, err := videoClips(r.Context(), s.UserData, a.WorkspaceID, b, "", list)
 	if err != nil {
-		s.tableFail(w, r, err)
+		s.blockFailed(w, r, a, who, err)
 		return
 	}
 	if len(clips) == 0 {
@@ -171,7 +175,7 @@ func (s *Server) blockFile(w http.ResponseWriter, r *http.Request) {
 	res, err := s.Store.InfraResource(r.Context(), a.WorkspaceID, "volume", volume)
 	files, can := s.Containers.(container.VolumeFiles)
 	if !can || err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "volume "+volume+" is not readable here")
+		writeError(w, http.StatusNotFound, "not_found", "this video cannot be played here")
 		return
 	}
 	f, err := files.OpenVolumeFile(res.Ref, path)
@@ -180,13 +184,13 @@ func (s *Server) blockFile(w http.ResponseWriter, r *http.Request) {
 		f, err = files.OpenVolumeFile(res.Ref, path[strings.Index(path[1:], "/")+1:])
 	}
 	if err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "the video file is not in volume "+volume)
+		writeError(w, http.StatusNotFound, "not_found", "the file of this video is gone")
 		return
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil || !fi.Mode().IsRegular() {
-		writeError(w, http.StatusNotFound, "not_found", "the video file is not in volume "+volume)
+		writeError(w, http.StatusNotFound, "not_found", "the file of this video is gone")
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")

@@ -119,6 +119,7 @@ func (a *App) privateListeners() {
 	if a.Cfg.HTTPAddr == "" {
 		if srv, err := a.listenPublic(":80", a.Routes.PublicHTTP(a.publicHandler), nil); err == nil {
 			a.privServers = append(a.privServers, srv)
+			a.Routes.SetHTTP("80")
 		}
 	}
 }

@@ -14,7 +14,7 @@
 	import AppPageView from './AppPageView.svelte';
 	import SiteSearch from './SiteSearch.svelte';
 	import { PICTURE, type Picture } from './enrich.js';
-	import { appHref, mounted } from './mount.js';
+	import { alone, appHref } from './mount.js';
 	import { around, contents, groupsOf, opened } from './reading.js';
 	import './reading.css';
 
@@ -139,12 +139,12 @@
 						</Button>{/snippet}
 				</Tip>
 			{/if}
-			{#if app.canEdit && !mounted}
+			{#if app.canEdit && !alone}
 				<a href="/apps/{app.id}/edit" class={cn(buttonVariants({ variant: 'outline' }), 'max-sm:size-10 max-sm:p-0')} aria-label={t('Edit')}>
 					<Pencil data-icon="inline-start" /><span class="max-sm:hidden">{t('Edit')}</span>
 				</a>
 			{/if}
-			{#if mounted && app.signedIn}
+			{#if alone && app.signedIn}
 				<Tip text={t('Sign out')} side="bottom">
 					{#snippet trigger(tip)}<Button variant="ghost" size="icon-lg" onclick={onsignout} aria-label={t('Sign out')} {...tip}><LogOut /></Button>{/snippet}
 				</Tip>

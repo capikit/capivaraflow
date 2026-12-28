@@ -3,6 +3,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { columnTitle } from '#lib/data/format.js';
 	import type { AppFilter } from '#lib/types.js';
 	import { filterOptions } from './client.js';
 	import { useSource } from './source.js';
@@ -21,7 +22,8 @@
 	const asked = new Set<string>();
 	$effect(() => {
 		for (const f of filters) {
-			if (f.kind !== 'select' || f.options?.length || !f.table || !f.column) continue;
+			// Whoever only opens the app is not told the table: the server knows it.
+			if (f.kind !== 'select' || f.options?.length || (source && !(f.table && f.column))) continue;
 			const key = from(f);
 			if (asked.has(key)) continue;
 			asked.add(key);
@@ -31,6 +33,7 @@
 		}
 	});
 	const ALL = '__all';
+	const labelOf = (f: AppFilter) => f.label || (f.kind === 'period' ? t('Period') : columnTitle(f.column ?? ''));
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function search(id: string, v: string) {
 		clearTimeout(timer);
@@ -42,14 +45,14 @@
 	<div class="flex flex-wrap items-end gap-x-3 gap-y-2">
 		{#each filters as f (f.id)}
 			<label class="flex min-w-36 flex-col gap-1 text-xs text-muted-foreground">
-				<span>{f.label || (f.kind === 'period' ? t('Period') : f.column)}</span>
+				<span>{labelOf(f)}</span>
 				{#if f.kind === 'period'}
 					<OptionSelect
 						size="sm"
 						value={values[f.id] ?? f.default ?? '30d'}
 						onValueChange={(v) => (values = { ...values, [f.id]: v })}
 						options={PERIODS.map((p) => ({ value: p, label: t('period.' + p) }))}
-						aria-label={f.label || t('Period')}
+						aria-label={labelOf(f)}
 					/>
 				{:else if f.kind === 'select'}
 					<OptionSelect
@@ -57,7 +60,7 @@
 						value={values[f.id] ?? f.default ?? ALL}
 						onValueChange={(v) => (values = { ...values, [f.id]: v === ALL ? '' : v })}
 						options={[{ value: ALL, label: t('All') }, ...(f.options?.length ? f.options : (loaded[from(f)] ?? [])).map((o) => ({ value: o, label: o }))]}
-						aria-label={f.label || f.column}
+						aria-label={labelOf(f)}
 					/>
 				{:else}
 					<span class="relative">
@@ -66,7 +69,7 @@
 							class="h-8 pl-8 text-foreground"
 							value={values[f.id] ?? f.default ?? ''}
 							oninput={(e) => search(f.id, e.currentTarget.value)}
-							aria-label={f.label || f.column}
+							aria-label={labelOf(f)}
 						/>
 					</span>
 				{/if}

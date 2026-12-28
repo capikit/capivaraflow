@@ -218,6 +218,21 @@ func (r *Router) match(host, path string) (domain.Route, bool) {
 	return domain.Route{}, false
 }
 
+// appBehind finds the app a request belongs to when no route covers its
+// path: an app at a path of a domain (example.com/shop) reads its data and
+// the files of its page at addresses that are the same wherever it is.
+func (r *Router) appBehind(host, path string) (domain.Route, bool) {
+	host = normHost(host)
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, rt := range r.routes {
+		if rt.AppID != "" && rt.HostMatches(host) && appPath(rt.AppID, path) {
+			return rt, true
+		}
+	}
+	return domain.Route{}, false
+}
+
 // routesOnly reports whether host is a name routes answer at and the panel
 // does not: some route has it, none of them is the panel's, and it is not
 // one of capivaraflow's own names.
@@ -251,6 +266,9 @@ func (r *Router) routesOnly(host string) bool {
 func (r *Router) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		rt, ok := r.Match(req.Host, req.URL.Path)
+		if !ok {
+			rt, ok = r.appBehind(req.Host, req.URL.Path)
+		}
 		if !ok {
 			// A name that only routes use has nothing of capivaraflow on it: a
 			// path no route covers is not found, instead of showing the panel
@@ -331,7 +349,7 @@ func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Ro
 		// The editor is part of the panel, which does not exist here: the
 		// address shows the app instead of an editor that cannot load.
 		http.Redirect(w, req, rt.Path, http.StatusFound)
-	case appPath(rt.AppID, p), p == "/api/v1/auth/login", p == "/api/v1/auth/logout":
+	case appPath(rt.AppID, p):
 		next.ServeHTTP(w, req)
 	case p == "/api" || strings.HasPrefix(p, "/api/"):
 		http.NotFound(w, req)

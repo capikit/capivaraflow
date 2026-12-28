@@ -1,7 +1,7 @@
 // Thin client for the capivaraflow REST API. Every mutation sends the
 // X-Requested-With header the server requires for cookie sessions.
 import { t } from '#lib/i18n/index.svelte.js';
-import { mounted } from '#lib/apps/mount.js';
+import { alone, mounted } from '#lib/apps/mount.js';
 import { failures } from '#lib/failures.svelte.js';
 
 export class ApiError extends Error {
@@ -28,8 +28,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 	const data = await res.json().catch(() => ({}));
 	if (!res.ok) {
 		const e = data?.error ?? {};
-		// An app at an address of its own has no sign-in page there: its page asks.
-		if (res.status === 401 && !mounted && !path.startsWith('/auth/login') && !path.startsWith('/setup')) {
+		// An app at an address of its own has no sign-in page there, and one on a
+		// home screen would leave its window for it: the app's page asks.
+		const asks = mounted || (alone && path.startsWith('/apps/'));
+		if (res.status === 401 && !asks && !path.startsWith('/auth/login') && !path.startsWith('/setup')) {
 			if (!location.pathname.startsWith('/login') && !location.pathname.startsWith('/setup')) {
 				location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
 			}

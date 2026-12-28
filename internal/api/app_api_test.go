@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/routing"
 )
 
 // appServer is a server with a table of made-up orders, called over HTTP the
@@ -19,6 +23,8 @@ type appServer struct {
 	t *testing.T
 	// member is the key of someone who may edit the workspace.
 	member string
+	// host is the name requests come to ("": the server's own address).
+	host string
 }
 
 func newAppServer(t *testing.T) *appServer {
@@ -44,6 +50,9 @@ func (s *appServer) do(who, method, path string, body any) (int, string) {
 	req, err := http.NewRequest(method, s.server+"/api/v1"+path, bytes.NewReader(b))
 	if err != nil {
 		s.t.Fatal(err)
+	}
+	if s.host != "" {
+		req.Host = s.host
 	}
 	req.Header.Set("X-Requested-With", "capivaraflow")
 	req.Header.Set("Content-Type", "application/json")
@@ -75,6 +84,27 @@ func (s *appServer) ok(method, path string, body, out any) {
 			s.t.Fatalf("%s %s: %v in %s", method, path, err, raw)
 		}
 	}
+}
+
+// domain makes a name of the internet lead to an app, at the server's own
+// port, and returns the server as it is called at that name.
+func (s *appServer) domain(name, to string) *appServer {
+	s.t.Helper()
+	if s.api.Infra.Routes == nil {
+		s.api.Infra.Routes = routing.New(s.api.Infra.WaysIn(), routing.NoServices{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		srv := httptest.NewServer(s.api.Infra.Routes.Wrap(s.api.Handler()))
+		s.t.Cleanup(srv.Close)
+		s.server = srv.URL
+		s.t.Setenv("CAPIVARAFLOW_SERVER", srv.URL)
+	}
+	file := filepath.Join(s.t.TempDir(), "domain.yaml")
+	if err := os.WriteFile(file, []byte("kind: domain\nname: "+name+"\nto: "+to+"\n"), 0o600); err != nil {
+		s.t.Fatal(err)
+	}
+	ctlOK(s.t, "apply", "-f", file)
+	there := *s
+	there.host = name
+	return &there
 }
 
 // app makes an app of one page with the given blocks.

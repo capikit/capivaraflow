@@ -309,16 +309,25 @@ export interface AppTheme {
 	/** docs: a site to read (menu in groups, search, headings of the page). */
 	layout?: string;
 }
-export interface AppBlock { id: string; type: string; x: number; y: number; w: number; h: number; props: Record<string, any>; style?: AppStyle }
+export interface AppBlock {
+	id: string; type: string; x: number; y: number; w: number; h: number; props: Record<string, any>; style?: AppStyle;
+	/** Only for who does not edit the app: whether the block has all it needs (its author reads what is missing instead). */
+	ready?: boolean;
+}
 export interface AppSection { id: string; name?: string; style?: AppStyle; blocks: AppBlock[] }
-export interface AppFilter { id: string; label: string; kind: 'period' | 'select' | 'search'; column: string; options?: string[]; table?: string; default?: string }
+export interface AppFilter { id: string; label: string; kind: 'period' | 'select' | 'search'; column?: string; options?: string[]; table?: string; default?: string }
 export interface AppPage { id: string; title: string; path: string; group?: string; summary?: string; sections: AppSection[]; filters?: AppFilter[]; refresh?: number }
 export interface App {
 	id: string; workspaceId: string; projectId?: string; name: string; slug: string; description?: string;
+	/** A picture (its address) for the home screen of a phone and the browser's tab. */
+	icon?: string;
 	access: AppAccess; theme: AppTheme; pages: AppPage[]; createdAt: string; updatedAt: string;
+	/** Where people open it when a domain leads to it; the server says it, nothing saves it. */
+	url?: string;
 }
-/** An app as its visitors receive it. */
-export interface PublicApp { id: string; name: string; slug: string; description?: string; access: AppAccess; theme: App['theme']; pages: AppPage[]; canEdit: boolean; signedIn?: boolean }
+/** An app as the page that opens it receives it: whole for who may edit it, and
+ *  what its pages are drawn from for everybody else. */
+export interface PublicApp { id: string; name: string; description?: string; icon?: string; theme: App['theme']; pages: AppPage[]; canEdit: boolean; signedIn?: boolean }
 /** Something the system did to or noticed about an application, job or route; repeats are merged (count). */
 export interface InfraEvent {
 	id: string; workspaceId: string; projectId?: string; kind: 'application' | 'job' | 'route'; objectId: string; objectName: string;

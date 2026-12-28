@@ -200,6 +200,7 @@ func (s *Server) Handler() http.Handler {
 		// Apps as their visitors see them; each handler checks access itself.
 		r.Get("/media/{id}", s.serveMedia) // by its unguessable id; public apps show pictures to visitors
 		r.Get("/apps/{app}", s.serveApp)
+		r.Get("/apps/{app}/manifest.webmanifest", s.appManifest)
 		r.Post("/apps/{app}/enter", s.enterApp)
 		r.Get("/apps/{app}/blocks/{block}/data", s.blockData)
 		r.Get("/apps/{app}/filters/{filter}/options", s.filterOptions)
