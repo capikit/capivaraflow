@@ -1,6 +1,7 @@
 package ctl
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,68 +14,36 @@ import (
 	"capivaraflow/internal/update"
 )
 
-// useCmd switches the current context.
-func useCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "use NAME",
-		Short: "Switch the current context: the server the next commands act on",
-		Long: `Makes NAME the current context: every command that talks to a server acts on
-it from now on, until another "capi use". To act on another context for one
-command only, add --context NAME to it. "capi status" lists the contexts.`,
-		Example: `  capi use prod
-  capi use local   # this machine's own server`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
-			name := args[0]
-			f, _, err := readCtlFile()
-			if err != nil {
-				return err
-			}
-			c, ok := f.find(name)
-			server := c.Server
-			if !ok {
-				if name != LocalContext {
-					return fmt.Errorf("no context named %q (%s)", name, knownNames(f))
-				}
-				ls, denied, found := localSettings()
-				if !found {
-					if denied != "" {
-						return fmt.Errorf(`context "local": this server's %s is readable only by its user: run sudo capi ...`, denied)
-					}
-					return errors.New(`context "local": no capivaraflow server on this machine (its data_dir/ctl.yaml was not found)`)
-				}
-				server = ls.Server
-			}
-			f.Current = name
-			if _, err := writeCtlFile(f); err != nil {
-				return err
-			}
-			fmt.Printf("Switched to %s (%s).\n", name, server)
-			return nil
-		},
-	}
-}
-
 // contextStatus is one line of capi status.
 type contextStatus struct {
-	Name      string `json:"name"`
-	Current   bool   `json:"current"`
-	Local     bool   `json:"local,omitempty"`
-	Server    string `json:"server"`
-	Workspace string `json:"workspace,omitempty"`
-	Account   string `json:"account,omitempty"`
-	Admin     bool   `json:"admin,omitempty"`
-	Reachable bool   `json:"reachable"`
-	Version   string `json:"version,omitempty"`
-	Error     string `json:"error,omitempty"`
+	Name    string `json:"name"`
+	Current bool   `json:"current"`
+	Local   bool   `json:"local,omitempty"`
+	Server  string `json:"server"`
+	// Workspace is the id of the one in use on this server; Workspaces are
+	// all the login may use.
+	Workspace  string            `json:"workspace,omitempty"`
+	Workspaces []workspaceStatus `json:"workspaces,omitempty"`
+	Account    string            `json:"account,omitempty"`
+	Admin      bool              `json:"admin,omitempty"`
+	Reachable  bool              `json:"reachable"`
+	Version    string            `json:"version,omitempty"`
+	Error      string            `json:"error,omitempty"`
 	// Latest is set when the server reports a newer release (only
 	// administrators are told).
 	Latest          string `json:"latest,omitempty"`
 	UpdateAvailable bool   `json:"updateAvailable"`
 }
 
-// probe asks a context's server who the login is and which version it runs,
-// and, for an administrator, whether a newer release exists.
+// workspaceStatus is a workspace of a server in capi status.
+type workspaceStatus struct {
+	workspace
+	Current bool `json:"current"` // the one in use on its server
+}
+
+// probe asks a context's server who the login is, which workspaces it may use
+// and which version the server runs, and, for an administrator, whether a
+// newer release exists.
 func probe(ctx context.Context, e contextEntry) contextStatus {
 	st := contextStatus{Name: e.Context, Current: e.Current, Local: e.Local, Server: e.Server, Workspace: e.Workspace}
 	c, err := NewClient(e.Settings)
@@ -91,6 +60,7 @@ func probe(ctx context.Context, e contextEntry) contextStatus {
 			Email   string `json:"email"`
 			IsAdmin bool   `json:"isAdmin"`
 		} `json:"user"`
+		Workspaces []workspace `json:"workspaces"`
 	}
 	if err := c.Do(ctx, "GET", "/auth/me", nil, &me); err != nil {
 		var apiErr *APIError
@@ -111,6 +81,9 @@ func probe(ctx context.Context, e contextEntry) contextStatus {
 	if st.Account == "" {
 		st.Account = me.User.Name
 	}
+	for _, w := range me.Workspaces {
+		st.Workspaces = append(st.Workspaces, workspaceStatus{w, w.ID == e.Workspace})
+	}
 	if me.User.IsAdmin {
 		var up updateStatus
 		if c.Do(ctx, "GET", "/update", nil, &up) == nil {
@@ -125,17 +98,21 @@ func probe(ctx context.Context, e contextEntry) contextStatus {
 	return st
 }
 
-// statusCmd lists every context with its server's state.
+// statusCmd lists every server and workspace, with the servers' state.
 func statusCmd() *cobra.Command {
 	var output string
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "List the contexts (servers you are logged in to), which one is current, and their versions",
-		Long: `Lists every context: "*" marks the current one, then its name, address,
-account, the version its server runs and "update available" when that server
-reports a newer release (administrators only). A server that does not answer
-shows "unreachable"; the command still lists the others. The last line is this
-capi's own version, on this machine.`,
+		Short: "Where you are: your servers and workspaces, * on the ones in use, and their versions",
+		Long: `Lists the servers you are signed in to and the workspaces you have in them:
+"*" marks where the next commands act. Each server shows its address, your
+account, the version it runs and "available" when it reports a newer release
+(administrators only); one that does not answer shows "unreachable" and the
+others are still listed. The last line is this capi's own version, on this
+machine.
+
+Switch with "capi use WORKSPACE" or "capi use SERVER/WORKSPACE": one login
+covers all your workspaces of a server.`,
 		Example: `  capi status
   capi status -o json`,
 		Args: cobra.NoArgs,
@@ -163,48 +140,57 @@ capi's own version, on this machine.`,
 				} `json:"cli"`
 			}{Contexts: list}
 			out.CLI.Version = Version
-			return render(output, out, func(t *table) {
-				if len(list) == 0 {
-					t.row("No contexts yet: capi login URL")
-				} else {
-					t.head("", "NAME", "SERVER", "ACCOUNT", "VERSION", "UPDATE")
-				}
-				newest := ""
-				for _, s := range list {
-					mark := ""
-					if s.Current {
-						mark = "*"
-					}
-					account, version, upd := s.Account, s.Version, ""
-					if account == "" {
-						account = "-"
-					}
-					switch {
-					case s.Error != "":
-						version = s.Error
-					case version == "":
-						version = "unknown"
-					}
-					if s.UpdateAvailable {
-						upd = s.Latest + " available"
-					}
-					if olderThan(newest, s.Version) || (newest == "" && update.Valid(s.Version)) {
-						newest = s.Version
-					}
-					t.row(mark, s.Name, s.Server, account, version, upd)
-				}
-				t.flush()
-				line := "capi " + Version + " (this machine)"
-				if olderThan(Version, newest) {
-					line += fmt.Sprintf(": older than the server's %s. Run: capi local update", newest)
-				}
-				fmt.Println()
-				fmt.Println(line)
-			})
+			return render(output, out, func(t *table) { printStatus(t, list) })
 		},
 	}
 	outputFlag(cmd, &output)
 	return cmd
+}
+
+func printStatus(t *table, list []contextStatus) {
+	star := func(on bool) string {
+		if on {
+			return "*"
+		}
+		return ""
+	}
+	if len(list) == 0 {
+		t.row("Not signed in to any server yet: capi login URL")
+	} else {
+		t.head("", "SERVER", "ADDRESS", "ACCOUNT", "VERSION", "UPDATE")
+	}
+	newest, spaces := "", 0
+	for _, s := range list {
+		version, upd := cmp.Or(s.Error, s.Version, "unknown"), ""
+		if s.UpdateAvailable {
+			upd = s.Latest + " available"
+		}
+		if olderThan(newest, s.Version) || (newest == "" && update.Valid(s.Version)) {
+			newest = s.Version
+		}
+		t.row(star(s.Current), s.Name, s.Server, cmp.Or(s.Account, "-"), version, upd)
+		spaces += len(s.Workspaces)
+	}
+	t.flush()
+	if spaces > 0 {
+		fmt.Println()
+		t.head("", "WORKSPACE", "SERVER", "ROLE")
+		for _, s := range list {
+			for _, w := range s.Workspaces {
+				t.row(star(s.Current && w.Current), w.Name, s.Name, w.Role)
+			}
+		}
+		t.flush()
+	}
+	if spaces > 1 || len(list) > 1 {
+		fmt.Println("\nSwitch, without a new login: capi use WORKSPACE, or capi use SERVER/WORKSPACE")
+	}
+	line := "capi " + Version + " (this machine)"
+	if olderThan(Version, newest) {
+		line += fmt.Sprintf(": older than the server's %s. Run: capi local update", newest)
+	}
+	fmt.Println()
+	fmt.Println(line)
 }
 
 // ServerVersion asks the server of the context in use for its version,

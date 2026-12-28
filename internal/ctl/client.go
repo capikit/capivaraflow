@@ -23,6 +23,8 @@ type Settings struct {
 	Server    string `yaml:"server"`
 	Token     string `yaml:"token"`
 	Workspace string `yaml:"workspace"`
+	// WorkspaceName is the workspace's name, when it is known (not saved here).
+	WorkspaceName string `yaml:"-"`
 	// Insecure skips TLS certificate checks (self-signed test servers only).
 	Insecure bool `yaml:"insecure,omitempty"`
 	// From is the file the login was read from (not saved).
@@ -30,6 +32,9 @@ type Settings struct {
 	// Context is the name of the saved context it came from (not saved
 	// here: ctl.yaml keeps it as the context's name).
 	Context string `yaml:"-"`
+	// asked is the workspace a command or the environment named, until the
+	// server says which one it is.
+	asked string
 }
 
 // Client calls the REST API.
@@ -39,6 +44,9 @@ type Client struct {
 	// when it did not say: an older server, or a request not signed in).
 	LastVersion string
 	http        *http.Client
+	// emptyList is the last list of the workspace that came back with
+	// nothing in it.
+	emptyList string
 }
 
 // NewClient builds a client for the settings.
@@ -108,7 +116,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	if ctype != "" {
 		req.Header.Set("Content-Type", ctype)
 	}
-	c.announce(method)
+	c.announce(method, path)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("cannot reach %s: %w", c.Server, err)
@@ -119,6 +127,9 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if err != nil {
 		return err
+	}
+	if method == "GET" && strings.HasPrefix(path, c.ws("")+"/") && itemsIn(data) == 0 {
+		c.emptyList = strings.TrimPrefix(path, c.ws(""))
 	}
 	if resp.StatusCode >= 400 && resp.StatusCode != http.StatusUnprocessableEntity {
 		ae := &APIError{Status: resp.StatusCode, Body: data}
@@ -171,7 +182,7 @@ func (c *Client) Stream(ctx context.Context, method, path string, body io.Reader
 	}
 	hc := *c.http
 	hc.Timeout = 0
-	c.announce(method)
+	c.announce(method, path)
 	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("cannot reach %s: %w", c.Server, err)

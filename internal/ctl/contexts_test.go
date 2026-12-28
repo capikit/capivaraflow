@@ -20,6 +20,9 @@ import (
 	"capivaraflow/internal/update"
 )
 
+// testWorkspace is the id of a workspace of the made-up servers.
+const testWorkspace = "01a20000-0000-7000-8000-000000000001"
+
 // scratch gives a test its own ctl.yaml and no server on this machine.
 func scratch(t *testing.T) string {
 	t.Helper()
@@ -33,8 +36,21 @@ func scratch(t *testing.T) string {
 	}
 	old := serverFiles
 	serverFiles = func() []string { return []string{filepath.Join(dir, "server", "ctl.yaml")} }
-	t.Cleanup(func() { serverFiles = old; contextFlag = "" })
+	t.Cleanup(func() { serverFiles = old; contextFlag, workspaceFlag, connected = "", "", nil })
 	return file
+}
+
+// newTestCommand is the last command of a path such as capi admin backup.
+func newTestCommand(path ...string) *cobra.Command {
+	var at *cobra.Command
+	for _, name := range path {
+		c := &cobra.Command{Use: name}
+		if at != nil {
+			at.AddCommand(c)
+		}
+		at = c
+	}
+	return at
 }
 
 // run executes capi ARGS and returns standard output and standard error.
@@ -42,7 +58,7 @@ func run(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
 	root := &cobra.Command{Use: "capi", SilenceErrors: true, SilenceUsage: true,
 		PersistentPreRun: func(cmd *cobra.Command, _ []string) { Begin(cmd) }}
-	GlobalFlags(root.PersistentFlags())
+	GlobalFlags(root)
 	root.AddGroup(HelpGroups()...)
 	root.AddCommand(Commands(nil)...)
 	root.SetArgs(args)

@@ -3,15 +3,15 @@
 The `capivaraflow` binary, on the PATH as `capi`, is both the server and the client that
 controls servers. **Every command says what it acts on**:
 
-- most commands act on **the server of the current context** (a saved login, below), through
-  its REST API, from any machine;
+- most commands act on **one workspace of one server**, the ones in use (below), through
+  the server's REST API, from any machine;
 - `capi local ...` acts on **this machine**, and never through a context.
 
 `capi --help` shows the commands under these headings:
 
 | Heading | Commands | Acts on |
 |---|---|---|
-| Servers | `login`, `logout`, `use`, `status` | contexts; a server's REST API |
+| Servers | `login`, `logout`, `use`, `status` | your servers and workspaces; a server's REST API |
 | Work (the sections of the panel) | `workflow` (with `execution` and `assistant`), `table`, `app` (with `links` and `media`), `infra` (one group per kind, plus `status`, `events`, `top`, `orphans`, `containers`), `room` | the current context's server, with its API key |
 | Your keys, the workspace and the server | `key`: your API keys; `workspace`: what belongs to one workspace (`connection`, `provider`, `member`, `project`, `folder`, `quota`, `audit`), `admin`: the whole server (`update`, `user`, `invite`, `backup`, `https`, `module`, `manifest`) | the current context's server |
 | Files and reference | `apply`, `diff`, `export`, `explain`, `api`; `module` (`new`, `check`): write a module | the current context's server; `module` only files of this machine |
@@ -30,42 +30,69 @@ every other command is a thin client of `/api/v1`, with the same permissions as 
 (the API key acts as the user who created it).
 
 
-## Contexts: which server a command acts on
+## Servers and workspaces: where a command acts
 
-Like `kubectl` with clusters, `capi` keeps one **context** per server you log in to: a name,
-the server's address, an API key and the workspace in use. One of them is the **current
-context**, and every command acts on it.
+Like `kubectl` with clusters, `capi` keeps one **context** per server you sign in to: a name,
+the server's address, an API key and the workspace in use there. One of them is the **current
+context**, and every command acts on it. A login is good for **every workspace** of your
+account in that server, so going from one to another never signs in again.
 
 ```bash
 capi login https://capi.example.com --name prod   # opens the browser; prod becomes current
 capi login https://staging.example.com            # named "staging.example.com" (host[:port])
-capi status                                       # every context, * on the current one
-capi use prod                                     # switch
-capi workflow --context staging.example.com       # one command elsewhere, without switching
+capi status                                       # your servers and workspaces, * on the ones in use
+capi use Marketing                                # another workspace of the current server
+capi use staging.example.com                      # another server, in the workspace last used there
+capi use prod/Marketing                           # both at once
+capi workflow --workspace System                  # one command elsewhere, without switching
+capi workflow --context staging.example.com       # the same with a server
 capi logout staging.example.com                   # forget one (without a name: the current one)
 ```
 
-`capi status` lists every context: `*` on the current one, its name, address, account, the
-version its server runs and "update available" when that server reports a newer release
-(only administrators are told). A server that does not answer shows "unreachable"; the
-others are still listed. The last line is this capi's own version:
+`capi use NAME` takes the name of a workspace (or its id) or of a server; when both have the
+same name the server is meant, and `capi workspace use NAME` always means a workspace. A name
+that is not here but is a workspace of another server you are signed in to is answered with the
+command that goes there. The shell completes these names (`capi completion --help`).
+
+`capi status` (also `capi use` alone) lists the servers, with `*` on the current one, its name,
+address, account, the version it runs and "available" when it reports a newer release (only
+administrators are told), and then the workspaces of each. A server that does not answer shows
+"unreachable"; the others are still listed. The last line is this capi's own version:
 
 ```
-    NAME     SERVER                       ACCOUNT            VERSION  UPDATE
-*   prod     https://capi.example.com     ana@example.com    v0.1.28  v0.1.29 available
-    local    http://127.0.0.1:7731        admin@example.com  v0.1.28
-    staging  https://staging.example.com  -                  unreachable
+   SERVER   ADDRESS                      ACCOUNT            VERSION  UPDATE
+*  prod     https://capi.example.com     ana@example.com    v0.1.28  v0.1.29 available
+   local    http://127.0.0.1:7731        admin@example.com  v0.1.28
+   staging  https://staging.example.com  -                  unreachable
+
+   WORKSPACE  SERVER  ROLE
+   Main       prod    owner
+*  Marketing  prod    editor
+   Main       local   owner
+
+Switch, without a new login: capi use WORKSPACE, or capi use SERVER/WORKSPACE
 
 capi v0.1.28 (this machine)
 ```
 
 **The target is always visible.** Every command that changes something on a server first
-prints one line on standard error, `→ NAME (address)`, before any question:
+prints one line on standard error, `→ SERVER (address), workspace NAME`, before any question (a
+change to the whole server, as in `capi admin`, names only the server):
 
 ```
 $ capi workflow delete "Daily report"
-→ prod (https://capi.example.com)
+→ prod (https://capi.example.com), workspace Marketing
 This deletes workflow "Daily report" for good. Type its name to go on:
+```
+
+**An empty list says where it looked**, on standard error, and which other workspaces have
+something, because being in another one is the usual reason:
+
+```
+$ capi container list
+NAME  STATE  SUMMARY  PROJECT  AGE
+Nothing here: this is the workspace Main.
+There is something in: Marketing (4). Switch with: capi use Marketing
 ```
 
 Reading prints nothing extra, and with `-o json` or `-o yaml` nothing but the data is printed.
@@ -86,7 +113,8 @@ keys) for the workspace chosen there. With no browser on that machine, open the 
 address on any device. The request lasts 10 minutes, and only the terminal that started it
 can collect the key (it holds a secret the page never sees). The new context is named
 `--name`, or after the server's host[:port] (logging in again to a saved server keeps its
-name and replaces its key), and becomes the current one.
+name and replaces its key), and becomes the current one. The workspace chosen on the page (or
+with `--workspace`) is only where it starts: `capi use` goes to the others.
 
 For scripts, pipe a key made in Settings > My account > API keys:
 
@@ -104,12 +132,14 @@ contexts:
     server: https://capi.example.com
     token: lf_...
     workspace: 0b6c...
+    workspace_name: Marketing
 ```
 
 A file in the older single-server form (`server`, `token`, `workspace` at the top) is read as
 one context named after its host, and written in the new form at the next change (`login`,
 `logout`, `use`), keeping its key. In CI, `CAPIVARAFLOW_SERVER`, `CAPIVARAFLOW_TOKEN` and
-optionally `CAPIVARAFLOW_WORKSPACE` still work and win over the file. `--insecure` skips
+`CAPIVARAFLOW_WORKSPACE` (a name or an id) win over the file, and `--context` and
+`--workspace` over them all. `--insecure` skips
 certificate checks for self-signed test servers, and `login` warns about plain `http://` to
 a remote host. The client never follows a redirect to another host with the token.
 
@@ -119,7 +149,8 @@ On the machine where a server runs, nothing is needed, like `kubectl` on a k3s n
 server writes `data_dir/ctl.yaml` (`0600`, setting `ctl_file`), with its address and an API
 key of its first administrator, and `capi` offers it as the context **`local`**, without any
 login. It is used when there is no current context (root on the server, with no
-`~/.config` file), and `capi use local` or `--context local` pick it like any other. It is
+`~/.config` file), and `capi use local` or `--context local` pick it like any other
+(`capi use local/Marketing` for one of its workspaces; the choice is kept in your own file). It is
 looked for in `$CAPIVARAFLOW_DATA_DIR`, `~/.capivaraflow/data`, `./data` (older releases) and
 `/opt/capivaraflow/data` (there, run as
 root or as the service's user: `sudo capi ...`). The key is listed in Settings > My account > API keys
@@ -224,10 +255,10 @@ leave out the leading `capi`.
 
 | Command | Does | REST |
 |---|---|---|
-| `login URL` | sign in through the browser and save a context (`--name`, `--workspace`, `--with-token`, `--insecure`); it becomes the current one | `POST /cli-auth`, `GET /auth/me` |
+| `login URL` | sign in through the browser and save a context (`--name`, `--workspace`, `--with-token`, `--insecure`); it becomes the current one, for all your workspaces | `POST /cli-auth`, `GET /auth/me` |
 | `logout [NAME]` | forget a context (default: the current one); the key itself is revoked in the panel | none |
-| `use NAME` | switch the current context (`local`: this machine's server) | none |
-| `status` | every context: current, name, address, account, server version, update available; unreachable ones too; then this capi's version; `-o json\|yaml` | `GET /auth/me`, `GET /update` (administrators) |
+| `use NAME` | switch the workspace, the server (`local`: this machine's) or both (`SERVER/WORKSPACE`), without a new login; alone, the same as `status` | `GET /workspaces` |
+| `status` | your servers (current, name, address, account, version, update available; unreachable ones too) and the workspaces of each; then this capi's version; `-o json\|yaml` | `GET /auth/me`, `GET /update` (administrators) |
 | `admin update [VERSION]` | update the current context's server to the latest or a newer release, after a question naming the target (`--yes`, `--timeout`, `--now`); `--auto` (with `--days`) sets or shows the schedule of automatic updates | `GET /update`, `GET /update/releases`, `POST /update` |
 | `admin update list` | the releases that server can install, newest first (installed and newer marked): the newer ones, the installed one and the 3 before it; `--all` lists every one; `-o json\|yaml` always lists every one | `GET /update/releases` |
 | `version` | this capi's version, and the current context's server's | `GET /auth/me` |
@@ -305,7 +336,7 @@ leave out the leading `capi`.
 
 | Command | Does | REST |
 |---|---|---|
-| `workspace`, `workspace create NAME` | yours (`*` in use); create one | `GET`/`POST /workspaces` |
+| `workspace`, `workspace use NAME`, `workspace create NAME` | yours (`*` in use); switch, as `capi use NAME`; create one | `GET`/`POST /workspaces` |
 | `workspace quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it, in any workspace, with a key that is not read-only (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
 | `workspace member`, `workspace member add EMAIL --role R`, `workspace member edit MEMBER --role R`, `workspace member delete MEMBER` | members and roles (admin, editor, viewer) | `/members` |
 | `key` | your API keys (start, scopes, last use) | `GET /api-keys` |

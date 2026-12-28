@@ -85,6 +85,7 @@
 				<div class="grid gap-2">
 					<Label for="cli-ws">{t('Workspace')}</Label>
 					<OptionSelect id="cli-ws" bind:value={ws} options={me.workspaces.map((w) => ({ value: w.id, label: w.name }))} />
+					<p class="text-xs text-pretty text-muted-foreground">{t('cli.workspace')}</p>
 				</div>
 			{/if}
 			<p class="text-[13px] text-pretty text-muted-foreground">{t('cli.warning')}</p>

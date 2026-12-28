@@ -110,7 +110,7 @@ func join(ctx context.Context, conn *websocket.Conn, start map[string]any, in io
 // goes in and what comes out are passed on byte by byte, as they come, so a
 // database's dump of any size goes either way.
 func (c *Client) command(ctx context.Context, path string, start map[string]any, in io.Reader, stdout, stderr io.Writer) (int, error) {
-	c.announce("POST")
+	c.announce("POST", c.ws(path))
 	conn, err := c.dial(ctx, c.ws(path))
 	if err != nil {
 		return -1, err

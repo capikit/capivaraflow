@@ -35,8 +35,13 @@ func connect() (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := c.settle(ctx); err != nil {
+		return nil, err
+	}
 	if c.Workspace == "" {
-		return nil, errors.New("no workspace chosen: run capi login again")
+		return nil, errors.New("no workspace chosen: see yours with capi status, then capi use NAME")
 	}
 	connected = c
 	return c, nil
@@ -56,7 +61,7 @@ type workspace struct {
 
 func loginCmd() *cobra.Command {
 	var s Settings
-	var wsName, name string
+	var name string
 	var withToken bool
 	cmd := &cobra.Command{
 		Use:   "login URL",
@@ -66,6 +71,10 @@ context: a name for that server (by default its host[:port], or --name), which
 becomes the current context. Every command then acts on the current context;
 see them all with "capi status", switch with "capi use NAME", or pick one for a
 single command with --context NAME.
+
+One login covers every workspace of your account in that server: choose one
+with "capi use WORKSPACE" (or --workspace NAME for a single command). Signing
+in again is not needed.
 
 It shows a code and opens the panel in the browser: check the code and press
 Authorize there, and the terminal gets its own API key (revocable in
@@ -135,30 +144,31 @@ The contexts are kept in ~/.config/capivaraflow/ctl.yaml, readable by you only.`
 			if len(me.Workspaces) == 0 {
 				return errors.New("this account belongs to no workspace")
 			}
+			// The workspace asked for; else the one chosen in the browser, the
+			// one this server's last login was using, or the first.
 			chosen := me.Workspaces[0]
-			for _, w := range me.Workspaces {
-				if w.ID == approvedWS {
+			for _, id := range []string{lastWorkspace(ctxName), approvedWS} {
+				if w, ok := pick(me.Workspaces, id); ok && id != "" {
 					chosen = w
 				}
 			}
-			if wsName != "" {
-				found := false
-				for _, w := range me.Workspaces {
-					if strings.EqualFold(w.Name, wsName) || w.ID == wsName {
-						chosen, found = w, true
-					}
+			if workspaceFlag != "" {
+				w, ok := pick(me.Workspaces, workspaceFlag)
+				if !ok {
+					return fmt.Errorf("no workspace named %q (yours: %s)", workspaceFlag, wsNames(me.Workspaces))
 				}
-				if !found {
-					return fmt.Errorf("no workspace named %q (yours: %s)", wsName, wsNames(me.Workspaces))
-				}
+				chosen = w
 			}
-			c.Settings.Workspace = chosen.ID
+			c.Settings.Workspace, c.Settings.WorkspaceName = chosen.ID, chosen.Name
 			c.Settings.Context = ctxName
 			file, err := Save(c.Settings)
 			if err != nil {
 				return err
 			}
 			fmt.Printf("Logged in to %s as %s, workspace %q (%s).\nSaved as the context %q, now the current one, in %s.\n", c.Server, me.User.Name, chosen.Name, chosen.Role, ctxName, file)
+			if len(me.Workspaces) > 1 {
+				fmt.Printf("This login covers all your workspaces (%s): switch with capi use NAME.\n", wsNames(me.Workspaces))
+			}
 			if c.Insecure {
 				fmt.Fprintln(os.Stderr, "warning: --insecure: the server's certificate is not checked. Use it only for tests.")
 			}
@@ -171,7 +181,6 @@ The contexts are kept in ~/.config/capivaraflow/ctl.yaml, readable by you only.`
 	cmd.Flags().StringVar(&s.Server, "server", "", "server address, e.g. https://capivaraflow.example.com (or give it as the argument)")
 	cmd.Flags().StringVar(&s.Token, "token", "", "API key instead of the browser (prefer --with-token, so it stays out of the shell history)")
 	cmd.Flags().BoolVar(&withToken, "with-token", false, "type or pipe an API key instead of signing in through the browser")
-	cmd.Flags().StringVar(&wsName, "workspace", "", "workspace to use (default: your first)")
 	cmd.Flags().StringVar(&name, "name", "", "name of the context (default: the server's host[:port])")
 	cmd.Flags().BoolVar(&s.Insecure, "insecure", false, "do not check the TLS certificate (self-signed test servers only)")
 	return cmd
@@ -245,7 +254,7 @@ and cannot be forgotten.`,
 				if name == LocalContext {
 					return errors.New(`"local" is this machine's server, read from its data_dir/ctl.yaml: there is no login to forget`)
 				}
-				return fmt.Errorf("no context named %q (%s)", name, knownNames(f))
+				return fmt.Errorf("no context named %q (%s)", name, knownNames())
 			}
 			keep := f.Contexts[:0]
 			for _, x := range f.Contexts {
@@ -1502,13 +1511,25 @@ func explainCmd() *cobra.Command {
 
 // --- output helpers ---------------------------------------------------------
 
-type table struct{ w *tabwriter.Writer }
+type table struct {
+	w      *tabwriter.Writer
+	headed bool // it is a list, with the names of its columns
+	rows   int
+}
 
-func newTable() *table { return &table{tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)} }
+func newTable() *table { return &table{w: tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)} }
 
-func (t *table) head(cols ...string) { t.row(cols...) }
-func (t *table) row(cols ...string)  { fmt.Fprintln(t.w, strings.Join(cols, "\t")) }
-func (t *table) flush()              { t.w.Flush() }
+func (t *table) head(cols ...string) {
+	t.row(cols...)
+	t.headed, t.rows = true, 0
+}
+
+func (t *table) row(cols ...string) {
+	t.rows++
+	fmt.Fprintln(t.w, strings.Join(cols, "\t"))
+}
+
+func (t *table) flush() { t.w.Flush() }
 
 // print writes v as JSON or YAML, or as a table built by fill.
 func render(format string, v any, fill func(*table)) error {
@@ -1540,6 +1561,9 @@ func render(format string, v any, fill func(*table)) error {
 		t := newTable()
 		fill(t)
 		t.flush()
+		if t.headed && t.rows == 0 && connected != nil {
+			connected.explainEmpty()
+		}
 		return nil
 	}
 	return fmt.Errorf("unknown output %q: use table, json or yaml", format)
