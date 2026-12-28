@@ -902,6 +902,7 @@ type providerKind struct {
 	BaseURL   string `json:"baseUrl"`
 	ModelHint string `json:"modelHint"`
 	Installed *bool  `json:"installed"`
+	SignIn    string `json:"signIn,omitempty"`
 }
 
 func providerKindsCmd() *cobra.Command {
@@ -921,9 +922,9 @@ func providerKindsCmd() *cobra.Command {
 				return err
 			}
 			return render(output, ks, func(t *table) {
-				t.head("KIND", "NAME", "API KEY", "ADDRESS", "MODEL HINT")
+				t.head("KIND", "NAME", "API KEY", "ADDRESS", "MODEL HINT", "SIGN IN, ON THE SERVER")
 				for _, k := range ks {
-					t.row(k.Kind, k.Name, k.Key, k.BaseURL, dash(k.ModelHint))
+					t.row(k.Kind, k.Name, k.Key, k.BaseURL, dash(k.ModelHint), dash(k.SignIn))
 				}
 			})
 		},

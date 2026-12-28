@@ -86,7 +86,7 @@ var reference = []endpoint{
 	{"Workspaces", "PUT", "/workspaces/{ws}/quota", "signedIn", "set the workspace's quota; all zero removes it (instance administrators, members or not; a person in the panel or an API key of capi that is not read-only, never MCP)"},
 	{"Catalog", "GET", "/credential-types", "signedIn", "kinds of connection and their fields"},
 	{"Catalog", "GET", "/node-types", "signedIn", "every node type: parameters, ports, hints"},
-	{"Catalog", "GET", "/provider-kinds", "signedIn", "kinds of AI provider and whether each is available"},
+	{"Catalog", "GET", "/provider-kinds", "signedIn", "kinds of AI provider: what each needs and, for the programs of a plan, whether it is installed and the command that signs it in (signIn)"},
 	{"Modules", "GET", "/modules", "signedIn", "every official module, installed or not (installed), and the community modules installed"},
 	{"Modules", "GET", "/modules/texts", "signedIn", "the translations modules bring, by English text (?locale=pt-BR or es)"},
 	{"Modules", "GET", "/modules/{module}/icon", "signedIn", "a module's own logo, an SVG (?theme=dark for the dark theme's)"},

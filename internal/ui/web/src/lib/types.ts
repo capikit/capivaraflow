@@ -113,7 +113,7 @@ export interface Provider {
 }
 export interface ProviderKind {
 	kind: string; name: string; access: ProviderAccess; key: 'required' | 'optional' | 'none'; baseUrl: 'required' | 'optional' | 'none';
-	modelHint?: string; binary?: string; installed?: boolean;
+	modelHint?: string; binary?: string; installed?: boolean; signIn?: string;
 }
 export interface Part {
 	type: 'text' | 'tool_call' | 'tool_result' | 'thinking' | 'redacted_thinking' | 'summary';

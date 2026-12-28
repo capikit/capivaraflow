@@ -1,6 +1,11 @@
 package llm
 
-import "os/exec"
+import (
+	"os/exec"
+	"os/user"
+	"strconv"
+	"strings"
+)
 
 // Access says how capivaraflow reaches a provider's models.
 const (
@@ -24,6 +29,9 @@ type KindInfo struct {
 	Binary string `json:"binary,omitempty"`
 	// Installed reports, for CLI providers, whether Binary is on this server.
 	Installed *bool `json:"installed,omitempty"`
+	// SignIn is, for CLI providers, the command that signs Binary in, typed on
+	// this server.
+	SignIn string `json:"signIn,omitempty"`
 }
 
 // Kinds lists the provider kinds capivaraflow supports, official APIs first.
@@ -97,9 +105,51 @@ func KindsWithStatus() []KindInfo {
 	for i, k := range Kinds {
 		if k.Access == AccessCLI {
 			ok := CLIInstalled(k.Kind, "")
-			k.Installed = &ok
+			k.Installed, k.SignIn = &ok, SignIn(k.Kind)
 		}
 		out[i] = k
 	}
 	return out
 }
+
+// signIns sign each CLI in. Antigravity keeps the sign-in in its state
+// folder on a server without a keyring, so it needs the one its runs use
+// (stateDir), under the home of the user they run as.
+var signIns = map[string]string{
+	"codex":       "codex login",
+	"claudecode":  "claude",
+	"antigravity": "agy --gemini_dir ~/.cache/capivaraflow/antigravity login",
+	"opencode":    "opencode auth login",
+}
+
+// SignIn is the command that signs a CLI in for capivaraflow, typed on its
+// server: the sign-in belongs to the user capivaraflow runs as, and nobody
+// opens a terminal as the user of a service.
+func SignIn(kind string) string {
+	u, err := user.Current()
+	if err != nil {
+		return signIns[kind]
+	}
+	return signInAs(kind, u)
+}
+
+// notInstalled is the error of a CLI this server does not have.
+func notInstalled(name, kind string) string {
+	return name + " not found: install it on the server and sign in there with `" + SignIn(kind) + "`"
+}
+
+func signInAs(kind string, u *user.User) string {
+	cmd := signIns[kind]
+	id, err := strconv.Atoi(u.Uid)
+	if cmd == "" || err != nil || id == 0 || id >= firstPerson {
+		return cmd
+	}
+	if strings.Contains(cmd, "~") { // the home of that user, not of who types it
+		cmd = "sh -c '" + cmd + "'"
+	}
+	return "sudo -u " + u.Username + " -H " + cmd
+}
+
+// firstPerson is the lowest id of a person's account on Linux; below it are
+// root and the users of services.
+const firstPerson = 1000

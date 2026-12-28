@@ -447,7 +447,8 @@ administrator approves it (or chose automatic updates, below):
    the backup fails, nothing is installed.
 2. The app writes the version to `CAPIVARAFLOW_UPDATE_REQUEST_FILE`
    (`/opt/capivaraflow/data/update/request`, set by the installer's unit). Without that
-   variable it only reports the release and shows the install command.
+   variable (a server started by hand) it only reports the release and shows
+   `capi local update`.
 3. `capivaraflow-update.path` sees the file and starts `capivaraflow-update.service` as root, which
    runs `capi local recover --request FILE --restart capivaraflow.service`.
 4. That command accepts only a small regular file (no symlinks) holding a release

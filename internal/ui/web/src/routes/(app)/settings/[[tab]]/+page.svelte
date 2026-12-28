@@ -2,6 +2,7 @@
 	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
 	import { reveal } from '#lib/motion.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
+	import CommandLine from '#lib/components/CommandLine.svelte';
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { onMount } from 'svelte';
 	import UpdatePanel from '#lib/update/UpdatePanel.svelte';
@@ -201,8 +202,13 @@
 		}
 	}
 	async function delKey(k: Key) {
-		await api.del(`/api-keys/${k.id}`).catch(err);
-		keys = keys.filter((x) => x.id !== k.id);
+		if (!(await confirmAction({ title: t('confirm.delete', { name: k.name }), body: t('apikey.delete.body'), action: t('Delete'), destructive: true }))) return;
+		try {
+			await api.del(`/api-keys/${k.id}`);
+			keys = keys.filter((x) => x.id !== k.id);
+		} catch (e) {
+			err(e); // it still works, so it stays in the list
+		}
 	}
 	async function saveProfile(e: SubmitEvent) {
 		e.preventDefault();
@@ -322,12 +328,18 @@
 								</Field.Field>
 							</div>
 							{#if kind?.access === 'cli'}
-								<Field.Description>
-									{t(`provider.${kind.kind}.d`)}
-									{#if kind.installed === false}<span class="text-destructive">
-											{t('provider.cliMissing', { bin: kind.binary ?? '' })}
-										</span>{/if}
-								</Field.Description>
+								<div class="flex min-w-0 flex-col gap-2">
+									<Field.Description>
+										{t(`provider.${kind.kind}.d`)}
+										{#if kind.installed === false}<span class="text-destructive">
+												{t('provider.cliMissing', { bin: kind.binary ?? '' })}
+											</span>{/if}
+									</Field.Description>
+									{#if kind.signIn}
+										<CommandLine command={kind.signIn} />
+										<Field.Description>{t('provider.signIn.who')}</Field.Description>
+									{/if}
+								</div>
 							{/if}
 							{#if kind && kind.key !== 'none'}
 								<Field.Field>
