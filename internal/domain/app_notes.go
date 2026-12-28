@@ -54,7 +54,11 @@ func AppNotes(a App) []string {
 			for _, k := range slices.Sorted(maps.Keys(b.Props)) {
 				if reads := AppBlockProps[b.Type]; !slices.Contains(reads, k) && !seen[b.Type+"."+k] {
 					seen[b.Type+"."+k] = true
-					note := fmt.Sprintf("page %q: a %s has no %q, so nobody sees it", p.Title, b.Type, k)
+					a := "a"
+					if strings.IndexAny(b.Type, "aeiou") == 0 {
+						a = "an"
+					}
+					note := fmt.Sprintf("page %q: %s %s has no %q, so nobody sees it", p.Title, a, b.Type, k)
 					if looks := AppStyleWords[k]; looks != nil {
 						note += fmt.Sprintf("; it goes in the block's style: %s", strings.Join(looks, ", "))
 					} else if len(reads) > 0 {

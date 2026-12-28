@@ -15,19 +15,20 @@ func TestAppNotes(t *testing.T) {
 			{Type: "card", Props: map[string]any{"title": "Steps", "summary": "What they do"}},
 			{Type: "card", Props: map[string]any{"title": "Apps", "summary": "What they show"}},
 			{Type: "divider", Props: map[string]any{"color": "red", "size": 2}},
+			{Type: "image", Props: map[string]any{"src": "https://example.com/a.png"}},
 		}}}},
 		{Title: "CLI", Path: "cli", Sections: []AppSection{{Blocks: []AppBlock{block("text", "## The `run` command\n\ntext")}}}},
 		{Title: "Blank", Path: "blank", Sections: []AppSection{{}}},
 	}}
 	got := strings.Join(AppNotes(a), "\n")
 	for _, want := range []string{"#nope", "/cli#gone", "path /gone", "path /lost", `"Blank" has no blocks`,
-		`page "Home": a card has no "summary", so nobody sees it; it has eyebrow, title, text, image, link, linkLabel`, `a divider has no "color", so nobody sees it`,
+		`page "Home": a card has no "summary", so nobody sees it; it has eyebrow, title, text, image, link, linkLabel`, `a divider has no "color", so nobody sees it`, `an image has no "src"`,
 		`a divider has no "size", so nobody sees it; it goes in the block's style: sm, lg, xl`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in:\n%s", want, got)
 		}
 	}
-	if n := len(AppNotes(a)); n != 8 {
+	if n := len(AppNotes(a)); n != 9 {
 		t.Errorf("%d notes:\n%s", n, got)
 	}
 	var many []AppBlock
