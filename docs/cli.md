@@ -630,10 +630,11 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi infra orphans` | what workflows let go (kept with no owner) |
 | `capi infra firewall create staff --domains admin.example.com --allow office --mode observe` | who may come in, for many domains (`--domains`) or published ports (`--containers`) at once (neither: all of them): `--allow`, `--deny`, `--through` (the proxy the connection must come from); `observe` refuses nothing and records what it would refuse, `enforce` refuses |
 | `capi infra addresses create office --cidrs 203.0.113.7 --hostnames home.example.org` | a named list of addresses for domains and firewalls: typed in (`--cidrs`), from host names (`--hostnames`) or from an address that publishes a list (`--urls`), read again every `--refresh-min` minutes (60); `capi infra addresses refresh NAME` reads it now |
-| `capi job run\|runs\|stop\|logs NAME` | start a run; its runs; stop runs (`--run`); a run's output |
+| `capi job run\|runs\|stop NAME` | start a run; its runs; stop runs (`--run`) |
+| `capi job logs NAME` | what its last run wrote, or the one of `--run`; `-f` follows one that goes on, `--tail`, `-o yaml\|json` for the run with its status |
 | `capi volume file list VOLUME [FOLDER]`, `capi volume file show\|write\|delete VOLUME PATH` | list a folder; show, write (`--content`) or delete a file (a folder with `--recursive`; asks first unless `--yes`) |
-| `capi volume cp SRC DST` | copy files into a volume or out of it (`VOLUME:PATH`); up to `containers.volume_upload_max_mb` |
-| `capi infra image tag NAME --as NEW`, `capi infra image prune` | another name for an image; remove images nothing uses (`--all`) |
+| `capi volume cp SRC DST` | copy files into a volume, which is made when it is missing, or out of it (`VOLUME:PATH`); up to `containers.volume_upload_max_mb` |
+| `capi infra image tag NAME --as NEW`, `capi infra image prune` | another name for an image; remove the images nothing uses, only when the disk is fuller than the server allows (`--all`: now) |
 | `capi infra image build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine (`Dockerfile`, `-f`, `--recipe`, `--build-arg`, `--no-cache`); up to `containers.build_context_max_mb` |
 | `capi infra build run\|stop\|logs NAME` | build a `build` resource now, stop it, its last output |
 | `capi <kind> events NAME`, `capi infra events` | what happened to one resource; the workspace's events (`-w` keeps watching) |

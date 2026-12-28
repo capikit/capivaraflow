@@ -274,8 +274,8 @@ func imageBuildCmd() *cobra.Command {
 		Short: "Build an image from a folder with a Dockerfile or a recipe",
 		Long: `Build an image on the server from a folder of this machine (the build
 context, sent as an archive). The folder needs a Dockerfile, or pass one with
--f; --recipe takes capivaraflow's YAML recipe instead (see "capi explain
-image"). The image is named local/NAME; containers and jobs use it so.
+-f; --recipe takes capivaraflow's YAML recipe instead ("capi explain build"
+lists its keys). The image is named local/NAME; containers and jobs use it so.
 
 A .dockerignore in the folder leaves out the files it lists.`,
 		Example: `  capi infra image build -t video-tools ./video

@@ -142,8 +142,9 @@ order in the file does not matter.
 
 Secrets, configs, networks and volumes given by name must exist before a container uses
 them: naming one that does not exist is an error, and nothing is created by mistake.
-(Workflow steps that name a volume are the exception: the step makes the workspace's
-volume when it is missing, as steps always did, and it then shows with the others.)
+(There are two exceptions. A workflow step that names a volume makes the workspace's
+volume when it is missing, as steps always did, and `capi volume cp` to a volume that is
+not there makes it and says so. Both then show with the others.)
 
 Secrets and configs are resources of their own. Connections (Settings > Connections)
 stay what workflow integrations sign in with, and the registry logins images are pulled
@@ -175,7 +176,15 @@ ones most used:
 
 A job has the fields of what it runs and its own: `schedule`, `paused` (the schedule
 starts no runs), `timeoutSec` (3600), `retries`, `concurrency` (`skip`, `queue` or
-`replace`) and `historyLimit` (50).
+`replace`) and `historyLimit` (50). `capi job logs NAME` prints what its last run wrote, or
+the run given with `--run`, while it goes on too: `-f` follows it until it ends. *Logs* on
+its page shows the same, with the runs to choose from.
+
+A build says what its image is made of: `dockerfile`, or `recipe`, whose keys `capi explain
+build` lists, and where its files are (`context`, a folder of a volume; `--folder` on the
+command line). It is read when it is saved, and in a dry run: an unknown key, or an
+instruction that builds do not have, is an error there. One changed while it is being built
+is built again afterwards.
 
 **How it runs.** Containers and jobs take these optional fields too; empty keeps what the
 image says:
@@ -240,8 +249,8 @@ container.
 
 ```
 capi container templates                               # postgres, mariadb, mysql, redis, wordpress
-capi container run shop-db --template postgres
-capi container run blog --template wordpress --with database=shop-db
+capi container run blog-db --template mariadb
+capi container run blog --template wordpress --with database=blog-db
 ```
 
 - Any field given wins over the template's: `image: postgres:16`, `memoryMb: 1024`.
@@ -350,9 +359,9 @@ Actions are only for what is not a field (`capi <kind> --help` lists a kind's):
 | container | `logs` (`-f`, `--tail`), `exec`, `shell`, `cp`, `port-forward`, `request`, `restart`, `stop`, `start`, `pause`, `resume`, `signal` (`--signal HUP`), `revisions`, `rollback`, `why`, `events`, `visits` (who came in through its published ports), `templates` (for the whole kind) |
 | domain | `check`, `why`, `logs` (`--since`, `--status`, `--path`, `--limit`), `usage` (for the whole kind), `events` |
 | service | `port-forward`, `request`, `events` |
-| job | `run`, `runs`, `stop`, `logs`, `events` |
+| job | `run`, `runs`, `stop`, `logs` (`-f`, `--tail`, `--run`), `events` |
 | volume | `file` (list, show, write, delete), `cp` |
-| image | `tag`, `prune` (for the whole kind), `build` (from a folder of this machine) |
+| image | `tag`, `prune` (for the whole kind; `--all`), `build` (from a folder of this machine) |
 | build | `run` (`--no-cache`), `stop`, `logs` |
 | addresses | `refresh` |
 
@@ -555,9 +564,10 @@ takes `shop.example.com`, not `a.shop.example.com`, nor `example.com` itself), o
 under `localhost` (`api.localhost`), which browsers send to the machine they run on
 without any setup: handy on your own computer. The exact name wins over a wildcard.
 
-A wildcard needs a certificate that covers it (`tls.cert_file`, or the DNS name of
-`https_dns`); with automatic certificates alone it answers only over HTTP, and its
-status says why. `.localhost` names are served over HTTP.
+A wildcard needs a certificate that covers it: the server's own (`tls.cert_file`), or the
+one that Settings > Server > Domain and HTTPS (`capi admin https`) gets for a name at a DNS
+provider. With automatic certificates alone it answers only over HTTP, and its status says
+why. `.localhost` names are served over HTTP.
 
 **Whose a domain is.** The first workspace that uses a domain owns it and every name under
 it: `shop.example.com` makes `example.com` that workspace's, and no other can use any of
