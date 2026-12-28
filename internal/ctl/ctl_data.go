@@ -18,6 +18,7 @@ import (
 	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/manifest"
+	"capivaraflow/internal/userdata"
 )
 
 // --- data tables ----------------------------------------------------------------------
@@ -109,8 +110,11 @@ func compareTable(ctx context.Context, c *Client, data []byte) (tableChange, err
 	}
 	var cur tableInfo
 	if err := c.Do(ctx, "GET", c.ws(tablePath(t.Table)), nil, &cur); err != nil {
+		if err := unlessMissing(err); err != nil {
+			return ch, err
+		}
 		ch.add = t.Columns
-		return ch, unlessMissing(err)
+		return ch, checkNew(ch.add)
 	}
 	ch.exists = true
 	have := map[string]string{}
@@ -126,7 +130,17 @@ func compareTable(ctx context.Context, c *Client, data []byte) (tableChange, err
 		}
 	}
 	ch.move = t.Project != "" && (ch.projectID != cur.ProjectID || ch.folderID != cur.FolderID)
-	return ch, nil
+	return ch, checkNew(ch.add)
+}
+
+// checkNew checks the columns a file adds as the server will, so that a dry
+// run refuses them too.
+func checkNew(add []manifest.TableColumn) error {
+	cols := make([]userdata.Column, len(add))
+	for i, c := range add {
+		cols[i] = userdata.Column{Name: c.Name, Type: userdata.ColumnType(c.Type)}
+	}
+	return userdata.CheckColumns(cols)
 }
 
 // outcome says what applying the file does, field by field.

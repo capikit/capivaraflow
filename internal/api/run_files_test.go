@@ -129,6 +129,14 @@ func TestRunAppliesFiles(t *testing.T) {
 	}
 }
 
+// The name of a table is written as people like; it is one table all the same.
+func TestRunAppliesATableOfAnyName(t *testing.T) {
+	r := newRuns(t)
+	const file = "table: Unit prices\ncolumns:\n  - {name: item, type: text}\n"
+	r.want(t, "a.yaml table/unit_prices created", "a.yaml", file)
+	r.want(t, "a.yaml table/unit_prices unchanged", "a.yaml", file)
+}
+
 // A step says what is wrong with a file, and changes nothing.
 func TestRunRefusesFiles(t *testing.T) {
 	r := newRuns(t)
@@ -138,6 +146,9 @@ func TestRunRefusesFiles(t *testing.T) {
 	r.refused(t, "a.yaml, document 2 (volume/data): a.yaml, document 1 describes it too; keep one of them", "a.yaml", "kind: volume\nname: data\n---\nkind: Volumes\nname: data\n")
 	r.refused(t, "b.yaml (workflow/Tell the owner): a.yaml describes it too", "a.yaml", tellFlow, "b.yaml", tellFlow)
 	r.refused(t, "the files describe more than 500 things", "a.yaml", strings.Repeat("kind: volume\nname: a\n---\n", 501))
+	// A table is checked before another one is made.
+	r.refused(t, `b.yaml (table/orders): "Unit price" is not a valid name`, "a.yaml", quotesTable, "b.yaml", "table: Orders\ncolumns:\n  - {name: Unit price, type: number}\n")
+	r.refused(t, "b.yaml (table/quotes): a.yaml describes it too", "a.yaml", quotesTable, "b.yaml", strings.Replace(quotesTable, "quotes", "Quotes", 1))
 	// Every file with a mistake is named at once, the right ones too are
 	// left out, and the line is the one of the file.
 	files := []string{

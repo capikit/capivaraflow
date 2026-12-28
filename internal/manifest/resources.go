@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/userdata"
 )
 
 // Besides workflows, a file can describe an app or a table. The top-level
@@ -295,6 +296,9 @@ func ParseTable(data []byte) (Table, error) {
 	}
 	if err := alone(dec); err != nil {
 		return t, fmt.Errorf("table file: %w", err)
+	}
+	if userdata.ValidName(t.Table) != nil { // the server names it so, and the file is of that table
+		t.Table = userdata.Slug(t.Table)
 	}
 	if t.Table == "" {
 		return t, fmt.Errorf("table file: name the table with table:")
