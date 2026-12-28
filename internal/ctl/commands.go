@@ -1241,43 +1241,31 @@ func exportInfra(ctx context.Context, c *Client, kind, name string) ([]byte, err
 	return data, err
 }
 
-// applyResource applies an app, table or infrastructure file and says what happened.
-func applyResource(ctx context.Context, c *Client, kind string, data []byte, dryRun bool) (string, error) {
+// applyResource applies an app, table or infrastructure file and says what
+// happened, with notes about an app.
+func applyResource(ctx context.Context, c *Client, kind string, data []byte, o ApplyOptions) (msg string, notes []string, err error) {
 	switch kind {
 	case "app":
 		a, err := appOfFile(ctx, c, data)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
-		cur, changes, err := appChanges(ctx, c, a, data)
-		if err != nil {
-			return "", err
+		if notes, err = appNotes(ctx, c, a, o.Tables); err != nil {
+			return "", nil, err
 		}
-		var out domain.App
-		switch {
-		case cur.ID == "" && dryRun:
-			return fmt.Sprintf("app %q would be created", a.Name), nil
-		case cur.ID == "":
-			if err := c.Do(ctx, "POST", c.ws("/apps"), a, &out); err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("app %q created, at /apps/%s", out.Name, out.ID), nil
-		case len(changes) == 0:
-			return fmt.Sprintf("app %q unchanged, at /apps/%s", cur.Name, cur.ID), nil
-		case dryRun:
-			return fmt.Sprintf("app %q would be updated (/apps/%s)", a.Name, cur.ID), nil
+		if o.Strict && len(notes) > 0 {
+			return "", leveled("error", notes), errors.New(strings.Join(notes, "; "))
 		}
-		if err := c.Do(ctx, "PUT", c.ws("/apps/"+cur.ID), a, &out); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("app %q updated, at /apps/%s", out.Name, out.ID), nil
+		msg, err = applyApp(ctx, c, a, data, o.DryRun)
+		return msg, leveled("warning", notes), err
 	case "table":
-		return applyTable(ctx, c, data, dryRun)
+		msg, err = applyTable(ctx, c, data, o.DryRun)
+		return msg, nil, err
 	case "infra":
 		var res struct {
 			Results []outcome `json:"results"`
 		}
-		err := c.Do(ctx, "POST", c.ws("/infra/apply"), map[string]any{"yaml": string(data), "dryRun": dryRun}, &res)
+		err := c.Do(ctx, "POST", c.ws("/infra/apply"), map[string]any{"yaml": string(data), "dryRun": o.DryRun}, &res)
 		var ae *APIError
 		if errors.As(err, &ae) && len(ae.Body) > 0 {
 			_ = json.Unmarshal(ae.Body, &res)
@@ -1286,9 +1274,36 @@ func applyResource(ctx context.Context, c *Client, kind string, data []byte, dry
 		for _, o := range res.Results {
 			lines = append(lines, o.line())
 		}
-		return strings.Join(lines, "; "), err
+		return strings.Join(lines, "; "), nil, err
 	}
-	return "", fmt.Errorf("unknown kind %q", kind)
+	return "", nil, fmt.Errorf("unknown kind %q", kind)
+}
+
+// applyApp creates the app of a file, or updates the one with its slug when
+// they differ.
+func applyApp(ctx context.Context, c *Client, a domain.App, data []byte, dryRun bool) (string, error) {
+	cur, changes, err := appChanges(ctx, c, a, data)
+	if err != nil {
+		return "", err
+	}
+	var out domain.App
+	switch {
+	case cur.ID == "" && dryRun:
+		return fmt.Sprintf("app %q would be created", a.Name), nil
+	case cur.ID == "":
+		if err := c.Do(ctx, "POST", c.ws("/apps"), a, &out); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("app %q created, at /apps/%s", out.Name, out.ID), nil
+	case len(changes) == 0:
+		return fmt.Sprintf("app %q unchanged, at /apps/%s", cur.Name, cur.ID), nil
+	case dryRun:
+		return fmt.Sprintf("app %q would be updated (/apps/%s)", a.Name, cur.ID), nil
+	}
+	if err := c.Do(ctx, "PUT", c.ws("/apps/"+cur.ID), a, &out); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("app %q updated, at /apps/%s", out.Name, out.ID), nil
 }
 
 // appOfFile reads an app file. project: NAME puts the app there; without it
@@ -1336,8 +1351,9 @@ func applyCmd() *cobra.Command {
 nothing. --publish also publishes it and turns its triggers on.
 
 A setting a step cannot read (pairs in a shape it does not know, JavaScript
-that does not parse) is an error. An unknown setting is a warning; --strict
-makes it an error too, so a pipeline stops on a typo.
+that does not parse) is an error. A setting that a step or a block of an app
+does not have, and a table that is not there, are warnings; --strict makes
+them errors too, so a pipeline stops on a typo.
 
 A file that starts with app: creates or replaces the app with that slug; one
 that starts with table: creates the table or adds the columns it lacks (it
@@ -1364,13 +1380,14 @@ app|table|infrastructure`,
 			if err != nil {
 				return err
 			}
+			inputs, tables, err := readInputs(files)
+			if err != nil {
+				return err
+			}
 			bad := 0
-			for _, f := range files {
-				data, err := readInput(f)
-				if err != nil {
-					return err
-				}
-				res, err := ApplyWith(cmd.Context(), c, data, ApplyOptions{Publish: publish, Strict: strict})
+			for _, in := range inputs {
+				f := in.name
+				res, err := ApplyWith(cmd.Context(), c, in.data, ApplyOptions{Publish: publish, Strict: strict, Tables: tables})
 				for _, n := range res.Notes {
 					fmt.Fprintf(os.Stderr, "%s: %s\n", f, n)
 				}
@@ -1378,7 +1395,7 @@ app|table|infrastructure`,
 					if res.Kind == "" || res.Kind == "workflow" && len(res.Notes) == 0 && !errors.Is(err, errUnprocessable) {
 						return fmt.Errorf("%s: %w", f, err)
 					}
-					if len(res.Notes) == 0 {
+					if !res.refused() {
 						fmt.Fprintf(os.Stderr, "%s: error: %v\n", f, err)
 					}
 					bad++
@@ -1395,7 +1412,7 @@ app|table|infrastructure`,
 	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "workflow, app, table or infrastructure file (repeat for several; - for standard input)")
 	cmd.Flags().BoolVar(&publish, "publish", false, "publish after applying and turn its triggers on")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only show what would change (the same as capi diff)")
-	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow files that have warnings (an unknown setting)")
+	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow and app files that have warnings (an unknown setting, a table that is not there)")
 	return cmd
 }
 

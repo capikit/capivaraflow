@@ -808,7 +808,7 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		res := map[string]any{"saved": out["slug"], "id": out["id"], "address": "/apps/" + fmt.Sprint(out["id"]), "access": out["access"]}
 		var saved domain.App
 		if b, err := json.Marshal(out); err == nil && json.Unmarshal(b, &saved) == nil {
-			if look := agent.AppNotes(saved); len(look) > 0 {
+			if look := domain.AppNotes(saved); len(look) > 0 {
 				res["look"] = look
 			}
 		}

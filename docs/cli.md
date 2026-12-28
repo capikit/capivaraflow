@@ -360,7 +360,7 @@ leave out the leading `capi`.
 
 | Command | Does |
 |---|---|
-| `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`) and infrastructure (documents with `kind:`) from YAML; `--dry-run`, `--publish`, `--strict` (warnings are errors); several `-f`, or `-f -` |
+| `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`) and infrastructure (documents with `kind:`) from YAML; `--dry-run`, `--publish`, `--strict` (warnings are errors); several `-f`, or `-f -`; every file is read before the first one is applied |
 | `diff -f FILE` | what `apply` would change, field by field, changing nothing: workflows (their draft), apps, tables and infrastructure; it also checks the files (`--strict`: warnings are errors), `-o json` |
 | `export WORKFLOW`, `export --app APP`, `export --kind table\|KIND [NAME]`, `export --kind infra` | the workflow, app, table or infrastructure resources as a YAML file (`-o file`); secrets without values, connections and called workflows by name |
 | `explain [workflow\|app\|table\|infrastructure\|KIND\|types\|TYPE]` | alone, what it can explain; the file format, one infrastructure kind's fields (`explain firewall`), the step types, one type's settings with an example |
@@ -701,7 +701,11 @@ Rules:
   unknown settings, a setting that does nothing under the choice written beside it, a
   choice that does not exist, a step that needs a connection and names none, an expression
   that reads a step that is not there or does not run before it, a pause nobody is asked to
-  end, and an answer to a webhook held back by one.
+  end, an answer to a webhook held back by one, and a table that is not there. A table of
+  another file of the same command counts as there, and so does one that a step or a form
+  in those files makes.
+- An app file has warnings too, from `diff` and `apply`: a setting its block does not have,
+  a link that leads nowhere, a page with nothing on it, a table that is not there.
 - A secret setting (a webhook's `secret`, for
   example) is exported as `••••••••` when it is set, never as its value. On apply, that
   mark (or the setting left out) keeps the saved value, a new value replaces it and `""`
@@ -711,13 +715,13 @@ Rules:
   `fields`, headers, environment variables) take a map, `values: { day: "{{ $json.day }}" }`,
   or the list of `{name, value}` they are stored as. A map is stored as that list, ordered
   by name, so export writes the list.
+- Any other setting is in the file as it was typed. `capi export` names the steps whose
+  headers, query or address have what looks like a key, on standard error, so the file
+  itself stays clean: keep keys in connections.
 - `notes:` adds canvas notes; `around:` frames steps.
 - `settings:` holds the workflow's options. `error_workflow` names the workflow (in any
   project of the workspace; a name must be unique, else use the id) that runs when a
   published run fails, starting at its `trigger.error` step. Leaving it out clears it.
-- Any other setting is in the file as it was typed. `capi export` names the steps whose
-  headers, query or address have what looks like a key, on standard error, so the file
-  itself stays clean: keep keys in connections.
 - A loop's body hangs from its `batch` output:
   `next: { batch: Enrich, done: Report }`; the body's last step ends with `next: end`
   (never back to the loop: graphs have no cycles).
@@ -734,7 +738,8 @@ successor when possible, otherwise the canvas order (left to right, then top to 
 
 API: `GET /api/v1/workspaces/{ws}/workflows/{id}/export` returns the YAML;
 `POST /api/v1/workspaces/{ws}/workflows/apply` takes it as the body
-(`?dry_run=1`, `?publish=1`, `?strict=1`) and answers `{workflow, created, changed, changes, published,
+(`?dry_run=1`, `?publish=1`, `?strict=1`, `?tables=a,b` for tables that come with the same
+change) and answers `{workflow, created, changed, changes, published,
 problems}` (`changes`: what differs, field by field, with `dry_run`), with status 422 when the file has errors. The workflow is matched by name
 inside its project (`project:`, default the first project). Applying is recorded in
 the audit log as `workflow.apply`.

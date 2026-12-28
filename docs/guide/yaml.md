@@ -36,7 +36,7 @@ workflow/Quote requests would be updated
 
 A `+` is something new, a `-` is something that leaves and a `~` is something that changes. Applying the same file twice changes nothing the second time.
 
-A setting that does not exist is only a warning. With `--strict` it becomes an error, which is better for an automated job. To give several files at once, write `capi apply -f workflows/*.yaml`. A mistake in one file does not stop the others, and the command still ends with an error.
+A setting that a step or a block does not have is only a warning, and so is a table that does not exist. With `--strict` it becomes an error, which is better for an automated job. To give several files at once, write `capi apply -f workflows/*.yaml`. A mistake in one file does not stop the others, and the command still ends with an error.
 
 ## A workflow
 

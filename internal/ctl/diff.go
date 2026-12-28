@@ -40,7 +40,7 @@ It also checks the files: one that capi apply would refuse is an error here.`,
 		},
 	}
 	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "workflow, app, table or infrastructure file (repeat for several; - for standard input)")
-	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow files that have warnings (an unknown setting)")
+	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow and app files that have warnings (an unknown setting, a table that is not there)")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "yaml or json")
 	return cmd
 }
@@ -52,14 +52,16 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 	if err != nil {
 		return err
 	}
+	inputs, tables, err := readInputs(files)
+	if err != nil {
+		return err
+	}
+	opts := ApplyOptions{DryRun: true, Strict: strict, Tables: tables}
 	results := []outcome{}
 	var infra []byte
 	bad := 0
-	for _, f := range files {
-		data, err := readInput(f)
-		if err != nil {
-			return err
-		}
+	for _, in := range inputs {
+		f, data := in.name, in.data
 		kind, err := manifest.Kind(data)
 		if err != nil {
 			return fmt.Errorf("%s: %w", f, err)
@@ -72,11 +74,11 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 		var notes []string
 		switch kind {
 		case "app":
-			o, err = diffApp(ctx, c, data)
+			o, notes, err = diffApp(ctx, c, data, opts)
 		case "table":
 			o, notes, err = diffTable(ctx, c, data)
 		default:
-			o, notes, err = diffWorkflow(ctx, c, data, strict)
+			o, notes, err = diffWorkflow(ctx, c, data, opts)
 		}
 		for _, n := range notes {
 			fmt.Fprintf(os.Stderr, "%s: %s\n", f, n)
@@ -109,14 +111,9 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 	return err
 }
 
-func diffWorkflow(ctx context.Context, c *Client, data []byte, strict bool) (outcome, []string, error) {
-	q := url.Values{"dry_run": {"1"}}
-	if strict {
-		q.Set("strict", "1")
-	}
-	var res applyResult
+func diffWorkflow(ctx context.Context, c *Client, data []byte, opts ApplyOptions) (outcome, []string, error) {
 	var notes, errs []string
-	err := c.Do(ctx, "POST", c.ws("/workflows/apply?"+q.Encode()), data, &res)
+	res, err := applyWorkflowFile(ctx, c, data, opts)
 	for _, p := range res.Problems {
 		if p.Warning {
 			notes = append(notes, "warning: "+p.String())
@@ -146,21 +143,29 @@ func diffWorkflow(ctx context.Context, c *Client, data []byte, strict bool) (out
 	return o, notes, nil
 }
 
-func diffApp(ctx context.Context, c *Client, data []byte) (outcome, error) {
+func diffApp(ctx context.Context, c *Client, data []byte, opts ApplyOptions) (outcome, []string, error) {
 	a, err := appOfFile(ctx, c, data)
 	if err != nil {
-		return outcome{}, err
+		return outcome{}, nil, err
 	}
+	notes, err := appNotes(ctx, c, a, opts.Tables)
+	if err != nil {
+		return outcome{}, nil, err
+	}
+	if opts.Strict && len(notes) > 0 {
+		return outcome{}, nil, errors.New(strings.Join(notes, "; "))
+	}
+	notes = leveled("warning", notes)
 	o := outcome{Name: a.Slug, Action: "created"}
 	cur, changes, err := appChanges(ctx, c, a, data)
 	if err != nil || cur.ID == "" {
-		return o, err
+		return o, notes, err
 	}
 	o.Changes, o.Action = changes, "unchanged"
 	if len(changes) > 0 {
 		o.Action = "updated"
 	}
-	return o, nil
+	return o, notes, nil
 }
 
 // appChanges compares the app of a file with the one of its slug in the
@@ -174,7 +179,14 @@ func appChanges(ctx context.Context, c *Client, a domain.App, data []byte) (cur 
 	if err != nil {
 		return cur, nil, err
 	}
-	before, err := manifest.ExportApp(cur, names.Name)
+	before, err := manifest.ExportApp(cur, func(ref string) string {
+		// Saved when no workflow had this name, so it is kept as a name. Now
+		// that one has it, applying the file makes the app point to it.
+		if names.OrSame(ref) != ref {
+			return ref + " (not found then)"
+		}
+		return names.Name(ref)
+	})
 	if err != nil {
 		return cur, nil, err
 	}
