@@ -103,7 +103,7 @@ func TestVolumeFilesStayInside(t *testing.T) {
 	os.Symlink(secret, filepath.Join(dir, "volumes", domain.VolumeDisk("ws", "v"), "link"))
 	os.Symlink(dir, filepath.Join(dir, "volumes", domain.VolumeDisk("ws", "v"), "up"))
 
-	for _, p := range []string{"../secret", "/etc/passwd", "a/../../secret", "..", "../../", "a/.."} {
+	for _, p := range []string{"../secret", "/../secret", "a/../../secret", "..", "../../", "a/.."} {
 		if _, err := m.Supply().WriteVolumeFile(ctx, "ws", "v", p, strings.NewReader("x")); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("write %q: %v, want invalid", p, err)
 		}
@@ -116,6 +116,22 @@ func TestVolumeFilesStayInside(t *testing.T) {
 		if _, err := m.Supply().ListVolumeFiles(ctx, "ws", "v", p); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("list %q: %v, want invalid", p, err)
 		}
+	}
+	// "/" is the volume's root, as for a program that mounts it.
+	if _, err := m.Supply().WriteVolumeFile(ctx, "ws", "v", "/etc/passwd", strings.NewReader("mine")); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "volumes", domain.VolumeDisk("ws", "v"), "etc", "passwd")); string(b) != "mine" {
+		t.Fatalf("an absolute path went elsewhere: %q", b)
+	}
+	if list, err := m.Supply().ListVolumeFiles(ctx, "ws", "v", "/etc"); err != nil || len(list) != 1 || list[0].Name != "passwd" {
+		t.Fatalf("list /etc of the volume: %+v %v", list, err)
+	}
+	if list, err := m.Supply().ListVolumeFiles(ctx, "ws", "v", "/"); err != nil || len(list) < 2 {
+		t.Fatalf("list / of the volume: %+v %v", list, err)
+	}
+	if err := m.Supply().RemoveVolumePath(ctx, "ws", "v", "/", true); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("remove the whole volume: %v", err)
 	}
 	// Links a container left in the volume lead nowhere outside it.
 	if f, _, err := m.Supply().OpenVolumeFile(ctx, "ws", "v", "link"); err == nil {

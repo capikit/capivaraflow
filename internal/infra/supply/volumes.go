@@ -93,9 +93,7 @@ func (k volumeKind) object(ctx context.Context, r store.InfraResource, sizes map
 	}
 	if v, ok := sizes[r.Ref]; ok && v.SizeMB >= 0 {
 		details["sizeMb"] = math.Round(v.SizeMB*100) / 100
-		if o.Status.Summary = sizeText(v.SizeMB); spec.SizeMB > 0 && o.Status.Summary == "empty" {
-			o.Status.Summary = "0 MB"
-		}
+		o.Status.Summary = sizeText(v.SizeMB)
 		if spec.SizeMB > 0 {
 			o.Status.Summary += fmt.Sprintf(" of %d MB", spec.SizeMB)
 			if v.SizeMB > float64(spec.SizeMB) {
@@ -111,7 +109,7 @@ func (k volumeKind) object(ctx context.Context, r store.InfraResource, sizes map
 func sizeText(mb float64) string {
 	switch b := math.Round(mb * (1 << 20)); {
 	case b <= 0:
-		return "empty"
+		return "0 MB"
 	case b < 1<<10:
 		return fmt.Sprintf("%.0f B", b)
 	case b < 1<<20:

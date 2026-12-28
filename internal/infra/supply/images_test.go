@@ -34,7 +34,7 @@ func TestARecipeIsExplained(t *testing.T) {
 }
 
 func TestSizeText(t *testing.T) {
-	for mb, want := range map[float64]string{0: "empty", 24.0 / (1 << 20): "24 B", 1.5 / 1024: "1.5 KB", 0.5: "512.0 KB", 12.34: "12.3 MB", 2048: "2.0 GB"} {
+	for mb, want := range map[float64]string{0: "0 MB", 24.0 / (1 << 20): "24 B", 1.5 / 1024: "1.5 KB", 0.5: "512.0 KB", 12.34: "12.3 MB", 2048: "2.0 GB"} {
 		if got := sizeText(mb); got != want {
 			t.Errorf("%v MB = %q, want %q", mb, got, want)
 		}
