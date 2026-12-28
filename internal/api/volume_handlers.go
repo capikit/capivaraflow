@@ -75,7 +75,7 @@ func (s *Server) failVolumeFiles(w http.ResponseWriter, r *http.Request, err err
 			writeError(w, http.StatusRequestEntityTooLarge, "too_large", supply.ErrVolumeFileTooLarge.Error())
 			return
 		}
-		s.fail(w, r, err)
+		s.failResource(w, r, "volume", chi.URLParam(r, "vol"), err)
 	}
 }
 

@@ -524,10 +524,18 @@ func SlugOf(name string) string {
 	return out
 }
 
-// AppGuide explains apps and their blocks to a model or a person writing
-// one by hand (assistant, MCP, `capi explain app`).
-const AppGuide = `Apps are screens built from blocks; never write HTML in a Code step and never serve pages from a container for this: keep data in tables (table.* steps) and show it with an app.
-An app: {name, slug (lowercase-with-dashes: its name in files and domains, unique in the workspace; the app opens at /apps/<id>, and a domain gives it a public address), access ("internal": signed-in members, the default; "restricted": members and the people the user gives a personal link to, made in the app's settings (Who can open it), for an app only some people outside the workspace may see; "public": anyone — only when the user asked for it), description, pages: [{title, path ("" for the home page), blocks: [...]}]}.
+// AppGuide explains apps to a model (the assistant, MCP): the rules it keeps
+// to, then the format.
+const AppGuide = AppRules + AppFormat
+
+// AppRules are for a model that writes an app on somebody's behalf.
+const AppRules = `Never write HTML in a Code step and never serve pages from a container when an app can show it. Make an app "public" only when the user asked for it. list_media has the addresses of the pictures already uploaded.
+`
+
+// AppFormat explains apps and their blocks to whoever writes one: a person
+// by hand (`capi explain app`) or a model.
+const AppFormat = `Apps are screens built from blocks. What they show is kept in tables, which steps (table.*) or the app's own forms fill.
+An app: {name, slug (lowercase-with-dashes: its name in files and domains, unique in the workspace; the app opens at /apps/<id>, and a domain gives it a public address), access ("internal": signed-in members, the default; "restricted": members and the people with a personal link, made in the app's settings (Who can open it), for an app only some people outside the workspace may see; "public": anyone), description, pages: [{title, path ("" for the home page), blocks: [...]}]}.
 A page: {title, path, group, summary, sections: [{name, style, blocks}], filters, refresh}. group is the heading the page is listed under when the menu is long, summary one line about what the page is for (shown in the index of pages, in the search and when the address is shared): give both to every page of a site of many pages. Sections are bands one under the other, each with its own background and width and its own grid of blocks; "blocks" straight on the page is accepted and becomes one section. Use sections to build real pages: an opening band with a dark background and a large centred heading, a band of numbers, a band of charts.
 theme (whole app): {accent, background, surface (cards), text: hex colours; mode: light|dark ("" follows the visitor); font and headingFont: sans|serif|rounded|mono; radius: 0–24; layout: "" (the menu is a line at the top, or at the side when the pages are more than six) or docs (a site to read, such as documentation or a manual: the menu at the side with the pages under their groups, a search over everything the pages say, the headings of the open page, the previous and the next page, a switch between light and dark)}.
 style (on a section or a block, all optional): {background, color, border: hex; image (https://… or /path) with overlay 0–90 (darkens it); padding (px: above and below a section, inside a block); radius; shadow: sm|md|lg; align: left|center|right (horizontal); valign: top|middle|bottom (vertical: where the content sits inside the block's box, or inside a section with minHeight); weight: normal|medium|bold (text); hide: [phone|tablet|desktop]}, plus on sections width: narrow|wide|full and minHeight (px, up to 1200), and on blocks size: sm|lg|xl (text) and frame: card|plain. To centre a title both ways: style {align: center, valign: middle}.
@@ -545,7 +553,7 @@ Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 p
 - button {label, link (an address: the button is then a link) or workflow (by name; published, starts with trigger.called), variant: default|outline|secondary|ghost, big, confirm, success}
 - card {eyebrow, title, text (Markdown), image, link, linkLabel}
 - spacer {} empty room
-- image {url (https://… or the url of an uploaded picture, see list_media), alt, fit: cover|contain}
+- image {url (https://… or the address of an uploaded picture), alt, fit: cover|contain}
 - video {title, volume, file} plays a file a job wrote to a named volume (an MP4 or WebM); file is its path inside the volume. Or {title, volume, table, column, titleColumn, where, list} plays the newest row's file: column holds that path (as the job wrote it, e.g. "/out/x.mp4" when the volume is mounted at /out also works); list (1–50, 0 = off) also shows the newest N rows (titleColumn as their names) so visitors pick which one plays (only rows that match where). download (true) adds a Download button.
 - divider {}
 where is a list of {column, op: eq|ne|gt|gte|lt|lte|contains|notEmpty, value}.

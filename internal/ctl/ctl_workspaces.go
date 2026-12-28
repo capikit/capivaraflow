@@ -69,6 +69,27 @@ func (c *Client) settle(ctx context.Context) error {
 	return nil
 }
 
+// onlyWorkspace takes the workspace of a login that reaches a single one.
+// With several it says which: guessing would act on the wrong one.
+func (c *Client) onlyWorkspace(ctx context.Context) error {
+	list, err := c.workspaces(ctx)
+	if err != nil {
+		return err
+	}
+	switch len(list) {
+	case 0:
+		return fmt.Errorf("no workspace in %s is open to this login", c.Context)
+	case 1:
+		c.Workspace, c.WorkspaceName = list[0].ID, list[0].Name
+		return nil
+	}
+	how := "capi use NAME, or --workspace NAME for one command"
+	if environmentDecides() {
+		how = "--workspace NAME, or CAPIVARAFLOW_WORKSPACE=NAME in the environment"
+	}
+	return fmt.Errorf("no workspace chosen in %s (yours: %s): choose with %s", c.Context, wsNames(list), how)
+}
+
 // workspaceName is the name of the workspace in use, asked for when only its
 // id is known ("" when the server does not say).
 func (c *Client) workspaceName() string {
@@ -401,6 +422,10 @@ func (c *Client) explainEmpty() {
 	blank := func(s string) bool { return s == "" }
 	some, first = slices.DeleteFunc(some, blank), slices.DeleteFunc(first, blank)
 	if len(some) > 0 {
-		fmt.Fprintf(stderr, "There is something in: %s. Switch with: capi use %s\n", strings.Join(some, ", "), quoted(first[0]))
+		how := "Switch with: capi use "
+		if environmentDecides() {
+			how = "Look there with: --workspace " // capi use would change nothing here
+		}
+		fmt.Fprintf(stderr, "There is something in: %s. %s%s\n", strings.Join(some, ", "), how, quoted(first[0]))
 	}
 }

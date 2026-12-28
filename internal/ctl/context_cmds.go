@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -19,7 +20,9 @@ type contextStatus struct {
 	Name    string `json:"name"`
 	Current bool   `json:"current"`
 	Local   bool   `json:"local,omitempty"`
-	Server  string `json:"server"`
+	// Environment: CAPIVARAFLOW_SERVER, _TOKEN or _WORKSPACE say to use it.
+	Environment bool   `json:"environment,omitempty"`
+	Server      string `json:"server"`
 	// Workspace is the id of the one in use on this server; Workspaces are
 	// all the login may use.
 	Workspace  string            `json:"workspace,omitempty"`
@@ -28,6 +31,7 @@ type contextStatus struct {
 	Admin      bool              `json:"admin,omitempty"`
 	Reachable  bool              `json:"reachable"`
 	Version    string            `json:"version,omitempty"`
+	Paused     bool              `json:"paused,omitempty"` // nothing starts by itself on it
 	Error      string            `json:"error,omitempty"`
 	// Latest is set when the server reports a newer release (only
 	// administrators are told).
@@ -45,7 +49,7 @@ type workspaceStatus struct {
 // and which version the server runs, and, for an administrator, whether a
 // newer release exists.
 func probe(ctx context.Context, e contextEntry) contextStatus {
-	st := contextStatus{Name: e.Context, Current: e.Current, Local: e.Local, Server: e.Server, Workspace: e.Workspace}
+	st := contextStatus{Name: e.Context, Current: e.Current, Local: e.Local, Environment: e.Environment, Server: e.Server, Workspace: e.Workspace}
 	c, err := NewClient(e.Settings)
 	if err != nil {
 		st.Error = err.Error()
@@ -61,6 +65,7 @@ func probe(ctx context.Context, e contextEntry) contextStatus {
 			IsAdmin bool   `json:"isAdmin"`
 		} `json:"user"`
 		Workspaces []workspace `json:"workspaces"`
+		Paused     bool        `json:"paused"`
 	}
 	if err := c.Do(ctx, "GET", "/auth/me", nil, &me); err != nil {
 		var apiErr *APIError
@@ -76,13 +81,19 @@ func probe(ctx context.Context, e contextEntry) contextStatus {
 		}
 		return st
 	}
-	st.Reachable, st.Admin, st.Version = true, me.User.IsAdmin, c.LastVersion
+	st.Reachable, st.Admin, st.Version, st.Paused = true, me.User.IsAdmin, c.LastVersion, me.Paused
 	st.Account = me.User.Email
 	if st.Account == "" {
 		st.Account = me.User.Name
 	}
+	switch w, ok := pick(me.Workspaces, e.asked); {
+	case ok:
+		st.Workspace = w.ID // asked for by name
+	case e.Workspace == "" && e.asked == "" && len(me.Workspaces) == 1:
+		st.Workspace = me.Workspaces[0].ID // the only one there is
+	}
 	for _, w := range me.Workspaces {
-		st.Workspaces = append(st.Workspaces, workspaceStatus{w, w.ID == e.Workspace})
+		st.Workspaces = append(st.Workspaces, workspaceStatus{w, w.ID == st.Workspace})
 	}
 	if me.User.IsAdmin {
 		var up updateStatus
@@ -162,6 +173,9 @@ func printStatus(t *table, list []contextStatus) {
 	newest, spaces := "", 0
 	for _, s := range list {
 		version, upd := cmp.Or(s.Error, s.Version, "unknown"), ""
+		if s.Paused {
+			version += " (paused)"
+		}
 		if s.UpdateAvailable {
 			upd = s.Latest + " available"
 		}
@@ -182,7 +196,13 @@ func printStatus(t *table, list []contextStatus) {
 		}
 		t.flush()
 	}
-	if spaces > 1 || len(list) > 1 {
+	switch {
+	case slices.ContainsFunc(list, func(s contextStatus) bool { return s.Environment }):
+		fmt.Println("\nThe environment of this terminal chooses (CAPIVARAFLOW_SERVER, CAPIVARAFLOW_TOKEN, CAPIVARAFLOW_WORKSPACE) and wins over capi use.")
+		if spaces > 1 {
+			fmt.Println("Another workspace: --workspace NAME for one command, or CAPIVARAFLOW_WORKSPACE=NAME")
+		}
+	case spaces > 1 || len(list) > 1:
 		fmt.Println("\nSwitch, without a new login: capi use WORKSPACE, or capi use SERVER/WORKSPACE")
 	}
 	line := "capi " + Version + " (this machine)"

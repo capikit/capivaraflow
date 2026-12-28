@@ -33,7 +33,11 @@ certificates, installed modules and the images built on that server.
 Stop capivaraflow first (sudo capi local stop). What the backup replaces is
 moved to data_dir/before-restore-<time>, not deleted, so a restore can be undone
 by moving it back. The whole file is checked first: a damaged backup changes
-nothing. Files in volumes get back the owners they had inside the containers. Volumes the backup does not hold stay as they are.
+nothing. Files in volumes get back the owners they had inside the containers.
+Volumes the backup does not hold stay as they are.
+
+Containers go on running while capivaraflow is stopped. The ones that use a volume
+of the backup are stopped by the restore, and start again with capivaraflow.
 
 Connections and AI keys stay encrypted in the backup: start capivaraflow with the
 same master key it had when the backup was made. With Postgres or MySQL the
@@ -64,7 +68,7 @@ database is not in the backup; restore it with that database's own tools.`,
 			}
 			fmt.Printf("  - the tables of %d workspace(s), certificates and installed modules\n", len(man.Workspaces))
 			if len(man.Volumes) > 0 {
-				fmt.Printf("  - volumes: %s\n", strings.Join(man.Volumes, ", "))
+				fmt.Printf("  - volumes: %s (the containers that use them stop, and start again with capivaraflow)\n", strings.Join(man.Volumes, ", "))
 			}
 			if len(man.Images) > 0 {
 				fmt.Printf("It brings the images built on that server: %s\n", strings.Join(man.Images, ", "))
@@ -77,7 +81,11 @@ database is not in the backup; restore it with that database's own tools.`,
 				}
 			}
 			containers := filepath.Join(cfg.DataDir, "containers")
-			var tools backup.Tools
+			var stopped []string
+			tools := backup.Tools{Release: func(volumes []string) (err error) {
+				stopped, err = container.StopUsing(containers, volumes)
+				return err
+			}}
 			if r := container.NewVolumeRestorer(); r != nil {
 				tools.Volumes = r
 			}
@@ -93,7 +101,11 @@ database is not in the backup; restore it with that database's own tools.`,
 				}
 				return err
 			}
-			fmt.Printf("Restored. What was there before is in %s.\nStart capivaraflow with the same master key as when the backup was made.\n", aside)
+			fmt.Printf("Restored. What was there before is in %s.\n", aside)
+			if len(stopped) > 0 {
+				fmt.Printf("Stopped meanwhile, and started again by capivaraflow: %s.\n", strings.Join(stopped, ", "))
+			}
+			fmt.Println("Start capivaraflow with the same master key as when the backup was made.")
 			return nil
 		},
 	}

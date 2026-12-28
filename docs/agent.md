@@ -487,9 +487,11 @@ claude -p --output-format stream-json --verbose --include-partial-messages
 - Text arrives as deltas (`--include-partial-messages`); plain completions stream them,
   and are given at most 10 minutes.
 - Failures become `llm.CLIError` with a problem the screen explains: not signed in
-  (`auth`: run `claude` once on the server, as the user capivaraflow runs as, and sign
-  in), usage limit of the plan (`quota`), rate limit, overload, unknown model and a
-  timeout (`silent`). A missing CLI says so in plain words.
+  (`auth`), usage limit of the plan (`quota`), rate limit, overload, unknown model and a
+  timeout (`silent`). A missing CLI says so in plain words. For every CLI, these errors,
+  the form in Settings and `capi workspace provider kinds` give the command that signs it
+  in as the user capivaraflow runs as (`llm.SignIn`, `signIn` in the API), such as
+  `sudo -u capivaraflow -H claude`.
 - Models are the CLI's aliases (`sonnet`, `opus`, `haiku`, `fable`) or any full model
   name. The base URL field, as for Codex, may name the `claude` program when it is not
   on the server's `PATH`.
@@ -508,9 +510,9 @@ agy --gemini_dir STATE --no-server --input-format stream-json --output-format st
   `$XDG_CACHE_HOME/capivaraflow/antigravity` (by default under `~/.cache`, 0700) of the user capivaraflow runs as, used in
   place of `~/.gemini`. Conversations, projects, logs, global MCP servers, plugins and
   hooks live there, so the runs never appear in, read or change that user's own
-  Antigravity. The sign-in is in the system keyring and is shared: run `agy login` once
-  as that user. Without a keyring the CLI keeps the sign-in in a file under its state
-  directory; then sign in with `agy --gemini_dir ~/.cache/capivaraflow/antigravity login`.
+  Antigravity. The sign-in is in the system keyring and is shared; without a keyring, as
+  on most servers, the CLI keeps it in a file under its state directory. So the sign-in
+  is `agy --gemini_dir ~/.cache/capivaraflow/antigravity login`, as that user.
   `--no-server` runs an embedded server for the turn, never the shared one, and
   `AGY_CLI_DISABLE_AUTO_UPDATE=1` keeps the CLI from updating itself.
 - `RUN` is a private temporary directory (0700, files 0600) removed after the turn. The
@@ -546,10 +548,9 @@ agy --gemini_dir STATE --no-server --input-format stream-json --output-format st
   a new conversation with the transcript.
 - Text arrives as `text_delta` steps; plain completions stream them and are given at
   most 10 minutes.
-- Failures become `llm.CLIError`: not signed in (`auth`: run `agy login` once on the
-  server, as the user capivaraflow runs as), the plan's quota (`quota`; `agy usage` shows
-  it), unknown model or model and effort that do not fit (`model`), rate limit, overload
-  and a timeout (`silent`). A missing CLI says so in plain words.
+- Failures become `llm.CLIError`: not signed in (`auth`), the plan's quota (`quota`;
+  `agy usage` shows it), unknown model or model and effort that do not fit (`model`), rate
+  limit, overload and a timeout (`silent`). A missing CLI says so in plain words.
 - Models come from `agy models` (read with the private state, cached ten minutes; a
   fixed list when it fails). Their names carry the thinking level
   (`gemini-4-hydrogen-low`); when the conversation sets an effort, the level is taken off

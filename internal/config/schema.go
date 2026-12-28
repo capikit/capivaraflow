@@ -22,6 +22,8 @@ type Key struct {
 	Values  []string // allowed values, when the key is an enumeration
 	Kind    string   // "duration", "port" or "netlist" (CIDR ranges, addresses, host names) for extra validation
 	Secret  bool     // masked by `config show`, never written by `config init`
+	NoZero  bool     // 0 and less give the default (Load); `config validate` says so
+	Unset   bool     // left out, it follows the other settings: a written file has it as a comment while it holds the default
 }
 
 // Sections titles the top-level groups in the generated file, in order.
@@ -54,9 +56,10 @@ var Keys = []Key{
 	{Name: "public_host", Default: "", Help: "capivaraflow's own domain on the public listeners (gets a certificate like the others); empty keeps capivaraflow's pages off them"},
 	{Name: "data_dir", Default: "", Help: "database (SQLite), files, images and containers; empty: /opt/capivaraflow/data for root, ~/.capivaraflow/data for anyone else"},
 	{Name: "master_key_file", Default: "", Help: "file holding the master key; the key itself never goes in this file (or set CAPIVARAFLOW_MASTER_KEY)"},
-	{Name: "workers", Default: 8, Help: "workflow steps run at the same time"},
-	{Name: "secure_cookies", Default: false, Help: "mark session cookies Secure (and send HSTS); on automatically when tls is set, and for requests to public_host when not set here; set true behind an HTTPS proxy, false if public_host is served over plain HTTP"},
+	{Name: "workers", Default: 8, NoZero: true, Help: "how many runs of workflows go on at the same time; the others wait their turn. A run that waits for a time, a call or an approval does not count"},
+	{Name: "secure_cookies", Default: false, Unset: true, Help: "mark session cookies Secure (and send HSTS). Left out, capivaraflow does it by itself when it serves HTTPS and for requests to public_host; true does it for every address (behind an HTTPS proxy), false never (public_host served over plain HTTP)"},
 	{Name: "auto_migrate", Default: true, Help: "apply database migrations on start"},
+	{Name: "paused", Default: false, Help: "start nothing by itself: no schedules, no runs that waited their turn, no containers, no automatic backups or updates, and the name of Domain and HTTPS is not pointed here. To look at a copy of a server (a restored backup) that must not do its work a second time; what a person or a call starts still runs"},
 	{Name: "docker_host", Default: "unix:///var/run/docker.sock", Help: "Docker daemon address, used when container_engine is docker (or auto without the built-in engine)"},
 	{Name: "container_engine", Default: "auto", Help: "engine for capivaraflow's own containers; auto uses the built-in one when the kernel allows it", Values: []string{"auto", "builtin", "docker", "off"}},
 	{Name: "allowed_env", Default: []string{}, Help: "host environment variables workflows may read as $env"},
@@ -64,18 +67,18 @@ var Keys = []Key{
 	{Name: "roles.assistant", Default: "together", Values: []string{"together", "process"}, Help: "where the assistant's model loop runs: together (inside the server) or process (a process of its own that the server starts and restarts; a turn it cannot take runs in the server)"},
 	{Name: "roles.worker", Default: "process", Values: []string{"together", "process"}, Help: "where the steps of workflows that only compute run (shaping data, JavaScript code, HTTP calls to outside addresses): together (inside the server) or process (a process of its own that the server starts and restarts, so a script that eats memory does not take the server down); every other step, and all of them when that process is away, runs in the server"},
 	{Name: "roles.worker_memory_mb", Default: 1024, Help: "the most memory the process of roles.worker may take, in MB (0: no limit); past it that process ends and is started again, and the steps it was running fail. Linux only"},
-	{Name: "ctl_file", Default: true, Help: "write data_dir/ctl.yaml, an administrator's API key for capi on this machine (used without logging in, like k3s.yaml); false removes nothing, revoke the key in Settings"},
+	{Name: "ctl_file", Default: true, Help: "write data_dir/ctl.yaml, an administrator's API key that capi uses on this machine without signing in; false removes nothing, revoke the key in Settings"},
 	{Name: "manifests.dir", Default: "", Help: "folder whose YAML files are applied when they change (empty: data_dir/manifests; off turns it off); files in a subfolder go to the workspace of that name"},
 	{Name: "backup.schedule", Default: "0 3 * * *", Help: "when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off. Only what a new server starts with: Settings > Server > Backups or capi admin backup settings change it afterwards"},
-	{Name: "backup.keep", Default: 7, Help: "backups kept; older ones are deleted after each new one (a new server's starting value, as backup.schedule)"},
+	{Name: "backup.keep", Default: 7, NoZero: true, Help: "backups kept; older ones are deleted after each new one (a new server's starting value, as backup.schedule)"},
 	{Name: "backup.dir", Default: "", Help: "folder for backups (empty: data_dir/backups); another disk is safer"},
-	{Name: "backup.volumes", Default: true, Help: "include the files of named volumes (applications' and jobs' data)"},
+	{Name: "backup.volumes", Default: true, Help: "include the files of named volumes (what containers and jobs keep there)"},
 	{Name: "backup.images", Default: true, Help: "include the images built on this server that a container or a job uses: no registry has them. Off makes smaller backups; after a restore on another server those images have to be built again"},
 
 	{Name: "tls.cert_file", Default: "", Help: "PEM certificate (full chain)"},
 	{Name: "tls.key_file", Default: "", Help: "PEM private key"},
 
-	{Name: "routes.access_log_days", Default: 14, Help: "days the access log (every request that came in through a domain or a published port) is kept"},
+	{Name: "routes.access_log_days", Default: 14, NoZero: true, Help: "days the access log (every request that came in through a domain or a published port) is kept"},
 	{Name: "routes.own_port", Default: "auto", Values: []string{"auto", "always", "never"}, Help: "whether domains also answer on capivaraflow's own port (address:port, the management port). auto: only when no public listener (http_addr, https_addr) is set, so a server with public ports keeps its own port for the panel alone; the panel always answers there at the machine's own addresses, whatever the domains"},
 	{Name: "routes.tcp_ports", Default: "30000-30999", Help: "server ports containers may publish (a range like 30000-30999; empty: none). A firewall may still need to let them in"},
 	{Name: "routes.tcp_host", Default: "", Help: "address the published ports listen on (empty: every address; 127.0.0.1: this machine only)"},
@@ -98,8 +101,8 @@ var Keys = []Key{
 	{Name: "containers.volume_upload_max_mb", Default: 512, Help: "largest file one upload may write into a volume (API, capi volume cp, the Infrastructure page), in MB"},
 	{Name: "containers.build_context_max_mb", Default: 1024, Help: "largest build context an image build may upload (capi infra image build), and the most its files may add up to once unpacked, in MB"},
 
-	{Name: "exec.timeout", Default: "30m", Help: "longest a workflow execution may run", Kind: "duration"},
-	{Name: "exec.retention_days", Default: 30, Help: "days execution history is kept"},
+	{Name: "exec.timeout", Default: "30m", NoZero: true, Help: "longest a workflow execution may run", Kind: "duration"},
+	{Name: "exec.retention_days", Default: 30, NoZero: true, Help: "days execution history is kept"},
 	{Name: "exec.drain_timeout", Default: "10m", Help: "when the server is asked to stop (a restart, an update): how long it waits for running executions and assistant answers to finish before cutting them; 0 stops at once", Kind: "duration"},
 
 	{Name: "llm.default_model", Default: "", Help: "model the assistant uses when none is chosen, e.g. claude-sonnet-5-5"},
@@ -234,7 +237,11 @@ func Template(value func(Key) any) []byte {
 			if k.Secret {
 				v = ""
 			}
-			fmt.Fprintf(&b, "%s# %s\n%s%s: %s\n", indent, help, indent, name, yamlScalar(v))
+			comment := ""
+			if k.Unset && v == k.Default {
+				comment = "# "
+			}
+			fmt.Fprintf(&b, "%s# %s\n%s%s%s: %s\n", indent, help, indent, comment, name, yamlScalar(v))
 		}
 	}
 	b.WriteString(`
@@ -300,8 +307,8 @@ func (p Problem) String() string {
 	return loc + ": " + p.Message
 }
 
-// Validate checks a YAML configuration file: syntax, unknown keys (with a
-// suggestion), types and allowed values.
+// Validate checks a YAML configuration file: syntax, names written twice,
+// unknown keys (with a suggestion), types and allowed values.
 func Validate(data []byte) []Problem {
 	var root yaml.Node
 	if err := yaml.Unmarshal(data, &root); err != nil {
@@ -310,7 +317,14 @@ func Validate(data []byte) []Problem {
 	if len(root.Content) == 0 {
 		return nil
 	}
-	var probs []Problem
+	probs := repeated(root.Content[0], "")
+	if len(probs) == 0 {
+		// Anything else the server could not read when it starts.
+		var all any
+		if err := root.Decode(&all); err != nil {
+			return []Problem{{Key: "file", Message: err.Error()}}
+		}
+	}
 	var walk func(n *yaml.Node, prefix string)
 	walk = func(n *yaml.Node, prefix string) {
 		if n.Kind != yaml.MappingNode {
@@ -334,19 +348,57 @@ func Validate(data []byte) []Problem {
 			k, ok := KeyByName(name)
 			if !ok {
 				msg := "unknown key"
-				if s := suggest(name); s != "" {
+				if s := suggest(name, func(k Key) string { return k.Name }); s != "" {
 					msg += fmt.Sprintf("; did you mean %q?", s)
 				}
 				probs = append(probs, Problem{Line: kn.Line, Key: name, Message: msg, Warning: true})
 				continue
 			}
-			if msg := checkValue(k, vn); msg != "" {
-				probs = append(probs, Problem{Line: vn.Line, Key: name, Message: msg})
+			if msg, warning := checkValue(k, vn); msg != "" {
+				probs = append(probs, Problem{Line: vn.Line, Key: name, Message: msg, Warning: warning})
 			}
 		}
 	}
 	walk(root.Content[0], "")
+	if host, cookies := value(root.Content[0], "public_host"), value(root.Content[0], "secure_cookies"); host != nil && host.Value != "" && cookies != nil && strings.EqualFold(cookies.Value, "false") {
+		probs = append(probs, Problem{Line: cookies.Line, Key: "secure_cookies", Warning: true,
+			Message: "false keeps the cookies of " + host.Value + " from being marked Secure: take this line out, unless that address is served over plain HTTP"})
+	}
 	sort.SliceStable(probs, func(i, j int) bool { return probs[i].Line < probs[j].Line })
+	return probs
+}
+
+// value is what a name of the first level is set to, nil when it is not there.
+func value(n *yaml.Node, name string) *yaml.Node {
+	for i := 0; n.Kind == yaml.MappingNode && i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == name {
+			return n.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// repeated finds the names written more than once in the same place: the
+// server does not start with such a file, as either value could be meant.
+func repeated(n *yaml.Node, prefix string) []Problem {
+	var probs []Problem
+	if n.Kind != yaml.MappingNode {
+		for _, c := range n.Content {
+			probs = append(probs, repeated(c, prefix)...)
+		}
+		return probs
+	}
+	first := map[string]int{}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k := n.Content[i]
+		name := prefix + k.Value
+		if line, twice := first[k.Value]; twice {
+			probs = append(probs, Problem{Line: k.Line, Key: name, Message: fmt.Sprintf("already on line %d: keep one of them", line)})
+		} else {
+			first[k.Value] = k.Line
+		}
+		probs = append(probs, repeated(n.Content[i+1], name+".")...)
+	}
 	return probs
 }
 
@@ -359,7 +411,28 @@ func isSection(name string) bool {
 	return false
 }
 
-func checkValue(k Key, n *yaml.Node) string {
+// checkValue says what is wrong with the value of a key, "" when nothing is;
+// with warning, the server starts all the same.
+func checkValue(k Key, n *yaml.Node) (msg string, warning bool) {
+	if msg := wrongValue(k, n); msg != "" {
+		return msg, false
+	}
+	if k.NoZero && zero(n.Value) {
+		return fmt.Sprintf("%s means the default, %v", n.Value, k.Default), true
+	}
+	return "", false
+}
+
+// zero reports whether v is a number or a duration of 0 or less.
+func zero(v string) bool {
+	if n, err := strconv.Atoi(v); err == nil {
+		return n <= 0
+	}
+	d, err := time.ParseDuration(v)
+	return err == nil && d <= 0
+}
+
+func wrongValue(k Key, n *yaml.Node) string {
 	if _, isList := k.Default.([]string); isList {
 		if n.Kind == yaml.SequenceNode || (n.Kind == yaml.ScalarNode && n.Tag != "!!map") {
 			if k.Kind == "netlist" {
@@ -423,11 +496,12 @@ func checkValue(k Key, n *yaml.Node) string {
 	return ""
 }
 
-// suggest finds the closest known key, for typos.
-func suggest(name string) string {
+// suggest finds the closest known key, for typos; written gives a key as it is
+// written where name was found.
+func suggest(name string, written func(Key) string) string {
 	best, bestD := "", 4
 	for _, k := range Keys {
-		if d := distance(name, k.Name); d < bestD {
+		if d := distance(name, written(k)); d < bestD {
 			best, bestD = k.Name, d
 		}
 	}

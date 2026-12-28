@@ -143,6 +143,11 @@ func (m *Manager) Get(ctx context.Context, workspaceID, id string) (Provider, In
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.get(ctx, workspaceID, id)
+}
+
+// get is Get with the lock held.
+func (m *Manager) get(ctx context.Context, workspaceID, id string) (Provider, Info, error) {
 	switch id {
 	case "env-anthropic":
 		if m.env.AnthropicKey != "" {
@@ -174,17 +179,24 @@ func (m *Manager) Get(ctx context.Context, workspaceID, id string) (Provider, In
 	}
 	cfg, err := m.store.Provider(ctx, workspaceID, id)
 	if err != nil {
-		// Steps may name the provider as people see it ("NVIDIA").
+		// Steps may name the provider as people see it ("NVIDIA"): one of the
+		// workspace first, then one of the server's settings.
+		called := func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(id)) }
 		found := false
 		if ps, lerr := m.store.ListProviders(ctx, workspaceID); lerr == nil {
 			for _, p := range ps {
-				if strings.EqualFold(strings.TrimSpace(p.Name), strings.TrimSpace(id)) {
+				if called(p.Name) {
 					cfg, found = p, true
 					break
 				}
 			}
 		}
 		if !found {
+			for _, p := range m.envProviders() {
+				if called(p.Name) {
+					return m.get(ctx, workspaceID, p.ID)
+				}
+			}
 			return nil, Info{}, fmt.Errorf("%w: %s", ErrProviderNotFound, id)
 		}
 		if p, ok := m.cache[workspaceID+"/"+cfg.ID]; ok {

@@ -4,6 +4,7 @@
 package api
 
 import (
+	"bufio"
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/media"
 	"capivaraflow/internal/orchestrator"
@@ -12,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"mime"
 	"net"
@@ -53,12 +55,16 @@ type Deps struct {
 	Vault         *crypto.Vault
 	Log           *slog.Logger
 	SecureCookies bool
-	// SecureHost: requests for this host (public_host, served over HTTPS)
-	// are treated as HTTPS, for cookies and HSTS, even when secure_cookies is
-	// off; set only when secure_cookies was not set explicitly.
-	SecureHost string
-	Version    string
-	SPA        http.Handler
+	// PanelHost says the panel's own domain now ("", or nil: none): the
+	// address MCP sign-in names in its metadata (https://PanelHost), which is
+	// otherwise the one the agent used.
+	PanelHost func() string
+	// SecurePanel: requests for PanelHost, served over HTTPS, are treated as
+	// such for cookies and HSTS even when secure_cookies is off; set only when
+	// secure_cookies was not set explicitly.
+	SecurePanel bool
+	Version     string
+	SPA         http.Handler
 	// TrustedProxies are the addresses (or CIDR ranges) of reverse proxies in
 	// front of capivaraflow; only they, and this machine itself, are believed
 	// when they say who the visitor is (X-Forwarded-For).
@@ -80,6 +86,8 @@ type Deps struct {
 	Media *media.Library
 	// ContainerNote explains limits that are not enforced.
 	ContainerNote string
+	// Paused: nothing starts by itself on this server (paused in its settings).
+	Paused bool
 	// Closing is closed when the server shuts down, so live event streams end
 	// at once instead of holding the shutdown until it times out.
 	Closing <-chan struct{}
@@ -98,9 +106,6 @@ type Deps struct {
 	// allowed to call it (agents send none).
 	MCP        bool
 	MCPOrigins []string
-	// PublicHost is public_host: when set, the address MCP sign-in names
-	// in its metadata (https://PublicHost); otherwise the one the agent used.
-	PublicHost string
 	// LegalOperator and LegalContact say who runs this server, for the
 	// terms of use and the privacy notice.
 	LegalOperator, LegalContact string
@@ -872,6 +877,20 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
+}
+
+// decodeOptional is decode for a request that needs no body: an empty one
+// leaves v as it is, and one that is not JSON is refused, never ignored.
+func decodeOptional(w http.ResponseWriter, r *http.Request, v any) bool {
+	body := bufio.NewReader(r.Body)
+	if _, err := body.Peek(1); err == io.EOF {
+		return true
+	}
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{body, r.Body}
+	return decode(w, r, v)
 }
 
 // jsonBody reports whether the request says its body is JSON

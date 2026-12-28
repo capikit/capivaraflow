@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -175,7 +176,7 @@ func backupDownloadCmd() *cobra.Command {
 			if out != "" {
 				dst = out
 				if st, err := os.Stat(out); err == nil && st.IsDir() {
-					dst = out + string(os.PathSeparator) + args[0]
+					dst = filepath.Join(out, args[0])
 				}
 			}
 			f, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
@@ -189,7 +190,7 @@ func backupDownloadCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(os.Stderr, "Wrote %s (%s)\n", dst, sizeText(n))
+			fmt.Fprintf(stderr, "Wrote %s (%s)\n", dst, sizeText(n))
 			return nil
 		},
 	}

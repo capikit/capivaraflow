@@ -136,13 +136,13 @@ capi workflow execution list --failed -o json | jq -r '.[].workflowName'
 
 When a command fails it ends with an error code, so the script can stop there. `capi workflow run` also ends that way when the run fails.
 
-Nobody can sign in from an automated job. Make a key in **Settings** → **My account** → **API keys** with the access **Terminal and REST API**, keep it among the secrets of the service that runs the job, and set three variables:
+Nobody can sign in from an automated job. Make a key in **Settings** → **My account** → **API keys** with the access **Terminal and REST API**, keep it among the secrets of the service that runs the job, and set these variables:
 
 | Variable | Value |
 |---|---|
 | `CAPIVARAFLOW_SERVER` | The address, such as `https://capivaraflow.example.com` |
 | `CAPIVARAFLOW_TOKEN` | The key |
-| `CAPIVARAFLOW_WORKSPACE` | The workspace, by name or id |
+| `CAPIVARAFLOW_WORKSPACE` | The workspace, by name or id. Needed when the key reaches more than one |
 
 The job then runs commands without `capi login`. This one checks the files of a folder, and applies them only when none has a mistake:
 

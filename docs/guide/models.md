@@ -51,14 +51,14 @@ Small models do well in AI steps. The assistant asks more of them, because it ha
 
 ### Use a plan you already pay
 
-capivaraflow can also use the monthly plan of ChatGPT, Claude or Google AI, and what you have in OpenCode. It does so through the program that each one offers for the terminal. Install the program on the server for every user, in a folder such as `/usr/local/bin`. Then sign in once, as the user capivaraflow runs as:
+capivaraflow can also use the monthly plan of ChatGPT, Claude or Google AI, and what you have in OpenCode. It does so through the program that each one offers for the terminal. Install the program on the server for every user, in a folder such as `/usr/local/bin`. Then sign in once, as the user capivaraflow runs as. When you choose the type in **Add provider**, the screen shows the command of your server. On one installed as a service, it is:
 
 | Type | How to sign in |
 |---|---|
 | ChatGPT (Codex CLI) | `sudo -u capivaraflow -H codex login` |
 | Claude Code (CLI) | `sudo -u capivaraflow -H claude` |
 | OpenCode | `sudo -u capivaraflow -H opencode auth login` |
-| Antigravity (CLI) | `sudo -u capivaraflow -H agy --gemini_dir /opt/capivaraflow/home/.cache/capivaraflow/antigravity login` |
+| Antigravity (CLI) | `sudo -u capivaraflow -H sh -c 'agy --gemini_dir ~/.cache/capivaraflow/antigravity login'` |
 
 After that, add a provider of that type. There is no key to fill in. If the list shows **Not installed** beside it, the server did not find the program.
 

@@ -36,7 +36,7 @@ A backup is only useful together with the [master key](install.md#keep-a-copy-of
 
 ## When they are made and how many are kept
 
-A new server makes one every day at 03:00, by its own clock, and keeps the newest 7. It also makes one before each update. They are in `/opt/capivaraflow/data/backups`.
+A new server makes one every day at 03:00, by its own clock, and keeps the newest 7. A computer that was asleep at that time makes it when it wakes up. It also makes one before each update. They are in `/opt/capivaraflow/data/backups`.
 
 To change this, open **Settings** → **Server** → **Backups**, choose **How often** and **Time (server clock)**, and fill in how long to keep them:
 
@@ -87,7 +87,8 @@ A restore replaces what the server has now with what it had then. What it replac
 2. Run `sudo -u capivaraflow capi local restore /opt/capivaraflow/data/backups/FILE`, with the name of the file.
 3. Read what it is about to replace, and type `yes`.
 4. Start it again with `sudo capi local start`, and open the panel.
-5. Programs in containers went on running meanwhile. On the page of each one that keeps files, choose **Actions** → **Restart**, so that it opens the files that came back.
+
+Programs in containers go on running while capivaraflow is stopped. The restore stops the ones that use a volume of the backup, and they start again with capivaraflow, on the files that came back.
 
 Before the question it shows what is in the backup, and after it where the old files went:
 
@@ -96,8 +97,11 @@ Backup made 2026-12-28 03:00 by capivaraflow v0.1.77 (schedule).
 It replaces, in /opt/capivaraflow/data:
   - the database
   - the tables of 1 workspace(s), certificates and installed modules
+  - volumes: ws-7a378ac2c2b0b200a19d_orders (the containers that use them stop, and start again with capivaraflow)
 What it replaces is moved aside, not deleted. Restore? Type yes: yes
 Restored. What was there before is in /opt/capivaraflow/data/before-restore-20261228-101500.
+Stopped meanwhile, and started again by capivaraflow: shop-3e753.
+Start capivaraflow with the same master key as when the backup was made.
 ```
 
 Delete that folder by hand when you no longer need it. Volumes that are not in the backup stay as they are.
@@ -120,13 +124,13 @@ Try one before you need it, on a computer with Linux and [capi](cli.md#install-i
 
 ```bash
 CAPIVARAFLOW_DATA_DIR=~/restore-test capi local restore capivaraflow-20261228-030000.tar.gz
-CAPIVARAFLOW_DATA_DIR=~/restore-test CAPIVARAFLOW_CONTAINER_ENGINE=off capi local run --master-key-file ~/capivaraflow.key --port 7732
+CAPIVARAFLOW_DATA_DIR=~/restore-test capi local run --paused --master-key-file ~/capivaraflow.key --port 7732
 ```
 
 Open `http://127.0.0.1:7732`, sign in and look for your tables and workflows. Press Ctrl+C to stop it and delete the folder `restore-test`.
 
 > [!WARNING]
-> This copy works like the real server: its schedules run, and may write to your clients again. Disconnect the computer from the network before the second line.
+> Do not leave out `--paused`. With it, nothing starts by itself: no schedules, no containers. Without it, this copy does the work of the real server a second time, and may write to your clients again.
 
 ## When it does not work
 

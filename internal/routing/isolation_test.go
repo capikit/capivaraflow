@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,40 +70,78 @@ func TestRoutesAreKeptApartFromThePanel(t *testing.T) {
 
 // On a name only routes use, a path no route covers is not found: the panel
 // and its API never share an origin with somebody's application. Names of
-// capivaraflow itself, and names no route has, still reach the panel.
+// capivaraflow itself, and names no route has, still reach the panel. Its
+// names are the domains that lead to it, or public_host while none does.
 func TestRouteOnlyNamesNeverShowThePanel(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "backend") }))
 	defer backend.Close()
 	panel := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "panel") })
-	rr := New(routes{
-		{Name: "api", WorkspaceID: "w1", Host: "shop.example.com", Path: "/api", Service: "web", Port: 80},
-		{Name: "extra", WorkspaceID: domain.SystemWorkspaceID, Host: "panel.example.com", Path: "/extra", Service: "web", Port: 80},
-		{Name: "panel", WorkspaceID: domain.SystemWorkspaceID, Host: "panel.example.com", Path: "/", Panel: true},
-		{Name: "blog", WorkspaceID: "w1", Host: "flows.example.com", Path: "/blog", Service: "web", Port: 80},
-	}, dialer{strings.TrimPrefix(backend.URL, "http://")}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	rr.SetTLS(TLSOptions{UIHost: "flows.example.com"})
-	if err := rr.Reload(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	h := rr.Wrap(panel)
-	for url, want := range map[string]string{
-		"http://shop.example.com/api/x":      "backend",
-		"http://shop.example.com/":           "404",
-		"http://shop.example.com:8443/login": "404",
-		"http://SHOP.example.com./api/v1/me": "backend",
-		"http://panel.example.com/":          "panel",
-		"http://flows.example.com/":          "panel",
-		"http://other.example.com/":          "panel",
-		"http://localhost/":                  "panel",
+	shop := domain.Route{Name: "api", WorkspaceID: "w1", Host: "shop.example.com", Path: "/api", Service: "web", Port: 80}
+	extra := domain.Route{Name: "extra", WorkspaceID: domain.SystemWorkspaceID, Host: "panel.example.com", Path: "/extra", Service: "web", Port: 80}
+	own := domain.Route{Name: "panel", WorkspaceID: domain.SystemWorkspaceID, Host: "panel.example.com", Path: "/", Panel: true}
+	second := domain.Route{Name: "second", WorkspaceID: domain.SystemWorkspaceID, Host: "panel2.example.com", Path: "/", Panel: true}
+	blog := domain.Route{Name: "blog", WorkspaceID: "w1", Host: "flows.example.com", Path: "/blog", Service: "web", Port: 80}
+	for name, c := range map[string]struct {
+		routes routes
+		want   map[string]string
+		own    string   // the domain links name
+		names  []string // where the panel answers
+	}{
+		// Nothing leads to the panel yet: public_host is its name, and a
+		// workspace that has a domain there does not get it.
+		"public_host alone": {routes{shop, blog}, map[string]string{
+			"http://shop.example.com/api/x":      "backend",
+			"http://shop.example.com/":           "404",
+			"http://shop.example.com:8443/login": "404",
+			"http://SHOP.example.com./api/v1/me": "backend",
+			"http://flows.example.com/":          "panel",
+			"http://flows.example.com/blog":      "panel",
+			"http://other.example.com/":          "panel",
+			"http://localhost/":                  "panel",
+		}, "flows.example.com", []string{"flows.example.com"}},
+		// The panel has domains of its own, changed while the server runs.
+		"a domain of its own": {routes{shop, extra, own, second, blog}, map[string]string{
+			"http://shop.example.com/":       "404",
+			"http://panel.example.com/":      "panel",
+			"http://panel.example.com/extra": "backend",
+			"http://panel2.example.com/":     "panel",
+			"http://flows.example.com/":      "404",
+			"http://flows.example.com/blog":  "backend",
+			"http://other.example.com/":      "panel",
+			"http://localhost/":              "panel",
+		}, "panel.example.com", []string{"panel.example.com", "panel2.example.com"}},
 	} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
-		got := strings.TrimSpace(w.Body.String())
-		if w.Code == http.StatusNotFound {
-			got = "404"
-		}
-		if got != want {
-			t.Errorf("%s answered %q, want %q", url, got, want)
-		}
+		t.Run(name, func(t *testing.T) {
+			rr := New(c.routes, dialer{strings.TrimPrefix(backend.URL, "http://")}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			rr.SetTLS(TLSOptions{UIHost: "flows.example.com"})
+			if err := rr.Reload(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			h := rr.Wrap(panel)
+			for url, want := range c.want {
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+				got := strings.TrimSpace(w.Body.String())
+				if w.Code == http.StatusNotFound {
+					got = "404"
+				}
+				if got != want {
+					t.Errorf("%s answered %q, want %q", url, got, want)
+				}
+			}
+			if got := rr.PanelDomain(); got != c.own {
+				t.Errorf("links name %q, want %q", got, c.own)
+			}
+			names := rr.PanelNames()
+			slices.Sort(names)
+			if !slices.Equal(names, c.names) {
+				t.Errorf("the panel answers at %v, want %v", names, c.names)
+			}
+			for _, n := range c.names {
+				if !rr.PanelHost(n) {
+					t.Errorf("%s is not one of the panel's names", n)
+				}
+			}
+		})
 	}
 }

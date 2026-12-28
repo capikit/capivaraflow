@@ -159,7 +159,7 @@ func TestClaudeCodeResume(t *testing.T) {
 func TestClaudeCodeFailures(t *testing.T) {
 	c, _ := fakeClaude(t)
 	_, err := c.Turn(context.Background(), ExternalTurn{Prompt: "not-logged-in"}, func(ExternalEvent) {})
-	if Problem(err) != ProblemAuth || !strings.Contains(err.Error(), "run `claude` once") {
+	if Problem(err) != ProblemAuth || !strings.Contains(err.Error(), "`"+SignIn("claudecode")+"`") {
 		t.Errorf("not logged in: %v (%s)", err, Problem(err))
 	}
 	_, err = c.Turn(context.Background(), ExternalTurn{Prompt: "usage-limit"}, func(ExternalEvent) {})

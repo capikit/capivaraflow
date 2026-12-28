@@ -248,7 +248,11 @@ Steps that steer the run itself reach the engine through the optional interface
   (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a
   per-process key: links and waits both end with the process, and a restart fails
   waiting runs like running ones. `$execution.resumeUrl` and `$execution.approvalUrl`
-  give the links (absolute with `public_host`, else the listen address).
+  give the links, whole (`internal/app/address.go`, asked for each one): the panel's own
+  domain, else the name of *Domain and HTTPS* once the network can open it, else the
+  listen address. Whoever may answer (edit, and not a read-only key) reads them whole in a
+  run's data, in `/waits` and in the assistant's test runs; the others read the same data
+  with the token left out (`asReader`, `internal/api/flow_handlers.go`).
 - **What a run did so far** (`engine/live.go`). The stored run gets its steps when it
   ends; until then `Engine.Execution` adds the ones it finished and the ones it is at
   (`running` or `waiting`), so a run that waits days for somebody shows what it did
@@ -1093,7 +1097,10 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
   an interval ("every N minutes", and the checks of feeds and mailboxes) counts from
   when it was first seen (`every.go`), not from the last reload, and a schedule's start
   is kept in `trigger_states`, so publishing another workflow or restarting the server
-  does not push the next run back;
+  does not push the next run back. Everything on a schedule (these, jobs, backups) runs
+  through [`internal/wallcron`](../internal/wallcron), which looks at the clock again every
+  minute: timers stand still while a machine is suspended, and what came due meanwhile
+  runs once when it wakes up;
 - **module triggers**: `/hooks/m/<workflow id>` takes a service's signed calls for an
   active workflow whose trigger comes from a module (handshake, signature, events script,
   filters, deduplication in `trigger_events`, one queued run per event);
@@ -1267,9 +1274,20 @@ Backups, `PUT /backups/settings`, `capi admin backup settings`), they are kept a
 instance setting, and `backup.schedule` / `backup.keep` in the configuration are only
 what a new server starts with. Restoring is offline
 (`capi local restore FILE`, as the server's user): it refuses while the server answers,
-reads the whole file first (a damaged one changes nothing), moves what it
+reads the whole file first (a damaged one changes nothing), stops the containers that use a
+volume of the backup, moves what it
 replaces to `data_dir/before-restore-<time>` and extracts, refusing paths that leave the
-data directory and never following symlinks.
+data directory and never following symlinks. Containers outlive the server, and one that
+goes on running keeps the folders it opened, which are then the ones set aside: so the
+restore ends them first (`container.StopUsing`, by their stop signal and time, helpers'
+volumes counted), and the next start of the server finds them ended and starts them again.
+
+A copy of a server is opened with `paused` (`capi local run --paused`): nothing starts by
+itself. The scheduler registers only what waits to be called (webhooks, forms), the engine
+leaves the queue of the last stop alone, there is no container engine, and scheduled backups,
+automatic updates, the manifests folder and the DNS name of Domain and HTTPS stay off. What a
+person or a call starts runs. `GET /auth/me` says `paused`, which the panel shows on every
+screen and `capi status` beside the version.
 
 ## User data
 

@@ -291,7 +291,7 @@ func (c *nodeContext) CallWorkflow(workflowID string, items []domain.Item) ([]do
 
 func (c *nodeContext) Containers() (container.Engine, error) {
 	if c.eng.opts.Containers == nil {
-		return nil, errors.New("containers are unavailable on this server (see the server log; container_engine may be off, or the kernel lacks user namespaces)")
+		return nil, errors.New("containers are unavailable on this server (see the server log: it may be paused, container_engine may be off, or the kernel lacks user namespaces)")
 	}
 	return c.eng.opts.Containers, nil
 }

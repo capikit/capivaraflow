@@ -100,16 +100,19 @@ func KindCommands() []*cobra.Command {
 }
 
 func kindCommand(k resource.Kind) *cobra.Command {
+	list := kindListCmd(k)
 	root := &cobra.Command{
 		Use:   k.Name,
 		Short: strings.ToUpper(k.Help[:1]) + k.Help[1:],
-		Long: fmt.Sprintf(`%s: %s.
+		Long: fmt.Sprintf(`%s: %s. Alone, it lists them.
 
 The same verbs as every kind: list, show, create, edit, delete; files with
 capi apply -f / capi diff -f / capi export --kind %s. Fields: capi explain %s`, k.Title, k.Help, k.Name, k.Name),
 		Args: cobra.NoArgs,
+		RunE: list.RunE,
 	}
-	root.AddCommand(kindListCmd(k), kindShowCmd(k))
+	root.Flags().AddFlagSet(list.Flags())
+	root.AddCommand(list, kindShowCmd(k))
 	if k.Create {
 		root.AddCommand(kindWriteCmd(k, "create"))
 	}
@@ -184,7 +187,7 @@ func kindListCmd(k resource.Kind) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "", "table (default), yaml or json")
-	projectFlag(cmd, &project, k.Name+"s")
+	projectFlag(cmd, &project, kindPlural(k.Name))
 	return cmd
 }
 
@@ -274,6 +277,12 @@ func describe(o resource.Object) {
 // fieldFlags adds a flag per field of the kind; read gives what was
 // typed, as an object to create or merge.
 func fieldFlags(cmd *cobra.Command, k resource.Kind) func() (resource.Object, error) {
+	// A field of the kind itself, one with a path when it has any.
+	setExamples := map[string]string{
+		"container": "health.readiness.path=/ready", "job": "env.REGION=south", "service": "match.app=web",
+		"domain": "to=shop", "volume": "sizeMb=2048", "secret": "data.PASSWORD=...", "config": "data.LANG=en",
+		"addresses": "refreshMin=30", "firewall": "mode=observe", "image": "registry=harbor", "build": "args.VERSION=2",
+	}
 	typed := map[string]*[]string{}
 	for _, f := range k.Fields {
 		v := new([]string)
@@ -291,7 +300,7 @@ func fieldFlags(cmd *cobra.Command, k resource.Kind) func() (resource.Object, er
 			cmd.Flags().Lookup(resource.FlagName(f.Name)).NoOptDefVal = "true"
 		}
 	}
-	sets := cmd.Flags().StringArray("set", nil, "set any field by its path: health.readiness.path=/ready (repeat)")
+	sets := cmd.Flags().StringArray("set", nil, "set any field by its path: "+cmp.Or(setExamples[k.Name], "field.sub=value")+" (repeat)")
 	labels := cmd.Flags().StringArray("label", nil, "a label, KEY=value (KEY- removes it; repeat)")
 	project := cmd.Flags().String("project", "", "the project it is in")
 	return func() (resource.Object, error) {
@@ -994,6 +1003,10 @@ the new ones. Stop it with Ctrl+C.`
 		}
 		c, err := connect()
 		if err != nil {
+			return err
+		}
+		// A name that is not there is said now, not at the first connection.
+		if err := c.Do(cmd.Context(), "GET", c.resourcePath(k.Name, args[0]), nil, nil); err != nil {
 			return err
 		}
 		ln, err := net.Listen("tcp", net.JoinHostPort(address, local))

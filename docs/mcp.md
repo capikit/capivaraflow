@@ -96,8 +96,8 @@ pieces, all served only while `mcp.enabled` is on.
 | `POST /oauth/token` | `authorization_code` (with the PKCE verifier) or `refresh_token`, form-encoded |
 | `GET`/`POST /api/v1/oauth/requests/{id}` | the consent page reads and answers a waiting request (a person signed in to the panel) |
 
-`<origin>` is `https://<public_host>` when `public_host` is set; otherwise it is the
-address the agent used (behind a reverse proxy, set `public_host` or list the proxy in
+`<origin>` is `https://` and the panel's own domain (`public_host`) when it has one;
+otherwise it is the address the agent used (behind a reverse proxy, set `public_host` or list the proxy in
 `trusted_proxies` so the scheme is right). An agent must use the same address as the
 metadata names, since it checks that they match.
 
@@ -148,7 +148,8 @@ and the agent use it (see below).
   MCP (`mcp`), or both, as chosen when it is created. MCP access is never granted by
   default.
 - **Read-only keys** see only the read tools, and the REST API refuses any change
-  made with them (any method other than GET).
+  made with them (any method other than GET). What they read of a run that waits comes
+  without the address that answers it.
 - **Same rules as the panel.** Every tool calls the REST API internally with the same
   key, so authentication, workspace roles (viewers cannot change anything), validation
   and the audit log are the same code. Actions appear in the activity log as made

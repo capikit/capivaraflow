@@ -20,6 +20,7 @@ import (
 	"capivaraflow/internal/events"
 	"capivaraflow/internal/imagepull"
 	"capivaraflow/internal/runconfig"
+	"capivaraflow/internal/wallcron"
 )
 
 // LabelJob marks a job's containers.
@@ -45,7 +46,7 @@ type Runner struct {
 	log   *slog.Logger
 
 	mu      sync.Mutex
-	cron    *cron.Cron
+	cron    *wallcron.Cron
 	entries map[string]scheduled       // by job id
 	running map[string]string          // run id → container id
 	chains  map[string]map[*chain]bool // job id → runs in progress (with their retries)
@@ -114,7 +115,7 @@ func (c *chain) stopped() string {
 
 // New builds a runner; Start turns the schedules on.
 func New(store Store, eng container.Engine, log *slog.Logger) *Runner {
-	return &Runner{store: store, eng: eng, log: log, cron: cron.New(), entries: map[string]scheduled{},
+	return &Runner{store: store, eng: eng, log: log, cron: wallcron.New(), entries: map[string]scheduled{},
 		running: map[string]string{}, chains: map[string]map[*chain]bool{}, byRun: map[string]*chain{},
 		queued: map[string]bool{}, backoff: domain.JobBackoff, after: time.After}
 }
@@ -456,7 +457,7 @@ func (r *Runner) Next(jobID string) *time.Time {
 	if !ok {
 		return nil
 	}
-	t := r.cron.Entry(s.entry).Next
+	t := r.cron.Next(s.entry)
 	if t.IsZero() {
 		return nil
 	}

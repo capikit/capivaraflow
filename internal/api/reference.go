@@ -18,7 +18,7 @@ import (
 
 // endpoint documents one route. Access is who may call it: public, signedIn
 // (any user or API key), person (a user signed in to the panel, not a key),
-// or the workspace permission it needs (view, edit, manageConnections,
+// administrator (of the server), or the workspace permission it needs (view, edit, manageConnections,
 // manageMembers, manageWorkspace). Paths are relative to /api/v1.
 type endpoint struct {
 	Group   string `json:"group"`
@@ -29,7 +29,7 @@ type endpoint struct {
 }
 
 var reference = []endpoint{
-	{"System", "GET", "/reference", "signedIn", "this reference (?format=markdown, ?q= to filter)"},
+	{"System", "GET", "/reference", "signedIn", "this reference (?format=markdown, ?q= to filter): {base, intro, endpoints, outside}; outside: the addresses that are not under the base, such as webhooks"},
 	{"System", "GET", "/health", "public", "whether the server is up: {status}, \"draining\" while it finishes its work before a restart. Signed in, or asked on the server itself: also version, database and, while draining, running (executions still under way), answering (assistant answers under way) and until (when it stops waiting at the latest; POST /restart/now stops it at once). Without a session every other unknown or protected route answers 401 alike"},
 	{"System", "GET", "/setup", "public", "whether the first administrator still has to be created, and who runs the server {legal: {operator, contact}}"},
 	{"System", "POST", "/setup", "public", "create the first administrator"},
@@ -41,7 +41,7 @@ var reference = []endpoint{
 	{"System", "PUT", "/update/auto", "signedIn", "only notify or install new releases automatically {mode: notify | auto, schedule: cron line of 5 fields} or {mode, at: HH:MM} for every day, server-local; wins over update.auto / update.auto_schedule / update.auto_at (administrators; a person in the panel or an API key of capi that is not read-only, never MCP)"},
 	{"System", "GET", "/schedule/next", "signedIn", "preview a cron line: the next times it comes in the server's local time {cron, next: [...]} (?cron=, ?n= 1 to 10, default 3); 400 with why when it does not parse"},
 	{"System", "GET", "/manifests", "signedIn", "the manifests folder: files applied automatically when they change, and what each did (administrators)"},
-	{"System", "GET", "/https", "signedIn", "HTTPS on a private network: the name at a DNS service, its certificate (state off, pending, issued or error), the addresses capivaraflow answers at and whether the name resolves here (administrators)"},
+	{"System", "GET", "/https", "signedIn", "HTTPS on a private network: the name at a DNS service, its certificate (state off, pending, issued or error), the addresses capivaraflow answers at (urls; when the network reaches none, closed says what is missing: ports, the right to open 443, or address, which lets only this machine in) and whether the name resolves here (administrators)"},
 	{"System", "PUT", "/https", "signedIn", "turn it on or change it {provider (duckdns | desec), domain (my-home, my-home.duckdns.org, my-home.dedyn.io), token (of the account at the DNS service; empty keeps the saved one), ip (optional; empty follows the server's address)}: points the name at the server and requests a certificate for it and *.name through a DNS challenge, so nothing has to be reachable from the internet (administrators)"},
 	{"System", "DELETE", "/https", "signedIn", "turn it off: forgets the token and deletes the certificate (administrators)"},
 	{"System", "POST", "/https/renew", "signedIn", "request the certificate again now (administrators)"},
@@ -73,7 +73,7 @@ var reference = []endpoint{
 	{"Account", "POST", "/auth/login", "public", "sign in; sets the session cookie"},
 	{"Connections", "GET", "/oauth/callback", "public", "where an outside service sends the person back after they give a connection access (?state&code); single-use state, then a redirect to Connections"},
 	{"Account", "POST", "/auth/logout", "signedIn", "sign out"},
-	{"Account", "GET", "/auth/me", "signedIn", "the signed-in user"},
+	{"Account", "GET", "/auth/me", "signedIn", "the signed-in user and their workspaces; paused: true on a server where nothing starts by itself (its setting paused)"},
 	{"Account", "PATCH", "/auth/me", "person", "change your name, language or password, or mark the first-visit tour as seen (welcomed)"},
 	{"Workspaces", "GET", "/workspaces", "signedIn", "workspaces you belong to"},
 	{"Workspaces", "POST", "/workspaces", "signedIn", "create a workspace {name}"},
@@ -82,11 +82,11 @@ var reference = []endpoint{
 	{"Workspaces", "POST", "/workspaces/{ws}/members", "manageMembers", "add a member {email, role}"},
 	{"Workspaces", "PATCH", "/workspaces/{ws}/members/{userId}", "manageMembers", "change a member's role"},
 	{"Workspaces", "DELETE", "/workspaces/{ws}/members/{userId}", "manageMembers", "remove a member"},
-	{"Workspaces", "GET", "/workspaces/{ws}/quota", "view", "the workspace's quota (CPUs, memory, replicas of its applications; 0 = no cap) and what is in use (members, and instance administrators of any workspace)"},
-	{"Workspaces", "PUT", "/workspaces/{ws}/quota", "signedIn", "set the workspace's quota; all zero removes it (instance administrators, members or not; a person in the panel or an API key of capi that is not read-only, never MCP)"},
+	{"Workspaces", "GET", "/workspaces/{ws}/quota", "view", "the workspace's quota (CPUs, memory, and replicas: the copies of its containers; 0 = no cap) and what is in use (members, and administrators of the server of any workspace)"},
+	{"Workspaces", "PUT", "/workspaces/{ws}/quota", "signedIn", "set the workspace's quota; all zero removes it (administrators of the server, members or not; a person in the panel or an API key of capi that is not read-only, never MCP)"},
 	{"Catalog", "GET", "/credential-types", "signedIn", "kinds of connection and their fields"},
 	{"Catalog", "GET", "/node-types", "signedIn", "every node type: parameters, ports, hints"},
-	{"Catalog", "GET", "/provider-kinds", "signedIn", "kinds of AI provider and whether each is available"},
+	{"Catalog", "GET", "/provider-kinds", "signedIn", "kinds of AI provider: what each needs and, for the programs of a plan, whether it is installed and the command that signs it in (signIn)"},
 	{"Modules", "GET", "/modules", "signedIn", "every official module, installed or not (installed), and the community modules installed"},
 	{"Modules", "GET", "/modules/texts", "signedIn", "the translations modules bring, by English text (?locale=pt-BR or es)"},
 	{"Modules", "GET", "/modules/{module}/icon", "signedIn", "a module's own logo, an SVG (?theme=dark for the dark theme's)"},
@@ -119,7 +119,7 @@ var reference = []endpoint{
 	{"Projects", "POST", "/workspaces/{ws}/projects/{pid}/folders", "edit", "create a folder"},
 	{"Projects", "PATCH", "/workspaces/{ws}/projects/{pid}/folders/{fid}", "edit", "rename or move a folder"},
 	{"Projects", "DELETE", "/workspaces/{ws}/projects/{pid}/folders/{fid}", "edit", "delete an empty folder (no subfolders, workflows or tables)"},
-	{"Workflows", "GET", "/workspaces/{ws}/workflows", "view", "workflows (filter by project or folder)"},
+	{"Workflows", "GET", "/workspaces/{ws}/workflows", "view", "workflows, each with its folderId (?projectId= for those of one project)"},
 	{"Workflows", "POST", "/workspaces/{ws}/workflows", "edit", "create a workflow {name, description, projectId, folderId, graph}"},
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/apply", "edit", "create or update a workflow from its YAML (?dry_run=1: only check it and say what would change, field by field; ?publish=1, ?strict=1: warnings are errors)"},
 	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}", "view", "a workflow with its draft graph"},
@@ -134,7 +134,7 @@ var reference = []endpoint{
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/publish", "edit", "publish the draft as the running version; the infrastructure its steps declare is applied first; what they no longer declare stays with no owner (released), and turnOff names containers of it to turn off"},
 	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}/infra", "view", "the infrastructure resources the workflow manages"},
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/infra/plan", "view", "what publishing the draft would change in the infrastructure (created, updated, kept with no owner)"},
-	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/run", "edit", "test run the draft {startNode, triggerData, check}; check: change nothing, the execution then carries a plan"},
+	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/run", "edit", "test run the draft {startNode, triggerData, check}, all optional; check: change nothing, the execution then carries a plan"},
 	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}/versions", "view", "published versions"},
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/versions/{vid}/restore", "edit", "make an old version the draft"},
 	{"Assistant", "POST", "/workspaces/{ws}/interactions/{iid}", "edit", "answer an assistant request {approved, answers, message}"},
@@ -170,9 +170,9 @@ var reference = []endpoint{
 	{"Rooms", "POST", "/workspaces/{ws}/rooms/{rid}/tasks/{tid}/approve", "edit", "approve a task: with a workflow, only the assignee runs it through the assistant in Ask mode, its approvals answerable only by the room's creator or an administrator, and its result comes back to the room; while another task works on the same workflow it waits as queued; without one it stays assigned (the room's creator or a workspace administrator)"},
 	{"Rooms", "GET", "/workspaces/{ws}/rooms/{rid}/events", "view", "the room's live events (SSE): room.message, room.delta, room.round, room.task, room.updated, room.participants, room.deleted, and agent.interaction of running tasks"},
 	{"Executions", "GET", "/workspaces/{ws}/executions", "view", "runs (filter by workflow and status)"},
-	{"Executions", "GET", "/workspaces/{ws}/executions/{id}", "view", "a run with each step's data"},
+	{"Executions", "GET", "/workspaces/{ws}/executions/{id}", "view", "a run with each step's data; times are UTC. The addresses that answer its pauses come whole only to callers who may answer them (edit, and not a read-only key)"},
 	{"Executions", "POST", "/workspaces/{ws}/executions/{id}/stop", "edit", "stop a run"},
-	{"Executions", "GET", "/workspaces/{ws}/waits", "view", "paused runs: approvals, waits for a call or a date"},
+	{"Executions", "GET", "/workspaces/{ws}/waits", "view", "paused runs: approvals, waits for a call or a date (?execution= for one run); links: the addresses that answer them, for callers who may (edit, and not a read-only key)"},
 	{"Executions", "POST", "/workspaces/{ws}/waits/{wid}", "edit", "answer an approval or resume a wait"},
 	{"Data", "GET", "/workspaces/{ws}/tables", "view", "tables, with the projectId and folderId each sits in (\"\" for none); ?project=ID|NAME keeps one project's, ?project=none those in no project"},
 	{"Data", "POST", "/workspaces/{ws}/tables", "edit", "create a table: {name, columns, projectId?, folderId?} (no project when projectId is empty; the folder must be of that project). Names stay unique in the workspace"},
@@ -232,9 +232,9 @@ var reference = []endpoint{
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/{kind}/{name}/shell", "edit", "a terminal in a copy over a WebSocket, as /containers/{cid}/shell. Not for read-only keys"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/{kind}/{name}/port-forward", "edit", "a TCP tunnel to a port of a container or service over a WebSocket (?port=N; binary messages carry the bytes). Not for read-only keys"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/events", "view", "event history (filter by kind and name)"},
-	{"Infrastructure", "GET", "/workspaces/{ws}/infra/usage", "view", "CPU and memory of running containers, summed per application (top)"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/infra/usage", "view", "CPU and memory of what runs, summed over the copies of each container (top)"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/summary", "view", "Overview: every kind counted by state (ok, busy, bad, off), the containers, and the resources that failed"},
-	{"Infrastructure", "GET", "/domains", "instance administrator", "domains of every workspace, the system one included: [{workspace, workspaceId, domain}]"},
+	{"Infrastructure", "GET", "/domains", "administrator", "domains of every workspace, the system one included: [{workspace, workspaceId, domain}]"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/volumes/{vol}/files", "view", "list a folder of a volume (?path=, relative; empty for the root): [{name, dir, size, modTime}], folders first. Built-in engine only (501 for Docker volumes)"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/volumes/{vol}/files/content", "view", "download a file of a volume (?path=), streamed as an attachment"},
 	{"Infrastructure", "PUT", "/workspaces/{ws}/volumes/{vol}/files/content", "edit", "upload a file into a volume (?path=; the body is the file, streamed): the volume must exist; makes missing folders and replaces a file there; larger than containers.volume_upload_max_mb (512 MB) answers 413. Returns {volume, path, size}"},
@@ -258,19 +258,24 @@ come as {"error": {"code": "invalid|not_found|conflict|forbidden|unauthorized|in
 Access: public (no sign-in), signedIn (any user or API key), person (a user
 signed in to the panel; API keys are refused), or the workspace permission
 the route needs: view (every role), edit (editor, admin, owner),
-manageConnections and manageMembers (admin, owner), manageWorkspace (owner).
+manageConnections and manageMembers (admin, owner), manageWorkspace (owner);
+administrator is an administrator of the whole server.
 
 Other entry points, outside /api/v1:` + entryPointsText()
 
 // entryPoint documents a route outside /api/v1. TestReferenceCoversRoutes
 // checks these too.
-type entryPoint struct{ Method, Path, Summary string }
+type entryPoint struct {
+	Method  string `json:"method"`
+	Path    string `json:"path"`
+	Summary string `json:"summary"`
+}
 
 var entryPoints = []entryPoint{
 	{"POST", "/mcp", "MCP for external agents: API keys with the mcp scope, from Settings or from MCP sign-in; without one, 401 with WWW-Authenticate naming the metadata below"},
 	{"*", "/api/mcp/agent", "tools of the built-in assistant for the coding tools that power it; a token made for one turn"},
-	{"*", "/webhook/*", "workflow webhooks"},
-	{"*", "/webhook-test/*", "workflow webhooks of a draft being tested"},
+	{"*", "/webhook/*", "workflow webhooks: the address that starts a published workflow whose first step is a webhook, at the path the step gives"},
+	{"*", "/webhook-test/*", "workflow webhooks of a draft, while the editor waits for a test call"},
 	{"*", "/webhook-resume/{exec}/{token}", "resume a waiting run"},
 	{"*", "/hooks/m/{wf}", "a module trigger's address for an active workflow: GET answers the service's subscription handshake, POST takes signed deliveries (1 MB, rate-limited, deduplicated); one run per event"},
 	{"*", "/hooks/m/{wf}/{node}", "the same for one trigger step, when a workflow has several"},
@@ -306,7 +311,7 @@ func (s *Server) apiReference(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(referenceMarkdown(list)))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"base": "/api/v1", "intro": referenceIntro, "endpoints": list})
+	writeJSON(w, http.StatusOK, map[string]any{"base": "/api/v1", "intro": referenceIntro, "endpoints": list, "outside": entryPoints})
 }
 
 func referenceMarkdown(list []endpoint) string {

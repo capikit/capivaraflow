@@ -20,8 +20,14 @@ func (c *cli) configCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Create, check and show the server configuration",
-		Long: `The server reads its settings from a YAML file, CAPIVARAFLOW_* environment
-variables and flags (in that order of precedence, flags first).
+		Long: `A setting can come from four places. When two of them disagree, the first in
+this list wins:
+
+  1. a flag of the command (--port 8000)
+  2. a CAPIVARAFLOW_* environment variable; the ones of an installed server are in
+     capivaraflow.env, beside the config file
+  3. the config file, in YAML
+  4. the default
 
   capi local config init         write a commented config file to fill in
   capi local config validate     check a file for typos and wrong values
@@ -100,7 +106,7 @@ always left empty. It never overwrites a file unless --force is given.`,
 
 	validate := &cobra.Command{
 		Use:   "validate [file]",
-		Short: "Check a config file for unknown keys and wrong values",
+		Short: "Check a config file, and the capivaraflow.env beside it, for unknown keys and wrong values",
 		Example: `  capi local config validate
   capi local config validate /opt/capivaraflow/config.yaml`,
 		Annotations: map[string]string{noConfig: "1"},
@@ -111,46 +117,55 @@ always left empty. It never overwrites a file unless --force is given.`,
 				file = args[0]
 			}
 			if file == "" {
-				v := config.New()
-				if err := config.ReadFile(v, ""); err != nil {
-					return err
-				}
-				if file = v.ConfigFileUsed(); file == "" {
+				if file = config.FindFile(); file == "" {
 					return errors.New("no config file found; name one, or create it with: capi local config init")
 				}
 			}
-			data, err := os.ReadFile(file)
-			if err != nil {
-				return err
+			err := check(file, config.Validate)
+			// What the server reads beside it, too.
+			if env := config.EnvFile(file); env != "" {
+				err = errors.Join(err, check(env, config.ValidateEnv))
 			}
-			probs := config.Validate(data)
-			errs := 0
-			for _, p := range probs {
-				level := "error"
-				if p.Warning {
-					level = "warning"
-				} else {
-					errs++
-				}
-				fmt.Printf("%s: %s: %s\n", file, level, p)
-			}
-			if errs > 0 {
-				return fmt.Errorf("%d problem(s) in %s", errs, file)
-			}
-			if len(probs) == 0 {
-				fmt.Printf("%s: ok\n", file)
-			}
-			return nil
+			return err
 		},
 	}
 	cmd.AddCommand(show, example, initCmd, validate)
 	return cmd
 }
 
+// check prints what validate finds in a file; warnings do not make it fail.
+func check(file string, validate func([]byte) []config.Problem) error {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	probs := validate(data)
+	errs := 0
+	for _, p := range probs {
+		level := "error"
+		if p.Warning {
+			level = "warning"
+		} else {
+			errs++
+		}
+		fmt.Printf("%s: %s: %s\n", file, level, p)
+	}
+	if errs > 0 {
+		return fmt.Errorf("%d problem(s) in %s", errs, file)
+	}
+	if len(probs) == 0 {
+		fmt.Printf("%s: ok\n", file)
+	}
+	return nil
+}
+
 func (c *cli) showConfig(format string) error {
 	eff := config.Effective(c.v)
 	if f := c.v.ConfigFileUsed(); f != "" {
 		fmt.Fprintln(os.Stderr, "# file:", f)
+		if env := config.EnvFile(f); env != "" {
+			fmt.Fprintln(os.Stderr, "# and:", env)
+		}
 	} else {
 		fmt.Fprintln(os.Stderr, "# no config file found; using flags, environment and defaults")
 	}

@@ -79,8 +79,8 @@ func TestInstallerCallsServerCommands(t *testing.T) {
 func TestSettingsCallsServerConfigShow(t *testing.T) {
 	l, calls := fakeBin(t)
 	os.WriteFile(l.EnvFile(), []byte("CAPIVARAFLOW_MASTER_KEY=x\n"), 0o600)
-	if got := l.settings(context.Background()); got["CAPIVARAFLOW_PORT"] != "7731" {
-		t.Fatalf("settings: %v", got)
+	if got, err := l.settings(context.Background()); err != nil || got["CAPIVARAFLOW_PORT"] != "7731" {
+		t.Fatalf("settings: %v %v", got, err)
 	}
 	if got := readCalls(t, calls); !strings.Contains(got, "local config show -o env --config "+l.Config()) {
 		t.Fatalf("calls: %q", got)

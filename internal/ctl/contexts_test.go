@@ -203,6 +203,7 @@ type fakeServer struct {
 	slowCut    bool // POST /restart/now is accepted, but the server keeps draining
 	noUntil    bool // /health names no time the wait ends
 	asked      bool // the workspace assistant waits for an answer
+	paused     bool // nothing starts by itself on it
 }
 
 func newFakeServer(t *testing.T, version string) *fakeServer {
@@ -218,7 +219,11 @@ func newFakeServer(t *testing.T, version string) *fakeServer {
 		send := func(v any) { json.NewEncoder(w).Encode(v) }
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/v1/auth/me":
-			send(map[string]any{"user": map[string]any{"email": "ana@example.com", "isAdmin": true}})
+			me := map[string]any{"user": map[string]any{"email": "ana@example.com", "isAdmin": true}}
+			if f.paused {
+				me["paused"] = true
+			}
+			send(me)
 		case "GET /api/v1/update":
 			send(map[string]any{"current": f.version, "available": true, "canApply": true,
 				"latest": map[string]any{"version": "v1.3.0"}})
@@ -344,8 +349,14 @@ func TestStatus(t *testing.T) {
 	var got struct {
 		Contexts []contextStatus
 	}
-	if err != nil || json.Unmarshal([]byte(out), &got) != nil || len(got.Contexts) != 2 {
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || len(got.Contexts) != 2 || strings.Contains(out, "paused") {
 		t.Fatalf("json: %v %s", err, out)
+	}
+	srv.mu.Lock()
+	srv.paused = true
+	srv.mu.Unlock()
+	if out, _, err = run(t, "status"); err != nil || !strings.Contains(out, "v1.2.0 (paused)") {
+		t.Errorf("a paused server is not said to be one: %v\n%s", err, out)
 	}
 }
 

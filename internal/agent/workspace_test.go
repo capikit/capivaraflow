@@ -47,7 +47,7 @@ func TestWorkspaceAssistant(t *testing.T) {
 	events, cancel := f.bus.Subscribe(eventbus.ConversationTopic(conv.ID))
 	defer cancel()
 	ag := agent.New(f.st, f.eng, model, f.bus, f.log)
-	ag.SetPublicURL("https://flows.example.test")
+	ag.SetPublicURL(func() string { return "https://flows.example.test" })
 	ws := domain.Workflow{WorkspaceID: f.ws.ID}
 	if info, err := ag.ContextUsage(ctx, *f.u, ws, conv, agent.Options{}); err != nil || info.Used <= 0 {
 		t.Fatalf("context usage %+v (%v)", info, err)

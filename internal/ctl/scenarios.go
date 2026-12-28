@@ -145,8 +145,8 @@ a request a person would make and what must be there and work afterwards:
 
 It can also call the webhook and read its answer (requests), fill in the form
 (forms), answer approvals, start from tables with data (given), look for rows
-(rows, unique) and for what a check run would do (check_run, plans).
-docs/agent.md has every field.
+(rows, unique) and for what a check run would do (check_run, plans). Every field
+is described in https://github.com/capikit/capivaraflow/blob/main/docs/agent.md
 
 Each scenario works in a project of its own, made for it. The assistant builds
 in auto mode, what it built is used and judged, and the project goes away with

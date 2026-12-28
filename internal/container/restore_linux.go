@@ -2,13 +2,19 @@ package container
 
 import (
 	"archive/tar"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
+
+	"capivaraflow/internal/signals"
 )
 
 // VolumeRestorer puts archived volumes back while no engine runs (the
@@ -38,6 +44,96 @@ func (r *VolumeRestorer) Move(src, dst string) error {
 // Unpack writes an archive made by PackVolume into dir, which exists.
 func (r *VolumeRestorer) Unpack(dir string, archive io.Reader) error {
 	return r.ids.helperIO(helperRestore, dir, 0, 12*time.Hour, archive, io.Discard)
+}
+
+// StopUsing stops the containers under root that use one of the volumes, as
+// Stop does, and returns their names. It is for a restore: the server does
+// not run then and its containers go on without it, so they would keep the
+// folders the restore moves aside. The server starts them again.
+func StopUsing(root string, volumes []string) ([]string, error) {
+	here, err := os.Stat(filepath.Join(root, "volumes"))
+	if err != nil {
+		return nil, nil // none was made here yet
+	}
+	runs, err := os.ReadDir(filepath.Join(root, "run"))
+	if err != nil {
+		return nil, err
+	}
+	// A mount names its volume, or has the volume's folder in its place.
+	uses := func(ms []Mount) bool {
+		return slices.ContainsFunc(ms, func(m Mount) bool {
+			name := filepath.Base(m.Source)
+			if name != m.Source {
+				if dir, err := os.Stat(filepath.Dir(m.Source)); err != nil || !os.SameFile(dir, here) {
+					return false // a folder of the server
+				}
+			}
+			return slices.Contains(volumes, name)
+		})
+	}
+	var (
+		mu    sync.Mutex
+		wg    sync.WaitGroup
+		names []string
+		errs  []error
+	)
+	for _, run := range runs {
+		var c nativeState
+		raw, err := os.ReadFile(filepath.Join(root, "run", run.Name(), "state.json"))
+		if err != nil || json.Unmarshal(raw, &c) != nil || c.Info.Pid == 0 {
+			continue
+		}
+		if !uses(c.Spec.Mounts) && !slices.ContainsFunc(c.Spec.Helpers, func(h Helper) bool { return uses(h.Mounts) }) {
+			continue
+		}
+		// The server may have been given its data folder by another path.
+		alive := func() bool { return isInit(c.Info.Pid, filepath.Join("run", run.Name())) }
+		if !alive() {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			err := endInit(c.Info.Pid, alive, c.Info.StopSignal, stopTimeout(-1, c.Spec))
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				errs = append(errs, fmt.Errorf("container %s: %w", c.Info.Name, err))
+				return
+			}
+			names = append(names, c.Info.Name)
+		}()
+	}
+	wg.Wait()
+	slices.Sort(names)
+	return names, errors.Join(errs...)
+}
+
+// endInit ends a container by its init's process alone: the stop signal, its
+// time to end, then SIGKILL, which also ends a paused one.
+func endInit(pid int, alive func() bool, signal string, timeout time.Duration) error {
+	sig, err := signals.Parse(signal)
+	if err != nil {
+		sig = signals.Default
+	}
+	ended := func(within time.Duration) bool {
+		for end := time.Now().Add(within); alive(); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(end) {
+				return false
+			}
+		}
+		return true
+	}
+	if syscall.Kill(pid, sig) == nil && ended(timeout) {
+		return nil
+	}
+	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return err
+	}
+	if !ended(10 * time.Second) {
+		return errors.New("it did not stop")
+	}
+	return nil
 }
 
 // restoreTree (helper mode, inside the namespace) writes the archive r into

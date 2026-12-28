@@ -231,14 +231,14 @@ func TestMCPSignInDiscovery(t *testing.T) {
 		t.Fatalf("openid-configuration: %d", res.StatusCode)
 	}
 	// A configured public_host wins over the Host header.
-	o.api.PublicHost = "flows.example.com"
+	o.api.PanelHost = func() string { return "flows.example.com" }
 	var prm struct{ Resource string }
 	req, _ := http.NewRequest("GET", o.server+"/.well-known/oauth-protected-resource", nil)
 	req.Host = "evil.example.net"
 	if o.do(req, &prm); prm.Resource != "https://flows.example.com/mcp" {
 		t.Fatalf("public host: %+v", prm)
 	}
-	o.api.PublicHost = ""
+	o.api.PanelHost = nil
 	// Turned off: nothing is there.
 	o.api.MCP = false
 	if res := o.get("/.well-known/oauth-authorization-server", nil); res.StatusCode != 404 {

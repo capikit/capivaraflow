@@ -637,3 +637,34 @@ func TestStrictTurnsWarningsIntoErrors(t *testing.T) {
 		t.Fatal("strict must make it an error")
 	}
 }
+
+// The reference of app files is for whoever writes one: every way of opening
+// an app is in it, and nothing of what only a model is told.
+func TestAppReferenceIsForPeople(t *testing.T) {
+	for _, want := range []string{"internal (signed-in members), restricted (also the", "public (anyone)", "- heading {"} {
+		if !strings.Contains(AppReference, want) {
+			t.Errorf("no %q in the reference", want)
+		}
+	}
+	for _, order := range []string{"ever write HTML", "the user asked", "the user gives", "list_media"} {
+		if strings.Contains(AppReference, order) {
+			t.Errorf("the reference tells a person %q", order)
+		}
+	}
+	if !strings.HasPrefix(domain.AppGuide, domain.AppRules) || !strings.HasSuffix(domain.AppGuide, domain.AppFormat) {
+		t.Error("a model reads the rules and the same format")
+	}
+}
+
+// A workflow of one step is built the way it is stored, so applying its file
+// again changes nothing.
+func TestOneStepIsBuiltAsItIsStored(t *testing.T) {
+	m, probs := Parse([]byte("workflow: Alone\nsteps:\n  - name: Start\n    type: trigger.manual\n"))
+	if len(probs) > 0 {
+		t.Fatal(probs)
+	}
+	g, probs := Build(m, catalog(t), nil)
+	if len(probs) > 0 || g.Edges == nil || len(g.Edges) != 0 {
+		t.Fatalf("problems %v, edges %#v", probs, g.Edges)
+	}
+}

@@ -12,13 +12,10 @@ exec:
 ```
 
 1. On the server, open the file with `sudo nano /opt/capivaraflow/config.yaml`.
-2. Find the setting and change its value. Do not write the same setting twice: the server does not start with a repeated one.
+2. Find the setting and change its value.
 3. Save the file and run `sudo capi local config validate`. It ends with `ok`, or names the line that is wrong.
-4. Run `sudo capi local restart`. It waits up to 10 minutes for running workflows to finish.
+4. Run `sudo capi local restart`. It waits up to 10 minutes for running workflows to finish. When you changed an address or a port, it opens the new one and closes the old one.
 5. Run `capi local status`. The last line says `answering at` and the address.
-
-> [!NOTE]
-> After you change an address, a port or `acme`, run `sudo capi local install` instead of the restart. It opens the new ports and closes the old ones. Add `--public-ports` the first time you use ports 80 and 443.
 
 ## Where a setting can come from
 
@@ -47,7 +44,7 @@ CAPIVARAFLOW_DB_DSN=postgres://capivaraflow:PASSWORD@db.example.com:5432/capivar
 | See the ones in effect | `sudo capi local config show` |
 | Check the file | `sudo capi local config validate` |
 
-`show` hides the secrets. It does not know about `capivaraflow.env`, which only the service reads.
+`show` hides the secrets. All the commands of `capi local` read `capivaraflow.env` too, like the server does.
 
 ## Addresses and HTTPS
 
@@ -57,12 +54,12 @@ CAPIVARAFLOW_DB_DSN=postgres://capivaraflow:PASSWORD@db.example.com:5432/capivar
 |---|---|---|
 | `address` | `127.0.0.1` | Who reaches the panel's own port: only this machine. `0.0.0.0` is every network the server is on |
 | `port` | `7731` | The panel's own port |
-| `public_host` | empty | The domain of the panel, read the first time only. It is also used in links that capivaraflow sends |
+| `public_host` | empty | The domain of the panel, read the first time only |
 | `acme.enabled` | `false` | Certificates for all your domains, on ports 80 and 443 |
 | `acme.email` | empty | Where Let's Encrypt can write to you |
 | `tls.cert_file`, `tls.key_file` | empty | A certificate of your own for the panel's port. A renewed file is read within a minute |
 | `trusted_proxies` | none | Web servers in front of capivaraflow whose word counts about a visitor's address |
-| `secure_cookies` | `false` | `true` when a web server in front does the HTTPS |
+| `secure_cookies` | not set | Where signing in needs HTTPS: at the domain of the panel when not set, at every address with `true` |
 | `routes.tcp_ports` | `30000-30999` | Ports that programs may publish |
 
 > [!WARNING]
@@ -70,7 +67,7 @@ CAPIVARAFLOW_DB_DSN=postgres://capivaraflow:PASSWORD@db.example.com:5432/capivar
 
 The service cannot read files under `/home` or `/root`. Keep a certificate of your own somewhere else, such as `/etc/ssl/capivaraflow`, and let the user `capivaraflow` read it.
 
-After the first start, the panel keeps its domain in the workspace **System**, and `public_host` no longer counts. See [how to change it](domains.md#change-the-address-of-the-panel).
+After the first start, the panel keeps its domain in the workspace **System**, and `public_host` no longer counts. See [how to change it](domains.md#change-the-address-of-the-panel). The links that capivaraflow writes, such as those of an approval, use that domain. Without one, they use the name you set in **Domain and HTTPS**.
 
 ## Database
 
@@ -149,4 +146,4 @@ There is no setting for sending mail, because the server sends none by itself. A
 /opt/capivaraflow/config.yaml: error: line 4: exec.timeout: expected a duration such as 30m or 2h, got "ten"
 ```
 
-A warning is a name that does not exist, and the server ignores it. An error keeps the server from starting. If it does not start after a change, `sudo capi local logs` says why.
+A warning is something the server ignores, such as a name that does not exist. An error keeps the server from starting, so `sudo capi local restart` shows it and leaves capivaraflow running as it was. If the server does not start for another reason, `sudo capi local logs` says why.

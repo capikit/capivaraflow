@@ -112,12 +112,12 @@ var oauthMaxClients = 1000
 
 // --- addresses ----------------------------------------------------------------
 
-// publicOrigin is the address agents reach this server at: https://public_host
-// when it is set, otherwise the scheme and host of the request (the host is
+// publicOrigin is the address agents reach this server at: the panel's own
+// domain (public_host) when it has one, otherwise the scheme and host of the request (the host is
 // checked to be only a name and a port; answers carrying it are no-store).
 func (s *Server) publicOrigin(r *http.Request) string {
-	if s.PublicHost != "" {
-		return "https://" + s.PublicHost
+	if host := s.panelHost(); host != "" {
+		return "https://" + host
 	}
 	scheme := "http"
 	if s.secureRequest(r) {

@@ -113,6 +113,5 @@ The panel, where you use capivaraflow, also has a domain. It is in the workspace
 2. Run `capi use System` and then `capi domain create panel.example.com --to panel`.
 3. Open the new address and sign in.
 4. Delete the old one with `capi domain delete capivaraflow.example.com`.
-5. On the server, run `sudo capi local restart`. The links that capivaraflow writes now use the new address.
 
-Other services that call your webhooks, and `capi` on each computer, need the new address too.
+From then on, the links that capivaraflow writes use the new address. Other services that call your webhooks, and `capi` on each computer, need the new address too.

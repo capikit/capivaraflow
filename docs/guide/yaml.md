@@ -166,7 +166,7 @@ On another server there is no saved value yet. Create the connections there firs
 
 ## Projects and folders
 
-A line `project: Sales`, after the name, puts it in a project that already exists. Without it, a workflow goes to the first project, and a new table or app stays in no project. A table may also have `folder`. A workflow's file does not say its folder, so move it with `capi workflow move "Quote requests" --folder Quotes`.
+A line `project: Sales`, after the name, puts it in a project that already exists. Without it, a workflow goes to the first project, and a new table or app stays in no project. A workflow and a table may also have `folder`, with the path of a folder of that project, such as `folder: Quotes/2026`. Without that line, a workflow that exists stays in the folder where it is.
 
 ## Find out what you can write
 

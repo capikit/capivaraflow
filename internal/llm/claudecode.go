@@ -210,7 +210,7 @@ func (c *ClaudeCode) Turn(ctx context.Context, t ExternalTurn, onEvent func(Exte
 	if err := cmd.Start(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
 			return ExternalResult{}, &CLIError{Provider: "claude",
-				Msg: "Claude Code CLI not found: install it on the server and run `claude` once to sign in"}
+				Msg: notInstalled("Claude Code CLI", "claudecode")}
 		}
 		return ExternalResult{}, fmt.Errorf("claude: %w", err)
 	}
@@ -303,7 +303,7 @@ func (f claudeFailure) err() error {
 	case strings.Contains(low, "authentication") || strings.Contains(low, "no_credential") ||
 		strings.Contains(low, "not logged in") || strings.Contains(low, "oauth") || f.status == 401:
 		e.Problem = ProblemAuth
-		e.Msg = "not signed in: run `claude` once on the server, as the user capivaraflow runs as, and sign in (" + msg + ")"
+		e.Msg = "not signed in: do it on the server with `" + SignIn("claudecode") + "` (" + msg + ")"
 	case strings.Contains(low, "usage limit") || strings.Contains(low, "hit your") ||
 		strings.Contains(low, "usage_limit") || strings.Contains(low, "billing") || f.status == 402:
 		e.Problem = ProblemQuota

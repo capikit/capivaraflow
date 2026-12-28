@@ -104,7 +104,7 @@ func NewNative(root string, log *slog.Logger) (*Native, error) {
 		}
 	}
 	if err := ids.helper(helperProbe, "", syscall.CLONE_NEWNS, 10*time.Second); err != nil {
-		return nil, fmt.Errorf("%w: user namespaces are not available (%v)", ErrUnsupported, err)
+		return nil, fmt.Errorf("%w: user namespaces are not available (%v)%s", ErrUnsupported, err, onlyListed())
 	}
 	if note != "" && log != nil {
 		log.Info("containers run with a single user (root) inside", "reason", note)
@@ -124,6 +124,24 @@ func NewNative(root string, log *slog.Logger) (*Native, error) {
 	n.adopt()
 	n.pruneRunc()
 	return n, nil
+}
+
+// restricted is where the kernel says that only the programs AppArmor knows may
+// make user namespaces (Ubuntu 23.10 and later). A variable for the tests.
+var restricted = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns"
+
+// onlyListed says what to do on such a system: put this program on its list
+// (service.AllowContainers).
+func onlyListed() string {
+	b, err := os.ReadFile(restricted)
+	if err != nil || strings.TrimSpace(string(b)) != "1" {
+		return ""
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf(". This system lets only the programs on a list run containers; to add this one, type: sudo %s local allow-containers, and start capivaraflow again", self)
 }
 
 // ImageStore gives access to the image store.

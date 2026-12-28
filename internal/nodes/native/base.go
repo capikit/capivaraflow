@@ -85,7 +85,7 @@ func Credentials() []nodes.CredentialType {
 		{Name: "dockerHost", DisplayName: "Docker host", Icon: "box", Fields: []nodes.ParamSpec{
 			{Name: "host", Label: "Address", Type: nodes.TString, Placeholder: "unix:///var/run/docker.sock", Description: "unix:///path/to/docker.sock or tcp://host:2375. Access to a Docker daemon is equivalent to root on its host."}}},
 		{Name: "dockerRegistry", DisplayName: "Container registry", Icon: "layers", Fields: []nodes.ParamSpec{
-			{Name: "server", Label: "Registry", Type: nodes.TString, Placeholder: "ghcr.io", Description: "Empty means Docker Hub. Applications, jobs and image builds of this workspace pull images from this registry with this login by themselves."},
+			{Name: "server", Label: "Registry", Type: nodes.TString, Placeholder: "ghcr.io", Description: "Empty means Docker Hub. Containers, jobs and image builds of this workspace pull images from this registry with this login by themselves."},
 			s("username", "Username"), secret("password", "Password or token")}, Secret: []string{"password"}},
 		{Name: "smtp", DisplayName: "SMTP", Icon: "mail", Fields: []nodes.ParamSpec{
 			s("host", "Host"), {Name: "port", Label: "Port", Type: nodes.TNumber, Default: 587}, s("username", "Username"),

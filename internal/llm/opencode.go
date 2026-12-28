@@ -137,7 +137,7 @@ func (o *OpenCode) Turn(ctx context.Context, t ExternalTurn, onEvent func(Extern
 	}
 	if err := cmd.Start(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return ExternalResult{}, errors.New("opencode CLI not found: install it and sign in with `opencode auth login`")
+			return ExternalResult{}, errors.New(notInstalled("opencode CLI", "opencode"))
 		}
 		return ExternalResult{}, fmt.Errorf("opencode: %w", err)
 	}

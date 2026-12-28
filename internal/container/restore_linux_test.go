@@ -142,3 +142,59 @@ func TestVolumeRestorer(t *testing.T) {
 		t.Errorf("a user that does not exist here: %v", err)
 	}
 }
+
+// A restore stops the containers that use the volumes it replaces, and only
+// those: they go on running without the server. Each gets its stop signal
+// and its time to end, and the server can start it again.
+func TestStopUsing(t *testing.T) {
+	n := engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	ends, stays := []string{"/bin/app", "trap", "15", "3"}, []string{"/bin/app", "trap", "15", "-1"}
+	for _, s := range []Spec{
+		{Name: "db", Cmd: ends, Mounts: []Mount{{Source: "shop", Target: "/data"}}},
+		{Name: "reader", Cmd: stays, StopTimeout: 1, Mounts: []Mount{{Source: "shop", Target: "/data", ReadOnly: true}}},
+		{Name: "web", Cmd: ends, Helpers: []Helper{{Name: "log", Image: "test/app:1", Cmd: ends, Mounts: []Mount{{Source: "logs", Target: "/data"}}}}},
+		{Name: "other", Cmd: ends, Mounts: []Mount{{Source: "kept", Target: "/data"}}},
+		{Name: "plain", Cmd: ends},
+	} {
+		s.Image = "test/app:1"
+		info, err := n.Run(ctx, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitReady(t, n, info.ID)
+	}
+	paused := n.Pause(ctx, "web") == nil
+
+	// The command may name the data folder by another path than the server.
+	here := filepath.Join(t.TempDir(), "containers")
+	if err := os.Symlink(n.root, here); err != nil {
+		t.Fatal(err)
+	}
+	names, err := StopUsing(here, []string{"shop", "logs", "gone"})
+	if err != nil || strings.Join(names, " ") != "db reader web" {
+		t.Fatalf("stopped %v %v", names, err)
+	}
+	for name, code := range map[string]int{"db": 3, "reader": 128 + 9, "other": 0, "plain": 0} {
+		if code != 0 {
+			if got, err := n.Wait(ctx, name); err != nil || got != code {
+				t.Errorf("%s ended with %d %v, want %d", name, got, err, code)
+			}
+		} else if got, _ := n.Inspect(ctx, name); !got.Running() {
+			t.Errorf("%s was stopped", name)
+		}
+	}
+	if _, err := n.Wait(ctx, "web"); err != nil {
+		t.Errorf("web, paused %v: %v", paused, err)
+	}
+	if names, err := StopUsing(here, []string{"shop"}); err != nil || len(names) != 0 {
+		t.Errorf("nothing uses it now: %v %v", names, err)
+	}
+	if err := n.Start(ctx, "db"); err != nil {
+		t.Errorf("starting it again: %v", err)
+	}
+	if names, err := StopUsing(t.TempDir(), []string{"shop"}); err != nil || names != nil {
+		t.Errorf("a server without volumes: %v %v", names, err)
+	}
+}

@@ -11,13 +11,14 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
+	import CommandLine from '#lib/components/CommandLine.svelte';
 
 	// HTTPS on a private network (administrators): a name at a DNS service
 	// pointed at this server, with a certificate proved through DNS.
 	type Status = {
 		enabled: boolean; provider?: string; domain?: string; ip?: string; autoIp?: boolean;
 		state: 'off' | 'pending' | 'issued' | 'error'; error?: string; nextTry?: string; notAfter?: string; issuer?: string;
-		resolves?: boolean; urls?: string[]; detected?: string;
+		resolves?: boolean; urls?: string[]; closed?: 'ports' | 'address'; detected?: string;
 	};
 
 	let s = $state<Status | null>(null);
@@ -133,17 +134,29 @@
 			{#if s.state === 'issued' && s.error}
 				<p class="mt-3 text-[13px] text-warning">{t('https.renew.failed', { error: s.error })}</p>
 			{/if}
-			{#if s.state === 'issued' && s.urls?.length}
-				<ul class="mt-4 flex flex-col gap-1.5">
-					{#each s.urls as u (u)}
-						<li>
-							<a href={u} target="_blank" rel="noreferrer" class="inline-flex max-w-full items-center gap-1.5 font-mono text-[13px] text-primary underline-offset-4 hover:underline">
-								<span class="truncate">{u}</span><ExternalLink class="size-3.5 shrink-0" />
-							</a>
-						</li>
-					{/each}
-				</ul>
-				<p class="mt-2 text-[13px] text-muted-foreground">{t('https.sub', { name: s.domain ?? '' })}</p>
+			{#if s.closed}
+				<Alert.Root class="mt-4">
+					<TriangleAlert />
+					<Alert.Title>{t('https.closed.title')}</Alert.Title>
+					<Alert.Description class="w-full min-w-0">
+						<p>{t(`https.closed.${s.closed}`)}</p>
+						<CommandLine command={s.closed === 'ports' ? 'sudo capi local install --public-ports' : 'address: 0.0.0.0'} />
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
+			{#if s.state === 'issued'}
+				{#if s.urls?.length}
+					<ul class="mt-4 flex flex-col gap-1.5">
+						{#each s.urls as u (u)}
+							<li>
+								<a href={u} target="_blank" rel="noreferrer" class="inline-flex max-w-full items-center gap-1.5 font-mono text-[13px] text-primary underline-offset-4 hover:underline">
+									<span class="truncate">{u}</span><ExternalLink class="size-3.5 shrink-0" />
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				<p class={['text-[13px] text-muted-foreground', s.closed ? 'mt-4' : 'mt-2']}>{t('https.sub', { name: s.domain ?? '' })}</p>
 			{/if}
 			{#if s.resolves === false}
 				<Alert.Root class="mt-4">

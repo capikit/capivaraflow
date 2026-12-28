@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import {
+		CirclePause,
 		LogOut,
 		X,
 		Moon,
@@ -394,6 +395,12 @@
 		</aside>
 
 		<div class="flex min-w-0 flex-1 flex-col">
+			{#if session.paused}
+				<div class="flex shrink-0 items-start gap-2.5 border-b bg-muted px-4 py-2 text-sm sm:px-6" role="status">
+					<CirclePause class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+					<span class="min-w-0">{t('server.paused')}</span>
+				</div>
+			{/if}
 			{#if updates.notice && !page.url.pathname.startsWith('/settings')}
 				<div
 					class="flex shrink-0 items-center gap-3 border-b bg-agent-soft px-4 py-2 text-sm sm:px-6"

@@ -62,26 +62,11 @@ func (c *Client) findFolderCtx(ctx context.Context, projectID, ref string) (doma
 	if err != nil {
 		return domain.Folder{}, err
 	}
-	var hits []domain.Folder
-	for _, f := range d.Folders {
-		if f.ID == ref {
-			return f, nil
-		}
-		if strings.EqualFold(folderPath(d.Folders, f.ID), ref) || strings.EqualFold(f.Name, ref) {
-			hits = append(hits, f)
-		}
+	f, err := domain.FindFolder(d.Folders, ref)
+	if errors.Is(err, domain.ErrNotFound) {
+		return f, fmt.Errorf("no folder %q in project %q (see: capi workspace folder --project %q)", ref, d.Project.Name, d.Project.Name)
 	}
-	switch len(hits) {
-	case 1:
-		return hits[0], nil
-	case 0:
-		return domain.Folder{}, fmt.Errorf("no folder %q in project %q (see: capi workspace folder --project %q)", ref, d.Project.Name, d.Project.Name)
-	}
-	var paths []string
-	for _, h := range hits {
-		paths = append(paths, folderPath(d.Folders, h.ID))
-	}
-	return domain.Folder{}, fmt.Errorf("%d folders are named %q; use the path: %s", len(hits), ref, strings.Join(paths, ", "))
+	return f, err
 }
 
 func projectsCmd() *cobra.Command {
@@ -232,7 +217,10 @@ func projectRemoveCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "rm NAME",
 		Aliases: []string{"remove", "delete"},
-		Short:   "Delete a project with its folders and workflows (a workspace keeps at least one)",
+		Short:   "Delete an empty project (a workspace keeps at least one)",
+		Long: `Deletes a project and its folders. Move or delete what is in it first: a project
+with workflows, tables, apps or infrastructure is not deleted, and the answer says
+what it still has.`,
 		Example: `  capi workspace project delete Old --yes`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -244,7 +232,7 @@ func projectRemoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := confirmDelete(yes, "project (with its workflows)", p.Name); err != nil {
+			if err := confirmDelete(yes, "project (with its folders)", p.Name); err != nil {
 				return err
 			}
 			if err := c.Do(cmd.Context(), "DELETE", c.ws("/projects/"+url.PathEscape(p.ID)), nil, nil); err != nil {
@@ -266,9 +254,10 @@ func foldersCmd() *cobra.Command {
 		Use:     "folders",
 		Aliases: []string{"folder"},
 		Short:   "List a project's folders; create, edit, move and delete them",
-		Long: `Folders organise a project's workflows. --project picks the project (default:
-the first). Folders are found by id, name or path ("Reports/Daily"). Move a
-workflow into a folder with: capi workflow move NAME --folder FOLDER.`,
+		Long: `Folders organise a project's workflows and tables. --project picks the project
+(default: the first). Folders are found by id, name or path ("Reports/Daily").
+Move something into one with capi workflow move NAME --folder FOLDER, or
+capi table move NAME --folder FOLDER.`,
 		Example: `  capi workspace folder --project Billing
   capi workspace folder create Reports --project Billing
   capi workspace folder create Daily --parent Reports
@@ -292,16 +281,21 @@ workflow into a folder with: capi workflow move NAME --folder FOLDER.`,
 			sort.Slice(d.Folders, func(i, j int) bool {
 				return folderPath(d.Folders, d.Folders[i].ID) < folderPath(d.Folders, d.Folders[j].ID)
 			})
+			var tables []tableInfo
+			if err := c.Do(cmd.Context(), "GET", c.ws("/tables?projectId="+url.QueryEscape(p.ID)), nil, &tables); err != nil {
+				return err
+			}
+			workflowsIn, tablesIn := map[string]int{}, map[string]int{}
+			for _, w := range d.Workflows {
+				workflowsIn[w.FolderID]++
+			}
+			for _, t := range tables {
+				tablesIn[t.FolderID]++
+			}
 			return render(output, d.Folders, func(t *table) {
-				t.head("FOLDER", "WORKFLOWS", "ID")
+				t.head("FOLDER", "WORKFLOWS", "TABLES", "ID")
 				for _, f := range d.Folders {
-					n := 0
-					for _, w := range d.Workflows {
-						if w.FolderID == f.ID {
-							n++
-						}
-					}
-					t.row(folderPath(d.Folders, f.ID), fmt.Sprint(n), f.ID)
+					t.row(folderPath(d.Folders, f.ID), fmt.Sprint(workflowsIn[f.ID]), fmt.Sprint(tablesIn[f.ID]), f.ID)
 				}
 			})
 		},
@@ -902,6 +896,7 @@ type providerKind struct {
 	BaseURL   string `json:"baseUrl"`
 	ModelHint string `json:"modelHint"`
 	Installed *bool  `json:"installed"`
+	SignIn    string `json:"signIn,omitempty"`
 }
 
 func providerKindsCmd() *cobra.Command {
@@ -921,9 +916,9 @@ func providerKindsCmd() *cobra.Command {
 				return err
 			}
 			return render(output, ks, func(t *table) {
-				t.head("KIND", "NAME", "API KEY", "ADDRESS", "MODEL HINT")
+				t.head("KIND", "NAME", "API KEY", "ADDRESS", "MODEL HINT", "SIGN IN, ON THE SERVER")
 				for _, k := range ks {
-					t.row(k.Kind, k.Name, k.Key, k.BaseURL, dash(k.ModelHint))
+					t.row(k.Kind, k.Name, k.Key, k.BaseURL, dash(k.ModelHint), dash(k.SignIn))
 				}
 			})
 		},
@@ -1288,7 +1283,7 @@ func modulesCmd() *cobra.Command {
 		Aliases: []string{"module"},
 		Short:   "List node modules (install and remove them in the panel)",
 		Long: `Node modules add step types and connection types for the whole server.
-Installing and removing one needs an instance administrator signed in to the
+Installing and removing one needs an administrator of the server signed in to the
 panel (Settings > Server > Modules); an API key cannot, so a leaked key cannot add
 code to the server. Official modules are downloaded when they are installed and
 checked against a signed list; a server without internet reads them from a
@@ -1411,8 +1406,8 @@ func usersCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "users",
 		Aliases: []string{"user"},
-		Short:   "The server's accounts: list, show, disable, sign out (instance administrators)",
-		Long: `Manages the accounts of the server; only instance administrators may.
+		Short:   "The server's accounts: list, show, disable, sign out (administrators of the server)",
+		Long: `Manages the accounts of the server; only administrators of the server may.
 
 Creating an account, giving it a new password and making it an administrator
 are left to a person: in the panel (Settings > Server > Users), or on the server itself

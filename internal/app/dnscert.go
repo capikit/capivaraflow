@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -77,25 +78,36 @@ func (a *App) setupDNSCert(ctx context.Context) *dnscert.Manager {
 	return m
 }
 
-// dnsCertURLs lists where capivaraflow answers with the DNS certificate.
-func (a *App) dnsCertURLs(domain string) []string {
-	var out []string
+// dnsCertURLs lists where the network finds capivaraflow with the DNS
+// certificate. When it finds it nowhere, closed says what is missing:
+// dnscert.ClosedPorts or dnscert.ClosedAddress.
+func (a *App) dnsCertURLs(domain string) (urls []string, closed string) {
 	a.privMu.Lock()
-	port := a.privPort
+	port, refused := a.privPort, errors.Is(a.privErr, fs.ErrPermission)
 	a.privMu.Unlock()
-	if port == "" && a.Cfg.HTTPSAddr != "" {
-		_, port, _ = net.SplitHostPort(a.Cfg.HTTPSAddr)
+	if host, p, err := net.SplitHostPort(a.Cfg.HTTPSAddr); port == "" && err == nil && !onlyHere(host) {
+		port = p
 	}
 	if port == "443" {
-		out = append(out, "https://"+domain)
+		urls = append(urls, "https://"+domain)
 	} else if port != "" {
-		out = append(out, "https://"+net.JoinHostPort(domain, port))
+		urls = append(urls, "https://"+net.JoinHostPort(domain, port))
 	}
-	if a.Cfg.TLSCertFile == "" {
-		out = append(out, "https://"+net.JoinHostPort(domain, a.Cfg.Port))
+	if a.Cfg.TLSCertFile == "" && !onlyHere(a.Cfg.Address) {
+		urls = append(urls, "https://"+net.JoinHostPort(domain, a.Cfg.Port))
 	}
-	return out
+	switch installed := a.Cfg.UpdateRequestFile != ""; {
+	case len(urls) > 0:
+	case installed && refused:
+		closed = dnscert.ClosedPorts
+	default:
+		closed = dnscert.ClosedAddress
+	}
+	return urls, closed
 }
+
+// The ports a browser asks when an address names none; tests use others.
+var webHTTPS, webHTTP = ":443", ":80"
 
 // privateListeners opens ports 443 and 80 for the DNS name when no public
 // listener is configured, so the address needs no port. It is tried once
@@ -104,23 +116,28 @@ func (a *App) dnsCertURLs(domain string) []string {
 func (a *App) privateListeners() {
 	a.privMu.Lock()
 	defer a.privMu.Unlock()
-	if a.privTried || a.publicHandler == nil || a.DNSCert.Domain() == "" || a.Cfg.HTTPSAddr != "" {
-		return
-	}
-	a.privTried = true
-	srv, err := a.listenPublic(":443", a.Routes.PublicHTTPS(a.publicHandler), a.Routes.PublicTLSConfig())
-	if err != nil {
-		a.Log.Info("https through DNS: port 443 is not available, the name answers on capivaraflow's own port", "reason", err)
-		return
-	}
-	a.privServers = append(a.privServers, srv)
-	a.privPort = "443"
-	a.Routes.SetHTTPS("443")
-	if a.Cfg.HTTPAddr == "" {
-		if srv, err := a.listenPublic(":80", a.Routes.PublicHTTP(a.publicHandler), nil); err == nil {
-			a.privServers = append(a.privServers, srv)
+	if !a.privTried && a.DNSCert.Domain() != "" && a.Cfg.HTTPSAddr == "" {
+		a.privTried = true
+		if a.privHTTPS, a.privErr = listen(webHTTPS, a.Log); a.privErr != nil {
+			a.Log.Info("https through DNS: port 443 is not available, the name answers only on capivaraflow's own port", "reason", listenError(webHTTPS, a.privErr))
+			return
+		}
+		a.privPort = "443"
+		a.Routes.SetHTTPS("443")
+		if a.Cfg.HTTPAddr == "" {
+			a.privHTTP, _ = listen(webHTTP, a.Log)
 		}
 	}
+	if a.publicHandler == nil {
+		return // served when there is one
+	}
+	if ln := a.privHTTPS; ln != nil {
+		a.privServers = append(a.privServers, a.servePublic(ln, a.Routes.PublicHTTPS(a.publicHandler), a.Routes.PublicTLSConfig()))
+	}
+	if ln := a.privHTTP; ln != nil {
+		a.privServers = append(a.privServers, a.servePublic(ln, a.Routes.PublicHTTP(a.publicHandler), nil))
+	}
+	a.privHTTPS, a.privHTTP = nil, nil
 }
 
 // httpsRedirect sends plain HTTP requests for the DNS name on capivaraflow's own

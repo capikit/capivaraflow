@@ -12,6 +12,8 @@ export const session = $state({
 	credentialTypes: [] as CredentialType[],
 	modules: [] as ModuleInfo[],
 	providers: [] as Provider[],
+	/** Nothing starts by itself on this server (its setting paused). */
+	paused: false,
 	loaded: false
 });
 
@@ -43,8 +45,9 @@ export function clearSession() {
 export async function loadSession() {
 	// Two round trips instead of four: who is signed in, then everything that
 	// depends on it at once. Nothing of the panel is drawn before the first answers.
-	const me = await api.get<{ user: User; workspaces: Workspace[] }>('/auth/me');
+	const me = await api.get<{ user: User; workspaces: Workspace[]; paused?: boolean }>('/auth/me');
 	session.user = me.user;
+	session.paused = !!me.paused;
 	session.workspaces = me.workspaces;
 	const saved = localStorage.getItem('capivaraflow.ws');
 	session.wsId = me.workspaces.find((w) => w.id === saved)?.id ?? me.workspaces[0]?.id ?? '';

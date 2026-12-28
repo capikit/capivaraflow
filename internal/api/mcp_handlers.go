@@ -1074,7 +1074,7 @@ func (c *mcpCaller) explain(topic string) (string, error) {
 	case "workflow", "workflows", "format", "":
 		return manifest.Reference, nil
 	case "app", "apps":
-		return manifest.AppReference, nil
+		return domain.AppRules + "\n" + manifest.AppReference, nil
 	case "table", "tables":
 		return manifest.TableReference, nil
 	case "container", "containers", "domain", "domains", "job", "jobs", "image", "images", "infra", "infrastructure":

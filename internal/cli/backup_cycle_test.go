@@ -65,13 +65,14 @@ func capi(ctx context.Context, args ...string) error {
 	return root.ExecuteContext(ctx)
 }
 
-// start runs "capi local run" until the returned function stops it.
-func (m *machine) start(key string) (stop func()) {
+// start runs "capi local run" with flags until the returned function stops
+// it.
+func (m *machine) start(key string, flags ...string) (stop func()) {
 	m.t.Helper()
 	m.env(key)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- capi(ctx, "local", "run") }()
+	go func() { done <- capi(ctx, append([]string{"local", "run"}, flags...)...) }()
 	stopped := false
 	stop = func() {
 		if stopped {
@@ -184,22 +185,7 @@ func TestBackupBringsAServerBack(t *testing.T) {
 		}
 		from.call("POST", "/workspaces/"+ws+"/infra/container", map[string]any{"kind": "container", "name": "shop", "image": "local/shop", "stopped": true})
 	}
-	from.call("POST", "/backups", nil)
-	var file string
-	for range 100 {
-		b := from.call("GET", "/backups", nil)
-		if e := str(b, "lastError"); e != "" {
-			t.Fatal(e)
-		}
-		if items, _ := b["backups"].([]any); len(items) > 0 {
-			file = filepath.Join(from.data, "backups", str(items[0].(map[string]any), "name"))
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	if file == "" {
-		t.Fatal("no backup was made")
-	}
+	file := from.backup()
 
 	// While the server runs, and with a damaged file, nothing is touched.
 	from.env(key)

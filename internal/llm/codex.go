@@ -219,7 +219,7 @@ func (c *Codex) Turn(ctx context.Context, t ExternalTurn, onEvent func(ExternalE
 	}
 	if err := cmd.Start(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return ExternalResult{}, errors.New("codex CLI not found: install it and run `codex login` with your ChatGPT account")
+			return ExternalResult{}, errors.New(notInstalled("codex CLI", "codex"))
 		}
 		return ExternalResult{}, fmt.Errorf("codex: %w", err)
 	}

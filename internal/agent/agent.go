@@ -139,8 +139,8 @@ type Agent struct {
 	appMu  sync.Mutex             // one change of an app at a time: a page is read, changed and written back
 	mcp    map[string]*mcpBinding // MCP token -> run, for external agents
 	mcpURL string
-	// publicURL is where people reach this server; links are built on it.
-	publicURL string
+	// publicURL says where people reach this server now; links are built on it.
+	publicURL func() string
 	data      *userdata.Store // the workspaces' tables; nil: none
 	media     MediaLister
 	infra     Infra // containers, domains and jobs; nil: none
@@ -581,8 +581,8 @@ func (r *run) contextNote() string {
 		}
 	}
 	server := ""
-	if r.a.publicURL != "" {
-		server = "; this server's address: " + r.a.publicURL
+	if u := r.a.link(""); u != "" {
+		server = "; this server's address: " + u
 	}
 	return fmt.Sprintf("[context: mode=%s; workflow %q, revision %d, %s; nodes: %s; user: %s; now: %s%s]",
 		r.opts.Mode, wf.Name, wf.Revision, published, nodesTxt, r.user.Name, r.clock(time.Now()), server)

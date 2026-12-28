@@ -209,8 +209,10 @@ Authentication is in [`internal/auth`](../internal/auth):
   release newer than the running one, from the configured repository, checked by its
   SHA-256, after a backup, and it is audited.
 - `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`). Left unset,
-  it also counts as on for requests to `public_host`, and a trusted proxy's
-  `X-Forwarded-Proto: https` marks a request's cookies Secure too.
+  as in the `config.yaml` a new server gets, it also counts as on for requests to
+  `public_host`, and a trusted proxy's `X-Forwarded-Proto: https` marks a request's
+  cookies Secure too. `capi local config validate` points out a `false` beside
+  `public_host`.
 - Terminal sign-in (`capi login URL`, `/cli-auth`): the terminal gets a short code
   to show and a 256-bit secret; a person signed in to the panel sees the code, the
   machine's name and IP, and authorizes it. The new key is handed out once, only to the
@@ -539,8 +541,12 @@ certificate. Settings → Server → *Domain and HTTPS* (`capi admin https`,
 - capivaraflow's own port answers both HTTP and HTTPS (the first byte of a connection tells
   them apart), so `https://name:7731` works the moment the certificate exists; plain
   requests for the name are redirected to HTTPS. When no public listener is configured
-  and capivaraflow may bind them, ports 443 and 80 are opened too, and the address needs no
-  port.
+  and capivaraflow may bind them (`--public-ports`), ports 443 and 80 are opened too, and
+  the address needs no port.
+- A server that listens only inside its machine (`address: 127.0.0.1`, what the installer
+  writes) and may not open 443 is found nowhere on the network. The panel and `capi admin
+  https` then say so, with what to do (`closed` in the API), and links keep the address
+  that works.
 
 What to know:
 

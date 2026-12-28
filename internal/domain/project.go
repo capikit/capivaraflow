@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"strings"
 	"time"
 )
@@ -51,6 +52,39 @@ func FolderCycle(id, newParent string, parentOf map[string]string) bool {
 		}
 	}
 	return false
+}
+
+// FindFolder finds a folder of a project by its path ("Reports/Daily"), its
+// id, or its name when only one has it. The path wins, so what FolderPath
+// gives always finds the same folder.
+func FindFolder(fs []Folder, ref string) (Folder, error) {
+	ref = strings.Trim(strings.TrimSpace(ref), "/")
+	var byPath, byName []Folder
+	for _, f := range fs {
+		switch {
+		case f.ID == ref:
+			return f, nil
+		case strings.EqualFold(FolderPath(fs, f.ID), ref):
+			byPath = append(byPath, f)
+		case strings.EqualFold(f.Name, ref):
+			byName = append(byName, f)
+		}
+	}
+	hits := byPath
+	if len(hits) == 0 {
+		hits = byName
+	}
+	switch len(hits) {
+	case 1:
+		return hits[0], nil
+	case 0:
+		return Folder{}, ErrNotFound
+	}
+	var paths []string
+	for _, f := range hits {
+		paths = append(paths, FolderPath(fs, f.ID))
+	}
+	return Folder{}, fmt.Errorf("%d folders are named %q; use the path: %s", len(hits), ref, strings.Join(paths, ", "))
 }
 
 // FolderPath is a folder's place in its project, such as "Reports/Daily".

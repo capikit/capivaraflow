@@ -90,7 +90,7 @@ func TestHSTSOnlyOnHTTPS(t *testing.T) {
 // address over plain HTTP keeps working without them.
 func TestPublicHostIsTreatedAsHTTPS(t *testing.T) {
 	f := ctlServer(t)
-	f.api.SecureHost = "flow.example.com"
+	f.api.PanelHost, f.api.SecurePanel = func() string { return "flow.example.com" }, true
 	hash, err := auth.HashPassword("correct horse battery")
 	if err != nil {
 		t.Fatal(err)

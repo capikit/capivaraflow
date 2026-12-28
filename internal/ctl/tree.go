@@ -217,7 +217,7 @@ func normalize(c *cobra.Command) {
 		list := &cobra.Command{
 			Use:     "list",
 			Aliases: []string{"ls"},
-			Short:   "List them (the same as " + c.CommandPath() + " alone)",
+			Short:   listSays[c.CommandPath()] + " (the same as capi " + c.CommandPath() + " alone)",
 			Args:    c.Args,
 			RunE:    c.RunE,
 		}
@@ -241,6 +241,32 @@ func normalize(c *cobra.Command) {
 			return err
 		})
 	}
+}
+
+// listSays is what "list" shows in each group that lists when called alone.
+var listSays = map[string]string{
+	"workflow":                        "List the workspace's workflows",
+	"workflow assistant":              "Show the conversation of a workflow",
+	"workflow assistant interactions": "List what the assistant waits for you to answer or approve",
+	"workflow execution":              "List the runs of the workspace, the newest first",
+	"workflow execution wait":         "List the runs that wait for an approval, a call or a date",
+	"table":                           "List the workspace's tables",
+	"app":                             "List the workspace's apps",
+	"app media":                       "List the pictures of the workspace's apps",
+	"app link":                        "List the personal links of an app",
+	"room":                            "List the workspace's agent rooms",
+	"infra":                           "Show each kind counted by state, and what does not work",
+	"infra running":                   "List what runs now, whatever started it",
+	"workspace":                       "List your workspaces",
+	"workspace member":                "List the workspace's members and their roles",
+	"workspace project":               "List the workspace's projects",
+	"workspace folder":                "List the folders of a project",
+	"workspace connection":            "List the workspace's connections",
+	"workspace provider":              "List the AI providers the workspace can use",
+	"admin user":                      "List the server's accounts",
+	"admin invite":                    "List the invites nobody has used yet",
+	"admin backup":                    "List the backups, where they are and when the next one is made",
+	"admin https":                     "Show the name, the state of its certificate and the addresses that open the panel",
 }
 
 func hasChild(c *cobra.Command, name string) bool {
