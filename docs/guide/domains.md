@@ -18,7 +18,7 @@ to: shop
 2. Save the file as `domain.yaml` and run `capi apply -f domain.yaml`.
 3. Run `capi domain show shop.example.com`. In a minute or two, every line ends with `ok` and `https://shop.example.com` opens.
 
-On the screen, open **Infrastructure** → **Domains** and choose New domain. Write the name in **Domain**, pick the program or the app in **Goes to**, then choose **Review changes** and **Create**.
+On the screen, open **Infrastructure** → **Domains** and choose **New domain**. Write the name in **Domain**, pick the program or the app in **Goes to**, then choose **Review changes** and **Create**.
 
 > [!TIP]
 > On your own computer, names that end in `.localhost` need no record. With capivaraflow at `http://127.0.0.1:7731`, the domain `shop.localhost` opens at `http://shop.localhost:7731`.

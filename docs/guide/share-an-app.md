@@ -65,7 +65,7 @@ A form saves what they write, and a button really runs its workflow. In an app t
 The address of an app is the one of your server, followed by a long code. For one that people remember, such as `quotes.example.com`, you need a domain: a name on the internet, which you rent from a company that sells them.
 
 1. Open **Infrastructure**, then **Domains**.
-2. Choose New domain, and write the address in **Domain**.
+2. Choose **New domain**, and write the address in **Domain**.
 3. In **Goes to**, pick the app.
 4. Choose **Review changes**, then **Create**. The domain shows in the list, with the name of the app.
 

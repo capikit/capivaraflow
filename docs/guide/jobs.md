@@ -37,7 +37,7 @@ timeoutSec: 1800
 2. Do not wait for the night: run `capi job run shop-db-copy`. The first run also downloads the image.
 3. Run `capi job logs shop-db-copy`. When the run has ended, it shows the list of copies and `status: success`.
 
-On the screen, open **Infrastructure** → **Jobs** and choose New job. The image and the schedule are in **General**, the command and the variables in **Run**, the volume in **Storage**.
+On the screen, open **Infrastructure** → **Jobs** and choose **New job**. The image and the schedule are in **General**, the command and the variables in **Run**, the volume in **Storage**.
 
 ### Bring a copy to your computer, or put one back
 

@@ -18,6 +18,16 @@ describe('names on the screen in the guide', () => {
 		expect(problems.map((p) => p.name)).toEqual(['Settingz']);
 	});
 
+	test('the button that makes a new thing has the name of its kind', () => {
+		expect(names(['New container', 'New domain'])).toEqual({
+			found: {
+				'New container': { 'pt-BR': 'Novo contêiner', es: 'Nuevo contenedor' },
+				'New domain': { 'pt-BR': 'Novo domínio', es: 'Nuevo dominio' }
+			},
+			problems: []
+		});
+	});
+
 	test('two buttons with one English name: the file says which one', () => {
 		expect(names(['Add']).problems[0].why).toContain('choose its translation');
 		const kept = { Add: { 'pt-BR': 'Somar', es: 'Sumar' } };

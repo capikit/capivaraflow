@@ -28,6 +28,11 @@ function translations(): Map<string, Map<string, { 'pt-BR': string; es: string }
 	};
 	for (const name of same) add(name, name, name);
 	for (const [en, pt, es] of Object.values(dict)) add(en, pt, es);
+	// One text, "New {kind}", is the button of every kind of infrastructure.
+	const [en, pt, es] = dict['infra.new'];
+	for (const [key, kind] of Object.entries(dict))
+		if (/^kind\.[a-z]+$/.test(key))
+			add(en.replace('{kind}', kind[0]), pt.replace('{kind}', kind[1]), es.replace('{kind}', kind[2]));
 	for (const texts of [nodeTexts, infraTexts] as unknown as Record<string, [string, string]>[])
 		for (const [en, [pt, es]] of Object.entries(texts)) add(en, pt, es);
 	return all;

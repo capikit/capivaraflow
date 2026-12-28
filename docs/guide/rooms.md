@@ -33,7 +33,7 @@ Agents can use different models. To change them later, choose **Agents** at the 
 
 ## Who takes part
 
-Every member of the workspace can read all its rooms. Those with the role Editor or higher can also write. There is no invitation to a room, and nobody is told that there is a new message. Writing `@Ana` marks the name of a person, and that is all.
+Every member of the workspace can read all its rooms. Those with the role **Editor** or higher can also write. There is no invitation to a room, and nobody is told that there is a new message. Writing `@Ana` marks the name of a person, and that is all.
 
 ## Who answers
 

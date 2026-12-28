@@ -56,7 +56,7 @@ recipe: |
 
 A [job](jobs.md) with `image: local/report` and a volume at `/out` can now make the report every night.
 
-On the screen, open **Infrastructure** → **Builds** and choose New build. Write in **Recipe** or in **Dockerfile**, then choose **Review changes** and **Create**.
+On the screen, open **Infrastructure** → **Builds** and choose **New build**. Write in **Recipe** or in **Dockerfile**, then choose **Review changes** and **Create**.
 
 ### What a recipe may have
 

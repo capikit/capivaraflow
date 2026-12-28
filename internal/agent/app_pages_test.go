@@ -121,19 +121,21 @@ func TestAppNotes(t *testing.T) {
 			{Type: "card", Props: map[string]any{"title": "Steps", "summary": "What they do"}},
 			{Type: "card", Props: map[string]any{"title": "Apps", "summary": "What they show"}},
 			{Type: "divider", Props: map[string]any{"color": "red", "size": 2}},
+			{Type: "pages", Props: map[string]any{"groups": []any{map[string]any{"name": "Every day"}, map[string]any{"name": "Every year"}}}},
 		}}}},
-		{Title: "CLI", Path: "cli", Sections: []domain.AppSection{{Blocks: []domain.AppBlock{block("text", 0, 1, "## The `run` command\n\ntext")}}}},
+		{Title: "CLI", Path: "cli", Group: "Every day", Sections: []domain.AppSection{{Blocks: []domain.AppBlock{block("text", 0, 1, "## The `run` command\n\ntext")}}}},
 		{Title: "Blank", Path: "blank", Sections: []domain.AppSection{{}}},
 	}}
 	got := strings.Join(AppNotes(a), "\n")
 	for _, want := range []string{"#nope", "/cli#gone", "path /gone", "path /lost", `"Blank" has no blocks`,
 		`page "Home": a card has no "summary", so nobody sees it; it has eyebrow, title, text, image, link, linkLabel`, `a divider has no "color", so nobody sees it`,
-		`a divider has no "size", so nobody sees it; it goes in the block's style: sm, lg, xl`} {
+		`a divider has no "size", so nobody sees it; it goes in the block's style: sm, lg, xl`,
+		`no page is in the group "Every year"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in:\n%s", want, got)
 		}
 	}
-	if n := len(AppNotes(a)); n != 8 {
+	if n := len(AppNotes(a)); n != 9 {
 		t.Errorf("%d notes:\n%s", n, got)
 	}
 	var many []domain.AppBlock

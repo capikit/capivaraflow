@@ -795,6 +795,10 @@
 		"pt-BR": "Baixar o código",
 		"es": "Obtener el código"
 	},
+	"Git host": {
+		"pt-BR": "Servidor git",
+		"es": "Servidor git"
+	},
 	"Give up after": {
 		"pt-BR": "Desistir depois de",
 		"es": "Abandonar después de"
@@ -1131,13 +1135,29 @@
 		"pt-BR": "Novo app",
 		"es": "Nueva app"
 	},
+	"New build": {
+		"pt-BR": "Novo build",
+		"es": "Nuevo build"
+	},
 	"New connection": {
 		"pt-BR": "Nova conexão",
 		"es": "Nueva conexión"
 	},
+	"New container": {
+		"pt-BR": "Novo contêiner",
+		"es": "Nuevo contenedor"
+	},
+	"New domain": {
+		"pt-BR": "Novo domínio",
+		"es": "Nuevo dominio"
+	},
 	"New folder": {
 		"pt-BR": "Nova pasta",
 		"es": "Nueva carpeta"
+	},
+	"New job": {
+		"pt-BR": "Novo job",
+		"es": "Nuevo job"
 	},
 	"New key": {
 		"pt-BR": "Nova chave",
@@ -1226,6 +1246,10 @@
 	"Only rows where": {
 		"pt-BR": "Só as linhas em que",
 		"es": "Solo las filas donde"
+	},
+	"Only these branches": {
+		"pt-BR": "Somente estes branches",
+		"es": "Solo estas ramas"
 	},
 	"Only watching: it refuses nothing": {
 		"pt-BR": "Só observando: não recusa nada",

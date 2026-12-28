@@ -444,7 +444,8 @@ pages:
 	}
 }
 
-// A site to read keeps its layout, and each page its group and what it is about.
+// A site to read keeps its layout, and each page its group, what it is about
+// and what it was written from.
 func TestAppFileOfASiteToRead(t *testing.T) {
 	src := `app: Handbook
 theme:
@@ -465,6 +466,7 @@ pages:
     path: opening
     group: Every day
     summary: From the door to the first coffee.
+    source: guide/opening
     blocks:
       - {type: text, x: 0, y: 0, w: 12, h: 1, with: {text: Hello}}
 `
@@ -480,7 +482,7 @@ pages:
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if p := b.Pages[1]; b.Theme.Layout != "docs" || p.Group != "Every day" || p.Summary != "From the door to the first coffee." || b.Pages[0].AllBlocks()[0].Props["groups"] == nil {
+	if p := b.Pages[1]; b.Theme.Layout != "docs" || p.Group != "Every day" || p.Summary != "From the door to the first coffee." || p.Source != "guide/opening" || b.Pages[0].AllBlocks()[0].Props["groups"] == nil {
 		t.Errorf("lost on the way:\n%s", out)
 	}
 }

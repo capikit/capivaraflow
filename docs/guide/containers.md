@@ -37,7 +37,7 @@ to: shop
 2. Run `capi apply -f shop.yaml`.
 3. Run `capi container show shop`. When all is well, the first line says `works` and `2/2 ready`.
 
-On the screen, open **Infrastructure** → **Containers** and choose New container. Pick an image or a ready program in **Start from**, fill in the tabs you need, then choose **Review changes** and **Create**.
+On the screen, open **Infrastructure** → **Containers** and choose **New container**. Pick an image or a ready program in **Start from**, fill in the tabs you need, then choose **Review changes** and **Create**.
 
 For one container, a command is enough. This one waits until the program works, or says why it does not:
 
