@@ -999,6 +999,10 @@ the new ones. Stop it with Ctrl+C.`
 		if err != nil {
 			return err
 		}
+		// A name that is not there is said now, not at the first connection.
+		if err := c.Do(cmd.Context(), "GET", c.resourcePath(k.Name, args[0]), nil, nil); err != nil {
+			return err
+		}
 		ln, err := net.Listen("tcp", net.JoinHostPort(address, local))
 		if err != nil {
 			return err

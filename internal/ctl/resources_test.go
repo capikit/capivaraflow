@@ -536,3 +536,25 @@ func TestWhyIsShownPlainly(t *testing.T) {
 		t.Errorf("said:\n%s", out)
 	}
 }
+
+// In a check run a step is told as what it was: done, only planned, not
+// run at all, or failed.
+func TestStepOfACheckRun(t *testing.T) {
+	changed := map[string][]map[string]any{"main": {{"changed": true, "action": "created"}}}
+	same := map[string][]map[string]any{"main": {{"changed": false}, {"changed": false}}}
+	for _, c := range []struct {
+		r         nodeRun
+		has, lack string
+	}{
+		{nodeRun{Status: "success", Output: changed}, "ok   Save", "not done"},
+		{nodeRun{Status: "success", Check: "planned", Output: changed}, "plan Save", "item(s)"},
+		{nodeRun{Status: "success", Check: "planned", Output: same}, "2 item(s)", "plan"},
+		{nodeRun{Status: "success", Check: "skipped", Output: same}, "skip Save", "item(s)"},
+		{nodeRun{Status: "error", Check: "planned", Error: "no table orders"}, "no table orders", "plan"},
+	} {
+		c.r.NodeName = "Save"
+		if got := c.r.line(); !strings.Contains(got, c.has) || strings.Contains(got, c.lack) {
+			t.Errorf("%+v: %q", c.r, got)
+		}
+	}
+}

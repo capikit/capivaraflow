@@ -46,6 +46,22 @@ func resourceName(r *http.Request) string {
 	return n
 }
 
+// failResource is fail for a request about one resource: the answer names
+// what is not there, which may be something inside the resource.
+func (s *Server) failResource(w http.ResponseWriter, r *http.Request, kind, name string, err error) {
+	if !errors.Is(err, domain.ErrNotFound) || name == "" {
+		s.fail(w, r, err)
+		return
+	}
+	msg := fmt.Sprintf("%s %q not found in this workspace", kind, name)
+	if _, gone := s.Infra.Get(r.Context(), wsID(r), kind, name); !errors.Is(gone, domain.ErrNotFound) {
+		if msg = err.Error(); msg == domain.ErrNotFound.Error() {
+			msg += fmt.Sprintf(" in the %s %q", kind, name)
+		}
+	}
+	writeError(w, http.StatusNotFound, "not_found", msg)
+}
+
 func roleOf(r *http.Request) domain.Role {
 	role, _ := r.Context().Value(ctxRole).(domain.Role)
 	return role
@@ -141,7 +157,7 @@ func (s *Server) getResource(w http.ResponseWriter, r *http.Request) {
 	}
 	o, err := s.Infra.Get(r.Context(), wsID(r), k.Name, resourceName(r))
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, resourceName(r), err)
 		return
 	}
 	if r.URL.Query().Get("format") == "yaml" {
@@ -220,7 +236,7 @@ func (s *Server) editResource(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := s.Infra.Edit(infraCtx(r), wsID(r), k.Name, resourceName(r), o, s.infraOpts(r, dryRunParam(r)))
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, resourceName(r), err)
 		return
 	}
 	s.auditOutcome(r, out, "api")
@@ -234,7 +250,7 @@ func (s *Server) deleteResource(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := s.Infra.Delete(infraCtx(r), wsID(r), k.Name, resourceName(r), s.infraOpts(r, dryRunParam(r)))
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, resourceName(r), err)
 		return
 	}
 	s.auditOutcome(r, out, "api")
@@ -275,7 +291,7 @@ func (s *Server) resourceAction(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := s.Infra.Act(infraCtx(r), wsID(r), k.Name, name, a.Name, body.Args, s.infraOpts(r, body.DryRun || dryRunParam(r)))
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, name, err)
 		return
 	}
 	if a.Write && !body.DryRun && !dryRunParam(r) {
@@ -334,7 +350,7 @@ func (s *Server) followResourceLogs(w http.ResponseWriter, r *http.Request) {
 	err := s.Infra.Workloads().FollowLogs(ctx, wsID(r), resourceName(r), q.Get("copy"), tail, follow, w, flush)
 	if err != nil && ctx.Err() == nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			s.fail(w, r, err)
+			s.failResource(w, r, k.Name, resourceName(r), err)
 			return
 		}
 		fmt.Fprintf(w, "error: %s\n", err)
@@ -350,7 +366,7 @@ func (s *Server) resourceExec(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.Infra.Workloads().CopyContainer(r.Context(), wsID(r), resourceName(r), r.URL.Query().Get("copy"))
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, resourceName(r), err)
 		return
 	}
 	s.execInto(w, r, id, k.Name, resourceName(r))
@@ -371,7 +387,7 @@ func (s *Server) joinResource(w http.ResponseWriter, r *http.Request, tty bool) 
 	}
 	id, err := s.Infra.Workloads().CopyContainer(r.Context(), wsID(r), resourceName(r), r.URL.Query().Get("copy"))
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, resourceName(r), err)
 		return
 	}
 	s.join(w, r, id, k.Name, resourceName(r), tty)
@@ -402,7 +418,7 @@ func (s *Server) resourcePortForward(w http.ResponseWriter, r *http.Request) {
 	name := resourceName(r)
 	target, err := s.Infra.Workloads().Dial(r.Context(), wsID(r), name, port)
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, name, err)
 		return
 	}
 	defer target.Close()

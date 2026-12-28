@@ -734,6 +734,7 @@ type nodeRun struct {
 	Status     string                      `json:"status"`
 	Input      []map[string]any            `json:"input"`
 	Output     map[string][]map[string]any `json:"output"`
+	Check      string                      `json:"check,omitempty"` // in a check run: planned, or skipped (it did not run)
 	Error      string                      `json:"error,omitempty"`
 	StartedAt  time.Time                   `json:"startedAt"`
 	FinishedAt *time.Time                  `json:"finishedAt"`
@@ -1007,7 +1008,37 @@ func mark(status string) string {
 	return "... "
 }
 
-func printStep(r nodeRun) {
+func printStep(r nodeRun) { fmt.Fprintln(os.Stderr, r.line()) }
+
+// onlyChecked says that a step of a check run did not do its work, and how
+// it is marked ("" for one that ran: it only reads, or had nothing to change).
+func (r nodeRun) onlyChecked() (marked, why string) {
+	switch {
+	case r.Error != "":
+	case r.Check == "skipped":
+		return "skip", "not run: it cannot say what it would change"
+	case r.Check == "planned" && r.wouldChange():
+		return "plan", "not done: a check changes nothing"
+	}
+	return "", ""
+}
+
+func (r nodeRun) wouldChange() bool {
+	for _, items := range r.Output {
+		for _, it := range items {
+			if it["changed"] == true {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// line is a step that ended, in one line and its error.
+func (r nodeRun) line() string {
+	if marked, why := r.onlyChecked(); why != "" {
+		return fmt.Sprintf("  %s %-32s %s", marked, r.NodeName, why)
+	}
 	items := 0
 	for _, out := range r.Output {
 		items += len(out)
@@ -1016,7 +1047,7 @@ func printStep(r nodeRun) {
 	if r.Error != "" {
 		line += "\n         " + r.Error
 	}
-	fmt.Fprintln(os.Stderr, line)
+	return line
 }
 
 func printExecution(ex execution, step string, details bool) {
@@ -1031,17 +1062,14 @@ func printExecution(ex execution, step string, details bool) {
 		}
 		found = true
 		if !details {
-			items := 0
-			for _, out := range r.Output {
-				items += len(out)
-			}
-			fmt.Printf("  %s %-32s %6s  %d item(s)\n", mark(r.Status), r.NodeName, fmt.Sprintf("%dms", r.DurationMs), items)
-			if r.Error != "" {
-				fmt.Printf("         %s\n", r.Error)
-			}
+			fmt.Println(r.line())
 			continue
 		}
-		fmt.Printf("\n== %s (%s, %dms)\n", r.NodeName, r.Status, r.DurationMs)
+		if _, why := r.onlyChecked(); why != "" {
+			fmt.Printf("\n== %s (%s)\n", r.NodeName, why)
+		} else {
+			fmt.Printf("\n== %s (%s, %dms)\n", r.NodeName, r.Status, r.DurationMs)
+		}
 		if r.Error != "" {
 			fmt.Printf("Error: %s\n", r.Error)
 		}
