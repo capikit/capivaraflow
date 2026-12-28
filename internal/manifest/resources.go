@@ -37,11 +37,20 @@ import (
 //	  - { name: coin, type: text }
 //	  - { name: price, type: number }
 
+var errNoKind = errors.New("the file must start with workflow:, app:, table: or (infrastructure) kind:")
+
 // Kind tells what a file describes: "workflow", "app", "table",
 // or "infra" (kind: container, domain…).
 func Kind(data []byte) (string, error) {
 	var top map[string]any
-	if err := yaml.Unmarshal(data, &top); err != nil {
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return "", fmt.Errorf("not valid YAML: %w", err)
+	}
+	if len(root.Content) == 0 || root.Content[0].Kind != yaml.MappingNode { // a list, a text
+		return "", errNoKind
+	}
+	if err := root.Decode(&top); err != nil {
 		return "", fmt.Errorf("not valid YAML: %w", err)
 	}
 	if _, ok := top["kind"].(string); ok {
@@ -52,7 +61,7 @@ func Kind(data []byte) (string, error) {
 			return k, nil
 		}
 	}
-	return "", fmt.Errorf("the file must start with workflow:, app:, table: or (infrastructure) kind:")
+	return "", errNoKind
 }
 
 // alone refuses a file with more documents after the first: only files of

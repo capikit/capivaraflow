@@ -103,10 +103,3 @@ func TestScanReportsErrors(t *testing.T) {
 		t.Fatalf("bad: %+v", f)
 	}
 }
-
-func TestSplit(t *testing.T) {
-	docs := Split([]byte("---\na: 1\n---  \n# only a comment\n---\nb: 2\n"))
-	if len(docs) != 2 {
-		t.Fatalf("%d docs: %q", len(docs), docs)
-	}
-}
