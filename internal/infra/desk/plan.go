@@ -89,17 +89,22 @@ type comingKey struct{}
 // WithComing says what the file being applied is about to make, for a
 // firewall to name what comes after it.
 func WithComing(ctx context.Context, objs []resource.Object) context.Context {
-	coming := map[string]bool{}
+	coming := map[string]resource.Object{}
 	for _, o := range objs {
-		coming[o.Kind+"/"+o.Name] = true
+		coming[o.Kind+"/"+o.Name] = o
 	}
 	return context.WithValue(ctx, comingKey{}, coming)
 }
 
-// IsComing says whether the file being applied has it.
-func IsComing(ctx context.Context, kind, name string) bool {
-	coming, _ := ctx.Value(comingKey{}).(map[string]bool)
-	return coming[kind+"/"+name]
+// Coming is a resource as the file being applied writes it, or as this dry
+// run would have made it: only the fields the file has.
+func Coming(ctx context.Context, kind, name string) (resource.Object, bool) {
+	if o, ok := Planned(ctx, kind, name); ok {
+		return o, true
+	}
+	coming, _ := ctx.Value(comingKey{}).(map[string]resource.Object)
+	o, ok := coming[kind+"/"+name]
+	return o, ok
 }
 
 // IsPlanned says whether this dry run would have made it.

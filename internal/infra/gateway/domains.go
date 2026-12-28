@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -330,6 +331,9 @@ func (k domainKind) Save(ctx context.Context, ws string, obj resource.Object, cu
 			}
 		}
 	}
+	if err := g.keepsNamed(ctx, ws, obj.Name, before.To, spec.To); err != nil {
+		return err
+	}
 	if opt.DryRun {
 		_, err := g.records.ProjectRef(ctx, ws, obj.Project)
 		return err
@@ -344,6 +348,30 @@ func (k domainKind) Save(ctx context.Context, ws string, obj resource.Object, cu
 		}
 	}
 	return g.Reload(ctx)
+}
+
+// keepsNamed refuses to take a path out of a domain while a firewall names
+// it and the domain still leads somewhere: the firewall is about that path.
+func (g *Desk) keepsNamed(ctx context.Context, ws, name string, before, to resource.DomainTo) error {
+	if g.named == nil || len(to) == 0 {
+		return nil
+	}
+	has := func(to resource.DomainTo, path string) bool {
+		return slices.ContainsFunc(to, func(p resource.DomainPath) bool { return p.Path == path })
+	}
+	if !slices.ContainsFunc(before, func(p resource.DomainPath) bool { return !has(to, p.Path) }) {
+		return nil
+	}
+	named, err := g.named(ctx, ws, name)
+	if err != nil {
+		return err
+	}
+	for _, p := range before {
+		if by := named[p.Path]; by != "" && !has(to, p.Path) {
+			return domain.Invalid("to", fmt.Sprintf("the firewall %s names the path %s of this domain: keep the path, or take it out of the firewall first", by, p.Path))
+		}
+	}
+	return nil
 }
 
 func (k domainKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {

@@ -64,7 +64,7 @@ mode: observe
 
 Without `domains` and `containers`, it covers every domain and published port of the workspace. When several rules cover the same address, the visitor has to pass them all, the one on the domain included.
 
-A path has to be one of those in the `to` of the domain, or the rule protects nothing. To protect only `/reports` of the program `shop`, write it there as well: `to: {/: shop, /reports: shop}`.
+A path has to be one of those in the `to` of the domain. To protect only `/reports` of the program `shop`, write it there as well: `to: {/: shop, /reports: shop}`. The rule covers that path and all that is under it, except what has a line of its own in `to`: name that one too. `capi domain show shop.example.com` says who may enter at each path.
 
 ## Try it before it refuses anybody
 
@@ -107,6 +107,8 @@ A visitor refused on a published port gets no answer, because the connection is 
 | The office is refused too | It arrives with another address, perhaps an IPv6 one. Find it in `capi domain logs` and add it |
 | All visits come from the same address | There is a proxy in front of the server. Put its address in `trusted_proxies`, in the [settings of the server](configure.md#addresses-and-https) |
 | `is not an address, a range or the name of an addresses list` | Make the list first, in the same workspace |
+| `has no path /reports of its own` | Write the path in the `to` of the domain, with where it leads. It can go in the same file as the firewall |
+| `names the path /reports of this domain` | A firewall is about the path you are taking out of the domain. Take it out of the firewall first, or change both in one file |
 | **A domain or container it names is gone** | The rule protects nothing there. Correct the name or the path in the firewall |
 | A list cannot be deleted | The message says who uses it. Take it out of there first |
 | The site has to open to everyone again | `capi domain edit admin.example.com --set allow=null` |

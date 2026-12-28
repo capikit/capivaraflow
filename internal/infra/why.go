@@ -13,6 +13,7 @@ import (
 
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/access"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/infra/workload"
 	"capivaraflow/internal/oci"
@@ -94,16 +95,20 @@ var Sayings = map[string]string{
 	"firewall.open":   "open to everyone",
 	"firewall.some":   "limited by {who}",
 	"firewall.nobody": "{who} lets nobody in: the list {list} is empty",
-	"port.open":       "{port} of the server",
-	"port.closed":     "{port} of the server is closed: {error}",
-	"copies":          "{name}: {ready} of {desired}",
-	"copies.off":      "{name} is turned off",
-	"copies.asleep":   "{name} is asleep: the next visitor wakes it",
-	"copies.gone":     "{name} is gone",
-	"service":         "{name}: {ready} ready",
-	"app":             "{name}",
-	"app.gone":        "the app {name} is gone",
-	"panel":           "capivaraflow's own pages",
+	// The same of some paths of a domain, when they are not all alike.
+	"firewall.path.open":   "{path}: open to everyone",
+	"firewall.path.some":   "{path}: limited by {who}",
+	"firewall.path.nobody": "{path}: closed to everyone, because the list {list} of {who} is empty",
+	"port.open":            "{port} of the server",
+	"port.closed":          "{port} of the server is closed: {error}",
+	"copies":               "{name}: {ready} of {desired}",
+	"copies.off":           "{name} is turned off",
+	"copies.asleep":        "{name} is asleep: the next visitor wakes it",
+	"copies.gone":          "{name} is gone",
+	"service":              "{name}: {ready} ready",
+	"app":                  "{name}",
+	"app.gone":             "the app {name} is gone",
+	"panel":                "capivaraflow's own pages",
 
 	"reason.ended":      "the program ended (exit code {code}): {line}",
 	"reason.ended.mute": "the program ended (exit code {code}) and wrote nothing",
@@ -195,7 +200,12 @@ func (m *Manager) whyContainer(ctx context.Context, ws string, o resource.Object
 		if err != nil {
 			continue
 		}
-		m.wayIn(ctx, ws, do, w)
+		var spec resource.DomainSpec
+		_ = resource.DecodeSpec(do, &spec)
+		here := slices.DeleteFunc(spec.To, func(p resource.DomainPath) bool {
+			return !slices.ContainsFunc(p.Targets, func(t resource.Target) bool { return t.Kind == "container" && t.Name == o.Name })
+		})
+		m.wayIn(ctx, ws, do, here, w)
 	}
 	var cs resource.ContainerSpec
 	_ = resource.DecodeSpec(o, &cs)
@@ -207,7 +217,7 @@ func (m *Manager) whyContainer(ctx context.Context, ws string, o resource.Object
 		}
 	}
 	if len(cs.Publish) > 0 {
-		m.whoMay(ctx, ws, "container/"+o.Name, w)
+		m.whoMay(ctx, ws, "container/"+o.Name, nil, w)
 	}
 	if len(domains)+len(cs.Publish) == 0 {
 		w.stop("domain", stopNote, say("domain.private"))
@@ -234,7 +244,7 @@ func (m *Manager) whyDomain(ctx context.Context, ws string, o resource.Object, w
 		w.Solve = &Solve{Said: say("solve.to"), Command: "capi domain edit " + o.Name + " --to CONTAINER", Kind: "domain", Name: o.Name}
 		return
 	}
-	m.wayIn(ctx, ws, o, w)
+	m.wayIn(ctx, ws, o, spec.To, w)
 	seen := map[string]bool{}
 	for _, p := range spec.To {
 		for _, t := range p.Targets {
@@ -284,8 +294,9 @@ func (m *Manager) target(ctx context.Context, ws, host string, t resource.Target
 	}
 }
 
-// wayIn is the domain, its HTTPS and who may come in.
-func (m *Manager) wayIn(ctx context.Context, ws string, o resource.Object, w *Why) {
+// wayIn is the domain, its HTTPS and who may come in at the paths of it
+// that matter.
+func (m *Manager) wayIn(ctx context.Context, ws string, o resource.Object, paths resource.DomainTo, w *Why) {
 	if m.found(ctx, o.Name) {
 		w.stop("domain", stopOK, say("domain", "name", o.Name))
 	} else {
@@ -310,7 +321,7 @@ func (m *Manager) wayIn(ctx context.Context, ws string, o resource.Object, w *Wh
 			w.stop("https", stopNote, say("https."+cert.State))
 		}
 	}
-	m.whoMay(ctx, ws, o.Name, w)
+	m.whoMay(ctx, ws, o.Name, paths, w)
 }
 
 // found reports whether the internet's names know a domain. Names only for
@@ -334,20 +345,44 @@ func (m *Manager) found(ctx context.Context, name string) bool {
 	return !errors.As(err, &dns) || !dns.IsNotFound
 }
 
-// whoMay says who the firewall lets in at a door.
-func (m *Manager) whoMay(ctx context.Context, ws, door string, w *Why) {
-	who, empty := m.access().Covering(ctx, ws, door)
-	switch {
-	case empty.List != "":
-		w.stop("firewall", stopFailed, say("firewall.nobody", "who", empty.Rule, "list", empty.List))
-		if w.Cause == nil {
-			w.Cause = said("cause.list", "list", empty.List)
-			w.Solve = &Solve{Said: say("solve.list"), Command: "capi infra addresses edit " + empty.List + " --cidrs 192.0.2.10", Kind: "addresses", Name: empty.List}
+// whoMay says who the firewall lets in at a door: in one line, or in one for
+// each group of paths of a domain that are not all alike.
+func (m *Manager) whoMay(ctx context.Context, ws, door string, paths resource.DomainTo, w *Why) {
+	doors, names := []string{door}, []string{"/"}
+	if len(paths) > 0 {
+		doors, names = nil, nil
+	}
+	for _, p := range paths {
+		names = append(names, p.Path)
+		doors = append(doors, door+strings.TrimSuffix(p.Path, "/"))
+	}
+	alike := map[string][]string{} // the paths by what limits them
+	var order []access.Cover
+	for i, c := range m.access().Covering(ctx, ws, doors...) {
+		key := strings.Join(c.Names, ", ")
+		if alike[key] == nil {
+			order = append(order, c)
 		}
-	case len(who) > 0:
-		w.stop("firewall", stopOK, say("firewall.some", "who", strings.Join(who, ", ")))
-	default:
-		w.stop("firewall", stopOK, say("firewall.open"))
+		alike[key] = append(alike[key], names[i])
+	}
+	for _, c := range order {
+		who, code := strings.Join(c.Names, ", "), "firewall."
+		args := []string{"who", who}
+		if len(order) > 1 {
+			code, args = "firewall.path.", append(args, "path", strings.Join(alike[who], ", "))
+		}
+		switch {
+		case c.Empty.List != "":
+			w.stop("firewall", stopFailed, say(code+"nobody", append(args[2:], "who", c.Empty.Rule, "list", c.Empty.List)...))
+			if w.Cause == nil {
+				w.Cause = said("cause.list", "list", c.Empty.List)
+				w.Solve = &Solve{Said: say("solve.list"), Command: "capi infra addresses edit " + c.Empty.List + " --cidrs 192.0.2.10", Kind: "addresses", Name: c.Empty.List}
+			}
+		case who != "":
+			w.stop("firewall", stopOK, say(code+"some", args...))
+		default:
+			w.stop("firewall", stopOK, say(code+"open", args[2:]...))
+		}
 	}
 }
 

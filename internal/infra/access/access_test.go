@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"capivaraflow/internal/domain"
@@ -27,7 +28,12 @@ func TestAccessAlone(t *testing.T) {
 	}
 	guard := firewall.NewGuard(&firewall.Keeper{Dir: t.TempDir()})
 	d := New(st, guard, Doors{
-		HasDomain:    func(_ context.Context, ws, name string) bool { return ws == "ws" && name == "shop.example.com" },
+		Paths: func(_ context.Context, ws, name string) ([]string, bool, error) {
+			if name == "bad.example.com" {
+				return nil, false, errors.New("the store is closed")
+			}
+			return []string{"/", "/admin"}, ws == "ws" && name == "shop.example.com", nil
+		},
 		HasContainer: func(_ context.Context, ws, name string) bool { return ws == "ws" && name == "db" },
 		Rules:        func(context.Context) ([]firewall.Rule, error) { return nil, nil },
 	})
@@ -38,8 +44,16 @@ func TestAccessAlone(t *testing.T) {
 	staff := func(name string) resource.Object {
 		return resource.Object{Kind: "firewall", Name: "staff", Spec: map[string]any{"domains": []any{name}, "containers": []any{"db"}, "allow": []any{"office"}}}
 	}
-	if err := d.Firewalls().Save(ctx, "ws", staff("gone"), nil, desk.Opts{}); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatalf("a domain nobody knows: %v", err)
+	for name, want := range map[string]string{
+		"gone": `there is no domain "gone"`, "gone/admin": `there is no domain "gone"`, "bad.example.com": "the store is closed",
+		"shop.example.com/reports": "has no path /reports of its own (it has /, /admin)",
+	} {
+		if err := d.Firewalls().Save(ctx, "ws", staff(name), nil, desk.Opts{}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: %v, want %q", name, err, want)
+		}
+	}
+	if err := d.Firewalls().Save(ctx, "ws", staff("shop.example.com/admin"), nil, desk.Opts{DryRun: true}); err != nil {
+		t.Fatalf("a path the domain has: %v", err)
 	}
 	if err := d.Firewalls().Save(ctx, "ws", staff("shop.example.com"), nil, desk.Opts{}); err != nil {
 		t.Fatal(err)

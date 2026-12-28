@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -241,9 +242,24 @@ func (r *Route) normalizeSplit() error {
 	return nil
 }
 
-// Matches reports whether a request path falls under the route's path.
-func (r Route) Matches(path string) bool {
-	return r.Path == "/" || path == r.Path || strings.HasPrefix(path, r.Path+"/")
+// Matches reports whether a request path falls under the route's path. It is
+// read as the address it means: //shop and /a/../shop are /shop.
+func (r Route) Matches(asked string) bool {
+	if r.Path == "/" {
+		return true
+	}
+	asked = CleanPath(asked)
+	return asked == r.Path || strings.HasPrefix(asked, r.Path+"/")
+}
+
+// CleanPath is the address a request path means, with no "//", "/./" or
+// "/../" in it; a slash at the end stays.
+func CleanPath(asked string) string {
+	clean := path.Clean("/" + asked)
+	if strings.HasSuffix(asked, "/") && clean != "/" {
+		clean += "/"
+	}
+	return clean
 }
 
 // Route protocols.

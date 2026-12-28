@@ -637,6 +637,14 @@ mode: observe            # try it first; enforce is the default
   in `allow` (when set). A refused request gets a plain `403` and never reaches the
   application; a refused connection to a published port is closed. Both are in the access
   log (status 403).
+- **One path of a domain.** `shop.example.com/admin` is the `/admin` that the domain has
+  in its `to`, with all that is under it, however a request writes the path. A longer path
+  with its own line in the `to` (`/admin/files`) is another way in, named apart;
+  `shop.example.com/` is only what no other path answers. A path that the domain does not
+  have, as it is stored or as the same file writes it, is refused when the firewall is
+  saved, and the domain keeps the paths that firewalls name: take one out of the firewall
+  first, or change both in one file. `capi domain show`, `capi container show` and *the
+  path to it* say who may come in, path by path when they are not all alike.
 - **Observe first.** `mode: observe` refuses nothing and counts what it would refuse.
   The firewall's status shows the counts and the newest refusals (address, where, why),
   so a rule can be watched on real traffic before it is switched to `enforce`.

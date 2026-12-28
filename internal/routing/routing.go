@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/http/httputil"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -89,10 +90,15 @@ func (r *Router) UseGuard(g Guard) {
 	r.mu.Unlock()
 }
 
-// refused asks the firewalls about a request of a route.
-func (r *Router) refused(rt domain.Route, visitor, peer string) bool {
+// refused asks the firewalls about a request of a route: as the path of the
+// domain it goes to and, when a program could read a longer one in what was
+// asked, as that one too.
+func (r *Router) refused(rt domain.Route, asked, visitor, peer string) bool {
 	r.mu.RLock()
-	g := r.guard
+	g, also := r.guard, ""
+	if g != nil && !rt.TCP() {
+		also = r.alike(rt, asked)
+	}
 	r.mu.RUnlock()
 	if g == nil {
 		return false
@@ -100,7 +106,48 @@ func (r *Router) refused(rt domain.Route, visitor, peer string) bool {
 	if peer == "" {
 		peer = visitor
 	}
-	return g.Refuses(rt.WorkspaceID, rt.Name, visitor, peer)
+	return g.Refuses(rt.WorkspaceID, rt.Name, visitor, peer) || (also != "" && g.Refuses(rt.WorkspaceID, also, visitor, peer))
+}
+
+// alike names the longer path of rt's domain that some programs read in what
+// was asked ("": none). Called with r.mu held.
+func (r *Router) alike(rt domain.Route, asked string) string {
+	read := ""
+	for _, o := range r.routes { // longer paths first
+		if len(o.Path) <= len(rt.Path) {
+			break
+		}
+		if o.Host != rt.Host || o.WorkspaceID != rt.WorkspaceID {
+			continue
+		}
+		if read == "" {
+			read = loose(asked)
+		}
+		o.Path = strings.ToLower(o.Path)
+		if o.Matches(read) {
+			return o.Name
+		}
+	}
+	return ""
+}
+
+// loose is a path as the least strict of programs reads it: with no
+// difference for capital letters, a backslash in place of a slash, what is
+// encoded twice, and without what follows a ";" or an empty character.
+func loose(asked string) string {
+	for range 3 {
+		p, err := url.PathUnescape(asked)
+		if err != nil || p == asked {
+			break
+		}
+		asked = p
+	}
+	asked, _, _ = strings.Cut(asked, "\x00")
+	parts := strings.Split(strings.ReplaceAll(strings.ToLower(asked), "\\", "/"), "/")
+	for i, p := range parts {
+		parts[i], _, _ = strings.Cut(p, ";")
+	}
+	return strings.Join(parts, "/")
 }
 
 // SetSource changes who lists the routes. Call it before serving.
@@ -276,7 +323,7 @@ func (r *Router) Wrap(next http.Handler) http.Handler {
 		r.logged(rt, w, req, func(w http.ResponseWriter, req *http.Request) {
 			// A check capivaraflow sends itself is nobody's visit: it has no
 			// address of its own, so no firewall is asked (or counts it).
-			if !quiet(req) && r.refused(rt, req.RemoteAddr, domain.Peer(req.Context())) {
+			if !quiet(req) && r.refused(rt, req.URL.Path, req.RemoteAddr, domain.Peer(req.Context())) {
 				// Said plainly and with nothing of the application behind.
 				http.Error(w, "Forbidden", http.StatusForbidden)
 				return
@@ -438,6 +485,23 @@ func wentAway(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }
 
+// pathFor is the path a container is asked for. One that names an address
+// and means another (/a/../b) goes on as the one it means, which is where
+// the domain sent it.
+func pathFor(rt domain.Route, asked string) string {
+	if p := asked + "/"; strings.Contains(p, "/../") || strings.Contains(p, "/./") {
+		asked = domain.CleanPath(asked)
+	}
+	if !rt.StripPath || rt.Path == "/" {
+		return asked
+	}
+	rest, ok := strings.CutPrefix(asked, rt.Path)
+	if !ok { // //api/orders
+		rest = strings.TrimPrefix(domain.CleanPath(asked), rt.Path)
+	}
+	return "/" + strings.TrimPrefix(rest, "/")
+}
+
 func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 	backends := rt.Backends()
 	return &httputil.ReverseProxy{
@@ -447,9 +511,8 @@ func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 			i := pick(backends, rand.IntN(1<<30))
 			pr.Out.URL.Scheme, pr.Out.URL.Host = "http", "b"+strconv.Itoa(i)
 			noteService(pr.In, backends[i].Service)
-			if rt.StripPath && rt.Path != "/" {
-				pr.Out.URL.Path = "/" + strings.TrimPrefix(strings.TrimPrefix(pr.In.URL.Path, rt.Path), "/")
-				pr.Out.URL.RawPath = ""
+			if p := pathFor(rt, pr.In.URL.Path); p != pr.In.URL.Path {
+				pr.Out.URL.Path, pr.Out.URL.RawPath = p, ""
 			}
 			pr.Out.Host = pr.In.Host
 			pr.SetXForwarded()

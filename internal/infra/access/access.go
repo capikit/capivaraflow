@@ -39,9 +39,10 @@ type Desk struct {
 
 // Doors is what this part asks about the ways in from outside.
 type Doors struct {
-	// HasDomain says whether a workspace has a domain (or a path of it);
-	// Publishes whether it has a container of that name.
-	HasDomain    func(ctx context.Context, ws, name string) bool
+	// Paths are those of a domain, as the file being applied leaves it; ok
+	// is false when the workspace has no such domain. HasContainer says
+	// whether it has a container of that name.
+	Paths        func(ctx context.Context, ws, name string) (paths []string, ok bool, err error)
 	HasContainer func(ctx context.Context, ws, name string) bool
 	// Rules are who may come in as the domains themselves say it.
 	Rules func(ctx context.Context) ([]firewall.Rule, error)
@@ -349,7 +350,7 @@ func (k firewallKind) object(ctx context.Context, r store.InfraResource) resourc
 func (d *Desk) missing(ctx context.Context, ws string, s resource.FirewallSpec) []string {
 	var out []string
 	for _, name := range s.Domains {
-		if !d.doors.HasDomain(ctx, ws, name) {
+		if d.checkDomain(ctx, ws, name) != nil {
 			out = append(out, "domain "+name)
 		}
 	}
@@ -359,6 +360,53 @@ func (d *Desk) missing(ctx context.Context, ws string, s resource.FirewallSpec) 
 		}
 	}
 	return out
+}
+
+// checkDomain says what is wrong with a domain, or one path of it, that a
+// firewall names (nil: nothing). A path is covered when the domain has it in
+// its to.
+func (d *Desk) checkDomain(ctx context.Context, ws, name string) error {
+	host, path, onlyPath := strings.Cut(name, "/")
+	paths, ok, err := d.doors.Paths(ctx, ws, host)
+	switch {
+	case err != nil:
+		return err
+	case !ok:
+		return domain.Invalid("domains", fmt.Sprintf("there is no domain %q in this workspace", host))
+	case !onlyPath || slices.Contains(paths, "/"+path):
+		return nil
+	}
+	has := ""
+	if len(paths) > 0 {
+		has = " (it has " + strings.Join(paths, ", ") + ")"
+	}
+	return domain.Invalid("domains", fmt.Sprintf("the domain %s has no path /%s of its own%s: write it in the to of the domain, with where it leads", host, path, has))
+}
+
+// Named are the paths of a domain that firewalls name, each with the name of
+// one that does; in a dry run, as it would have left the firewalls.
+func (d *Desk) Named(ctx context.Context, ws, host string) (map[string]string, error) {
+	rows, err := d.records.Rows(ctx, ws, "firewall")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, r := range rows {
+		var s resource.FirewallSpec
+		_ = json.Unmarshal(r.Spec, &s)
+		if o, ok := desk.Planned(ctx, "firewall", r.Name); ok {
+			if _, says := o.Spec["domains"]; says {
+				s = resource.FirewallSpec{}
+				_ = resource.DecodeSpec(o, &s)
+			}
+		}
+		for _, name := range s.Domains {
+			if h, path, onlyPath := strings.Cut(name, "/"); onlyPath && h == host && !desk.Dropped(ctx, "firewall/"+r.Name) {
+				out["/"+path] = r.Name
+			}
+		}
+	}
+	return out, nil
 }
 
 // CheckEntries checks what a rule lets in or refuses. A name that is neither
@@ -422,13 +470,12 @@ func (k firewallKind) Save(ctx context.Context, ws string, obj resource.Object, 
 	sort.Strings(spec.Domains)
 	sort.Strings(spec.Containers)
 	for _, name := range spec.Domains {
-		host, _, _ := strings.Cut(name, "/")
-		if !k.d.doors.HasDomain(ctx, ws, name) && !desk.IsPlanned(ctx, "domain", host) && !desk.IsComing(ctx, "domain", host) {
-			return domain.Invalid("domains", fmt.Sprintf("there is no domain %q in this workspace", name))
+		if err := k.d.checkDomain(ctx, ws, name); err != nil {
+			return err
 		}
 	}
 	for _, name := range spec.Containers {
-		if !k.d.doors.HasContainer(ctx, ws, name) && !desk.IsPlanned(ctx, "container", name) && !desk.IsComing(ctx, "container", name) {
+		if _, coming := desk.Coming(ctx, "container", name); !coming && !k.d.doors.HasContainer(ctx, ws, name) {
 			return domain.Invalid("containers", fmt.Sprintf("there is no container %q in this workspace", name))
 		}
 	}
@@ -456,42 +503,47 @@ func (k firewallKind) Remove(ctx context.Context, ws string, obj resource.Object
 // makes it so.
 type Empty struct{ Rule, List string }
 
-// Covering names the rules that limit who comes in at a door (a domain, or
-// container/NAME for the ports it publishes), and the first that lets
-// nobody in for the lists it allows being empty.
-func (d *Desk) Covering(ctx context.Context, ws, door string) (names []string, empty Empty) {
+// Cover is what limits who comes in at a door: the names of the rules, and
+// the first that lets nobody in for the lists it allows being empty.
+type Cover struct {
+	Names []string
+	Empty Empty
+}
+
+// Covering says what limits each of the doors: a domain with the path of it
+// that answers (shop.example.com for "/", shop.example.com/admin), or
+// container/NAME for the ports it publishes.
+func (d *Desk) Covering(ctx context.Context, ws string, doors ...string) []Cover {
+	out := make([]Cover, len(doors))
 	rules, err := d.doors.Rules(ctx)
 	if err != nil {
-		return nil, empty
+		return out
 	}
 	rows, err := d.records.Rows(ctx, ws, "firewall")
 	if err != nil {
-		return nil, empty
+		return out
 	}
 	for _, r := range rows {
 		var s resource.FirewallSpec
 		_ = json.Unmarshal(r.Spec, &s)
 		rules = append(rules, firewall.Rule{Workspace: ws, Name: "firewall/" + r.Name, Doors: doorsOf(s), Through: s.Through, Allow: s.Allow, Deny: s.Deny, Mode: s.Mode})
 	}
-	for _, r := range rules {
-		if r.Workspace != ws || r.Mode == firewall.ModeObserve || !covers(r.Doors, door) {
-			continue
-		}
-		names = append(names, r.Name)
-		if empty.List == "" {
-			empty = Empty{r.Name, d.emptyList(ws, r.Allow)}
-		}
-		if empty.List == "" {
-			empty = Empty{r.Name, d.emptyList(ws, r.Through)}
+	for i, door := range doors {
+		c := &out[i]
+		for _, r := range rules {
+			if r.Workspace != ws || r.Mode == firewall.ModeObserve || !r.Covers(door) {
+				continue
+			}
+			c.Names = append(c.Names, r.Name)
+			if c.Empty.List == "" {
+				c.Empty = Empty{r.Name, d.emptyList(ws, r.Allow)}
+			}
+			if c.Empty.List == "" {
+				c.Empty = Empty{r.Name, d.emptyList(ws, r.Through)}
+			}
 		}
 	}
-	return names, empty
-}
-
-func covers(doors []string, door string) bool {
-	return len(doors) == 0 || slices.ContainsFunc(doors, func(d string) bool {
-		return d == door || (!strings.HasPrefix(d, "container/") && strings.TrimSuffix(d, "/") == door)
-	})
+	return out
 }
 
 // emptyList is the first of the lists, when none of the entries has any

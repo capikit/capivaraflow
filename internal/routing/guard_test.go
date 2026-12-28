@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -175,5 +176,52 @@ func TestGuardOnTCPRoutes(t *testing.T) {
 	defer g.mu.Unlock()
 	if !strings.HasPrefix(g.asked[0], "ws db 127.0.0.1:") || strings.Count(g.asked[0], "127.0.0.1:") != 2 {
 		t.Fatalf("asked: %q", g.asked[0])
+	}
+}
+
+// A path is the address it means: written another way it leads to the same
+// container and passes by the same firewall.
+func TestAPathIsReadAsAnAddress(t *testing.T) {
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, r.Host+" "+r.URL.EscapedPath())
+	}))
+	defer app.Close()
+	rr := New(routes{
+		{WorkspaceID: "ws", Name: "shop.example.com", Host: "shop.example.com", Path: "/", Service: "a", Port: 80},
+		{WorkspaceID: "ws", Name: "shop.example.com/admin", Host: "shop.example.com", Path: "/admin", Service: "a", Port: 80},
+		{WorkspaceID: "ws", Name: "shop.example.com/api", Host: "shop.example.com", Path: "/api", Service: "a", Port: 80, StripPath: true},
+		{WorkspaceID: "ws", Name: "blog.example.com", Host: "blog.example.com", Path: "/", Service: "a", Port: 80},
+	}, byName{"a": strings.TrimPrefix(app.URL, "http://")}, quietLog())
+	if err := rr.Reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	rr.UseGuard(&fakeGuard{refuse: func(route, _, _ string) bool { return route == "shop.example.com/admin" }})
+	h := rr.Wrap(http.NotFoundHandler())
+	get := func(host, path string) string {
+		req := httptest.NewRequest("GET", "http://"+host+"/", nil)
+		u, err := url.ParseRequestURI(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.URL.Path, req.URL.RawPath = u.Path, u.RawPath
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			return strconv.Itoa(w.Code)
+		}
+		return strings.TrimPrefix(w.Body.String(), host+" ")
+	}
+	for path, want := range map[string]string{
+		"/admin": "403", "/admin/": "403", "/admin/x": "403", "/%61dmin": "403", "//admin": "403", "/./admin": "403", "/x/../admin/y": "403",
+		"/x%2f..%2fadmin": "403", "/ADMIN/x": "403", "/admin;v=1": "403", "/%2561dmin": "403", `/x\..\admin`: "403", "/admin%00": "403",
+		"/": "/", "/x": "/x", "/administration": "/administration", "/admin/../x/": "/x/", "/a//b": "/a//b", "/a%2Fb": "/a%2Fb", "/x/admin": "/x/admin",
+		"/api": "/", "/api/orders/": "/orders/", "//api/orders": "/orders", "/x/../api/orders": "/orders", "/api/https://example.com/a": "/https://example.com/a",
+	} {
+		if got := get("shop.example.com", path); got != want {
+			t.Errorf("%s answered %s, want %s", path, got, want)
+		}
+	}
+	if got := get("blog.example.com", "/ADMIN"); got != "/ADMIN" {
+		t.Errorf("another domain: %s", got)
 	}
 }

@@ -35,21 +35,20 @@ func (g *Desk) CheckDomain(ctx context.Context, ws, name, path string) (Check, e
 	if sub, ok := strings.CutPrefix(name, "*."); ok {
 		host = "check." + sub // some name it answers for
 	}
-	var rt domain.Route
-	asked, _, _ := strings.Cut(full, "?")
-	for _, r := range routes {
-		if r.Matches(asked) && len(r.Path) > len(rt.Path) {
-			rt = r
-		}
-	}
-	if rt.Name == "" {
-		return Check{URL: "http://" + host + full, Status: http.StatusNotFound, Note: "nothing leads anywhere from this address"}, nil
-	}
 	// Built from a parsed address: a path that is not one (a space in it)
 	// is refused here, where httptest's request would panic.
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://domain.invalid"+full, nil)
 	if err != nil || strings.ContainsAny(full, " \t\r\n") {
 		return Check{}, domain.Invalid("path", "not a path a request can carry")
+	}
+	var rt domain.Route
+	for _, r := range routes {
+		if r.Matches(req.URL.Path) && len(r.Path) > len(rt.Path) {
+			rt = r
+		}
+	}
+	if rt.Name == "" {
+		return Check{URL: "http://" + host + full, Status: http.StatusNotFound, Note: "nothing leads anywhere from this address"}, nil
 	}
 	c := Check{URL: "http://" + host + full}
 	if rt.Panel {

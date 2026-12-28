@@ -60,6 +60,9 @@ type Config struct {
 	CheckAddresses func(ctx context.Context, ws, field string, entries []string) error
 	GuardChanged   func(ctx context.Context) error
 	Guarded        func(ws, name string) any
+	// Named are the paths of a domain that firewalls name, each with the
+	// name of one that does.
+	Named func(ctx context.Context, ws, name string) (map[string]string, error)
 }
 
 // Desk answers for the domains.
@@ -75,6 +78,7 @@ type Desk struct {
 	checkAddresses func(ctx context.Context, ws, field string, entries []string) error
 	guardChanged   func(ctx context.Context) error
 	guarded        func(ws, name string) any
+	named          func(ctx context.Context, ws, name string) (map[string]string, error)
 }
 
 // New builds the desk; st holds the generic table, of which it opens only
@@ -82,7 +86,7 @@ type Desk struct {
 func New(st *store.Store, c Config) *Desk {
 	return &Desk{records: desk.NewRecords(st, "domain"), store: c.Store, router: c.Router, tcpPorts: c.TCPPorts,
 		services: c.Services, app: c.App, events: c.Events,
-		checkAddresses: c.CheckAddresses, guardChanged: c.GuardChanged, guarded: c.Guarded}
+		checkAddresses: c.CheckAddresses, guardChanged: c.GuardChanged, guarded: c.Guarded, named: c.Named}
 }
 
 // Domains answers for the kind domain.
@@ -109,23 +113,27 @@ func (g *Desk) Rules(ctx context.Context) ([]Rule, error) {
 	return out, nil
 }
 
-// Has says whether the workspace has the domain, or that path of it
-// (shop.example.com/admin).
-func (g *Desk) Has(ctx context.Context, ws, name string) bool {
-	host, path, sub := strings.Cut(name, "/")
-	r, err := g.records.Row(ctx, ws, "domain", host)
-	if err != nil {
-		return false
+// Paths are those of a domain of the workspace, as the file being applied
+// leaves them when it says where the domain leads; ok is false when there is
+// no such domain.
+func (g *Desk) Paths(ctx context.Context, ws, name string) (paths []string, ok bool, err error) {
+	var spec resource.DomainSpec
+	if r, err := g.records.Row(ctx, ws, "domain", name); err == nil {
+		spec, ok = resource.DomainSpec(specOf(r)), true
 	}
-	if !sub {
-		return true
-	}
-	for _, p := range specOf(r).To {
-		if p.Path == "/"+path {
-			return true
+	if o, coming := desk.Coming(ctx, "domain", name); coming {
+		if _, says := o.Spec["to"]; says || !ok {
+			spec = resource.DomainSpec{}
+			if err := resource.DecodeSpec(o, &spec); err != nil {
+				return nil, true, fmt.Errorf("domain %s: %w", name, err)
+			}
 		}
+		ok = true
 	}
-	return false
+	for _, p := range spec.To {
+		paths = append(paths, p.Path)
+	}
+	return paths, ok, nil
 }
 
 // LeadingTo names the domains of a workspace that lead to a container, a

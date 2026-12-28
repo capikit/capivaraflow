@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -110,13 +111,28 @@ func TestDomainSaysWhetherItsContainerAnswers(t *testing.T) {
 	if names, err := g.LeadingTo(ctx, "ws", "container", "web"); err != nil || strings.Join(names, ",") != "both.example.com,web.example.com" {
 		t.Errorf("leading to web: %v %v", names, err)
 	}
-	for name, want := range map[string]bool{"both.example.com": true, "both.example.com/jobs": true, "both.example.com/x": false, "nope.example.com": false} {
-		if g.Has(ctx, "ws", name) != want {
-			t.Errorf("Has %s", name)
+	paths := func(ctx context.Context, ws, name string) string {
+		list, ok, err := g.Paths(ctx, ws, name)
+		return fmt.Sprint(list, ok, err)
+	}
+	for name, want := range map[string]string{"both.example.com": "[/ /jobs] true <nil>", "later.example.com": "[] true <nil>", "nope.example.com": "[] false <nil>"} {
+		if got := paths(ctx, "ws", name); got != want {
+			t.Errorf("the paths of %s: %s, want %s", name, got, want)
 		}
 	}
-	if g.Has(ctx, "other", "web.example.com") {
-		t.Error("another workspace has it")
+	if got := paths(ctx, "other", "web.example.com"); got != "[] false <nil>" {
+		t.Errorf("another workspace has it: %s", got)
+	}
+	// What the file being applied says of a domain comes before what is stored.
+	file := desk.WithComing(ctx, []resource.Object{leads("both.example.com", "web"), leads("new.example.com", map[string]any{"/": "web", "/a": "web"}),
+		{Kind: "domain", Name: "web.example.com", Spec: map[string]any{"tls": "off"}}, leads("bad.example.com", 7)})
+	for name, want := range map[string]string{"both.example.com": "[/] true <nil>", "new.example.com": "[/ /a] true <nil>", "web.example.com": "[/] true <nil>"} {
+		if got := paths(file, "ws", name); got != want {
+			t.Errorf("the paths of %s in a file: %s, want %s", name, got, want)
+		}
+	}
+	if got := paths(file, "ws", "bad.example.com"); !strings.Contains(got, "domain bad.example.com: ") {
+		t.Errorf("a domain the file writes wrong: %s", got)
 	}
 	// What the router reads: each path of each domain, and published ports.
 	list, err := g.Routes(ctx, "")

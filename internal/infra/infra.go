@@ -119,6 +119,9 @@ func (m *Manager) gateway() *gateway.Desk {
 			return m.access().CheckEntries(ctx, ws, field, entries)
 		},
 		GuardChanged: func(ctx context.Context) error { return m.access().Reload(ctx) },
+		Named: func(ctx context.Context, ws, name string) (map[string]string, error) {
+			return m.access().Named(ctx, ws, name)
+		},
 		Guarded: func(ws, name string) any {
 			if m.Firewall != nil {
 				if st, ok := m.Firewall.Stats(ws, "domain/"+name); ok {
@@ -151,7 +154,9 @@ func (w waysIn) Routes(ctx context.Context, ws string) ([]domain.Route, error) {
 // access is the part that keeps who may come in.
 func (m *Manager) access() *access.Desk {
 	return access.New(m.Store, m.Firewall, access.Doors{
-		HasDomain: func(ctx context.Context, ws, name string) bool { return m.gateway().Has(ctx, ws, name) },
+		Paths: func(ctx context.Context, ws, name string) ([]string, bool, error) {
+			return m.gateway().Paths(ctx, ws, name)
+		},
 		HasContainer: func(ctx context.Context, ws, name string) bool {
 			return m.Workloads().ServiceKind(ctx, ws, name) == "container"
 		},
