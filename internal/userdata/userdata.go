@@ -1168,6 +1168,15 @@ func (s *Store) Select(ctx context.Context, ws, name string, q Query) ([]Row, in
 	return rows, total, nil
 }
 
+// grouping is a column to group rows by: a yes/no nobody filled in goes with
+// the others that are off.
+func grouping(c Column) string {
+	if c.Type == Boolean {
+		return "COALESCE(" + quote(c.Name) + ", 0)"
+	}
+	return quote(c.Name)
+}
+
 // Aggregate computes count, sum, avg, min or max of a column (count needs no
 // column) over the rows matching where, optionally per value of groupBy.
 func (s *Store) Aggregate(ctx context.Context, ws, name, fn, column, groupBy string, where []Filter) ([]map[string]any, error) {
@@ -1202,7 +1211,8 @@ func (s *Store) Aggregate(ctx context.Context, ws, name, fn, column, groupBy str
 		if gcol, ok = t.column(groupBy); !ok {
 			return nil, fmt.Errorf("table %s has no column %q", name, groupBy)
 		}
-		q = `SELECT ` + quote(groupBy) + `, ` + expr + ` FROM ` + physical(name) + cond + ` GROUP BY ` + quote(groupBy) + ` ORDER BY ` + quote(groupBy) + ` LIMIT 500`
+		g := grouping(gcol)
+		q = `SELECT ` + g + `, ` + expr + ` FROM ` + physical(name) + cond + ` GROUP BY ` + g + ` ORDER BY ` + g + ` LIMIT 500`
 	}
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -1265,7 +1275,7 @@ func (s *Store) AggregateSeries(ctx context.Context, ws, name, fn, column, group
 	if err != nil {
 		return nil, err
 	}
-	g, sr := quote(groupBy), quote(seriesBy)
+	g, sr := grouping(gcol), grouping(scol)
 	rows, err := db.QueryContext(ctx, `SELECT `+g+`, `+sr+`, `+expr+` FROM `+physical(name)+cond+` GROUP BY `+g+`, `+sr+` ORDER BY `+g+`, `+sr+` LIMIT 2000`, args...)
 	if err != nil {
 		return nil, err

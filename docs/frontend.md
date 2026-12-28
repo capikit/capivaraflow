@@ -553,7 +553,8 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
   width, height and side at the top of its style (`BlockSize.svelte`: `resize`, `toSide`);
 - rows of the app grid are at least 40 px and stretch with their content: a text, a heading or a card without a picture is as tall as what it says (`grows` in `AppGrid.svelte`), so a long text is never cut or scrolled inside its box; charts, tables, lists and pictures keep the box that was drawn (`contain: size`);
 - `lib/apps/BlockView.svelte` draws a block with Card, Table, Item, Chart (LayerChart)
-  and Field; the gauge and the small line under a number are plain SVG.
+  and Field; the gauge and the small line under a number are plain SVG. A chart by a yes/no
+  column says *Yes* and *No*.
 - `lib/apps/style.ts` turns the theme and a style into CSS (`themeStyle`,
   `sectionStyle`, `blockStyle`); `apps.css` holds what a style attribute cannot
   (frames, text sizes, the series colours). An app's page is wrapped in `.app-root`;

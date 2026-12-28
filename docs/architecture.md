@@ -1286,7 +1286,7 @@ database capivaraflow itself uses. The file holds its own table definitions
   Physical tables are `t_<name>`; names are
   checked (`^[a-z][a-z0-9_]{0,62}$`) and every value is a bound parameter.
 - A yes/no column nobody filled in counts as *no* wherever rows are chosen (`= false`, `≠
-  true`), as its switch shows it; *is empty* still tells it apart.
+  true`) or counted by it, as its switch shows it; *is empty* still tells it apart.
 - Values are converted to the column type (`"5,41"` becomes 5.41); unknown columns are
   an error, so a typo does not vanish. Writing steps can create the table and add the
   columns new fields need (`EnsureTable`). Any field of an item can be kept: a name no

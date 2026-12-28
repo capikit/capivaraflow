@@ -296,3 +296,33 @@ for (const mode of ['light', 'dark'] as const) {
 		}
 	});
 }
+
+for (const mode of ['light', 'dark'] as const) {
+	test(`charts by a yes/no column say Yes and No (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		// The bread has nothing in "paid": it counts as no, not as a third kind.
+		const s = await shop(page, (table) => [
+			{
+				title: 'Charts',
+				path: '',
+				blocks: [
+					block('chart', [0, 0, 6, 6], { title: 'Paid or not', table, kind: 'pie', x: 'paid', op: 'count' }),
+					block('chart', [6, 0, 6, 6], { title: 'By item', table, kind: 'bar', x: 'item', op: 'count', series: 'paid' })
+				]
+			}
+		]);
+		try {
+			await page.goto(`/apps/${s.id}`);
+			for (const title of ['Paid or not', 'By item']) {
+				const chart = page.locator('.app-block').filter({ hasText: title });
+				await expect(chart.getByText('Yes', { exact: true }).first()).toBeVisible();
+				await expect(chart.getByText('No', { exact: true }).first()).toBeVisible();
+				await expect(chart.getByText(/^(—|true|false)$/)).toHaveCount(0);
+			}
+			await noSidewaysScroll(page);
+			await shot(page, `charts-${mode}`);
+		} finally {
+			await s.remove();
+		}
+	});
+}
