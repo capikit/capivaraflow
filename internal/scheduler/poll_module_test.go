@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -33,8 +34,13 @@ func (m *memStore) TriggerState(context.Context, string, string) (map[string]any
 func (m *memStore) SaveTriggerState(_ context.Context, _, _ string, st map[string]any) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.state = st
-	return nil
+	// As it comes back from the database.
+	b, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	m.state = nil
+	return json.Unmarshal(b, &m.state)
 }
 
 type queued struct{ runs []*domain.Execution }

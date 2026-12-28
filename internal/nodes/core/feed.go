@@ -300,7 +300,7 @@ func feedTrigger() nodes.Node {
 			{Name: "maxPerCheck", Advanced: true, Label: "Most entries per run", Type: nodes.TNumber, Default: 20, NoExpr: true},
 		},
 		AgentHints: `Polls the published + active workflow's feed and remembers the ids it saw (per step), so each entry starts at most one run. ` +
-			`One run per check with new entries; the step outputs one item per new entry (same fields as core.feed, oldest first). ` +
+			`One run per check with new entries (more runs when there are more than maxPerCheck); the step outputs one item per new entry (same fields as core.feed, oldest first). ` +
 			`A test run reads the newest entries without remembering them. Example: {"url":"https://go.dev/blog/feed.atom","minutes":30,"firstCheck":"skip"}.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		in := c.Input()
@@ -336,9 +336,9 @@ func feedTrigger() nodes.Node {
 	})
 }
 
-// NewFeedEntries picks the entries of f whose ids are not in seen (oldest
-// first, at most max) and returns them with the ids to remember.
-func NewFeedEntries(f Feed, url string, seen []string, max int) ([]domain.Item, []string) {
+// NewFeedEntries picks the entries of f whose ids are not in seen, oldest
+// first, and returns them with the ids to remember.
+func NewFeedEntries(f Feed, url string, seen []string) ([]domain.Item, []string) {
 	known := map[string]bool{}
 	for _, id := range seen {
 		known[id] = true
@@ -355,9 +355,6 @@ func NewFeedEntries(f Feed, url string, seen []string, max int) ([]domain.Item, 
 	// Feeds list the newest first; runs get the oldest first.
 	for i, j := 0, len(fresh)-1; i < j; i, j = i+1, j-1 {
 		fresh[i], fresh[j] = fresh[j], fresh[i]
-	}
-	if max > 0 && len(fresh) > max {
-		fresh = fresh[len(fresh)-max:]
 	}
 	// Remember what the feed holds now plus older ids, up to a bound.
 	remember := append([]string{}, ids...)

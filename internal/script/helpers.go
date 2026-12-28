@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -91,7 +90,7 @@ func installHelpers(rt *goja.Runtime) {
 	// inZone puts a date on the clock of a time zone (none: the one it is
 	// written in). A day with no time is the same day in every zone.
 	inZone := func(v goja.Value, zone string, asDay bool) time.Time {
-		t := toTime(v)
+		t := toTime(rt, v)
 		loc := t.Location()
 		if zone != "" {
 			l, err := time.LoadLocation(zone)
@@ -106,8 +105,13 @@ func installHelpers(rt *goja.Runtime) {
 		return t.In(loc)
 	}
 	// formatDate(date|string|ms, pattern, time zone) using tokens YYYY MM DD
-	// HH mm ss. Without a time zone it is the server's.
+	// HH mm ss. Without a time zone it is the server's. This and the others
+	// give nothing for a date that is missing: a form's question left empty is
+	// not today.
 	_ = h.Set("formatDate", func(v goja.Value, pattern, zone string) string {
+		if noDate(v) {
+			return ""
+		}
 		// Asked for its hour, midnight in UTC is a moment, not a day.
 		hour := strings.Contains(pattern, "HH") || strings.Contains(pattern, "mm")
 		return formatDate(inZone(v, zone, !hour), pattern)
@@ -115,6 +119,9 @@ func installHelpers(rt *goja.Runtime) {
 	// startOf(date, "day" | "week" | "month" | "year", time zone) is when the
 	// period a date is in began, as an ISO string; weeks begin on Monday.
 	_ = h.Set("startOf", func(v goja.Value, period, zone string) string {
+		if noDate(v) {
+			return ""
+		}
 		t := inZone(v, zone, true)
 		y, m, d := t.Date()
 		switch period {
@@ -131,9 +138,17 @@ func installHelpers(rt *goja.Runtime) {
 		return time.Date(y, m, d, 0, 0, 0, 0, t.Location()).Format(time.RFC3339)
 	})
 	// addDays(date, n) returns an ISO string.
-	_ = h.Set("addDays", func(v goja.Value, n int) string { return toTime(v).AddDate(0, 0, n).UTC().Format(time.RFC3339) })
+	_ = h.Set("addDays", func(v goja.Value, n int) string {
+		if noDate(v) {
+			return ""
+		}
+		return toTime(rt, v).AddDate(0, 0, n).UTC().Format(time.RFC3339)
+	})
 	_ = h.Set("addHours", func(v goja.Value, n float64) string {
-		return toTime(v).Add(time.Duration(n * float64(time.Hour))).UTC().Format(time.RFC3339)
+		if noDate(v) {
+			return ""
+		}
+		return toTime(rt, v).Add(time.Duration(n * float64(time.Hour))).UTC().Format(time.RFC3339)
 	})
 	_ = h.Set("isEmpty", func(v goja.Value) bool {
 		if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
@@ -187,10 +202,16 @@ func wholeDay(v goja.Value, t time.Time) (time.Time, bool) {
 	return t, h == 0 && m == 0 && s == 0 && t.Nanosecond() == 0
 }
 
-func toTime(v goja.Value) time.Time {
+// noDate reports a date that is missing or empty.
+func noDate(v goja.Value) bool {
 	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
-		return time.Now()
+		return true
 	}
+	s, ok := v.Export().(string)
+	return ok && strings.TrimSpace(s) == ""
+}
+
+func toTime(rt *goja.Runtime, v goja.Value) time.Time {
 	switch x := v.Export().(type) {
 	case time.Time:
 		return x
@@ -199,12 +220,11 @@ func toTime(v goja.Value) time.Time {
 	case float64:
 		return time.UnixMilli(int64(x))
 	case string:
-		for _, l := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05", "2006-01-02"} {
-			if t, err := time.Parse(l, x); err == nil {
+		for _, l := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02"} {
+			if t, err := time.Parse(l, strings.TrimSpace(x)); err == nil {
 				return t
 			}
 		}
-		panic(fmt.Sprintf("cannot parse date %q", x))
 	}
-	return time.Now()
+	panic(failure(rt, "cannot parse date %q: write it as 2026-12-31 or 2026-12-31T18:30:00Z", v.String()))
 }
