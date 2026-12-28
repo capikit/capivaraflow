@@ -814,6 +814,10 @@ only a program's image but the program itself: its port, its variables, its doma
     type: infra.apply
     with: { volume: shop-code }
   ```
+
+  The rest of the folder is then checked once the image is built: a mistake in it leaves
+  the container running as it was. A step with `dryRun: true` over the folder, put before
+  these, finds it before anything is built.
 - **Limits**: 200 files, 1 MB each and 4 MB together, 500 documents. Links are not
   followed, and nothing outside the folder is read. It needs the built-in container
   engine, which keeps volumes as folders.
