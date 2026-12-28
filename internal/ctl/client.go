@@ -72,10 +72,11 @@ func NewClient(s Settings) (*Client, error) {
 
 // APIError is an error answer from the server.
 type APIError struct {
-	Status  int
-	Code    string
-	Message string
-	Body    []byte
+	Status   int
+	Code     string
+	Message  string
+	Resource string // the one refused (kind/name), of several sent together
+	Body     []byte
 }
 
 func (e *APIError) Error() string {
@@ -89,6 +90,19 @@ func (e *APIError) Error() string {
 		return e.Message
 	}
 	return fmt.Sprintf("the server answered %d", e.Status)
+}
+
+// apiError reads an error answer.
+func apiError(status int, body []byte) *APIError {
+	var e struct {
+		Error struct {
+			Code     string `json:"code"`
+			Message  string `json:"message"`
+			Resource string `json:"resource"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(body, &e) // a body that is something else says nothing more
+	return &APIError{Status: status, Code: e.Error.Code, Message: e.Error.Message, Resource: e.Error.Resource, Body: body}
 }
 
 // Do sends a request to /api/v1+path. A non-nil in is sent as JSON unless it
@@ -132,17 +146,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		c.emptyList = strings.TrimPrefix(path, c.ws(""))
 	}
 	if resp.StatusCode >= 400 && resp.StatusCode != http.StatusUnprocessableEntity {
-		ae := &APIError{Status: resp.StatusCode, Body: data}
-		var e struct {
-			Error struct {
-				Code    string `json:"code"`
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		if json.Unmarshal(data, &e) == nil {
-			ae.Code, ae.Message = e.Error.Code, e.Error.Message
-		}
-		return ae
+		return apiError(resp.StatusCode, data)
 	}
 	switch o := out.(type) {
 	case nil:
@@ -192,17 +196,7 @@ func (c *Client) Stream(ctx context.Context, method, path string, body io.Reader
 	if resp.StatusCode >= 400 {
 		defer resp.Body.Close()
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		ae := &APIError{Status: resp.StatusCode, Body: data}
-		var e struct {
-			Error struct {
-				Code    string `json:"code"`
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		if json.Unmarshal(data, &e) == nil {
-			ae.Code, ae.Message = e.Error.Code, e.Error.Message
-		}
-		return nil, ae
+		return nil, apiError(resp.StatusCode, data)
 	}
 	return resp, nil
 }

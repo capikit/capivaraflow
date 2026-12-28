@@ -115,6 +115,13 @@ func (d *Desk) volumeRoot(ctx context.Context, ws, name string, create bool) (*o
 	return r, err
 }
 
+// VolumeRoot opens a volume of the workspace to read what is in it: nothing
+// opened through it is outside the volume, wherever a link leads. The
+// caller closes it.
+func (d *Desk) VolumeRoot(ctx context.Context, ws, volume string) (*os.Root, error) {
+	return d.volumeRoot(ctx, ws, volume, false)
+}
+
 // notFound turns a missing path into domain.ErrNotFound.
 func notFound(err error) error {
 	if errors.Is(err, fs.ErrNotExist) {

@@ -713,6 +713,9 @@ func (s *Server) auditEvent(r *http.Request, ev domain.AuditEvent) {
 		ev.Via = "ui"
 		if c, ok := internalFrom(r); ok {
 			ev.Via = c.via
+			if c.run != nil {
+				c.run.sign(&ev)
+			}
 		} else if viaMCP(r) {
 			ev.Via = "mcp"
 		} else if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {

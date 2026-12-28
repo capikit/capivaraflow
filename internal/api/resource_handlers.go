@@ -476,45 +476,56 @@ type applyBody struct {
 	YAML    string            `json:"yaml"`
 	Objects []resource.Object `json:"objects"`
 	DryRun  bool              `json:"dryRun"`
+	// Apps are made together with them; a dry run accepts a domain that
+	// leads to one that is not there yet.
+	Apps []string `json:"apps"`
 }
 
-func (s *Server) readApply(w http.ResponseWriter, r *http.Request) ([]resource.Object, bool, bool) {
+// readApply reads the resources and how they are applied; false when it
+// answered the request already.
+func (s *Server) readApply(w http.ResponseWriter, r *http.Request) ([]resource.Object, infra.Opts, bool) {
 	var body applyBody
+	var none infra.Opts
 	if !decode(w, r, &body) {
-		return nil, false, false
+		return nil, none, false
 	}
 	objs := body.Objects
 	if body.YAML != "" {
 		more, err := resource.Decode([]byte(body.YAML))
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "invalid", err.Error())
-			return nil, false, false
+			return nil, none, false
 		}
 		objs = append(objs, more...)
 	}
 	if len(objs) == 0 {
 		s.fail(w, r, domain.Invalid("yaml", "nothing to apply"))
-		return nil, false, false
+		return nil, none, false
 	}
 	if len(objs) > 500 {
 		s.fail(w, r, domain.Invalid("yaml", "at most 500 resources at once"))
-		return nil, false, false
+		return nil, none, false
 	}
 	for _, o := range objs {
-		if k := resource.KindOf(o.Kind); k != nil && k.Name == "secret" && !roleOf(r).Can(domain.ActManageCreds) {
-			writeError(w, http.StatusForbidden, "forbidden", "your role cannot change secrets")
-			return nil, false, false
+		if k := resource.KindOf(o.Kind); k != nil && k.Name == "secret" {
+			name := k.CleanName(o.Name)
+			if why := secretRefusal(r, name); why != "" {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "forbidden", "message": why, "resource": "secret/" + name}})
+				return nil, none, false
+			}
 		}
 	}
-	return objs, body.DryRun || dryRunParam(r), true
+	opt := s.infraOpts(r, body.DryRun || dryRunParam(r))
+	opt.Apps = body.Apps
+	return objs, opt, true
 }
 
 func (s *Server) applyResources(w http.ResponseWriter, r *http.Request) {
-	objs, dry, ok := s.readApply(w, r)
+	objs, opt, ok := s.readApply(w, r)
 	if !ok {
 		return
 	}
-	out, err := s.Infra.Apply(infraCtx(r), wsID(r), objs, s.infraOpts(r, dry))
+	out, err := s.Infra.Apply(infraCtx(r), wsID(r), objs, opt)
 	for _, o := range out {
 		s.auditOutcome(r, o, "file")
 	}
@@ -526,11 +537,11 @@ func (s *Server) applyResources(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) diffResources(w http.ResponseWriter, r *http.Request) {
-	objs, _, ok := s.readApply(w, r)
+	objs, opt, ok := s.readApply(w, r)
 	if !ok {
 		return
 	}
-	out, err := s.Infra.Diff(infraCtx(r), wsID(r), objs)
+	out, err := s.Infra.Apply(infraCtx(r), wsID(r), objs, infra.Opts{DryRun: true, Apps: opt.Apps})
 	if err != nil {
 		writeJSON(w, statusOf(err), map[string]any{"results": nonNil(out), "error": errorBody(err)})
 		return
@@ -571,8 +582,14 @@ func statusOf(err error) int {
 }
 
 // errorBody is an error as the API shows it; unknown errors say nothing
-// of the server.
+// of the server. Of several resources applied together, it says which one.
 func errorBody(err error) map[string]any {
+	var re *infra.ResourceError
+	if errors.As(err, &re) {
+		body := errorBody(re.Err)
+		body["resource"] = re.Resource
+		return body
+	}
 	var ve *domain.ValidationError
 	switch {
 	case errors.As(err, &ve):

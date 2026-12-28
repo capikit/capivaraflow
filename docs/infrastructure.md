@@ -732,6 +732,10 @@ steps:
   its error workflow) where it used to end well. Set `wait: false` in the step
   to have it as before.
 
+- `infra.apply` applies YAML files during a run: see
+  [Files of a repository](#files-of-a-repository) below. What they make belongs to no
+  workflow, as if it had been applied by hand.
+
 One workflow owns a container; any other uses it by its name. A resource made by hand
 must be attached first, another workflow's is refused, and a container's own service
 comes with it. Images, builds, firewalls and addresses lists are not declared by workflows.
@@ -747,6 +751,74 @@ generate: [password]
 
 A value somebody sets is kept; removing it (`data: {password: null}`) makes a new one;
 `generate: null` stops that.
+
+
+### Files of a repository
+
+The step *Apply files* (`infra.apply`) makes the workspace as the YAML files of a folder
+say. After `git.fetch` in a workflow that starts with `trigger.git`, a push updates not
+only a program's image but the program itself: its port, its variables, its domain.
+
+| Setting | Default | What it is |
+|---|---|---|
+| `volume` | (required) | the volume the files are in, the one `git.fetch` writes to |
+| `folder` | `src/deploy` | a folder of the volume, or one file. Of a folder, the `.yaml` and `.yml` files directly in it: hidden files and folders inside it are left out |
+| `secrets` | (none) | the secrets the files may use, by name, separated by commas |
+| `wait` | `true` | the step ends when every container that changed is ready, and fails when a new version is refused |
+| `dryRun` | `false` | only say what would change |
+
+```yaml
+- name: Apply files
+  type: infra.apply
+  with: { volume: shop-code, folder: src/deploy, secrets: shop-db }
+```
+
+- **The files** are those of `capi apply`, several documents in one separated by `---`:
+  infrastructure (`kind:`), tables, workflows and apps. Each is described once.
+- **All of them are checked first.** When one is refused nothing changes, and the step
+  fails with every mistake: the file, the document in it, what it describes and why. Then
+  they are applied in order: tables, infrastructure in one go, workflows (published, as
+  with `--publish`), apps, and the domains that lead to one of those apps. A workflow
+  that declares infrastructure of its own is checked for it only when it is published.
+- **What is as its file says is left alone**, and the step says so when that is
+  everything. A file that goes away deletes nothing.
+- **It acts as a person**: who published the workflow, or who is testing its draft, with
+  what that person may do in the workspace at that moment. When they left or may only
+  look, the step fails until someone else publishes the workflow. What a workflow manages
+  is refused, as by hand.
+- **Secrets.** Whoever changes the repository, or the files in the volume, decides what
+  they say, so a file changes or gives a program only the secrets named in `secrets`, and
+  only when the person is an owner or admin. A program keeps those it reads already. A run that the
+  assistant started uses none.
+- **Workflows.** Files do not change a workflow that is running the step, one that called
+  it, nor any workflow that has a step like this one: a person applies those
+  (`capi apply -f FILE --publish`). Keep the file of the deploying workflow out of the
+  folder.
+- **It passes on one item for each thing** the files describe: `kind`, `name`, `action`
+  (`created`, `updated` or `unchanged`), `changed`, `file`, `detail` (what changed), `note`,
+  `version` (of a workflow) and, for a container, `state`, `reason`, `message` and
+  `summary`. `image.build`, and `infra.action` with restart, start, stop or rollback of a
+  container, run once however many items ask for the same; other steps run once per item.
+- **A container whose image was never built** is not waited for: it starts once *Build
+  image* makes it. A push that changes a program and its definition together needs the
+  new image first. Apply the build's own file, build, then apply the folder:
+
+  ```yaml
+  - name: Apply the build
+    type: infra.apply
+    with: { volume: shop-code, folder: src/deploy/build.yaml }
+  - name: Build image
+    type: image.build
+    with: { image: shop }
+  - name: Apply files
+    type: infra.apply
+    with: { volume: shop-code }
+  ```
+- **Limits**: 200 files, 1 MB each and 4 MB together, 500 documents. Links are not
+  followed, and nothing outside the folder is read. It needs the built-in container
+  engine, which keeps volumes as folders.
+- **A check of the workflow** ("what would change") reads the files the volume has at that
+  moment, of the run before: a check gets no code.
 
 ## Coming from a version with pods, deployments and routes
 

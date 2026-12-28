@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -153,10 +154,29 @@ func nonNil[T any](v []T) []T {
 }
 
 // secretsCtx lets the request make applications and jobs read connections
-// when the caller's role may manage them (see infra.AllowSecrets).
+// when the caller's role may manage them (see infra.AllowSecrets). A
+// workflow's files get only the ones its step names.
 func secretsCtx(r *http.Request) context.Context {
-	if role, _ := r.Context().Value(ctxRole).(domain.Role); role.Can(domain.ActManageCreds) {
-		return infra.AllowSecrets(r.Context())
+	if !roleOf(r).Can(domain.ActManageCreds) {
+		return r.Context()
 	}
-	return r.Context()
+	if run := runFrom(r); run != nil {
+		return run.allowSecrets(r.Context())
+	}
+	return infra.AllowSecrets(r.Context())
+}
+
+// secretRefusal says why the request may not change a secret, "" when it
+// may.
+func secretRefusal(r *http.Request, name string) string {
+	if !roleOf(r).Can(domain.ActManageCreds) {
+		if runFrom(r) != nil {
+			return fmt.Sprintf("this step acts as %s, and only an owner or admin changes secrets", userFrom(r).Name)
+		}
+		return "your role cannot change secrets"
+	}
+	if err := infra.NeedSecrets(secretsCtx(r), name); err != nil {
+		return err.Error()
+	}
+	return ""
 }

@@ -352,7 +352,8 @@ type queryer interface {
 	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
 }
 
-func checkColumns(cols []Column) error {
+// CheckColumns checks the columns of a new table, or those a table gets.
+func CheckColumns(cols []Column) error {
 	seen := map[string]bool{}
 	for _, c := range cols {
 		if err := ValidName(c.Name); err != nil {
@@ -393,7 +394,7 @@ func (s *Store) CreateTableAt(ctx context.Context, ws, name string, cols []Colum
 	if err := ValidName(name); err != nil {
 		return Table{}, err
 	}
-	if err := checkColumns(cols); err != nil {
+	if err := CheckColumns(cols); err != nil {
 		return Table{}, err
 	}
 	if cols == nil {
@@ -497,7 +498,7 @@ func (s *Store) AlterTable(ctx context.Context, ws, name string, ch Change) (Tab
 		}
 		cols[i].Name = n
 	}
-	if err := checkColumns(ch.Add); err != nil {
+	if err := CheckColumns(ch.Add); err != nil {
 		return Table{}, err
 	}
 	for _, c := range ch.Add {

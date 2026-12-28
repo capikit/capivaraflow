@@ -66,7 +66,7 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 	e.bus.Publish(topic, "execution.started", map[string]any{"executionId": child.ID, "mode": child.Mode})
 
 	back := liveOf(ctx).aside(nil)
-	childCtx, forget := e.track(context.WithValue(ctx, depthKey{}, depth), child.ID)
+	childCtx, forget := e.track(context.WithValue(calledBy(ctx, parent), depthKey{}, depth), child.ID)
 	runs, out, runErr := e.runGraph(childCtx, child)
 	forget()
 	back()

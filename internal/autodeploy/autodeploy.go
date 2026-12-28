@@ -12,7 +12,6 @@
 package autodeploy
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -22,7 +21,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -109,7 +107,7 @@ func (w *Watcher) Run(ctx context.Context) {
 type pending struct {
 	path, hash string
 	ws         domain.Workspace
-	docs       [][]byte
+	docs       []manifest.Document
 	order      int
 }
 
@@ -154,11 +152,11 @@ func (w *Watcher) Scan(ctx context.Context) {
 			w.record(rel, "", hash, nil, err)
 			return nil
 		}
-		docs := Split(data)
-		order := len(kindOrder)
+		docs := manifest.Split(data)
+		order := manifest.Rank("")
 		for _, doc := range docs {
-			if k, err := manifest.Kind(doc); err == nil && rank(k) < order {
-				order = rank(k)
+			if k, err := manifest.Kind(doc.Text); err == nil {
+				order = min(order, manifest.Rank(k))
 			}
 		}
 		todo = append(todo, pending{path: rel, hash: hash, ws: ws, docs: docs, order: order})
@@ -184,7 +182,7 @@ func (w *Watcher) Scan(ctx context.Context) {
 		var msgs []string
 		var errs []string
 		for i, doc := range t.docs {
-			msg, err := w.Apply(ctx, t.ws, doc)
+			msg, err := w.Apply(ctx, t.ws, doc.Placed())
 			if err != nil {
 				e := err.Error()
 				if len(t.docs) > 1 {
@@ -259,41 +257,4 @@ func pick(wss []domain.Workspace, rel string) (domain.Workspace, error) {
 		return domain.Workspace{}, fmt.Errorf("no workspace named %q (name the folder after a workspace, or use its id)", dir)
 	}
 	return domain.Workspace{}, fmt.Errorf("%d workspaces are named %q: name the folder with the workspace's id", len(match), dir)
-}
-
-// Infrastructure files apply in one go, which orders their kinds itself.
-var kindOrder = []string{"table", "infra", "workflow", "app"}
-
-func rank(kind string) int {
-	for i, k := range kindOrder {
-		if k == kind {
-			return i
-		}
-	}
-	return len(kindOrder)
-}
-
-var separator = regexp.MustCompile(`(?m)^---[ \t]*$`)
-
-// Split cuts a file into its YAML documents (separated by --- lines),
-// leaving out empty ones.
-func Split(data []byte) [][]byte {
-	var out [][]byte
-	for _, part := range separator.Split(string(data), -1) {
-		if len(bytes.TrimSpace([]byte(stripComments(part)))) > 0 {
-			out = append(out, []byte(part))
-		}
-	}
-	return out
-}
-
-func stripComments(s string) string {
-	var b strings.Builder
-	for _, line := range strings.Split(s, "\n") {
-		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
-			b.WriteString(line)
-			b.WriteByte('\n')
-		}
-	}
-	return b.String()
 }

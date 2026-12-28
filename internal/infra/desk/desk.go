@@ -27,6 +27,9 @@ type Opts struct {
 	// Admin: an instance administrator asks (removing images, which every
 	// workspace shares).
 	Admin bool
+	// Apps are made together with the resources of a dry run: a domain may
+	// lead to one that is not there yet.
+	Apps []string
 }
 
 // Ops is one kind's part.

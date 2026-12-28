@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/manifest"
 )
@@ -54,6 +55,7 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 	}
 	results := []outcome{}
 	var infra []byte
+	apps := []string{} // a domain may lead to one of them
 	bad := 0
 	for _, f := range files {
 		data, err := readInput(f)
@@ -86,6 +88,9 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 			bad++
 			continue
 		}
+		if kind == "app" {
+			apps = append(apps, o.Name)
+		}
 		o.Kind, o.DryRun = kind, true
 		results = append(results, o)
 	}
@@ -93,7 +98,7 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 		var res struct {
 			Results []outcome `json:"results"`
 		}
-		err = c.Do(ctx, "POST", c.ws("/infra/diff"), map[string]any{"yaml": string(infra), "dryRun": true}, &res)
+		err = c.Do(ctx, "POST", c.ws("/infra/diff"), map[string]any{"yaml": string(infra), "dryRun": true, "apps": apps}, &res)
 		var ae *APIError
 		if errors.As(err, &ae) && len(ae.Body) > 0 {
 			_ = json.Unmarshal(ae.Body, &res)
@@ -147,89 +152,60 @@ func diffWorkflow(ctx context.Context, c *Client, data []byte, strict bool) (out
 }
 
 func diffApp(ctx context.Context, c *Client, data []byte) (outcome, error) {
-	a, err := appOfFile(ctx, c, data)
-	if err != nil {
-		return outcome{}, err
-	}
-	o := outcome{Name: a.Slug, Action: "created"}
-	cur, changes, err := appChanges(ctx, c, a, data)
-	if err != nil || cur.ID == "" {
-		return o, err
-	}
-	o.Changes, o.Action = changes, "unchanged"
-	if len(changes) > 0 {
-		o.Action = "updated"
-	}
-	return o, nil
+	_, _, o, err := compareApp(ctx, c, data)
+	return o, err
 }
 
-// appChanges compares the app of a file with the one of its slug in the
-// server: cur is that one (no ID when there is none), and no changes mean
-// that applying the file would write what is already there.
-func appChanges(ctx context.Context, c *Client, a domain.App, data []byte) (cur domain.App, changes []resource.Change, err error) {
+// compareApp reads an app file and compares it with the workspace's app
+// (cur, empty when there is none yet).
+func compareApp(ctx context.Context, c *Client, data []byte) (a, cur domain.App, o outcome, err error) {
+	if a, err = appOfFile(ctx, c, data); err != nil {
+		return a, cur, o, err
+	}
+	o = outcome{Name: a.Slug, Action: desk.ActCreated}
 	if err := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur); err != nil {
-		return domain.App{}, nil, unlessMissing(err)
+		return a, cur, o, unlessMissing(err)
 	}
 	names, err := c.workflowNames(ctx)
 	if err != nil {
-		return cur, nil, err
+		return a, cur, o, err
 	}
-	before, err := manifest.ExportApp(cur, names.Name)
+	var found []resource.Change
+	before, err := manifest.ExportApp(cur, func(ref string) string {
+		if names.OrSame(ref) != ref { // its workflow was not there yet when the app was saved
+			found = append(found, resource.Change{Field: "workflow", After: ref})
+		}
+		return names.Name(ref)
+	})
 	if err != nil {
-		return cur, nil, err
+		return a, cur, o, err
 	}
 	after, err := manifest.ExportApp(a, func(ref string) string { return names.Name(names.OrSame(ref)) })
 	if err != nil {
-		return cur, nil, err
+		return a, cur, o, err
 	}
-	if changes, err = manifest.Changes(before, after); err != nil {
-		return cur, nil, err
+	if o.Changes, err = manifest.Changes(before, after); err != nil {
+		return a, cur, o, err
+	}
+	if len(o.Changes) == 0 {
+		o.Changes = found
 	}
 	if a.ProjectID != "" && a.ProjectID != cur.ProjectID {
-		changes = append(changes, resource.Change{Field: "project", After: manifest.FileProject(data)})
+		o.Changes = append(o.Changes, resource.Change{Field: "project", After: manifest.FileProject(data)})
 	}
-	return cur, changes, nil
+	o.Action = desk.ActUnchanged
+	if len(o.Changes) > 0 {
+		o.Action = desk.ActUpdated
+	}
+	return a, cur, o, nil
 }
 
 func diffTable(ctx context.Context, c *Client, data []byte) (outcome, []string, error) {
-	t, err := manifest.ParseTable(data)
+	ch, err := compareTable(ctx, c, data)
 	if err != nil {
 		return outcome{}, nil, err
 	}
-	pid, fid, err := c.placeIDs(ctx, t.Project, t.Folder)
-	if err != nil {
-		return outcome{}, nil, err
-	}
-	o := outcome{Name: t.Table, Action: "created"}
-	var cur tableInfo
-	if err := c.Do(ctx, "GET", c.ws(tablePath(t.Table)), nil, &cur); err != nil {
-		return o, nil, unlessMissing(err)
-	}
-	have := map[string]string{}
-	for _, col := range cur.Columns {
-		have[col.Name] = col.Type
-	}
-	var notes []string
-	for _, col := range t.Columns {
-		switch old, ok := have[col.Name]; {
-		case !ok:
-			o.Changes = append(o.Changes, resource.Change{Field: "columns." + col.Name, After: col.Type})
-		case col.Type != "" && old != col.Type:
-			notes = append(notes, fmt.Sprintf("warning: column %s stays %s; apply does not change a column's type", col.Name, old))
-		}
-	}
-	if t.Project != "" && (pid != cur.ProjectID || fid != cur.FolderID) {
-		place := t.Project
-		if t.Folder != "" {
-			place += "/" + t.Folder
-		}
-		o.Changes = append(o.Changes, resource.Change{Field: "project", After: place})
-	}
-	o.Action = "unchanged"
-	if len(o.Changes) > 0 {
-		o.Action = "updated"
-	}
-	return o, notes, nil
+	return ch.outcome(), ch.notes, nil
 }
 
 // unlessMissing is nil for "there is none", which diff says as "created".

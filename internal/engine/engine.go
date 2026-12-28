@@ -57,6 +57,8 @@ type Options struct {
 	Jobs nodes.Jobs
 	// Infra reads infrastructure resources; set with SetInfra.
 	Infra nodes.Infra
+	// Files applies YAML files; set with SetFiles.
+	Files FileApplier
 	// Runtimes are the container languages of the Code block, by id.
 	Runtimes map[string]script.Runtime
 	// CodeTimeout bounds one container Code run (default 5 minutes).
