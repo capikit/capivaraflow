@@ -152,33 +152,43 @@ func diffApp(ctx context.Context, c *Client, data []byte) (outcome, error) {
 		return outcome{}, err
 	}
 	o := outcome{Name: a.Slug, Action: "created"}
-	var cur domain.App
-	if err := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur); err != nil {
-		return o, unlessMissing(err)
-	}
-	names, err := c.workflowNames(ctx)
-	if err != nil {
+	cur, changes, err := appChanges(ctx, c, a, data)
+	if err != nil || cur.ID == "" {
 		return o, err
 	}
-	before, err := manifest.ExportApp(cur, names.Name)
-	if err != nil {
-		return o, err
-	}
-	after, err := manifest.ExportApp(a, func(ref string) string { return names.Name(names.OrSame(ref)) })
-	if err != nil {
-		return o, err
-	}
-	if o.Changes, err = manifest.Changes(before, after); err != nil {
-		return o, err
-	}
-	if a.ProjectID != "" && a.ProjectID != cur.ProjectID {
-		o.Changes = append(o.Changes, resource.Change{Field: "project", After: manifest.FileProject(data)})
-	}
-	o.Action = "unchanged"
-	if len(o.Changes) > 0 {
+	o.Changes, o.Action = changes, "unchanged"
+	if len(changes) > 0 {
 		o.Action = "updated"
 	}
 	return o, nil
+}
+
+// appChanges compares the app of a file with the one of its slug in the
+// server: cur is that one (no ID when there is none), and no changes mean
+// that applying the file would write what is already there.
+func appChanges(ctx context.Context, c *Client, a domain.App, data []byte) (cur domain.App, changes []resource.Change, err error) {
+	if err := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur); err != nil {
+		return domain.App{}, nil, unlessMissing(err)
+	}
+	names, err := c.workflowNames(ctx)
+	if err != nil {
+		return cur, nil, err
+	}
+	before, err := manifest.ExportApp(cur, names.Name)
+	if err != nil {
+		return cur, nil, err
+	}
+	after, err := manifest.ExportApp(a, func(ref string) string { return names.Name(names.OrSame(ref)) })
+	if err != nil {
+		return cur, nil, err
+	}
+	if changes, err = manifest.Changes(before, after); err != nil {
+		return cur, nil, err
+	}
+	if a.ProjectID != "" && a.ProjectID != cur.ProjectID {
+		changes = append(changes, resource.Change{Field: "project", After: manifest.FileProject(data)})
+	}
+	return cur, changes, nil
 }
 
 func diffTable(ctx context.Context, c *Client, data []byte) (outcome, []string, error) {

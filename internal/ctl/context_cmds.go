@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -19,7 +20,9 @@ type contextStatus struct {
 	Name    string `json:"name"`
 	Current bool   `json:"current"`
 	Local   bool   `json:"local,omitempty"`
-	Server  string `json:"server"`
+	// Environment: CAPIVARAFLOW_SERVER, _TOKEN or _WORKSPACE say to use it.
+	Environment bool   `json:"environment,omitempty"`
+	Server      string `json:"server"`
 	// Workspace is the id of the one in use on this server; Workspaces are
 	// all the login may use.
 	Workspace  string            `json:"workspace,omitempty"`
@@ -46,7 +49,7 @@ type workspaceStatus struct {
 // and which version the server runs, and, for an administrator, whether a
 // newer release exists.
 func probe(ctx context.Context, e contextEntry) contextStatus {
-	st := contextStatus{Name: e.Context, Current: e.Current, Local: e.Local, Server: e.Server, Workspace: e.Workspace}
+	st := contextStatus{Name: e.Context, Current: e.Current, Local: e.Local, Environment: e.Environment, Server: e.Server, Workspace: e.Workspace}
 	c, err := NewClient(e.Settings)
 	if err != nil {
 		st.Error = err.Error()
@@ -83,8 +86,14 @@ func probe(ctx context.Context, e contextEntry) contextStatus {
 	if st.Account == "" {
 		st.Account = me.User.Name
 	}
+	switch w, ok := pick(me.Workspaces, e.asked); {
+	case ok:
+		st.Workspace = w.ID // asked for by name
+	case e.Workspace == "" && e.asked == "" && len(me.Workspaces) == 1:
+		st.Workspace = me.Workspaces[0].ID // the only one there is
+	}
 	for _, w := range me.Workspaces {
-		st.Workspaces = append(st.Workspaces, workspaceStatus{w, w.ID == e.Workspace})
+		st.Workspaces = append(st.Workspaces, workspaceStatus{w, w.ID == st.Workspace})
 	}
 	if me.User.IsAdmin {
 		var up updateStatus
@@ -187,7 +196,13 @@ func printStatus(t *table, list []contextStatus) {
 		}
 		t.flush()
 	}
-	if spaces > 1 || len(list) > 1 {
+	switch {
+	case slices.ContainsFunc(list, func(s contextStatus) bool { return s.Environment }):
+		fmt.Println("\nThe environment of this terminal chooses (CAPIVARAFLOW_SERVER, CAPIVARAFLOW_TOKEN, CAPIVARAFLOW_WORKSPACE) and wins over capi use.")
+		if spaces > 1 {
+			fmt.Println("Another workspace: --workspace NAME for one command, or CAPIVARAFLOW_WORKSPACE=NAME")
+		}
+	case spaces > 1 || len(list) > 1:
 		fmt.Println("\nSwitch, without a new login: capi use WORKSPACE, or capi use SERVER/WORKSPACE")
 	}
 	line := "capi " + Version + " (this machine)"

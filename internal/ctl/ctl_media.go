@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -91,22 +92,42 @@ which is what a public app needs.`,
 			return nil
 		},
 	})
-	cmd.AddCommand(&cobra.Command{
-		Use:     "rm ID",
-		Aliases: []string{"remove", "delete"},
+	cmd.AddCommand(mediaDeleteCmd())
+	return cmd
+}
+
+func mediaDeleteCmd() *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use:     "delete ID",
+		Aliases: []string{"remove"},
 		Short:   "Delete a picture (apps that show it lose it)",
-		Args:    cobra.ExactArgs(1),
+		Long: `Deletes a picture, by its ID in capi app media. The apps that show it lose it,
+so it asks you to type the picture's name first, unless --yes is given.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
 			if err != nil {
 				return err
 			}
-			if err := c.Do(cmd.Context(), "DELETE", c.ws("/media/"+url.PathEscape(args[0])), nil, nil); err != nil {
+			var list []media.Item
+			if err := c.Do(cmd.Context(), "GET", c.ws("/media"), nil, &list); err != nil {
 				return err
 			}
-			fmt.Println("picture deleted")
+			i := slices.IndexFunc(list, func(m media.Item) bool { return m.ID == args[0] })
+			if i < 0 {
+				return fmt.Errorf("no picture with the ID %q here: see capi app media", args[0])
+			}
+			if err := confirmDelete(yes, "picture", list[i].Name); err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/media/"+url.PathEscape(list[i].ID)), nil, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Deleted picture %q.\n", list[i].Name)
 			return nil
 		},
-	})
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask first")
 	return cmd
 }

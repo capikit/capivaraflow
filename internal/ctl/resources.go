@@ -100,16 +100,19 @@ func KindCommands() []*cobra.Command {
 }
 
 func kindCommand(k resource.Kind) *cobra.Command {
+	list := kindListCmd(k)
 	root := &cobra.Command{
 		Use:   k.Name,
 		Short: strings.ToUpper(k.Help[:1]) + k.Help[1:],
-		Long: fmt.Sprintf(`%s: %s.
+		Long: fmt.Sprintf(`%s: %s. Alone, it lists them.
 
 The same verbs as every kind: list, show, create, edit, delete; files with
 capi apply -f / capi diff -f / capi export --kind %s. Fields: capi explain %s`, k.Title, k.Help, k.Name, k.Name),
 		Args: cobra.NoArgs,
+		RunE: list.RunE,
 	}
-	root.AddCommand(kindListCmd(k), kindShowCmd(k))
+	root.Flags().AddFlagSet(list.Flags())
+	root.AddCommand(list, kindShowCmd(k))
 	if k.Create {
 		root.AddCommand(kindWriteCmd(k, "create"))
 	}
@@ -184,7 +187,7 @@ func kindListCmd(k resource.Kind) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "", "table (default), yaml or json")
-	projectFlag(cmd, &project, k.Name+"s")
+	projectFlag(cmd, &project, kindPlural(k.Name))
 	return cmd
 }
 

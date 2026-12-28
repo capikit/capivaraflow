@@ -83,10 +83,17 @@ func Begin(cmd *cobra.Command) {
 // for what is in a workspace, which one: "→ NAME (address), workspace NAME".
 // Reading prints nothing.
 func (c *Client) announce(method, path string) {
-	if method == "GET" || method == "HEAD" {
+	if method == "GET" || method == "HEAD" || onlyAsks(path) {
 		return
 	}
 	c.announceTarget(strings.HasPrefix(path, c.ws("")+"/"))
+}
+
+// onlyAsks reports whether a request only says what would change.
+func onlyAsks(path string) bool {
+	path, query, _ := strings.Cut(path, "?")
+	q, _ := url.ParseQuery(query)
+	return strings.HasSuffix(path, "/infra/diff") || q.Get("dryRun") == "1" || q.Get("dry_run") == "1"
 }
 
 func (c *Client) announceTarget(inWorkspace bool) {
@@ -349,6 +356,10 @@ func Load() (Settings, error) {
 	if v := os.Getenv("CAPIVARAFLOW_SERVER"); v != "" {
 		if v != s.Server {
 			s.Context = contextName(v)
+			if os.Getenv("CAPIVARAFLOW_TOKEN") != "" {
+				// Nothing of the saved login is used: its workspace is another server's.
+				s.Workspace, s.WorkspaceName = "", ""
+			}
 		}
 		s.Server = v
 	}
@@ -445,12 +456,19 @@ func contextFor(server, asked string) (string, error) {
 // contextEntry is a context as capi status lists it.
 type contextEntry struct {
 	Settings
-	Current bool
-	Local   bool
+	Current     bool
+	Local       bool
+	Environment bool // the environment names it, whatever is saved
 }
 
-// listContexts returns the saved contexts, by name, and this machine's
-// server as "local" when it can be read.
+// environmentDecides reports whether the environment says where commands act.
+func environmentDecides() bool {
+	return os.Getenv("CAPIVARAFLOW_SERVER") != "" || os.Getenv("CAPIVARAFLOW_TOKEN") != "" || os.Getenv("CAPIVARAFLOW_WORKSPACE") != ""
+}
+
+// listContexts returns the saved contexts, by name, this machine's server
+// as "local" when it can be read, and the server that the environment
+// names, which is the one in use.
 func listContexts() ([]contextEntry, error) {
 	f, path, err := readCtlFile()
 	if err != nil {
@@ -471,7 +489,28 @@ func listContexts() ([]contextEntry, error) {
 			out = append(out, contextEntry{Settings: f.chosen(ls), Current: cur, Local: true})
 		}
 	}
+	if environmentDecides() {
+		if s, err := Load(); err == nil {
+			out = withEnvironment(out, s)
+		}
+	}
 	return out, nil
+}
+
+// withEnvironment marks s, where the environment sends the commands, as the
+// one in use: a login of the list, or one of its own.
+func withEnvironment(list []contextEntry, s Settings) []contextEntry {
+	found := false
+	for i, e := range list {
+		list[i].Current = !found && e.Context == s.Context && e.Server == s.Server
+		if list[i].Current {
+			list[i].Settings, list[i].Environment, found = s, true, true
+		}
+	}
+	if !found {
+		list = append([]contextEntry{{Settings: s, Current: true, Environment: true}}, list...)
+	}
+	return list
 }
 
 // --- questions ---------------------------------------------------------------------

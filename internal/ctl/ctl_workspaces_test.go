@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ type officeServer struct {
 	*httptest.Server
 	mu    sync.Mutex
 	asked []string
+	only  func(ids ...string) // leaves the login these workspaces
 }
 
 func (s *officeServer) take() []string {
@@ -40,6 +42,9 @@ func newOffice(t *testing.T, names ...string) *officeServer {
 		list[i].Name = n
 	}
 	s := &officeServer{}
+	s.only = func(ids ...string) {
+		list = slices.DeleteFunc(list, func(w workspace) bool { return !slices.Contains(ids, w.ID) })
+	}
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		s.asked = append(s.asked, r.Method+" "+strings.TrimPrefix(r.URL.Path, "/api/v1"))
@@ -202,8 +207,68 @@ func TestWorkspaceForOneCommand(t *testing.T) {
 	if _, _, err := run(t, "use", "Marketing"); err == nil || !strings.Contains(err.Error(), `set CAPIVARAFLOW_WORKSPACE="Marketing"`) {
 		t.Errorf("without a saved login: %v", err)
 	}
-	if _, _, err := run(t, "container", "list"); err == nil || !strings.Contains(err.Error(), "capi use NAME") {
-		t.Errorf("no workspace chosen: %v", err)
+}
+
+// A login that is only in the environment works at once when it reaches one
+// workspace. With several, the command says which and how to choose, and
+// takes nothing from a login saved for another server.
+func TestLoginOfTheEnvironment(t *testing.T) {
+	scratch(t)
+	srv := newOffice(t)
+	other := newOffice(t)
+	Save(Settings{Server: other.URL, Token: "lf_ok", Workspace: "ws-of-another-server", WorkspaceName: "Elsewhere", Context: "other"})
+	t.Setenv("CAPIVARAFLOW_SERVER", srv.URL)
+	t.Setenv("CAPIVARAFLOW_TOKEN", "lf_ok")
+
+	_, _, err := run(t, "container", "list")
+	if err == nil {
+		t.Fatal("several workspaces: the command chose one by itself")
+	}
+	for _, want := range []string{"no workspace chosen", "Main, Marketing, System", "--workspace NAME", "CAPIVARAFLOW_WORKSPACE"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("several workspaces: %q is not in: %v", want, err)
+		}
+	}
+	if out, _, err := run(t, "container", "list", "--workspace", "Marketing"); err != nil || !strings.Contains(out, "site") {
+		t.Errorf("chosen by the flag: %q %v", out, err)
+	}
+	if _, errOut, err := run(t, "container", "list", "--workspace", "Main"); err != nil || !strings.Contains(errOut, "Look there with: --workspace Marketing") {
+		t.Errorf("an empty list: %q %v", errOut, err)
+	}
+	workspaceFlag = ""
+
+	// status shows that server as the one in use, and the saved one after it.
+	name := strings.TrimPrefix(srv.URL, "http://")
+	out, _, err := run(t, "status")
+	if err != nil || !strings.Contains(out, "*  "+name) || strings.Contains(out, "*  other") || !strings.Contains(out, "CAPIVARAFLOW_WORKSPACE=NAME") {
+		t.Errorf("status:\n%s%v", out, err)
+	}
+	t.Setenv("CAPIVARAFLOW_WORKSPACE", "Marketing")
+	if out, _, _ := run(t, "status"); !regexp.MustCompile(`(?m)^\*\s+Marketing\s+` + regexp.QuoteMeta(name)).MatchString(out) {
+		t.Errorf("status with the workspace in the environment:\n%s", out)
+	}
+	os.Unsetenv("CAPIVARAFLOW_WORKSPACE")
+
+	// One workspace: nothing to choose.
+	srv.only(wsMarketing)
+	if out, _, err := run(t, "container", "list"); err != nil || !strings.Contains(out, "site") {
+		t.Errorf("one workspace: %q %v", out, err)
+	}
+	if out, _, _ := run(t, "status"); !regexp.MustCompile(`(?m)^\*\s+Marketing\s+` + regexp.QuoteMeta(name)).MatchString(out) {
+		t.Errorf("status with one workspace:\n%s", out)
+	}
+	srv.only()
+	if _, _, err := run(t, "container", "list"); err == nil || !strings.Contains(err.Error(), "no workspace in") {
+		t.Errorf("no workspace at all: %v", err)
+	}
+	// The same server, with another key: the saved login stays one entry.
+	scratch(t)
+	Save(Settings{Server: srv.URL, Token: "lf_old", Workspace: wsMain, Context: "prod"})
+	t.Setenv("CAPIVARAFLOW_SERVER", "")
+	t.Setenv("CAPIVARAFLOW_TOKEN", "lf_ok")
+	list, err := listContexts()
+	if err != nil || len(list) != 1 || !list[0].Current || list[0].Token != "lf_ok" || list[0].Workspace != wsMain {
+		t.Errorf("only the key from the environment: %+v %v", list, err)
 	}
 }
 
@@ -321,6 +386,64 @@ func TestQuotedNames(t *testing.T) {
 	for body, want := range map[string]int{"[]": 0, " null\n": 0, `[1,2]`: 2, `{"items":[]}`: -1, "": -1, "[1,": -1} {
 		if got := itemsIn([]byte(body)); got != want {
 			t.Errorf("%q has %d items, want %d", body, got, want)
+		}
+	}
+}
+
+// Every kind lists its resources when its command is called alone, as the
+// other groups do, with the flags of its list.
+func TestKindAloneLists(t *testing.T) {
+	scratch(t)
+	srv := newOffice(t)
+	Save(Settings{Server: srv.URL, Token: "lf_ok", Workspace: wsMarketing, Context: "prod"})
+	for _, args := range [][]string{{"container"}, {"container", "-o", "json"}} {
+		alone, _, err := run(t, args...)
+		if err != nil {
+			t.Fatalf("capi %v: %v", args, err)
+		}
+		listed, _, err := run(t, append([]string{"container", "list"}, args[1:]...)...)
+		if err != nil || alone != listed || !strings.Contains(alone, "site") {
+			t.Errorf("capi %v:\n%s\nlist:\n%s%v", args, alone, listed, err)
+		}
+	}
+	for _, k := range KindCommands() {
+		if k.RunE == nil || k.Flags().Lookup("project") == nil || k.Flags().Lookup("output") == nil {
+			t.Errorf("capi %s alone does not list", k.Name())
+		}
+		if k.HasSubCommands() && strings.Contains(k.Flags().FlagUsages(), "ss of this project") {
+			t.Errorf("capi %s: %s", k.Name(), k.Flags().FlagUsages())
+		}
+	}
+	if _, _, err := run(t, "container", "restar"); err == nil || !strings.Contains(err.Error(), `unknown command "restar"`) {
+		t.Errorf("a word that is not a command: %v", err)
+	}
+}
+
+// Asking what would change names no target: the line announces a change.
+func TestAskingWhatWouldChangeIsQuiet(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "site.yaml")
+	if err := os.WriteFile(file, []byte("kind: container\nname: site\nspec:\n  image: nginx\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args      []string
+		announces bool
+	}{
+		{[]string{"diff", "-f", file}, false},
+		{[]string{"apply", "-f", file, "--dry-run"}, false},
+		{[]string{"container", "edit", "site", "--set", "image=nginx", "--dry-run"}, false},
+		{[]string{"apply", "-f", file}, true},
+	} {
+		scratch(t)
+		srv := newOffice(t)
+		Save(Settings{Server: srv.URL, Token: "lf_ok", Workspace: wsMarketing, WorkspaceName: "Marketing", Context: "prod"})
+		announced = false
+		_, errOut, err := run(t, c.args...)
+		if err != nil {
+			t.Errorf("capi %v: %v", c.args, err)
+		}
+		if got := strings.Contains(errOut, "→ prod"); got != c.announces {
+			t.Errorf("capi %v says where it goes: %v\n%s", c.args, got, errOut)
 		}
 	}
 }

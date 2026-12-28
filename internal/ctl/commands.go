@@ -41,7 +41,9 @@ func connect() (*Client, error) {
 		return nil, err
 	}
 	if c.Workspace == "" {
-		return nil, errors.New("no workspace chosen: see yours with capi status, then capi use NAME")
+		if err := c.onlyWorkspace(ctx); err != nil {
+			return nil, err
+		}
 	}
 	connected = c
 	return c, nil
@@ -82,11 +84,15 @@ Settings > My account > API keys). Without a browser here, open the address it p
 device. Logging in again to a saved server replaces its key.
 
 On the server itself no login is needed: capi reads the server's
-data_dir/ctl.yaml (see ctl_file) as the context "local", like kubectl on a k3s node.
+data_dir/ctl.yaml (see ctl_file) as the context "local".
 
-For scripts, pipe an API key instead (or set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN):
+For scripts, pipe an API key instead:
 
   echo "$TOKEN" | capi login https://capivaraflow.example.com
+
+or do not log in at all: set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN. When the key
+reaches several workspaces, choose one with --workspace NAME or
+CAPIVARAFLOW_WORKSPACE.
 
 The contexts are kept in ~/.config/capivaraflow/ctl.yaml, readable by you only.`,
 		Example: `  capi login https://capivaraflow.example.com
@@ -1207,25 +1213,28 @@ func applyResource(ctx context.Context, c *Client, kind string, data []byte, dry
 		if err != nil {
 			return "", err
 		}
-		var cur domain.App
-		exists := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur) == nil
-		if dryRun {
-			if exists {
-				return fmt.Sprintf("app %q would be replaced (/apps/%s)", a.Name, cur.ID), nil
-			}
-			return fmt.Sprintf("app %q would be created", a.Name), nil
-		}
-		var out domain.App
-		if exists {
-			if err := c.Do(ctx, "PUT", c.ws("/apps/"+cur.ID), a, &out); err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("app %q replaced, at /apps/%s", out.Name, out.ID), nil
-		}
-		if err := c.Do(ctx, "POST", c.ws("/apps"), a, &out); err != nil {
+		cur, changes, err := appChanges(ctx, c, a, data)
+		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("app %q created, at /apps/%s", out.Name, out.ID), nil
+		var out domain.App
+		switch {
+		case cur.ID == "" && dryRun:
+			return fmt.Sprintf("app %q would be created", a.Name), nil
+		case cur.ID == "":
+			if err := c.Do(ctx, "POST", c.ws("/apps"), a, &out); err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("app %q created, at /apps/%s", out.Name, out.ID), nil
+		case len(changes) == 0:
+			return fmt.Sprintf("app %q unchanged, at /apps/%s", cur.Name, cur.ID), nil
+		case dryRun:
+			return fmt.Sprintf("app %q would be updated (/apps/%s)", a.Name, cur.ID), nil
+		}
+		if err := c.Do(ctx, "PUT", c.ws("/apps/"+cur.ID), a, &out); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("app %q updated, at /apps/%s", out.Name, out.ID), nil
 	case "table":
 		return applyTable(ctx, c, data, dryRun)
 	case "infra":

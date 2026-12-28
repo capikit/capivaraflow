@@ -139,13 +139,15 @@ A file in the older single-server form (`server`, `token`, `workspace` at the to
 one context named after its host, and written in the new form at the next change (`login`,
 `logout`, `use`), keeping its key. In CI, `CAPIVARAFLOW_SERVER`, `CAPIVARAFLOW_TOKEN` and
 `CAPIVARAFLOW_WORKSPACE` (a name or an id) win over the file, and `--context` and
-`--workspace` over them all. `--insecure` skips
+`--workspace` over them all; `capi status` then marks the server they name as the one in
+use. The workspace may be left out when the key reaches only one: with several, the
+command says which there are and changes nothing. `--insecure` skips
 certificate checks for self-signed test servers, and `login` warns about plain `http://` to
 a remote host. The client never follows a redirect to another host with the token.
 
 ### On the server itself: the context `local`
 
-On the machine where a server runs, nothing is needed, like `kubectl` on a k3s node: the
+On the machine where a server runs, nothing is needed: the
 server writes `data_dir/ctl.yaml` (`0600`, setting `ctl_file`), with its address and an API
 key of its first administrator, and `capi` offers it as the context **`local`**, without any
 login. It is used when there is no current context (root on the server, with no
@@ -317,7 +319,7 @@ leave out the leading `capi`.
 | `app`, `app show APP`, `app access APP internal\|restricted\|public`, `app delete APP` | low-code apps, by name, slug or id: list with each app's project (`--project NAME`, `--project none`); the `app:` file; who can open it; delete | `GET /apps[?project=]`, `GET`/`PUT`/`DELETE /apps/{id}` |
 | `app move APP` | `--project NAME` or `--no-project`; the slug, address and links stay | `POST /apps/{id}/move` (`projectId`) |
 | `app link APP`, `app link create APP --for NAME`, `app link delete APP ID` | personal links to a restricted app: list; make one (printed once); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
-| `app media`, `app media upload FILE`, `app media delete ID` | the pictures the workspace's apps use | `GET`/`POST /media`, `DELETE /media/{id}` |
+| `app media`, `app media upload FILE`, `app media delete ID [--yes]` | the pictures the workspace's apps use; deleting asks first | `GET`/`POST /media`, `DELETE /media/{id}` |
 
 ### Integrations
 
