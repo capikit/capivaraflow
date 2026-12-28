@@ -47,7 +47,7 @@
 						<span class="m-1 flex-1 rounded-[2px]" style="background: {p.theme.surface ?? 'var(--card)'}"></span>
 						<span class="w-3" style="background: {p.theme.accent ?? 'var(--ring)'}"></span>
 					</span>
-					{p.name}
+					{t(p.name)}
 				</button>
 			{/each}
 		</div>

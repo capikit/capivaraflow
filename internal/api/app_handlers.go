@@ -251,26 +251,6 @@ func propInt(p map[string]any, k string, def, max int) int {
 
 func propBool(p map[string]any, k string) bool { v, _ := p[k].(bool); return v }
 
-func propList(p map[string]any, k string) []string {
-	var out []string
-	if s, ok := p[k].(string); ok { // "name, price"
-		for _, x := range strings.Split(s, ",") {
-			if x = strings.TrimSpace(x); x != "" {
-				out = append(out, x)
-			}
-		}
-		return out
-	}
-	if l, ok := p[k].([]any); ok {
-		for _, x := range l {
-			if s, ok := x.(string); ok && strings.TrimSpace(s) != "" {
-				out = append(out, strings.TrimSpace(s))
-			}
-		}
-	}
-	return out
-}
-
 func propFilters(p map[string]any) []userdata.Filter {
 	var fs []userdata.Filter
 	if raw, ok := p["where"]; ok {
@@ -382,8 +362,10 @@ func pageFilters(r *http.Request, st *userdata.Store, ws string, page domain.App
 		if !ok {
 			continue
 		}
-		v := strings.TrimSpace(r.URL.Query().Get("f." + f.ID))
-		if v == "" {
+		q := r.URL.Query()
+		v := strings.TrimSpace(q.Get("f." + f.ID))
+		// Until the visitor chooses. "All" is a choice too, and comes empty.
+		if v == "" && (f.Kind == "period" || !q.Has("f."+f.ID)) {
 			v = f.Default
 		}
 		if v == "" {
@@ -428,6 +410,10 @@ func periodStart(v string, now time.Time) (time.Time, bool) {
 	switch v {
 	case "today":
 		return day, true
+	case "week": // Monday, as in the steps and the formulas
+		return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7)), true
+	case "month":
+		return day.AddDate(0, 0, 1-day.Day()), true
 	case "7d":
 		return day.AddDate(0, 0, -6), true
 	case "30d":
@@ -603,7 +589,11 @@ func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppB
 		if err != nil {
 			return nil, err
 		}
-		cols := propList(p, "columns")
+		var cols []string
+		titles := map[string]string{}
+		for _, c := range b.ShownColumns() {
+			cols, titles[c.Column] = append(cols, c.Column), c.Label
+		}
 		if b.Type == "list" {
 			cols = nil
 			for _, k := range []string{"titleColumn", "subtitle", "meta"} {
@@ -626,7 +616,11 @@ func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppB
 			if _, ok := types[c]; !ok {
 				return nil, fmt.Errorf("table %s has no column %q", table, c)
 			}
-			meta = append(meta, map[string]string{"name": c, "type": types[c]})
+			col := map[string]string{"name": c, "type": types[c]}
+			if titles[c] != "" {
+				col["title"] = titles[c]
+			}
+			meta = append(meta, col)
 		}
 		if len(sorts) == 0 {
 			sorts = []userdata.Sort{{Column: "id", Desc: true}}

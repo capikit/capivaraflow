@@ -7,7 +7,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { show, toInput, fromInput } from '#lib/data/format.js';
+	import { columnTitle, show, toInput, fromInput } from '#lib/data/format.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
 	import { cn } from '#lib/utils.js';
 	import type { ColumnType } from '#lib/types.js';
@@ -16,7 +16,7 @@
 	// The rows of a table block. When the block's author allows it and the
 	// person is a member of the workspace (data.can), values are changed in
 	// place: click a cell, type, Enter. Otherwise it only shows them.
-	type Col = { name: string; type: ColumnType };
+	type Col = { name: string; type: ColumnType; title?: string };
 	let {
 		slug,
 		block,
@@ -30,8 +30,13 @@
 	} = $props();
 
 	const can = $derived(new Set(data.can ?? []));
+	const titleOf = (c: Col) => c.title || columnTitle(c.name);
 	// What capivaraflow fills in itself, and JSON, are not typed into a cell.
 	const writable = (c: Col) => !['id', 'created_at', 'updated_at'].includes(c.name) && c.type !== 'json';
+	// The last switch of a row stays in view at the right while the columns
+	// before it are slid: on a phone it is what people came to press.
+	const pinned = $derived(can.has('edit') ? data.columns.findLast((c) => c.type === 'boolean' && writable(c))?.name : undefined);
+	const pin = 'max-sm:sticky max-sm:right-0 max-sm:z-1 max-sm:bg-card max-sm:shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.25)]';
 	const inputType = (c: Col) => (c.type === 'number' ? 'number' : c.type === 'date' ? 'datetime-local' : 'text');
 
 	let editing = $state<{ id: number; col: string; text: string } | null>(null);
@@ -113,7 +118,7 @@
 	<Table.Header>
 		<Table.Row>
 			{#each data.columns as c (c.name)}
-				<Table.Head class={c.type === 'number' ? 'text-right' : ''}>{c.name}</Table.Head>
+				<Table.Head class={cn(c.type === 'number' && 'text-right', c.name === pinned && pin)}>{titleOf(c)}</Table.Head>
 			{/each}
 			{#if can.has('remove') || draft}<Table.Head class="w-0"><span class="sr-only">{t('Actions')}</span></Table.Head>{/if}
 		</Table.Row>
@@ -123,10 +128,10 @@
 			<Table.Row>
 				{#each data.columns as c (c.name)}
 					{@const editable = can.has('edit') && writable(c)}
-					<Table.Cell class={cn(c.type === 'number' ? 'text-right tabular-nums' : 'max-w-72', editable && 'p-0')}>
+					<Table.Cell class={cn(c.type === 'number' ? 'text-right tabular-nums' : 'max-w-72', editable && 'p-0', c.name === pinned && pin)}>
 						{#if editable && c.type === 'boolean'}
 							<div class="px-2 py-1.5">
-								<Switch checked={!!r[c.name]} disabled={saving} aria-label={c.name} onCheckedChange={(v) => save(c, r, v)} />
+								<Switch class="align-middle" checked={!!r[c.name]} disabled={saving} aria-label={titleOf(c)} onCheckedChange={(v) => save(c, r, v)} />
 							</div>
 						{:else if editing && editing.id === r.id && editing.col === c.name}
 							<Input
@@ -134,7 +139,7 @@
 								type={inputType(c)}
 								step={c.type === 'number' ? 'any' : undefined}
 								class={cn('h-8 rounded-none border-0 px-2 shadow-none ring-2 ring-ring ring-inset', c.type === 'number' && 'text-right')}
-								aria-label={c.name}
+								aria-label={titleOf(c)}
 								disabled={saving}
 								bind:value={editing.text}
 								onkeydown={(e) => {
@@ -177,14 +182,14 @@
 						{#if !writable(c)}
 							<span class="px-1 text-xs text-muted-foreground">{c.type === 'json' ? '' : t('automatic')}</span>
 						{:else if c.type === 'boolean'}
-							<Switch checked={!!draft[c.name]} aria-label={c.name} onCheckedChange={(v) => draft && (draft[c.name] = v)} />
+							<Switch class="align-middle" checked={!!draft[c.name]} aria-label={titleOf(c)} onCheckedChange={(v) => draft && (draft[c.name] = v)} />
 						{:else}
 							<Input
 								type={inputType(c)}
 								step={c.type === 'number' ? 'any' : undefined}
 								class={cn('h-8 min-w-24', c.type === 'number' && 'text-right')}
-								placeholder={c.name}
-								aria-label={c.name}
+								placeholder={titleOf(c)}
+								aria-label={titleOf(c)}
 								bind:value={draft[c.name]}
 								onkeydown={(e) => {
 									if (e.key === 'Enter') create();

@@ -43,7 +43,7 @@
 				<Button
 					variant={mode === 'unsaved' || mode === 'failed' ? 'outline' : 'ghost'}
 					size="sm"
-					class={cn('rounded-r-none px-2 max-md:h-10', (mode === 'saved' || mode === 'saving') && 'text-muted-foreground disabled:opacity-100')}
+					class={cn('rounded-r-none px-2 max-md:h-10 max-md:min-w-10', (mode === 'saved' || mode === 'saving') && 'text-muted-foreground disabled:opacity-100')}
 					disabled={mode === 'saving' || (mode === 'saved' && !autosave.on)}
 					onclick={() => (mode === 'saved' ? (open = true) : onsave())}
 					aria-label={label}
@@ -56,7 +56,7 @@
 	<DropdownMenu.Root bind:open>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<Button {...props} variant="ghost" size="sm" class="w-6 rounded-l-none px-0 text-muted-foreground max-md:h-10" aria-label={t('Saving options')}>
+				<Button {...props} variant="ghost" size="sm" class="w-6 rounded-l-none px-0 text-muted-foreground max-md:h-10 max-md:min-w-10" aria-label={t('Saving options')}>
 					<ChevronDown />
 				</Button>
 			{/snippet}

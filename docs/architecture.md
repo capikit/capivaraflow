@@ -1437,6 +1437,9 @@ address), served by the embedded UI.
   author's choice; a change reaches only the block's table, its columns and the rows its
   conditions show; and a signed-out visitor of a public app always gets the table
   read-only. The data answer carries `can` for the caller.
+- The `columns` of a table block are names (`item, amount`, or a list) or `{column, label}`,
+  with the title people read above the column; without one the page shows the name in plain
+  words, in the visitor's language.
 - A **video** block (`api/app_video.go`) plays a file from a named volume of the app's
   workspace: its `file`, or the file in `column` of the newest `table` row that matches
   its `where`. `GET …/blocks/{block}/file` streams it with range requests. With `list`

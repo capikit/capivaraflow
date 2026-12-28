@@ -224,3 +224,24 @@ pages:
 	}
 	has(t, ctlOK(t, "table", "row", "ls", "notes"), "Keep")
 }
+
+// The columns of a table block go with the titles its author gave, and only
+// they can be changed there.
+func TestTitlesOfColumns(t *testing.T) {
+	s := newAppServer(t)
+	a := s.app("internal", domain.AppBlock{ID: "b1", Type: "table", Props: map[string]any{"table": "orders", "edit": true, "columns": []any{"item", map[string]any{"column": "amount", "label": "Price"}}}},
+		domain.AppBlock{ID: "b2", Type: "table", Props: map[string]any{"table": "orders", "columns": "item, paid"}})
+	at := "/apps/" + a.ID + "/blocks/"
+	if _, raw := s.do(s.member, "GET", at+"b1/data", nil); !strings.Contains(raw, `"columns":[{"name":"item","type":"text"},{"name":"amount","title":"Price","type":"number"}]`) || strings.Contains(raw, "paid") {
+		t.Errorf("columns with a title: %s", raw)
+	}
+	if _, raw := s.do(s.member, "GET", at+"b2/data", nil); !strings.Contains(raw, `"columns":[{"name":"item","type":"text"},{"name":"paid","type":"boolean"}]`) {
+		t.Errorf("columns by name: %s", raw)
+	}
+	if code, raw := s.do(s.member, "PATCH", at+"b1/rows/1", map[string]any{"values": map[string]any{"amount": 7}}); code != 200 {
+		t.Errorf("a column with a title is changed: %d %s", code, raw)
+	}
+	if code, raw := s.do(s.member, "PATCH", at+"b1/rows/1", map[string]any{"values": map[string]any{"paid": false}}); code != 400 {
+		t.Errorf("one the table does not show: %d %s", code, raw)
+	}
+}

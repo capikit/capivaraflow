@@ -859,6 +859,10 @@
 		"pt-BR": "Título",
 		"es": "Título"
 	},
+	"Height": {
+		"pt-BR": "Altura",
+		"es": "Alto"
+	},
 	"Helpers": {
 		"pt-BR": "Ajudantes",
 		"es": "Ayudantes"
@@ -1002,10 +1006,6 @@
 	"Language": {
 		"pt-BR": "Idioma",
 		"es": "Idioma"
-	},
-	"Last 7 days": {
-		"pt-BR": "Últimos 7 dias",
-		"es": "Últimos 7 días"
 	},
 	"Layers": {
 		"pt-BR": "Camadas",
@@ -1983,6 +1983,10 @@
 		"pt-BR": "Esta página não carregou",
 		"es": "Esta página no se pudo cargar"
 	},
+	"This week": {
+		"pt-BR": "Esta semana",
+		"es": "Esta semana"
+	},
 	"This workflow only runs on its own once published and active. Until then, only test runs happen.": {
 		"pt-BR": "Este fluxo só roda sozinho depois de publicado e ativado. Até lá, só rodam os testes.",
 		"es": "Este flujo solo corre solo cuando está publicado y activo. Hasta entonces, solo corren las pruebas."
@@ -2146,6 +2150,10 @@
 	"Who can open it": {
 		"pt-BR": "Quem pode abrir",
 		"es": "Quién puede abrirla"
+	},
+	"Width": {
+		"pt-BR": "Largura",
+		"es": "Ancho"
 	},
 	"Workflow": {
 		"pt-BR": "Fluxo",

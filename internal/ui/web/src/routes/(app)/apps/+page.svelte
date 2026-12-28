@@ -164,16 +164,16 @@
 									<Item.Content class="min-w-32 flex-1">
 										<Item.Title class="block w-full truncate">{a.name}</Item.Title>
 										<Item.Description class="truncate">
-											{a.slug} · {t('{n} blocks', { n: blocks(a) })} · {relTime(a.updatedAt)}
+											{a.slug} · {t(blocks(a) === 1 ? '1 block' : '{n} blocks', { n: blocks(a) })} · {relTime(a.updatedAt)}
 										</Item.Description>
 									</Item.Content>
 									<Item.Actions>
 										<!-- Phones: the access is the icon alone, so the name keeps its room. -->
 										<Badge
 											variant={a.access === 'public' ? 'default' : 'secondary'}
-											aria-label={a.access === 'public' ? t('Public') : a.access === 'restricted' ? t('Restricted') : t('Members only')}
+											aria-label={t(a.access === 'public' ? 'Anyone with the link' : a.access === 'restricted' ? 'Personal links' : 'Members only')}
 										>
-											{#if a.access === 'public'}<Globe /><span class="hidden sm:inline">{t('Public')}</span>{:else if a.access === 'restricted'}<Link2 /><span class="hidden sm:inline">{t('Restricted')}</span>{:else}<Lock
+											{#if a.access === 'public'}<Globe /><span class="hidden sm:inline">{t('Anyone with the link')}</span>{:else if a.access === 'restricted'}<Link2 /><span class="hidden sm:inline">{t('Personal links')}</span>{:else}<Lock
 												/><span class="hidden sm:inline">{t('Members only')}</span>{/if}
 										</Badge>
 										<Tip text={t('Open app')}>

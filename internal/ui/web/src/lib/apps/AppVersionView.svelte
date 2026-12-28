@@ -24,7 +24,7 @@
 		<div class="shrink-0 border-b px-4 py-2">
 			<OptionSelect
 				size="sm"
-				class="w-full pointer-coarse:h-10 sm:w-64"
+				class="w-full pointer-coarse:h-10! sm:w-64"
 				value={current?.id}
 				onValueChange={(v) => (pageId = v)}
 				options={groupsOf(app.pages).flatMap((g) => g.pages.map((p) => ({ value: p.id, label: p.title, group: g.title })))}

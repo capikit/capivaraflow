@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test';
-import { test, expect, noSidewaysScroll } from './fixtures';
-import { H, shop, shot } from './apps';
+import { test, expect, noSidewaysScroll, theme } from './fixtures';
+import { choose, H, shop, shot } from './apps';
 
 // What the people an app is made for get: the page as it is drawn, and an
 // icon of the app itself on the home screen of their phone.
@@ -36,7 +36,7 @@ test('the home screen of a phone gets the app, with its name and icon', async ({
 		// Its own icon, chosen in the settings: a picture that is not square
 		// becomes one.
 		await page.goto(`/apps/${s.id}/edit`);
-		await page.getByRole('button', { name: 'App settings' }).click();
+		await choose(page, 'App settings');
 		await page.getByLabel('Icon', { exact: true }).fill('/icon-192.png');
 		await page.getByLabel('Icon', { exact: true }).press('Tab');
 		await expect.poll(async () => (await s.saved()).icon).toBe('/icon-192.png');
@@ -129,7 +129,7 @@ for (const at of ['', '/shop']) {
 		try {
 			// The settings say the address, and the link made there leads to it.
 			await page.goto(`/apps/${s.id}/edit`);
-			await page.getByRole('button', { name: 'App settings' }).click();
+			await choose(page, 'App settings');
 			const settings = page.getByRole('dialog');
 			await expect(settings.getByText(home + at, { exact: true })).toBeVisible();
 			await settings.getByLabel('Who is it for?').fill('Ana Lima');
@@ -215,6 +215,83 @@ for (const scheme of ['light', 'dark'] as const) {
 			expect(errors).toEqual([]);
 		} finally {
 			await v.context.close();
+			await s.remove();
+		}
+	});
+}
+
+for (const mode of ['light', 'dark'] as const) {
+	// Whoever does something on a page sees what it changed there, at once.
+	test(`what people do on a page shows in all of it (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		const s = await shop(page, (table) => [
+			{
+				title: 'Orders',
+				path: '',
+				refresh: -1,
+				filters: [{ kind: 'period', column: 'created_at', default: 'week' }],
+				blocks: [
+					block('stat', [0, 0, 6, 3], { label: 'Orders', table, op: 'count' }),
+					block('stat', [6, 0, 6, 3], { label: 'To be paid', table, op: 'count', where: [{ column: 'paid', op: 'eq', value: 'false' }] }),
+					block('table', [0, 3, 12, 6], { table, title: 'The list', edit: true, columns: [{ column: 'item' }, { column: 'amount', label: 'Price of the order' }, 'created_at', 'paid'] }),
+					block('form', [0, 9, 12, 6], { table, title: 'A new order', fields: [{ label: 'What is it?', column: 'item', type: 'text', required: true }] })
+				]
+			},
+			{
+				title: 'By item',
+				path: 'items',
+				filters: [{ kind: 'select', column: 'item', table, default: 'Espresso' }],
+				blocks: [block('list', [0, 0, 12, 6], { table, titleColumn: 'item' })]
+			}
+		]);
+		const number = (label: string) => page.locator('[data-block], .app-block').filter({ hasText: label }).first();
+		try {
+			await page.goto(`/apps/${s.id}`);
+			await expect(number('Orders')).toContainText('2');
+			// The bread has nothing in "paid": it is not paid.
+			await expect(number('To be paid')).toContainText('1');
+			await expect(page.getByRole('columnheader')).toHaveText(['Item', 'Price of the order', 'Created on', 'Paid']);
+			// Every frame is whole: nothing that holds a block cuts it.
+			expect(
+				await page.evaluate(() =>
+					[...document.querySelectorAll('.app-inner > *')].filter((el) => {
+						const [box, frame] = [el.parentElement!.getBoundingClientRect(), el.getBoundingClientRect()];
+						return getComputedStyle(el.parentElement!).overflow === 'hidden' && (frame.left < box.left + 0.9 || frame.right > box.right - 0.9 || frame.top < box.top + 0.9);
+					}).length
+				)
+			).toBe(0);
+
+			// The switch is in reach, on a phone too.
+			const unpaid = page.getByRole('row').filter({ hasText: 'Cheese bread' }).getByRole('switch', { name: 'Paid' });
+			const box = (await unpaid.boundingBox())!;
+			expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+			await shot(page, `orders-${mode}`);
+			await unpaid.click();
+			await expect(number('To be paid')).toContainText('0');
+
+			await page.getByLabel('What is it?').fill('Apple cake');
+			await page.getByRole('button', { name: 'Send', exact: true }).click();
+			await expect(number('Orders')).toContainText('3');
+			await expect(number('To be paid')).toContainText('1');
+			await expect(page.getByRole('cell', { name: 'Apple cake' })).toBeVisible();
+
+			await page.getByLabel('Period', { exact: true }).click();
+			await shot(page, `periods-${mode}`);
+			await page.getByRole('option', { name: 'This month' }).click();
+			await expect(number('Orders')).toContainText('3');
+			await noSidewaysScroll(page);
+			await expect(page.getByRole('listbox')).toHaveCount(0);
+			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${page.viewportSize()!.width < 640 ? 'phone' : 'desktop'}-orders-${mode}-whole.png`, fullPage: true });
+
+			// A choice that starts at one of them lets go of it with "All".
+			await page.getByRole('link', { name: 'By item' }).click();
+			const list = page.locator('.app-block').first();
+			await expect(list.getByText('Espresso')).toBeVisible();
+			await expect(list.getByText('Cheese bread')).toHaveCount(0);
+			await page.getByLabel('Item', { exact: true }).click();
+			await page.getByRole('option', { name: 'All', exact: true }).click();
+			await expect(list.getByText('Cheese bread')).toBeVisible();
+		} finally {
 			await s.remove();
 		}
 	});
