@@ -106,3 +106,29 @@ or any other product. Take ideas only.
 - `docs/DESIGN.md` is the original design document (pt-BR), kept as history: its
   screens and colours are not the current ones. When it disagrees with the English
   pages, the English pages and the code win.
+
+### The user guide
+
+`docs/guide/` is written for the people who use capivaraflow, many of whom never wrote a
+line of code. It goes inside the program (`docs/guide.go`): the assistant answers from it
+(`product_docs`) and makes sites with it in any language (`write_site`). So a wrong line is
+repeated to people as a fact, and `internal/cli/guide_test.go` holds the pages to what the
+program really has: commands and flags, kinds and their fields, step types and their settings,
+links, pictures, sizes.
+
+- One page, one subject, in the order of `docs/guide/README.md`: the first line is the title
+  as the index writes it, then one or two sentences that say what the page is for.
+- Plain words. A term is explained where it first appears, and is in `words.md` when a person
+  may meet it again. Say what to press and what happens then.
+- **Bold is only for names on the screen**, exactly as the English interface writes them. The
+  site in another language gets them from `docs/guide/names.json`: after changing a page or a
+  name, run `bun run scripts/guide-names.ts` in `internal/ui/web`. A name the screen does not
+  have fails `bun test`.
+- The words of `words.md`, and any other a translator must always write the same way, are in
+  `docs/guide/terms.json`, with the made-up names of the examples.
+- Examples are about a made-up coffee shop (Harbor Coffee, Ana Lima, Bruno Reis, `example.com`)
+  and work as they are: a file in a page can be applied.
+- At most three notes a page (`> [!TIP]`, `> [!NOTE]`, `> [!WARNING]`). A warning is for what
+  loses something or opens it to others.
+- Pictures are in `internal/ui/web/static/guide/<language>/`, one of each in every language of
+  the interface, taken from a demo server like those of the README.

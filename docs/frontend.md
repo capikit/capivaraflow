@@ -556,6 +556,28 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 - The editor saves half a second after each change (or by hand, see autosave) and
   bumps a version, which makes blocks reload their data.
 
+### Sites to read
+
+An app whose theme has `layout: docs` is a site to read (documentation, a handbook), drawn by
+`lib/apps/ReadingView.svelte` instead of the usual frame:
+
+- at the side, the pages under their `group`, in the order of the app; on a screen under
+  1024 px the menu opens from a button and covers the page;
+- a search over everything the pages say (`SiteSearch.svelte`, Ctrl+K or `/`). It runs in the
+  browser with `minisearch`, which `search.ts` loads when somebody searches: accents aside, the
+  beginning of a word is enough, and each result opens at its heading;
+- the headings of the page that is open, and at its end the page before and the one after;
+- the block `pages` (`SiteIndex.svelte`) is the index: every page, or the groups it names, with
+  the `summary` of each.
+
+The rules without a screen are in `reading.ts` (groups, headings, pieces for the search,
+excerpts) with their tests beside them. In a text, a quote that begins with `[!TIP]`,
+`[!NOTE]` or `[!WARNING]` is a note, code is coloured by `highlight.ts` in the languages it
+lists, and has a button to copy it; a picture opens larger when it is chosen (`enrich.ts`).
+`e2e/app-reading.spec.ts` walks through such a site at both widths. The server writes the
+title and the summary of the page into the HTML (`SPA.About`), for link previews and search
+engines.
+
 ## Infrastructure page
 
 `routes/(app)/infra/[kind]/+page.svelte` shows `lib/infra/InfraPage.svelte` for the kind

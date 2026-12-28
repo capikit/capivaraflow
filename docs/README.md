@@ -3,6 +3,10 @@
 Written for engineers and AI agents who are new to the project. Start with
 [AGENTS.md](../AGENTS.md) for the rules.
 
+The [user guide](guide/README.md) is another thing: it is for the people who use
+capivaraflow, technical or not. The assistant answers from it and makes sites with it, so it
+is part of the program (see its rules in [conventions.md](conventions.md#the-user-guide)).
+
 | Page | Read it when |
 |---|---|
 | [vision.md](vision.md) | you need the product direction: the three pillars, how each was planned and where it stands |

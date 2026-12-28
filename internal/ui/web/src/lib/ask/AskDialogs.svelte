@@ -29,9 +29,9 @@
 			{#if c?.body}<AlertDialog.Description>{c.body}</AlertDialog.Description>{/if}
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel onclick={() => done(false)}>{t('Cancel')}</AlertDialog.Cancel>
-			{#if c?.alt}<Button variant="outline" onclick={() => done('alt')}>{c.alt}</Button>{/if}
-			<AlertDialog.Action variant={c?.destructive ? 'destructive' : 'default'} onclick={() => done(true)}>{c?.action}</AlertDialog.Action>
+			<AlertDialog.Cancel class="max-sm:h-10" onclick={() => done(false)}>{t('Cancel')}</AlertDialog.Cancel>
+			{#if c?.alt}<Button variant="outline" class="max-sm:h-10" onclick={() => done('alt')}>{c.alt}</Button>{/if}
+			<AlertDialog.Action class="max-sm:h-10" variant={c?.destructive ? 'destructive' : 'default'} onclick={() => done(true)}>{c?.action}</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>
@@ -50,11 +50,11 @@
 			<Field.FieldGroup>
 				<Field.Field>
 					<Field.FieldLabel for="ask-text">{p?.label}</Field.FieldLabel>
-					<Input id="ask-text" bind:value={text} autocomplete="off" />
+					<Input id="ask-text" class="max-sm:h-10" bind:value={text} autocomplete="off" />
 				</Field.Field>
 				<Dialog.Footer>
-					<Button variant="outline" type="button" onclick={() => done(null)}>{t('Cancel')}</Button>
-					<Button type="submit" disabled={!p?.optional && !text.trim()}>{p?.action}</Button>
+					<Button variant="outline" class="max-sm:h-10" type="button" onclick={() => done(null)}>{t('Cancel')}</Button>
+					<Button type="submit" class="max-sm:h-10" disabled={!p?.optional && !text.trim()}>{p?.action}</Button>
 				</Dialog.Footer>
 			</Field.FieldGroup>
 		</form>

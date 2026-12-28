@@ -9,7 +9,6 @@
 		Play,
 		Pin,
 		PinOff,
-		BookOpen,
 		Plus,
 		ArrowDownToLine,
 		ArrowUpFromLine,
@@ -363,15 +362,6 @@
 					onchange={(e) => ed.updateNode(n.id, { notes: e.currentTarget.value })}
 				/>
 			</Field.Field>
-			{#if nt?.agentHints}
-				<Alert.Root>
-					<BookOpen />
-					<Alert.Title>{nt.displayName}</Alert.Title>
-					<Alert.Description class="text-xs leading-relaxed">
-						{nt.agentHints}
-					</Alert.Description>
-				</Alert.Root>
-			{/if}
 			<p class="font-mono text-[11px] text-muted-foreground">
 				{n.type} v{nt?.version}, id {n.id}
 			</p>

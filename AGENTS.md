@@ -180,7 +180,9 @@ is an integration reached through a Docker host connection. The vision and how e
 - **Documentation moves with the code.** A change that alters what people see or do (a
   command, a flag, a setting, a default, a screen, a step, an install or update path) updates
   in the same pull request every place that describes it: `README.md` (the three
-  languages), `AGENTS.md` and the pages in `docs/`, and `deploy/config.example.yaml`. Look
+  languages), `AGENTS.md` and the pages in `docs/`, the user guide in `docs/guide/` (it is
+  inside the program: the assistant tells people what it says, and makes sites with it; rules
+  in [docs/conventions.md](docs/conventions.md#the-user-guide)), and `deploy/config.example.yaml`. Look
   for the old wording (`grep`) instead of trusting memory, and remove what is no longer
   true. The pull request says which docs changed, or why none had to.
 - **Every change ends with a look at the docs, the pictures and the videos.** Before a
@@ -288,6 +290,7 @@ docs/guide/             the user guide, in English: what the assistant answers f
 
 ## Read next
 
+- [docs/guide/README.md](docs/guide/README.md): the user guide, for the people who use capivaraflow.
 - [docs/architecture.md](docs/architecture.md): how the pieces fit, request and execution flow.
 - [docs/development.md](docs/development.md): setup, running, testing, migrations, releases.
 - [docs/conventions.md](docs/conventions.md): Go, frontend, i18n, UI design rules.
