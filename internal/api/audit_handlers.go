@@ -25,6 +25,16 @@ func (s *Server) projectActivity(w http.ResponseWriter, r *http.Request) {
 	s.writeAudit(w, r, domain.AuditQuery{WorkspaceID: p.WorkspaceID, ProjectID: p.ID})
 }
 
+// serverAudit is what happened to the server itself, in no workspace: sign-ins,
+// accounts, invites, modules, backups, updates. Administrators see it.
+func (s *Server) serverAudit(w http.ResponseWriter, r *http.Request) {
+	if !userFrom(r).IsAdmin {
+		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators see the server's activity")
+		return
+	}
+	s.writeAudit(w, r, domain.AuditQuery{})
+}
+
 // writeAudit applies the common filters (?workflowId, actor, action prefix,
 // before, limit) and answers JSON or, with ?format=csv, a CSV download.
 func (s *Server) writeAudit(w http.ResponseWriter, r *http.Request, q domain.AuditQuery) {

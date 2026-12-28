@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
+	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.js';
 	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
@@ -30,6 +31,13 @@
 	let status = $state('');
 	let more = $state(true);
 
+	// Waiting: for an answer, a form, a time or a call.
+	const states = ['all', 'success', 'error', 'running', 'waiting'].map((s) => ({ value: s, label: () => t(s === 'all' ? 'All' : 'status.' + s) }));
+	function pick(v: string) {
+		if (!v) return;
+		status = v === 'all' ? '' : v;
+		load();
+	}
 	async function load(reset = true) {
 		const before =
 			!reset && list?.length
@@ -69,19 +77,16 @@
 			{/snippet}
 			{#snippet tools()}
 				{#if view === 'runs'}
-					<ToggleGroup.Root
-						type="single"
-						variant="outline"
+					<OptionSelect
+						class="sm:hidden data-[size=default]:h-10"
 						value={status || 'all'}
-						onValueChange={(v) => {
-							if (!v) return;
-							status = v === 'all' ? '' : v;
-							load();
-						}}
+						options={states.map((s) => ({ value: s.value, label: s.label() }))}
+						onValueChange={pick}
 						aria-label={t('Status')}
-					>
-						{#each ['all', 'success', 'error', 'running'] as s}
-							<ToggleGroup.Item value={s} class="h-10 px-4">{s === 'all' ? t('All') : t('status.' + s)}</ToggleGroup.Item>
+					/>
+					<ToggleGroup.Root class="max-sm:hidden" type="single" variant="outline" value={status || 'all'} onValueChange={pick} aria-label={t('Status')}>
+						{#each states as s (s.value)}
+							<ToggleGroup.Item value={s.value} class="h-10 px-4">{s.label()}</ToggleGroup.Item>
 						{/each}
 					</ToggleGroup.Root>
 				{/if}
@@ -97,7 +102,7 @@
 			<Empty.Root class="mt-8 border border-dashed">
 				<Empty.Header>
 					<Empty.Media variant="icon"><History /></Empty.Media>
-					<Empty.Description>{t('empty.executions')}</Empty.Description>
+					<Empty.Description>{t(status ? 'executions.none' : 'empty.executions')}</Empty.Description>
 				</Empty.Header>
 			</Empty.Root>
 		{:else}

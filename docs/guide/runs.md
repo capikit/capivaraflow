@@ -49,7 +49,7 @@ To pause a workflow, turn its switch off. Nothing starts it any more, and its fo
 
 ## See what ran
 
-**History**, in the menu, lists the runs of all your workflows, the latest first. At the top you can choose **Succeeded**, **Failed** or **Running**. For one workflow only, open it and choose **Executions**: it has the last 30.
+**History**, in the menu, lists the runs of all your workflows, the latest first. At the top you can choose **Succeeded**, **Failed**, **Running** or **Waiting**. For one workflow only, open it and choose **Executions**: it has the last 30.
 
 ![The history: each run with its workflow, how it ended, what started it and how long it took](../../internal/ui/web/static/guide/en/history.webp)
 

@@ -733,8 +733,11 @@ it), how (`via`: ui, api-key, assistant), from where (IP), what (`action`), on w
 
 Events about a workflow carry its project, so each project has its own activity
 (`GET /projects/{id}/activity`, tab *Activity* on the project page). The workspace
-trail (`GET /audit`, Settings) needs the member-management permission. Both accept
-`workflowId`, `actor`, `action` (prefix), `before`, `limit`, and `format=csv` for an
+trail (`GET /workspaces/{ws}/audit`, History > Activity) needs the member-management
+permission. What belongs to no workspace (sign-ins, accounts, invites, modules, backups,
+updates) is the server's own trail, for instance administrators (`GET /audit`,
+Settings > Server > Activity, `capi admin audit`). All accept `workflowId`, `actor`,
+`action` (how it starts; several with commas), `before`, `limit`, and `format=csv` for an
 export (cells are guarded against spreadsheet formula injection).
 
 What a step logs (`console.log`, `print`, stderr of container code, node messages) is

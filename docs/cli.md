@@ -349,7 +349,8 @@ leave out the leading `capi`.
 | `workspace project create NAME`, `workspace project edit NAME`, `workspace project delete NAME` | `--description`; a workspace keeps at least one project; one that holds workflows, tables, apps or infrastructure is not deleted (move them first) | `POST`/`PATCH`/`DELETE /projects` |
 | `workspace folder` (`--project`) | folders by path, with workflow counts | `GET /projects/{id}` |
 | `workspace folder create NAME`, `workspace folder edit FOLDER --name NEW`, `workspace folder move FOLDER`, `workspace folder delete FOLDER` | `--parent`, `--root`; only empty folders (no subfolders, workflows or tables) are deleted | `POST`/`PATCH`/`DELETE /projects/{id}/folders` |
-| `workspace audit` | activity log; `--project`, `--workflow`, `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
+| `workspace audit` | activity log; `--project`, `--workflow`, `--action PREFIX` (several with commas), `--actor`, `--limit`, `-o csv` | `GET /workspaces/{ws}/audit` |
+| `admin audit` | what happened to the server itself: sign-ins, accounts, invites, modules, backups, updates (instance administrators); `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
 | `admin user` | the server's accounts, with who is an administrator, who is disabled and the last sign-in (instance administrators) | `GET /users` |
 | `admin user show EMAIL`, `admin user edit EMAIL [--name N] [--email E]` | an account and its workspaces; change its name or e-mail | `GET`/`PATCH /users/{id}` |
 | `admin user disable\|enable EMAIL`, `admin user signout EMAIL` | switch an account off (no sign-in; its sessions and API keys stop; nothing is deleted) and back on; end every session and revoke its API keys | `PATCH /users/{id}`, `POST /users/{id}/signout` |
@@ -440,7 +441,8 @@ same verbs over `/infra/{kind}`.
 | apps: personal links (restricted access) | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` | `capi app link [create\|delete]` |
 | apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `capi app media [upload\|delete]` |
 | apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `capi table row create\|edit\|delete` (the table itself) |
-| activity log, CSV | `GET /audit[?format=csv]` | `capi workspace audit [-o csv]` |
+| activity log, CSV | `GET /workspaces/{ws}/audit[?format=csv]` | `capi workspace audit [-o csv]` |
+| activity of the server | `GET /audit[?format=csv]` | `capi admin audit [-o csv]` |
 | live editor events | `GET /workflows/{id}/events` (SSE) | `capi workflow execution logs -f`, `capi workflow assistant ask` (polling) |
 
 ## App and table files

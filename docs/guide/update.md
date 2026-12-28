@@ -55,7 +55,7 @@ A schedule whose time falls in the few seconds of the restart itself is skipped,
 
 While the server waits for running work, the screen shows what it waits for. **Restart now** cuts that work instead of waiting. In a terminal, `capi admin update --now` does the same.
 
-Before you update, open **History** and look for runs that are **Waiting**. If one waits for an approval, answer it first.
+Before you update, open **History** and choose **Waiting**. If a run there waits for an approval, answer it first.
 
 ## Let it update by itself
 

@@ -36,7 +36,7 @@ type AuditQuery struct {
 	ProjectID    string
 	WorkflowID   string
 	Actor        string
-	ActionPrefix string // e.g. "workflow." or "infra."
+	ActionPrefix string // e.g. "workflow." or "infra."; several with commas
 	Before       time.Time
 	Limit        int
 }

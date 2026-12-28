@@ -83,6 +83,8 @@ Open **History** → **Activity**. It lists who created, changed, ran or publish
 capi workspace audit --limit 20
 ```
 
+What happened to the server itself is in **Settings** → **Server** → **Activity**, for its administrators: who signed in and from which address, new and disabled accounts, invites, integrations, backups and updates. In a terminal, it is `capi admin audit`.
+
 A domain also keeps a [list of its visitors](domains.md#see-who-came) for 14 days.
 
 ## If something leaks
