@@ -100,7 +100,7 @@ Open **Infrastructure**, then **Domains**, and choose the address. **The path to
 |---|---|
 | The address does not exist | It does not lead to your server yet. Correct it at the company where you bought the name. The change can take from minutes to a day |
 | The connection is not safe | The certificate, which proves that the address is yours, is not ready. It takes a minute or two. If it stays so, see what **HTTPS** says in **The path to it** |
-| `The application behind this address is not answering` | The address is right and the program behind it stopped. See the next section |
+| `The application behind this address is not answering`, or the number 502 | The address is right and the program behind it stopped. See the next section |
 | `Forbidden` | A [firewall](firewall.md) does not let you in |
 | Nothing, until the browser gives up | The server is off, or the company of the server closes the ports 80 and 443 |
 

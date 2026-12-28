@@ -38,7 +38,7 @@ A page is made of sections, bands one under the other. Each section holds blocks
 | Add a ready-made section | **Add section**, then for example **Row of numbers** or **Contact form** |
 | Change the order of sections | Choose one, then **Move up** or **Move down** |
 | Add a page | **Page**, beside the names of the pages |
-| Rename or delete a page | Click its name with the right button of the mouse |
+| Rename, move or delete a page | **Page options**, the three dots beside the names of the pages |
 | Take back a change | **Undo**, at the top, one change at a time. **Redo** puts it back. Both forget when you close the editor |
 
 At the top, the icons **Computer**, **Tablet** and **Phone** show the page at each size. On a phone, the blocks go one under the other, in the order you read them.
@@ -61,6 +61,7 @@ At the top, the icons **Computer**, **Tablet** and **Phone** show the page at ea
 | **List** | One or two lines for each row | **Main text column**, **Second line column** |
 | **Form** | Questions for people to answer | **Fields**, **Table** |
 | **Button** | A button that runs a workflow or opens an address | **Workflow to run**, **Opens the address** |
+| **Index of pages** | The pages of the app as cards, by group | **Groups** |
 | **Video** | A video made by a job on your server | **Volume**, **File** |
 | **Divider**, **Space** | A line or an empty room between blocks | None |
 
@@ -107,6 +108,19 @@ For a picture, press the button beside its address, then **Upload pictures**. It
 
 > [!WARNING]
 > A picture opens for anyone who has its address, even when the app is for members only. **Hide on** does not keep a secret either: the hidden block still reaches the visitor's browser. Leave out what people should not see.
+
+## A site to read
+
+An app can also be a manual, a handbook or the documentation of a product: many pages of text that people look things up in.
+
+1. Choose **Theme** and, in **Menu of the pages**, choose **Site to read**. The pages move to a menu at the side, with a search over all of them. Each page shows its own headings beside the text, and the previous and the next page at the end.
+2. Put a **Text** block on each page. The first line of a page is its title, with one `#`. Each part begins with `##`.
+3. With no block chosen, fill in **Group in the menu**, such as `Start here`. The pages of a group stay together under its name. In **What the page is about**, write one sentence for the search and for the index.
+4. On the first page, add an **Index of pages**. It makes a card for each page, and new pages enter by themselves.
+
+A **Text** block takes tables, code with its colours, lists and pictures. A paragraph that begins with `> [!TIP]`, `> [!NOTE]` or `> [!WARNING]` becomes a highlighted note. `/prices` as the address of a link opens the page `prices` of the same app, and `/prices#delivery` goes to one of its headings.
+
+The assistant can write the whole site. Tell it what the site is about, who reads it and where it can learn the subject: "Make a site with the manual of our coffee machines for the team of the shop. The texts are at this address."
 
 ## Who sees it
 

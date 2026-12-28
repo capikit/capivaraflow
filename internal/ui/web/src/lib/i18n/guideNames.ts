@@ -10,6 +10,9 @@ import infraTexts from './infra.json';
 /** English name → what Portuguese and Spanish screens show. */
 export type Names = Record<string, { 'pt-BR': string; es: string }>;
 
+// Steps whose name is the same in every language, so they have no translation.
+const same = ['CSV', 'Markdown', 'XML'];
+
 /** The texts in bold of a page, outside code. */
 export function scan(page: string): string[] {
 	const prose = page.replace(/^(```|~~~)[\s\S]*?^\1.*$/gm, '').replace(/`[^`\n]*`/g, '');
@@ -23,6 +26,7 @@ function translations(): Map<string, Map<string, { 'pt-BR': string; es: string }
 		of.set(pt + '\u0000' + es, { 'pt-BR': pt, es });
 		all.set(en, of);
 	};
+	for (const name of same) add(name, name, name);
 	for (const [en, pt, es] of Object.values(dict)) add(en, pt, es);
 	for (const texts of [nodeTexts, infraTexts] as unknown as Record<string, [string, string]>[])
 		for (const [en, [pt, es]] of Object.entries(texts)) add(en, pt, es);
@@ -42,12 +46,12 @@ export function names(asked: string[], kept: Names = {}): { found: Names; proble
 			continue;
 		}
 		const choices = [...of.values()];
-		const same = choices.find((c) => c['pt-BR'] === kept[name]?.['pt-BR'] && c.es === kept[name]?.es);
-		if (choices.length > 1 && !same) {
+		const chosen = choices.find((c) => c['pt-BR'] === kept[name]?.['pt-BR'] && c.es === kept[name]?.es);
+		if (choices.length > 1 && !chosen) {
 			problems.push({ name, why: `choose its translation in docs/guide/names.json: ${choices.map((c) => JSON.stringify(c)).join(' or ')}` });
 			continue;
 		}
-		found[name] = same ?? choices[0];
+		found[name] = chosen ?? choices[0];
 	}
 	return { found, problems };
 }

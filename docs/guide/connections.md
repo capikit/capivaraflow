@@ -109,5 +109,3 @@ capi workspace connection edit "Shop mailbox" --ask password
 ```
 
 A database that you started on this server from a template needs no connection. Its name is already in the list of the step, followed by "container here": see [Run a program](containers.md).
-
-A container or a job can read a field of a connection as a variable or a file: see [Files and secrets](volumes-and-secrets.md).

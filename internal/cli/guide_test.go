@@ -256,7 +256,8 @@ func guideYAML(body, what string, cat manifest.Catalog) (out []string) {
 				}
 			}
 			for _, f := range k.Fields {
-				if _, has := o.Spec[f.Name]; f.Required && !has {
+				// A template fills in the image and the rest.
+				if _, has := o.Spec[f.Name]; f.Required && !has && o.Spec["template"] == nil {
 					out = append(out, o.Ref()+": lacks "+f.Name)
 				}
 			}
@@ -332,11 +333,37 @@ func TestGuideReads(t *testing.T) {
 				t.Errorf("%s: an item of %d characters (420 at most): %.60s…", name, n, item)
 			}
 		}
-		if w := guideSource.FindString(prose); w != "" {
+		// A picture's address is a folder of the project; its words are not.
+		if w := guideSource.FindString(guideLink.ReplaceAllString(prose, "$2")); w != "" {
 			t.Errorf("%s: %q: the guide speaks of what people see and do, not of the code nor of other products", name, w)
 		}
 		if w := guideEmoji.FindString(text); w != "" {
 			t.Errorf("%s: no emoji (%s)", name, w)
 		}
+	}
+}
+
+// The page of all the steps has every step that comes with capivaraflow, by
+// the name on the screen and the name in files, and no other.
+func TestGuideSteps(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(guideDir, "steps.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := map[string]string{}
+	for _, m := range regexp.MustCompile("(?m)^\\| \\*\\*([^*]+)\\*\\* \\| `([a-z.A-Z]+)` \\|").FindAllStringSubmatch(string(b), -1) {
+		said[m[2]] = m[1]
+	}
+	for _, n := range append(core.All(), native.All()...) {
+		d := n.Descriptor()
+		if name, ok := said[d.Type]; !ok {
+			t.Errorf("the step %s (%s) is not on the page", d.Type, d.DisplayName)
+		} else if name != d.DisplayName {
+			t.Errorf("the page calls %s %q; on the screen it is %q", d.Type, name, d.DisplayName)
+		}
+		delete(said, d.Type)
+	}
+	for typ, name := range said {
+		t.Errorf("there is no step %s (%s)", typ, name)
 	}
 }
