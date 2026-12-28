@@ -45,6 +45,9 @@ func (s *Server) resumeWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, err := s.Engine.Resume(wt.ID, data); err == nil {
 			resumed++
+		} else if errors.Is(err, engine.ErrCopied) {
+			s.fail(w, r, err)
+			return
 		}
 	}
 	if resumed == 0 {

@@ -522,7 +522,7 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 - an app's address is `/apps/<id>` (the `[slug]` route parameter carries the id; in
   the workspace API either the id or the short name finds it). The short name is only
   how files and routes refer to it;
-- an app opened through a route keeps the route's address: `lib/apps/mount.ts` reads the
+- an app opened through a domain keeps the address there: `lib/apps/mount.ts` reads the
   `capivaraflow-app` meta the server adds, `src/hooks.ts` (`reroute`) renders the app page for
   addresses under it, and links to an app's pages are built with `appHref()`, never by hand.
   On a path of a domain that others share, the app reaches the server under that path: an

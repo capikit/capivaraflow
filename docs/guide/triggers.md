@@ -78,8 +78,9 @@ A webhook is a message that one program sends to an address when something happe
 1. In **Path**, write a short name that no other workflow of your server uses, such as `orders`.
 2. In **HTTP method**, leave POST, unless the other program asks for something else.
 3. In **Secret header value**, write a long password.
-4. Publish the workflow. Its address is that of your server with `/webhook/` and the path, such as `https://example.com/webhook/orders`.
-5. In the other program, look for "webhook" in its settings and put the address there. Add the password as a header called `X-Webhook-Secret`.
+4. Publish the workflow.
+5. Open the step again. **Address to call** has the whole address, such as `https://example.com/webhook/orders`. Copy it with the button beside it.
+6. In the other program, look for "webhook" in its settings and put the address there. Add the password as a header called `X-Webhook-Secret`.
 
 > [!WARNING]
 > With **Secret header value** empty, anybody who finds the address can start the workflow. If the other program cannot send a header, use a long path that nobody can guess.
@@ -102,7 +103,7 @@ Some integrations bring a way to start of their own, such as a message that arri
 
 ## More than one way to start
 
-A workflow can have several of these steps, such as a schedule and **Run manually**, all joined to the same next step. **Test run** begins at **Run manually** when there is one. To begin at another, put the mouse over that step and press the small play button above it.
+A workflow can have several of these steps, such as a schedule and **Run manually**, all joined to the same next step. **Test run** begins at **Run manually** when there is one. To begin at another, put the mouse over that step and press **Run from here**, the small play button above it.
 
 ## What happens when the server was off
 
@@ -117,7 +118,7 @@ For work that cannot miss a day, make it look at more than one day: "the orders 
 
 ## For technical people
 
-An address with `/webhook-test/` in place of `/webhook/` starts the draft, so you can try a call before you publish:
+The address in **To test this draft**, with `/webhook-test/` in place of `/webhook/`, starts the draft, so you can try a call before you publish:
 
 ```bash
 curl -X POST https://example.com/webhook-test/orders \

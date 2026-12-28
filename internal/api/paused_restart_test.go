@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -74,5 +75,53 @@ func TestAnApprovalLinkAfterARestart(t *testing.T) {
 	got, err := second.Wait(wait, f.ws, ex.ID)
 	if err != nil || got.Status != domain.StatusSuccess || got.NodeRuns[len(got.NodeRuns)-1].Output["main"][0]["said"] != "fine" {
 		t.Errorf("%v %s %s", err, got.Status, got.Error)
+	}
+}
+
+// Whoever calls back a run that waits, on a copy of the server opened paused,
+// hears that the run goes on in the server it was copied from.
+func TestACallToACopyOfTheServer(t *testing.T) {
+	f := ctlServer(t)
+	ctx, stop := context.WithCancel(context.Background())
+	first := f.api.Engine
+	first.Start(ctx)
+	wf := &domain.Workflow{WorkspaceID: f.ws, Name: "Payment", Graph: domain.Graph{
+		Nodes: []domain.Node{{ID: "t", Type: "trigger.manual", Name: "Start"},
+			{ID: "w", Type: "core.wait", Name: "The bank answers", Params: map[string]any{"mode": "webhook"}}},
+		Edges: []domain.Edge{{ID: "1", Source: "t", SourcePort: "main", Target: "w", TargetPort: "main"}},
+	}}
+	if err := f.st.CreateWorkflow(ctx, wf); err != nil {
+		t.Fatal(err)
+	}
+	ex := &domain.Execution{WorkspaceID: f.ws, WorkflowID: wf.ID, Mode: domain.ModeManual, Graph: wf.Graph}
+	if err := first.Submit(ctx, ex); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(10 * time.Second); len(first.Waits(f.ws, "")) == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("it never waited")
+		}
+	}
+	_, path, _ := strings.Cut(first.Links(ex.ID).Resume, "/webhook-resume/")
+	stop()
+	first.Stop()
+
+	copied := engine.New(first.Registry(), first.Script(), f.st, f.api.Bus, f.api.Vault, f.api.LLM, engine.Options{Workers: 1, Paused: true}, f.api.Log)
+	ctx, stop = context.WithCancel(context.Background())
+	defer func() { stop(); copied.Stop() }()
+	copied.Start(ctx)
+	f.api.Engine = copied
+
+	res, err := http.Post(f.server+"/webhook-resume/"+path, "application/json", strings.NewReader(`{"paid": true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	said, _ := io.ReadAll(res.Body)
+	if res.StatusCode != http.StatusConflict || !strings.Contains(string(said), "goes on in the server it was copied from") {
+		t.Errorf("%d %s", res.StatusCode, said)
+	}
+	if n := len(copied.Waits(f.ws, "")); n != 1 {
+		t.Errorf("%d waits left", n)
 	}
 }

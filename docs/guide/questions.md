@@ -50,7 +50,7 @@ At first, yes: it builds and tests on its own, and a test that sends an e-mail r
 
 ### Can I undo?
 
-In a workflow and in an app, **Undo** takes back your last changes and the assistant's. An app also keeps [its last 30 versions](apps.md#go-back-to-a-version). The versions of a workflow that you published are kept, and somebody technical can [bring one back](workflows.md#for-technical-people). What you delete does not come back, except from a [backup](backups.md) of the whole server.
+In a workflow and in an app, **Undo** takes back your last changes and the assistant's. An app also keeps [its last 30 versions](apps.md#go-back-to-a-version). The versions of a workflow that you published are kept too, and you can [go back to one](workflows.md#take-back-a-change). What you delete does not come back, except from a [backup](backups.md) of the whole server.
 
 ### Can two people work at the same time?
 
