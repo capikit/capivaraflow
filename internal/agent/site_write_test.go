@@ -137,9 +137,16 @@ func TestEnglishWordsLeft(t *testing.T) {
 	if got := w.wrong(source, "Cada workflow tem um gatilho."); len(got) != 1 || !strings.Contains(got[0], `"workflow" is "fluxo" here`) {
 		t.Errorf("one word: %q", got)
 	}
-	for _, ok := range []string{"Cada fluxo tem um gatilho.", "Cada fluxo tem um gatilho (em inglês, \"workflow\").", "Cada fluxo usa Server-Sent Events."} {
+	for _, ok := range []string{"Cada fluxo tem um gatilho.", "Cada fluxo tem um gatilho (em inglês, \"workflow\").", "Cada fluxo usa Server-Sent Events.",
+		"Cada fluxo abre o Google Domain Watch. Role a página até o fim."} {
 		if got := w.wrong(source, ok); len(got) != 0 {
 			t.Errorf("%q: %q", ok, got)
+		}
+	}
+	// At the beginning of a cell or of a sentence a word has a capital.
+	for _, left := range []string{"| Word | What it is |\n|---|---|\n| Domain | Um nome na internet |", "- Folders guardam arquivos.", "Está pronto. Drafts não rodam.", "As activities ficam na lista."} {
+		if got := w.wrong("", left); !strings.Contains(strings.Join(got, "\n"), "words left in English") {
+			t.Errorf("%q: %q", left, got)
 		}
 	}
 	if got := w.wrong("Run `capi workflow list` now.", "Rode `capi workflow list` agora."); len(got) != 0 {
@@ -177,6 +184,56 @@ func TestProofread(t *testing.T) {
 		if got := w.proofread(source, text); got != c.want {
 			t.Errorf("%s:\n%s", name, got)
 		}
+	}
+}
+
+// In another language the words of a glossary begin with other letters: they
+// go to the part of the alphabet they belong to.
+func TestGlossaryInOrder(t *testing.T) {
+	const head = "\n\n| Word | What it means |\n|---|---|\n"
+	source := "# Words\n\nEvery term.\n\n## A to F" + head + "| App | A screen. |\n| Draft | Not published. |\n\n## G to P" + head + "| Key | A long password. |\n| [Owner](people.md) | Who made it. |\n\n## Q to Z" + head + "| Step | One action. |\n| Update | A new version. |\n"
+	const cap = "\n\n| Palavra | O que significa |\n|---|---|\n"
+	text := "# Palavras\n\nCada termo.\n\n## De A a F" + cap + "| App | Uma tela. |\n| Rascunho | Não publicado. |\n\n## De G a P" + cap + "| Chave | Uma senha longa. |\n| [Dono](people.md) | Quem criou. |\n\n## De Q a Z" + cap + "| Passo | Uma ação. |\n| Última versão | A mais nova. |"
+	want := "# Palavras\n\nCada termo.\n\n## De A a F" + cap + "| App | Uma tela. |\n| Chave | Uma senha longa. |\n| [Dono](people.md) | Quem criou. |\n\n## De G a P" + cap + "| Passo | Uma ação. |\n\n## De Q a Z" + cap + "| Rascunho | Não publicado. |\n| Última versão | A mais nova. |"
+	if got := inOrder(source, text); got != want {
+		t.Errorf("in order:\n%s", got)
+	}
+	for name, c := range map[string][2]string{
+		"another alphabet":     {source, strings.Replace(text, "| Passo |", "| Шаг |", 1)},
+		"words after a table":  {source, text + "\n\nAnd more."},
+		"a section is missing": {source, strings.Replace(text, "## De G a P", "De G a P", 1)},
+		"no glossary":          {strings.Replace(source, "## G to P", "## More words", 1), text},
+	} {
+		if got := inOrder(c[0], c[1]); got != c[1] {
+			t.Errorf("%s: it was changed:\n%s", name, got)
+		}
+	}
+	// The one of the guide, in its own language, is in order already.
+	words, err := docs.GuideFile("words.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := strings.TrimSpace(string(words))
+	if got := inOrder(page, page); got != page {
+		t.Errorf("the words of the guide are not in alphabetical order:\n%s", got)
+	}
+}
+
+// A page is told only of the words it has, each with one name.
+func TestTermsOfAPage(t *testing.T) {
+	pt, _ := readLang("pt-BR")
+	fr, _ := readLang("fr")
+	w := &siteWriter{lang: pt}
+	got := w.terms("Copies of a container share the visits. Publish it, then see its activities.")
+	want := "One thing has one name all over the guide, always this one: activity = atividade; container = contêiner; copy of a container = cópia; to publish = publicar."
+	if got != want {
+		t.Errorf("%s", got)
+	}
+	if got := w.terms("Nothing of ours."); got != "" {
+		t.Errorf("%q", got)
+	}
+	if got := (&siteWriter{lang: fr}).terms("A container"); got != "" {
+		t.Errorf("a language without a list: %q", got)
 	}
 }
 
@@ -251,7 +308,7 @@ func TestIndexOfASite(t *testing.T) {
 	n := 0
 	w := &siteWriter{lang: pt, part: sitePart, notes: "formal", ask: func(sys, text string) (string, error) {
 		n++
-		if !strings.Contains(sys, "formal") || !strings.Contains(sys, "workflow = fluxo") {
+		if !strings.Contains(sys, "formal") || !strings.Contains(sys, "step = passo") {
 			t.Errorf("the model is told what the person asked and the words of the screens:\n%s", sys)
 		}
 		switch n {

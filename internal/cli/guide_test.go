@@ -367,3 +367,40 @@ func TestGuideSteps(t *testing.T) {
 		t.Errorf("there is no step %s (%s)", typ, name)
 	}
 }
+
+// Every word the guide explains has its translation in guide/terms.json, so
+// that a site in another language calls each thing by one name. Those here are
+// the same everywhere, or change with the sentence.
+func TestGuideWordsAreTranslated(t *testing.T) {
+	free := strings.Fields("API CSV DNS Dockerfile Feed git HTML IMAP JSON Markdown MCP Proxy Push root Script SMTP SQL SSH sudo Terminal Token VPN Webhook XML YAML" +
+		" Branch Request Schedule")
+	known := map[string]bool{"HTTP and HTTPS": true}
+	for _, w := range free {
+		known[w] = true
+	}
+	for en := range docs.Words().Terms {
+		word, _, _ := strings.Cut(strings.TrimPrefix(en, "to "), " of a ")
+		known[strings.ToUpper(word[:1])+word[1:]] = true
+	}
+	page, err := docs.GuideFile("words.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(page)) {
+		word, ok := strings.CutPrefix(line, "| ")
+		if !ok || strings.HasPrefix(line, "| Word |") {
+			continue
+		}
+		word, _, _ = strings.Cut(word, " |")
+		for _, w := range strings.Split(strings.ReplaceAll(word, " and column", ""), ", or ") {
+			if !known[w] && !known[strings.ToUpper(w[:1])+w[1:]] {
+				t.Errorf("guide/terms.json has no translation of %q", w)
+			}
+		}
+	}
+	for en, here := range docs.Words().Terms {
+		if here["pt-BR"] == "" || here["es"] == "" {
+			t.Errorf("%q has no name in pt-BR or in es", en)
+		}
+	}
+}

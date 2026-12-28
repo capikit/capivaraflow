@@ -9,10 +9,12 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
 	"capivaraflow/docs"
+	"capivaraflow/internal/domain"
 	"capivaraflow/internal/mdpage"
 )
 
@@ -93,9 +95,6 @@ How it is written:
 	if w.lang.Voice != "" {
 		b.WriteString("- " + w.lang.Voice + "\n")
 	}
-	if t := w.terms(); t != "" {
-		b.WriteString("- One thing has one name, always this one: " + t + ".\n")
-	}
 	b.WriteString(`
 What is copied letter by letter:
 - What is **in bold**. It is the name of something on the screen and is in the reader's language already: copy it with its asterisks even if you would word it otherwise. Nothing else goes in bold.
@@ -114,16 +113,64 @@ You answer with the text in Markdown, from its first line to its last, and with 
 	return b.String()
 }
 
-// terms lists the word each thing has in the language of the site.
-func (w *siteWriter) terms() string {
-	var out []string
+// term is a word of the guide and what a language calls it.
+type term struct {
+	en, here string
+	said     *regexp.Regexp // the word in an English text
+	left     *regexp.Regexp // the word where a text of the language left it in English; nil when it has the same word
+}
+
+// falseFriends are English words that mean something else in a language
+// ("role a página" is to scroll it).
+var falseFriends = map[string][]string{"pt-BR": {"role"}}
+
+var langTerms sync.Map // the code of a language → []term
+
+func termsOf(code string) []term {
+	if v, ok := langTerms.Load(code); ok {
+		return v.([]term)
+	}
+	var out []term
 	words := docs.Words().Terms
 	for _, en := range slices.Sorted(maps.Keys(words)) {
-		if v := words[en][w.lang.Code]; v != "" {
-			out = append(out, fmt.Sprintf("%s = %s", en, v))
+		here := words[en][code]
+		if here == "" {
+			continue
+		}
+		// "to publish" is said "publish", and "copy of a container" "copy".
+		word, _, _ := strings.Cut(strings.TrimPrefix(en, "to "), " of a ")
+		many := word + "s?"
+		if v, ok := strings.CutSuffix(word, "y"); ok && !strings.HasSuffix(v, "e") {
+			many = v + "(?:y|ies)"
+		}
+		first, n := utf8.DecodeRuneInString(many)
+		// With a capital in the middle of a sentence, or with a hyphen, it is
+		// part of a name (Server-Sent Events).
+		left := regexp.MustCompile(`(?m)(?:^|[^\p{L}-])` + many + `(?:[^\p{L}-]|$)|(?:^[\s>#*|-]*(?:\d+\. )?|[|.!?:] +)` +
+			string(unicode.ToUpper(first)) + many[n:] + `(?:[^\p{L}-]|$)`)
+		t := term{en: en, here: here, said: regexp.MustCompile(`(?i)(?:^|\PL)` + many + `(?:\PL|$)`)}
+		if !left.MatchString(here) && !slices.Contains(falseFriends[code], en) {
+			t.left = left
+		}
+		out = append(out, t)
+	}
+	langTerms.Store(code, out)
+	return out
+}
+
+// terms lists what the language of the site calls the things a text speaks of:
+// one thing has one name in all of it.
+func (w *siteWriter) terms(text string) string {
+	var out []string
+	for _, t := range termsOf(w.lang.Code) {
+		if t.said.MatchString(text) {
+			out = append(out, t.en+" = "+t.here)
 		}
 	}
-	return strings.Join(out, "; ")
+	if len(out) == 0 {
+		return ""
+	}
+	return "One thing has one name all over the guide, always this one: " + strings.Join(out, "; ") + "."
 }
 
 // ready puts what a page of the guide names in the language of the site: the
@@ -209,7 +256,63 @@ func (w *siteWriter) page(title, source string) (string, []string, error) {
 		}
 		out, wrong = append(out, text), append(wrong, left...)
 	}
-	return titled(strings.Join(out, "\n\n"), title), wrong, nil
+	return titled(inOrder(source, strings.Join(out, "\n\n")), title), wrong, nil
+}
+
+var stretch = regexp.MustCompile(`^## ([A-Z]) to [A-Z]\s*$`)
+
+// inOrder puts the words of a glossary in alphabetical order again: in another
+// language each begins with another letter. A glossary is a page whose
+// sections are stretches of the alphabet ("A to C"), each with its table.
+func inOrder(source, text string) string {
+	from, to := mdpage.Sections(strings.TrimSpace(source)), mdpage.Sections(strings.TrimSpace(text))
+	if len(from) != len(to) || len(from) < 3 {
+		return text
+	}
+	type row struct{ key, line string }
+	var rows []row
+	starts, tops := make([]string, len(from)), make([]string, len(from))
+	for i := 1; i < len(from); i++ {
+		first, _, _ := strings.Cut(from[i], "\n")
+		m := stretch.FindStringSubmatch(first)
+		if m == nil {
+			return text
+		}
+		starts[i] = strings.ToLower(m[1])
+		n := 0
+		for line := range strings.Lines(to[i]) {
+			line = strings.TrimSpace(line)
+			if !strings.HasPrefix(line, "|") {
+				if n > 0 && line != "" {
+					return text // something after its table
+				}
+				tops[i] += line + "\n"
+				continue
+			}
+			if n++; n <= 2 { // the names of the columns and the line under them
+				tops[i] = strings.TrimRight(tops[i], "\n") + map[int]string{1: "\n\n", 2: "\n"}[n] + line
+				continue
+			}
+			word, _, _ := strings.Cut(strings.TrimPrefix(line, "|"), "|")
+			key := domain.SlugOf(mdpage.Prose(strings.Trim(word, " *`")))
+			if key[0] < 'a' || key[0] > 'z' || key == "app" && !strings.Contains(strings.ToLower(word), "app") {
+				return text // an alphabet with other letters has another order
+			}
+			rows = append(rows, row{key, line})
+		}
+	}
+	slices.SortStableFunc(rows, func(a, b row) int { return strings.Compare(a.key, b.key) })
+	out := []string{strings.TrimSpace(to[0])}
+	for i := 1; i < len(from); i++ {
+		part := strings.TrimSpace(tops[i])
+		for _, r := range rows {
+			if (i == 1 || r.key[:1] >= starts[i]) && (i == len(from)-1 || r.key[:1] < starts[i+1]) {
+				part += "\n" + r.line
+			}
+		}
+		out = append(out, part)
+	}
+	return strings.Join(out, "\n\n")
 }
 
 // titled gives a page the title it has in the menu.
@@ -230,11 +333,12 @@ func (w *siteWriter) proofread(source, text string) string {
 	answer, err := w.ask(fmt.Sprintf(`You are a careful %[1]s editor. You get a page of a guide in English and its version in %[1]s, and you look for sentences of the version that are wrong:
 - they say something else than the source, or leave out part of what it says;
 - they have a mistake of grammar, or a word is missing;
-- a native speaker would stumble over them, because they were translated word by word.
+- a native speaker would stumble over them, because they were translated word by word;
+- a word stayed in English though %[1]s has one of its own for it.
 Do not touch what is only a matter of taste, nor anything that is in bold, between backquotes, in a link's address or in a block of code.
 
 Answer with a JSON list, one entry for each sentence to change: {"is": "the sentence exactly as it is in the version, with its Markdown", "should": "the same sentence put right", "why": "a few words"}. When nothing is wrong, answer [].`, w.lang.Name),
-		fmt.Sprintf("The source:\n\n%s\n\n---\n\nThe version in %s:\n\n%s", strings.TrimSpace(source), w.lang.Name, text))
+		strings.TrimSpace(fmt.Sprintf("The source:\n\n%s\n\n---\n\nThe version in %s:\n\n%s\n\n---\n\n%s", strings.TrimSpace(source), w.lang.Name, text, w.terms(source))))
 	i, j := strings.Index(answer, "["), strings.LastIndex(answer, "]")
 	var list []struct{ Is, Should string }
 	if err != nil || i < 0 || j < i || json.Unmarshal([]byte(answer[i:j+1]), &list) != nil {
@@ -259,7 +363,7 @@ Answer with a JSON list, one entry for each sentence to change: {"is": "the sent
 // each section is written by itself.
 func (w *siteWriter) piece(about, source string) (string, []string, error) {
 	sys := w.system()
-	answer, err := w.ask(sys, fmt.Sprintf("This is %s:\n\n%s\n\nWrite it in %s.", about, strings.TrimSpace(source), w.lang.Name))
+	answer, err := w.ask(sys, strings.TrimSpace(fmt.Sprintf("This is %s:\n\n%s\n\nWrite it in %s. %s", about, strings.TrimSpace(source), w.lang.Name, w.terms(source))))
 	if err != nil {
 		return "", nil, err
 	}
@@ -285,8 +389,8 @@ func (w *siteWriter) piece(about, source string) (string, []string, error) {
 	for i, s := range from {
 		bad := w.wrong(s, got[i])
 		for try := 0; len(bad) > 0 && try < siteTries; try++ {
-			answer, err := w.ask(sys, fmt.Sprintf("This is a section of a page:\n\n%s\n\nThis is how it was written in %s:\n\n%s\n\nWhat is wrong with it:\n- %s\n\nWrite this section again in %[2]s, all of it, with that put right.",
-				strings.TrimSpace(s), w.lang.Name, strings.TrimSpace(got[i]), strings.Join(bad, "\n- ")))
+			answer, err := w.ask(sys, fmt.Sprintf("This is a section of a page:\n\n%s\n\nThis is how it was written in %s:\n\n%s\n\nWhat is wrong with it:\n- %s\n\nWrite this section again in %[2]s, all of it, with that put right. %[5]s",
+				strings.TrimSpace(s), w.lang.Name, strings.TrimSpace(got[i]), strings.Join(bad, "\n- "), w.terms(s)))
 			if err != nil {
 				return "", nil, err
 			}
@@ -312,15 +416,9 @@ func (w *siteWriter) wrong(source, text string) []string {
 	out := mdpage.Lacks(source, text, true)
 	prose := quotedText.ReplaceAllString(mdpage.Prose(text), " ")
 	var left []string
-	words := docs.Words().Terms
-	for _, en := range slices.Sorted(maps.Keys(words)) {
-		v := words[en][w.lang.Code]
-		if v == "" || strings.Contains(en, " ") || strings.Contains(v, en) {
-			continue
-		}
-		// With a capital or a hyphen it is part of a name (Server-Sent Events).
-		if regexp.MustCompile(`(^|[^\p{L}-])` + en + `s?([^\p{L}-]|$)`).MatchString(prose) {
-			left = append(left, fmt.Sprintf("%q is %q here", en, v))
+	for _, t := range termsOf(w.lang.Code) {
+		if t.left != nil && t.left.MatchString(prose) {
+			left = append(left, fmt.Sprintf("%q is %q here", t.en, t.here))
 		}
 	}
 	if len(left) > 0 {
@@ -380,8 +478,8 @@ func (w *siteWriter) indexPart(source siteIndex, all *siteIndex) error {
 	if w.lang.Voice != "" {
 		sys += "- " + w.lang.Voice + "\n"
 	}
-	if t := w.terms(); t != "" {
-		sys += "- One thing has one name, always this one: " + t + ".\n"
+	if t := w.terms(string(in)); t != "" {
+		sys += "- " + t + "\n"
 	}
 	if w.notes != "" {
 		sys += "- The person who asked for the site also said: " + w.notes + "\n"
