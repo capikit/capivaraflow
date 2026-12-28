@@ -49,6 +49,12 @@
 	// Stacked on phones, blocks that fill their box keep a height; the rest
 	// (text, numbers, forms) take the height of their content.
 	const sized = ['chart', 'table', 'list', 'image'];
+	const phone = $derived(device === 'phone');
+	function tall(b: AppBlock) {
+		if (b.type === 'spacer') return `height: ${b.h * 20}px;`;
+		const h = Math.min(b.h, 9);
+		return sized.includes(b.type) || b.type === 'gauge' ? `height: ${h * ROW + (h - 1) * 12}px;` : '';
+	}
 	// Blocks of words take the room their content needs: the rows under them
 	// stretch, so a long text is never cut or scrolled inside its box. The
 	// others keep the box that was drawn (a chart or a table fills it).
@@ -102,45 +108,20 @@
 	}
 </script>
 
-{#snippet view(b: AppBlock)}
-	<!-- One block that cannot be drawn does not take the page with it. -->
-	<svelte:boundary onerror={(e) => console.error(e)}>
-		<BlockView {slug} block={b} {version} {query} />
-		{#snippet failed(_, retry)}<BlockFailed block={b} {retry} />{/snippet}
-	</svelte:boundary>
-{/snippet}
-
-{#if device === 'phone'}
-<!-- Phones: one column in reading order. -->
-<div class="flex flex-col gap-3">
-	{#each reading(blocks.filter(visible)) as b (b.id)}
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div
-			class={cn('app-block relative', editable && 'outline-offset-2', editable && selected === b.id && 'outline-2 outline-ring', editable && hiddenOn(b.style, device) && 'opacity-35')}
-			style="{sized.includes(b.type) || b.type === 'gauge' ? `height: ${Math.min(b.h, 9) * ROW + (Math.min(b.h, 9) - 1) * 12}px;` : b.type === 'spacer' ? `height: ${b.h * 20}px;` : ''} {blockStyle(b.style)}"
-			{...attrs(b)}
-			data-block={b.id}
-		>
-			{@render view(b)}
-			{#if editable}
-				<button class="absolute inset-0 cursor-pointer" aria-label={t('Select block')} onclick={() => (selected = b.id)}></button>
-			{/if}
-		</div>
-	{/each}
-</div>
-
-{:else}
-<!-- Larger screens: the grid. -->
+<!-- The same blocks on every screen, only placed in another way, so turning a
+     phone or a tablet keeps what somebody was typing. -->
 <div
 	bind:this={grid}
-	class={cn('relative grid', editable && 'app-grid-lines')}
-	style="grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat({rows}, minmax({ROW}px, auto)); gap: {GAP}px; --row: {ROW}px; --gap: {GAP}px"
+	class={phone ? 'flex flex-col gap-3' : cn('relative grid', editable && 'app-grid-lines')}
+	style={phone
+		? undefined
+		: `grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(${rows}, minmax(${ROW}px, auto)); gap: ${GAP}px; --row: ${ROW}px; --gap: ${GAP}px`}
 	onpointermove={move}
 	onpointerup={end}
 	onpointercancel={() => (drag = null)}
 	role="presentation"
 >
-	{#each shown as b (b.id)}
+	{#each phone ? reading(shown) : shown as b (b.id)}
 		<div
 			class={cn(
 				'app-block group/block relative min-w-0',
@@ -149,15 +130,21 @@
 				editable && hiddenOn(b.style, device) && 'opacity-35',
 				drag?.id === b.id && 'z-10 opacity-90'
 			)}
-			style="grid-column: {b.x + 1} / span {b.w}; grid-row: {b.y + 1} / span {b.h}; {blockStyle(b.style)}"
+			style="{phone ? tall(b) : `grid-column: ${b.x + 1} / span ${b.w}; grid-row: ${b.y + 1} / span ${b.h};`} {blockStyle(b.style)}"
 			{...attrs(b)}
 			data-block={b.id}
 		>
 			<!-- What fills its box is cut at its edge, a pixel outside of its frame. -->
-			<div class={cn('app-inner', grows(b) ? 'h-full' : 'size-full overflow-hidden p-px [contain:size]')}>
-				{@render view(b)}
+			<div class={phone ? 'contents' : cn('app-inner', grows(b) ? 'h-full' : 'size-full overflow-hidden p-px [contain:size]')}>
+				<!-- One block that cannot be drawn does not take the page with it. -->
+				<svelte:boundary onerror={(e) => console.error(e)}>
+					<BlockView {slug} block={b} {version} {query} />
+					{#snippet failed(_, retry)}<BlockFailed block={b} {retry} />{/snippet}
+				</svelte:boundary>
 			</div>
-			{#if editable}
+			{#if editable && phone}
+				<button class="absolute inset-0 cursor-pointer" aria-label={t('Select block')} onclick={() => (selected = b.id)}></button>
+			{:else if editable}
 				<div
 					class={cn('absolute inset-0 cursor-move hover:bg-ring/8', selected === b.id && 'touch-none')}
 					role="button"
@@ -180,7 +167,6 @@
 		</div>
 	{/each}
 </div>
-{/if}
 
 <style>
 	/* Faint guides between rows and columns while editing. */

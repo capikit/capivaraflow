@@ -39,11 +39,11 @@
 <Field.FieldGroup class="gap-4">
 	<Field.Field>
 		<Field.FieldLabel for="pg-title">{t('Page title')}</Field.FieldLabel>
-		<Input id="pg-title" class="h-8" value={page.title} onchange={(e) => e.currentTarget.value.trim() && onchange({ title: e.currentTarget.value.trim() })} />
+		<Input id="pg-title" class="h-8 pointer-coarse:h-10" value={page.title} onchange={(e) => e.currentTarget.value.trim() && onchange({ title: e.currentTarget.value.trim() })} />
 	</Field.Field>
 	<Field.Field>
 		<Field.FieldLabel for="pg-group">{t('Group in the menu')}</Field.FieldLabel>
-		<Input id="pg-group" class="h-8" maxlength={60} value={page.group ?? ''} onchange={(e) => onchange({ group: e.currentTarget.value.trim() })} />
+		<Input id="pg-group" class="h-8 pointer-coarse:h-10" maxlength={60} value={page.group ?? ''} onchange={(e) => onchange({ group: e.currentTarget.value.trim() })} />
 		<Field.FieldDescription>{t('page.group.help')}</Field.FieldDescription>
 	</Field.Field>
 	<Field.Field>
@@ -56,6 +56,7 @@
 		<OptionSelect
 			id="pg-refresh"
 			size="sm"
+			class="pointer-coarse:h-10!"
 			value={String(page.refresh ?? 0)}
 			onValueChange={(v) => onchange({ refresh: +v })}
 			options={REFRESH.map((r) => ({ value: String(r), label: t('refresh.' + r) }))}

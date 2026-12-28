@@ -296,3 +296,113 @@ for (const mode of ['light', 'dark'] as const) {
 		}
 	});
 }
+
+test('what a button did shows as soon as it is done, also when it failed half way', async ({ page }) => {
+	const s = await shop(page, (table) => [
+		{
+			title: 'Orders',
+			path: '',
+			refresh: -1,
+			blocks: [
+				block('stat', [0, 0, 6, 3], { label: 'Orders', table, op: 'count' }),
+				block('button', [6, 0, 6, 1], { label: 'One more coffee' }),
+				block('button', [6, 1, 6, 1], { label: 'A coffee and a tea' })
+			]
+		}
+	]);
+	const send = async (method: 'post' | 'put', path: string, data: object) => {
+		const r = await page.request[method](s.api + path, { headers: H, data });
+		expect(r.ok(), await r.text()).toBeTruthy();
+		return r.json();
+	};
+	const step = (id: string, type: string, name: string, params: object, x: number) => ({ id, type, name, params, position: { x, y: 0 } });
+	const link = (source: string, target: string) => ({ id: source + target, source, sourcePort: 'main', target, targetPort: 'main' });
+	const made: string[] = [];
+	const workflow = async (name: string, more: object[], links: object[]) => {
+		const keep = [step('a', 'trigger.called', 'Called', {}, 0), step('b', 'table.insert', 'Keep it', { table: s.table, values: [{ name: 'item', value: 'Coffee' }] }, 300)];
+		const { id } = await send('post', '/workflows', { name, graph: { nodes: [...keep, ...more], edges: [link('a', 'b'), ...links] } });
+		made.push(id);
+		await send('post', `/workflows/${id}/publish`, {});
+		return id;
+	};
+	try {
+		const app = await s.saved();
+		const buttons = app.pages[0].sections[0].blocks.filter((b: any) => b.type === 'button');
+		buttons[0].props.workflow = await workflow('Keep a coffee', [], []);
+		buttons[1].props.workflow = await workflow('Keep a coffee and a tea', [step('c', 'core.stop', 'No tea', { message: 'There is no tea today' }, 600)], [link('b', 'c')]);
+		await send('put', `/apps/${s.id}`, app);
+		await page.goto(`/apps/${s.id}`);
+		const number = page.locator('.app-block').filter({ hasText: 'Orders' }).first();
+		await expect(number).toContainText('2');
+		await page.getByRole('button', { name: 'One more coffee' }).click();
+		await expect(number).toContainText('3');
+		await page.getByRole('button', { name: 'A coffee and a tea' }).click();
+		await expect(page.getByText(/There is no tea today/)).toBeVisible();
+		await expect(number).toContainText('4');
+	} finally {
+		for (const id of made) await page.request.delete(`${s.api}/workflows/${id}`, { headers: H });
+		await s.remove();
+	}
+});
+
+for (const mode of ['light', 'dark'] as const) {
+	test(`charts by a yes/no column say Yes and No (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		// The bread has nothing in "paid": it counts as no, not as a third kind.
+		const s = await shop(page, (table) => [
+			{
+				title: 'Charts',
+				path: '',
+				blocks: [
+					block('chart', [0, 0, 6, 6], { title: 'Paid or not', table, kind: 'pie', x: 'paid', op: 'count' }),
+					block('chart', [6, 0, 6, 6], { title: 'By item', table, kind: 'bar', x: 'item', op: 'count', series: 'paid' })
+				]
+			}
+		]);
+		try {
+			await page.goto(`/apps/${s.id}`);
+			for (const title of ['Paid or not', 'By item']) {
+				const chart = page.locator('.app-block').filter({ hasText: title });
+				await expect(chart.getByText('Yes', { exact: true }).first()).toBeVisible();
+				await expect(chart.getByText('No', { exact: true }).first()).toBeVisible();
+				await expect(chart.getByText(/^(—|true|false)$/)).toHaveCount(0);
+			}
+			await noSidewaysScroll(page);
+			await shot(page, `charts-${mode}`);
+		} finally {
+			await s.remove();
+		}
+	});
+}
+
+test('turning a phone keeps what was being typed', async ({ page }) => {
+	const s = await shop(page, (table) => [
+		{
+			title: 'Orders',
+			path: '',
+			blocks: [
+				block('form', [0, 3, 12, 6], { table, title: 'A new order', fields: [{ label: 'What is it?', column: 'item', type: 'text', required: true }] }),
+				block('stat', [0, 0, 6, 3], { label: 'Orders', table, op: 'count' })
+			]
+		}
+	]);
+	const what = page.getByLabel('What is it?');
+	const turn = async (width: number, height: number, inGrid: number) => {
+		await page.setViewportSize({ width, height });
+		// Side by side on a grid, or one under the other.
+		await expect(page.locator('.app-inner')).toHaveCount(inGrid);
+	};
+	try {
+		await page.goto(`/apps/${s.id}`);
+		await turn(390, 844, 0);
+		await what.fill('Apple cake');
+		await turn(844, 390, 2);
+		await expect(what).toHaveValue('Apple cake');
+		await turn(390, 844, 0);
+		await expect(what).toHaveValue('Apple cake');
+		await page.getByRole('button', { name: 'Send', exact: true }).click();
+		await expect(page.locator('.app-block').filter({ hasText: 'Orders' }).first()).toContainText('3');
+	} finally {
+		await s.remove();
+	}
+});

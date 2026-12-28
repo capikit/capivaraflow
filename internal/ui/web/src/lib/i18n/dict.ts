@@ -1413,6 +1413,8 @@ export const dict: Record<string, [string, string, string]> = {
 	'Choices (one per line)': ['Choices (one per line)', 'Opções (uma por linha)', 'Opciones (una por línea)'],
 	contains: ['contains', 'contém', 'contiene'],
 	'is filled': ['is filled', 'está preenchido', 'tiene valor'],
+	'Yes': ['Yes', 'Sim', 'Sí'],
+	'No': ['No', 'Não', 'No'],
 	'1 block': ['1 block', '1 bloco', '1 bloque'],
 	'{n} blocks': ['{n} blocks', '{n} blocos', '{n} bloques'],
 	'app.access.internal': ['Only members of this workspace, signed in to capivaraflow, can open it.', 'Só membros deste workspace, logados no capivaraflow, podem abrir.', 'Solo los miembros de este workspace, con sesión en capivaraflow, pueden abrirla.'],

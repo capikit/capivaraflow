@@ -3,6 +3,7 @@ package userdata
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -166,5 +167,27 @@ func TestEmptyYesNoIsNo(t *testing.T) {
 	// A text nobody wrote is still not a value.
 	if _, n, err := s.Select(ctx, "ws", "quotes", Query{Where: []Filter{{Column: "name", Op: "eq", Value: "x"}}}); err != nil || n != 0 {
 		t.Errorf("rows named x: %d (%v)", n, err)
+	}
+}
+
+// Counted by a yes/no column, the same rows go together: yes and no, never a
+// third group for what nobody filled in.
+func TestEmptyYesNoIsCountedAsNo(t *testing.T) {
+	ctx := context.Background()
+	s := New(t.TempDir())
+	defer s.Close()
+	if _, err := s.CreateTable(ctx, "ws", "quotes", []Column{{Name: "kind", Type: Text}, {Name: "answered", Type: Boolean}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Insert(ctx, "ws", "quotes", []map[string]any{{"kind": "party", "answered": true}, {"kind": "party", "answered": false}, {"kind": "office"}}); err != nil {
+		t.Fatal(err)
+	}
+	by, err := s.Aggregate(ctx, "ws", "quotes", "count", "", "answered", nil)
+	if got := fmt.Sprint(by); err != nil || got != "[map[group:false value:2] map[group:true value:1]]" {
+		t.Errorf("by answered: %s %v", got, err)
+	}
+	by, err = s.AggregateSeries(ctx, "ws", "quotes", "count", "", "kind", "answered", nil)
+	if got := fmt.Sprint(by); err != nil || got != "[map[group:office series:false value:1] map[group:party series:false value:1] map[group:party series:true value:1]]" {
+		t.Errorf("by kind and answered: %s %v", got, err)
 	}
 }

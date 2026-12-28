@@ -95,15 +95,17 @@
 	// A point with no x (an empty cell) is labelled "—" where x is a category
 	// (pies, bars, text), and left out where x is a date or a number, so one
 	// empty cell never breaks the whole page.
+	const yesNo = (v: unknown) => t(String(v) === 'true' ? 'Yes' : 'No');
 	const isoDate = /^\d{4}-\d\d-\d\dT/;
 	const noX = (x: unknown) => x === null || x === undefined || x === '';
 	const xIsCategory = $derived.by(() => {
 		if (p.kind === 'pie' || p.kind === 'bar') return true;
 		const first = ((data?.points ?? []) as { x: any }[]).find((pt) => !noX(pt.x))?.x;
-		return first === undefined || (typeof first === 'string' && !isoDate.test(first));
+		return first === undefined || typeof first === 'boolean' || (typeof first === 'string' && !isoDate.test(first));
 	});
 	function xOf(x: any) {
 		if (noX(x)) return xIsCategory ? '—' : undefined;
+		if (typeof x === 'boolean') return yesNo(x);
 		if (typeof x !== 'string' || !isoDate.test(x)) return x;
 		// Bars and slices name each date (the day alone when it has no time);
 		// lines and areas place it on a time axis, a whole day at its own day.
@@ -120,6 +122,7 @@
 	// With a series column, each of its values is a line or a bar colour: the
 	// points {x, y, s} become one row per x with a field per series.
 	const seriesNames = $derived((data?.series ?? []) as string[]);
+	const byYesNo = $derived(seriesNames.every((name) => name === 'true' || name === 'false'));
 	const rows = $derived.by(() => {
 		if (!seriesNames.length) return points as Record<string, any>[];
 		const byX = new Map<string, Record<string, any>>();
@@ -135,7 +138,7 @@
 	});
 	const series = $derived(
 		seriesNames.length
-			? seriesNames.map((name, i) => ({ key: 's' + i, label: name, color: palette[i % palette.length] }))
+			? seriesNames.map((name, i) => ({ key: 's' + i, label: byYesNo ? yesNo(name) : name, color: palette[i % palette.length] }))
 			: [{ key: 'y', label: p.title || (p.y ? columnTitle(p.y) : t('Value')), color: 'var(--chart-1)' }]
 	);
 	const chartConfig = $derived(Object.fromEntries(series.map((s) => [s.key, { label: s.label, color: s.color }])) satisfies Chart.ChartConfig);
@@ -216,6 +219,7 @@
 			changed();
 		} catch (err) {
 			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
+			changed(); // part of it may have been done
 		} finally {
 			pressing = false;
 		}
