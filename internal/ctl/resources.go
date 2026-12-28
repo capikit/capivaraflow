@@ -511,7 +511,7 @@ func createExample(k resource.Kind) string {
 	case "service":
 		return "  capi infra service create web --match app=web --ports 80"
 	case "domain":
-		return "  capi domain create shop.example.com --to site\n  capi domain create example.com --to /=site --to /api=api\n  capi domain create api.example.com --to '{\"api\": 90, \"api-next\": 10}'\n  capi domain create admin.example.com --to admin --allow office"
+		return "  capi domain create shop.example.com --to site\n  capi domain create example.com --to /=site --to /api=api\n  capi domain create api.example.com --to '{\"api\": 90, \"api-next\": 10}'\n  capi domain create admin.example.com --to admin --allow office\n  capi domain create www.example.com --redirect example.com"
 	case "image":
 		return "  capi infra image create nginx:1.27-alpine\n  capi infra image create ghcr.io/me/api:1.2 --registry ghcr"
 	case "build":

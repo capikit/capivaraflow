@@ -107,6 +107,18 @@ func Coming(ctx context.Context, kind, name string) (resource.Object, bool) {
 	return o, ok
 }
 
+// AllComing are the resources of a kind in the file being applied.
+func AllComing(ctx context.Context, kind string) []resource.Object {
+	coming, _ := ctx.Value(comingKey{}).(map[string]resource.Object)
+	var out []resource.Object
+	for _, o := range coming {
+		if o.Kind == kind {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 // IsPlanned says whether this dry run would have made it.
 func IsPlanned(ctx context.Context, kind, name string) bool {
 	_, ok := Planned(ctx, kind, name)

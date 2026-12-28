@@ -31,8 +31,10 @@ func (g *Desk) Routes(ctx context.Context, ws string) ([]domain.Route, error) {
 	var out []domain.Route
 	for _, r := range rows {
 		list, err := routesOf(r)
-		if err != nil {
-			continue // it was checked when saved; one bad row closes no other
+		if err != nil || len(list) == 0 {
+			// Kept for later, or a row nobody can read (it was checked when
+			// saved): the name is taken all the same, and nothing answers.
+			list = []domain.Route{{WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, Name: r.Name, Host: r.Name, Path: "/", Nowhere: true}}
 		}
 		for i := range list {
 			if list[i].App == "" {
@@ -113,6 +115,8 @@ func leadsTo(rt domain.Route) string {
 	switch {
 	case rt.Panel:
 		return "capivaraflow's panel"
+	case rt.Redirect != "":
+		return rt.Redirect
 	case rt.App != "":
 		return "app " + rt.App
 	case len(rt.Split) > 0:
@@ -128,6 +132,12 @@ func leadsTo(rt domain.Route) string {
 // targetStatus says what is wrong with what a route leads to, when
 // something is.
 func (g *Desk) targetStatus(ctx context.Context, rt domain.Route, st *resource.Status) {
+	if rt.Redirect != "" {
+		if g.router != nil && g.router.Circles(rt) {
+			st.State, st.Reason, st.Message = resource.StateFailed, "Circles", "it sends its visitors to "+rt.Redirect+", which sends them back"
+		}
+		return
+	}
 	if rt.App != "" {
 		if _, err := g.app(ctx, rt.WorkspaceID, rt.App); err != nil {
 			st.State, st.Reason, st.Message = resource.StateFailed, "TargetGone", "it leads to the app "+rt.App+", which is gone"

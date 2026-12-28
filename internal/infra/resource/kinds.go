@@ -49,6 +49,9 @@ type Field struct {
 	// Whole fields are replaced by a change, never merged key by key (where
 	// a domain leads).
 	Whole bool `json:"whole,omitempty"`
+	// Instead names the field this one takes the place of: they are never
+	// both set, and writing one empties the other.
+	Instead string `json:"instead,omitempty"`
 	// Section groups a form's fields: general, run, storage, network,
 	// health, limits, rollout or runs.
 	Section string `json:"section,omitempty"`
@@ -81,7 +84,7 @@ var labels = map[string]string{
 	"stopped": "Stopped", "copies": "Copies", "entrypoint": "Entrypoint", "user": "User", "workDir": "Working folder",
 	"readOnly": "Read-only files", "tmpfs": "Folders in memory", "dns": "Name servers", "hosts": "More hosts", "helpers": "Helpers", "strategy": "Update strategy",
 	"progressDeadlineSec": "Update deadline (s)", "sleepAfterMin": "Sleep when idle (min)", "autoRollback": "Go back when an update fails",
-	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "workflow": "Workflow", "signal": "Signal", "to": "Goes to", "stripPath": "Remove the path", "protocol": "Protocol", "listenPort": "Server port",
+	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "workflow": "Workflow", "signal": "Signal", "to": "Goes to", "redirect": "Redirect to", "stripPath": "Remove the path", "protocol": "Protocol", "listenPort": "Server port",
 	"tls": "HTTPS", "schedule": "Schedule", "paused": "Paused", "timeoutSec": "Time limit (s)",
 	"retries": "Retries", "concurrency": "When a run is still going", "historyLimit": "Runs kept",
 	"sizeMb": "Size limit (MB)", "data": "Keys and values", "generate": "Generated keys", "dockerfile": "Dockerfile", "recipe": "Recipe",
@@ -332,7 +335,8 @@ var kinds = []*Kind{
 		Name: "domain", Title: "Domain", Create: true, Edit: true, Delete: true, DomainNames: true,
 		Help: "an address on the internet: where it leads and who may come in; the workspace that uses a domain owns every name under it",
 		Fields: []Field{
-			{Name: "to", Type: "target", Whole: true, Help: "the container or app it leads to, by name (site), or one for each path ({/: site, /api: api}); empty: kept for later"},
+			{Name: "to", Type: "target", Whole: true, Instead: "redirect", Help: "the container or app it leads to, by name (site), or one for each path ({/: site, /api: api}); empty: kept for later"},
+			{Name: "redirect", Type: "string", Instead: "to", Help: "in place of that, the domain its visitors are sent to, with the path they asked for: example.com, for www.example.com. Browsers and search engines take it as permanent"},
 			{Name: "allow", Type: "strings", Label: "Allowed visitors", Help: "visitors let in; addresses, ranges or names of addresses lists; empty: everyone not denied"},
 			{Name: "deny", Type: "strings", Label: "Denied visitors", Help: "visitors refused, whatever is allowed; addresses, ranges or names of addresses lists"},
 			{Name: "tls", Type: "string", Enum: []string{"auto", "manual", "off"}, Help: "HTTPS: auto (a certificate is fetched), manual or off"},

@@ -526,9 +526,29 @@ to:
 ```
 
 A share goes from 0 to 1000 (0 sends nothing, to turn a version off without removing it),
-among 2 to 10 targets. A domain with no `to` is kept for later: it belongs to the
-workspace and shows as "leads nowhere yet". `to: panel` (only in the system workspace)
-gives capivaraflow's own pages an address.
+among 2 to 10 targets. `to: panel` (only in the system workspace) gives capivaraflow's own
+pages an address. An app opens on a path as on a whole domain (`/menu: app/menu`): all of it,
+pages, pictures and data, is then under `/menu`, and the rest of the domain is for others.
+
+A domain with no `to` is kept for later: it belongs to the workspace, shows as "leads
+nowhere yet", and whoever opens it gets a 404 (on the server's own port too, unless it is
+a name of the server itself: an IP address, `localhost` or `public_host`).
+
+**A domain that sends its visitors on.** `redirect` takes the place of `to`:
+
+```yaml
+kind: domain
+name: www.example.com
+redirect: example.com       # www.example.com/prices?x=1 goes to example.com/prices?x=1
+```
+
+It answers 308, for good, with the path and the query as they were asked and the same
+HTTP or HTTPS; browsers keep that answer for a day. The name has its certificate, its
+`allow` and `deny` and its access log as any domain. Writing one of the two fields empties
+the other (`capi domain edit www.example.com --redirect example.com`, and `--to site` to go
+back). A redirect that would send visitors round in circles is refused, through other
+domains and wildcards too; one that others closed into a circle later shows as failed.
+`redirect` is one name: no `https://`, path or wildcard.
 
 **Names.** A name (`api.example.com`), a wildcard that covers one level (`*.example.com`
 takes `shop.example.com`, not `a.shop.example.com`, nor `example.com` itself), or a name

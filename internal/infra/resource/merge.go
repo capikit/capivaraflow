@@ -73,7 +73,7 @@ func diff(prefix string, a, b map[string]any, out *[]Change) {
 		if aok && bok && same(av, bv) {
 			continue
 		}
-		if !aok && empty(bv) || !bok && empty(av) {
+		if !aok && Empty(bv) || !bok && Empty(av) {
 			continue
 		}
 		c := Change{Field: name}
@@ -103,7 +103,8 @@ func canon(v any) any {
 	return out
 }
 
-func empty(v any) bool {
+// Empty reports whether a value of a spec is the same as none.
+func Empty(v any) bool {
 	switch t := canon(v).(type) {
 	case nil:
 		return true

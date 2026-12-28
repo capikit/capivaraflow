@@ -622,6 +622,7 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi container revisions\|rollback NAME` | its versions; go back to one (`--revision N`, default the one before) |
 | `capi container visits NAME` | who came in through its published ports |
 | `capi domain create NAME --to TARGET` | an address that leads to a container or app; a path for each with `--to /=site --to /api=api`; with no `--to` it is kept for later; `--allow`, `--deny`, `--tls` |
+| `capi domain create www.example.com --redirect example.com` | an address that sends its visitors to another one, with the path they asked for |
 | `capi domain check NAME` | a request through it as a visitor would (`--path`) |
 | `capi domain logs NAME` | the requests that came in through it, newest first (`--since 1h`, `--status 5xx`, `--path /api`, `--limit`) |
 | `capi domain usage` | requests, errors, bytes and time of each domain (`--since`, default 24h) |

@@ -72,6 +72,25 @@ func TestRouter(t *testing.T) {
 	if w.Code != http.StatusOK || w.Body.String() != "page landing at /promo" {
 		t.Errorf("app route: %d %q", w.Code, w.Body.String())
 	}
+	// On a path of a domain, all of the app is under that path: what it asks of
+	// the server too, since the rest of the domain is somebody else's.
+	for path, want := range map[string]string{
+		"/promo/api/v1/apps/landing/data": "capivaraflow /api/v1/apps/landing/data", "/promo/_app/x.js": "capivaraflow /_app/x.js",
+		"//promo/api/v1/media/m1": "capivaraflow /api/v1/media/m1", "/promo/api/v1/auth/login": "capivaraflow /api/v1/auth/login",
+		"/promo/api/v1/workspaces": "404", "/promo/api": "404", "/promo/x/../a": "404",
+		"/promo/apps/landing": "page landing at /promo", "/promo/apps/landing/edit": "page landing at /promo",
+		"/api/v1/apps/landing": "404", "/_app/x.js": "404", "/apps/landing": "404", "/": "404",
+	} {
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "http://promo.example.com"+path, nil))
+		got := w.Body.String()
+		if w.Code == http.StatusNotFound {
+			got = "404"
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
+	}
 	// The panel's editor does not exist at an app's address: back to the app.
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "http://site.example.com/apps/site/edit", nil))

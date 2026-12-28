@@ -51,6 +51,10 @@ func (g *Desk) CheckDomain(ctx context.Context, ws, name, path string) (Check, e
 		return Check{URL: "http://" + host + full, Status: http.StatusNotFound, Note: "nothing leads anywhere from this address"}, nil
 	}
 	c := Check{URL: "http://" + host + full}
+	if rt.Redirect != "" {
+		c.Status, c.Note = http.StatusPermanentRedirect, "visitors are sent to "+rt.Redirect+full
+		return c, nil
+	}
 	if rt.Panel {
 		c.Status, c.Note = http.StatusOK, "capivaraflow's own panel answers at this address"
 		return c, nil

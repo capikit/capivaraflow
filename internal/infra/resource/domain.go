@@ -15,6 +15,9 @@ import (
 type DomainSpec struct {
 	// To: empty for a domain kept for later.
 	To DomainTo `json:"to,omitempty"`
+	// Redirect, in place of To, is the domain visitors are sent to for good
+	// with the path they asked for: www.example.com to example.com.
+	Redirect string `json:"redirect,omitempty"`
 	// Allow, Deny: visitors let in and refused: addresses, ranges or names
 	// of addresses lists. No allow: everyone not denied.
 	Allow []string `json:"allow,omitempty"`

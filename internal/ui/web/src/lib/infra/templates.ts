@@ -21,6 +21,8 @@ export interface Choices {
 	templates: Template[];
 	containers: Resource[];
 	apps: { name: string; slug: string }[];
+	/** Whether a domain here may lead to capivaraflow's own pages. */
+	panel: boolean;
 }
 
 /** The image of a template at another of its versions: postgres:17 → postgres:16. */

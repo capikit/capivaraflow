@@ -122,13 +122,17 @@ func (g *Desk) Paths(ctx context.Context, ws, name string) (paths []string, ok b
 		spec, ok = resource.DomainSpec(specOf(r)), true
 	}
 	if o, coming := desk.Coming(ctx, "domain", name); coming {
-		if _, says := o.Spec["to"]; says || !ok {
+		_, to := o.Spec["to"]
+		if _, redirect := o.Spec["redirect"]; to || redirect || !ok {
 			spec = resource.DomainSpec{}
 			if err := resource.DecodeSpec(o, &spec); err != nil {
 				return nil, true, fmt.Errorf("domain %s: %w", name, err)
 			}
 		}
 		ok = true
+	}
+	if spec.Redirect != "" {
+		return []string{"/"}, ok, nil // whatever they ask for
 	}
 	for _, p := range spec.To {
 		paths = append(paths, p.Path)

@@ -145,14 +145,15 @@ func TestPublicHTTPS(t *testing.T) {
 	r := publicRouter(t, TLSOptions{UIHost: "flow.example.com", HTTPS: true})
 	h := r.PublicHTTPS(next)
 	for url, code := range map[string]int{
-		"https://shop.example.com/anything":      200,
-		"https://flow.example.com/login":         200,
-		"https://flow.example.com/promo":         200, // path routes live beside capivaraflow
-		"https://promo.example.com/sale":         200,
-		"https://promo.example.com/apps/landing": 200, // the app page behind an app route
-		"https://promo.example.com/_app/x.js":    200,
-		"https://promo.example.com/login":        404,
-		"https://evil.example.com/":              404,
+		"https://shop.example.com/anything":        200,
+		"https://flow.example.com/login":           200,
+		"https://flow.example.com/promo":           200, // path routes live beside capivaraflow
+		"https://promo.example.com/sale":           200,
+		"https://promo.example.com/sale/_app/x.js": 200, // what the app's page asks for is under its path
+		"https://promo.example.com/apps/landing":   404,
+		"https://promo.example.com/_app/x.js":      404,
+		"https://promo.example.com/login":          404,
+		"https://evil.example.com/":                404,
 	} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", url, nil))

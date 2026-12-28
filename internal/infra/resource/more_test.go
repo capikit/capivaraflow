@@ -603,7 +603,7 @@ func TestDiffMore(t *testing.T) {
 	if d := Diff(map[string]any{"f": f}, map[string]any{"f": f}); len(d) != 1 {
 		t.Fatalf("func: %v", d)
 	}
-	if empty(func() {}) || !empty("") || empty("x") || !empty(0) || empty(json.Number("1")) || !empty([]any{}) || !empty(map[string]any{}) || empty(true) {
+	if Empty(func() {}) || !Empty("") || Empty("x") || !Empty(0) || Empty(json.Number("1")) || !Empty([]any{}) || !Empty(map[string]any{}) || Empty(true) {
 		t.Fatal("empty")
 	}
 	if FormatChanges(nil) != "" {

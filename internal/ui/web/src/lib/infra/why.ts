@@ -12,7 +12,7 @@ export interface Said {
 }
 
 export interface Stop extends Said {
-	what: 'domain' | 'https' | 'firewall' | 'port' | 'copies' | 'app' | 'panel';
+	what: 'domain' | 'https' | 'firewall' | 'port' | 'copies' | 'app' | 'panel' | 'redirect';
 	state: 'ok' | 'failed' | 'starting' | 'off' | 'note';
 }
 
@@ -57,7 +57,7 @@ export type Stretch = Stop[];
  * meet, so that several domains do not read as one long line. */
 export function stretches(path: Stop[]): Stretch[] {
 	const out: Stretch[] = [];
-	const ends = new Set(['copies', 'app', 'panel']);
+	const ends = new Set(['copies', 'app', 'panel', 'redirect']);
 	for (const s of path) {
 		const starts = s.what === 'domain' || s.what === 'port' || ends.has(s.what);
 		if (starts || !out.length) out.push([s]);

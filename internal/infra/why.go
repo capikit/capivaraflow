@@ -108,6 +108,8 @@ var Sayings = map[string]string{
 	"service":              "{name}: {ready} ready",
 	"app":                  "{name}",
 	"app.gone":             "the app {name} is gone",
+	"redirect":             "visitors go to {name}",
+	"redirect.back":        "visitors go to {name}, which sends them back",
 	"panel":                "capivaraflow's own pages",
 
 	"reason.ended":      "the program ended (exit code {code}): {line}",
@@ -135,6 +137,7 @@ var Sayings = map[string]string{
 	"cause.gone":          "{name} was deleted",
 	"cause.list":          "the list {list} has no address",
 	"cause.nowhere":       "nobody said where the domain leads",
+	"cause.circles":       "visitors go round in circles and never arrive",
 
 	"solve.start":  "turn {name} on",
 	"solve.volume": "give the volume more room, or delete files from it",
@@ -145,6 +148,7 @@ var Sayings = map[string]string{
 	"solve.login":  "make a Container registry connection and choose it in the container (registry)",
 	"solve.port":   "tell the container the port its program listens on",
 	"solve.to":     "say where the domain leads",
+	"solve.arrive": "choose another domain for its visitors",
 	"solve.list":   "add an address to the list",
 	"solve.value":  "create it, or change the container to read another",
 }
@@ -237,6 +241,17 @@ func (m *Manager) whyDomain(ctx context.Context, ws string, o resource.Object, w
 	_ = resource.DecodeSpec(o, &spec)
 	if o.Status != nil {
 		w.Summary = o.Status.Summary
+	}
+	if spec.Redirect != "" {
+		m.wayIn(ctx, ws, o, nil, w)
+		if o.Status == nil || o.Status.Reason != "Circles" {
+			w.stop("redirect", stopOK, say("redirect", "name", spec.Redirect))
+			return
+		}
+		w.stop("redirect", stopFailed, say("redirect.back", "name", spec.Redirect))
+		w.Cause = said("cause.circles")
+		w.Solve = &Solve{Said: say("solve.arrive"), Command: "capi domain edit " + o.Name + " --redirect DOMAIN", Kind: "domain", Name: o.Name}
+		return
 	}
 	if len(spec.To) == 0 {
 		w.stop("domain", stopOff, say("domain.nowhere", "name", o.Name))

@@ -66,6 +66,7 @@ func TestWhyFollowsThePath(t *testing.T) {
 	make(objOf("domain", "gone.example.com", map[string]any{"to": "gone"}))
 	make(objOf("domain", "later.example.com", nil))
 	make(objOf("domain", "shut.example.com", map[string]any{"to": "off", "allow": []any{"nobody"}}))
+	make(objOf("domain", "www.example.com", map[string]any{"redirect": "off.example.com"}))
 	if out, err := m.Delete(ctx, "ws", "container", "gone", Opts{DryRun: true}); err != nil || !strings.Contains(out.Message, "gone.example.com leads to it") {
 		t.Errorf("deleting what a domain leads to: %q %v", out.Message, err)
 	}
@@ -94,6 +95,20 @@ func TestWhyFollowsThePath(t *testing.T) {
 	}
 	if _, err := m.Why(ctx, "ws", "volume", "x"); err == nil {
 		t.Error("a volume has no path")
+	}
+	// One that sends its visitors on is well where they go; what is there is
+	// that domain's own path. A circle is what others made of it.
+	www, err := m.Get(ctx, "ws", "domain", "www.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, err := m.Why(ctx, "ws", "domain", "www.example.com"); err != nil || !w.Works || walk(w) != "domain=ok firewall=ok redirect=ok" || w.Path[2].Text != "visitors go to off.example.com" {
+		t.Errorf("a domain that redirects: %+v %v", w, err)
+	}
+	www.Status.Reason = "Circles"
+	w := Why{Works: true}
+	if m.whyDomain(ctx, "ws", www, &w); w.Works || walk(w) != "domain=ok firewall=ok redirect=failed" || w.Cause == nil || command(w) != "capi domain edit www.example.com --redirect DOMAIN" {
+		t.Errorf("one that goes round: %+v", w)
 	}
 }
 

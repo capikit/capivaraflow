@@ -140,7 +140,7 @@ func TestDomainSaysWhetherItsContainerAnswers(t *testing.T) {
 	for _, r := range list {
 		names = append(names, r.Name)
 	}
-	if err != nil || strings.Join(names, " ") != "both.example.com both.example.com/jobs web.example.com worker.example.com container/db" {
+	if err != nil || strings.Join(names, " ") != "both.example.com both.example.com/jobs later.example.com web.example.com worker.example.com container/db" {
 		t.Errorf("routes: %v %v", names, err)
 	}
 }
@@ -175,7 +175,7 @@ func TestWithoutServices(t *testing.T) {
 	if err := k.Save(ctx, "ws", leads("a.example.com", nil), nil, desk.Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	if list, err := g.Routes(ctx, "ws"); err != nil || len(list) != 0 {
+	if list, err := g.Routes(ctx, "ws"); err != nil || len(list) != 1 || !list[0].Nowhere {
 		t.Fatalf("routes: %v %v", list, err)
 	}
 	st.Close()
@@ -220,15 +220,96 @@ func TestSeedPanel(t *testing.T) {
 	if h, err := g.PanelDomain(ctx); err != nil || h != "panel.example.net" {
 		t.Fatalf("the panel's: %q %v", h, err)
 	}
-	// A record nobody can read closes no other.
+	// A record nobody can read closes no other, and its name shows nothing.
 	if _, err := g.records.Save(ctx, "ws", resource.Object{Kind: "domain", Name: "bad.example.org"}, json.RawMessage(`{"to":{"app/x":1,"container/y":1}}`), nil, "", desk.Opts{}); err != nil {
 		t.Fatal(err)
 	}
 	list, err := g.Routes(ctx, "")
-	if err != nil || len(list) != 1 || !list[0].Panel {
+	if err != nil || len(list) != 3 || !list[0].Nowhere || list[0].Name != "bad.example.org" || !list[1].Panel || !list[2].Nowhere {
 		t.Fatalf("routes: %+v %v", list, err)
 	}
 	if o, _ := g.Domains().Get(ctx, "ws", "bad.example.org"); o.Status.Reason != "BadDomain" {
 		t.Fatalf("its status: %+v", o.Status)
+	}
+}
+
+// A domain sends its visitors to another one instead of leading somewhere,
+// and never in circles, whatever the order in which things are written.
+func TestADomainRedirects(t *testing.T) {
+	g, _ := setup(t, services{"web": 1})
+	g.router.SetSource(g)
+	ctx, k := context.Background(), g.Domains()
+	sends := func(name, to string) resource.Object {
+		return resource.Object{Kind: "domain", Name: name, Spec: map[string]any{"redirect": to}}
+	}
+	if err := k.Save(ctx, "ws", sends("www.example.com", " Example.COM. "), nil, desk.Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	o, err := k.Get(ctx, "ws", "www.example.com")
+	if err != nil || o.Spec["redirect"] != "example.com" || o.Status.State != resource.StateReady || o.Status.Summary != "→ example.com" {
+		t.Fatalf("%+v %+v %v", o.Spec, o.Status, err)
+	}
+	if same, err := k.(desk.Comparer).Comparable(ctx, "ws", sends("www.example.com", "EXAMPLE.com")); err != nil || same["redirect"] != "example.com" {
+		t.Errorf("the same, written otherwise: %v %v", same, err)
+	}
+	if paths, ok, err := g.Paths(ctx, "ws", "www.example.com"); fmt.Sprint(paths, ok, err) != "[/] true <nil>" {
+		t.Errorf("its paths: %v %v %v", paths, ok, err)
+	}
+	if c, err := g.CheckDomain(ctx, "ws", "www.example.com", "/prices"); err != nil || c.Status != 308 || !strings.HasSuffix(c.Note, "example.com/prices") {
+		t.Errorf("what a visitor gets: %+v %v", c, err)
+	}
+
+	both := sends("shop.example.com", "example.com")
+	both.Spec["to"] = "web"
+	stays := resource.Object{Kind: "domain", Name: "www.example.com", Spec: map[string]any{"tls": "off"}}
+	leaves := resource.Object{Kind: "domain", Name: "www.example.com", Spec: map[string]any{"redirect": nil}}
+	for _, c := range []struct {
+		obj  resource.Object
+		file []resource.Object
+		want string // "": accepted
+	}{
+		{obj: both, want: "not both"},
+		{obj: sends("a.example.com", "https://example.com/x"), want: "only the name"},
+		{obj: sends("a.example.com", "*.example.com"), want: "only the name"},
+		{obj: sends("a.example.com", "localhost"), want: "only the name"},
+		{obj: sends("a.example.com", "a.example.com"), want: "itself"},
+		{obj: sends("a.example.com", "www.example.com")},
+		{obj: sends("example.com", "www.example.com"), want: "in circles: example.com to www.example.com to example.com"},
+		{obj: sends("example.com", "www.example.com"), file: []resource.Object{leads("www.example.com", "web")}},
+		{obj: sends("example.com", "www.example.com"), file: []resource.Object{leaves}},
+		{obj: sends("example.com", "www.example.com"), file: []resource.Object{stays}, want: "in circles"},
+		{obj: sends("*.example.com", "blog.example.com"), want: "blog.example.com, which has no domain of its own"},
+		{obj: sends("*.example.com", "blog.example.com"), file: []resource.Object{leads("blog.example.com", nil)}},
+		{obj: sends("a.example.com", "b.example.com"), file: []resource.Object{sends("b.example.com", "c.example.com"), sends("c.example.com", "a.example.com")},
+			want: "a.example.com to b.example.com to c.example.com to a.example.com"},
+		{obj: sends("a.example.com", "b.example.com"), file: []resource.Object{sends("b.example.com", "c.example.com"), sends("c.example.com", "b.example.com")}},
+	} {
+		err := k.Save(desk.WithComing(ctx, c.file), "ws", c.obj, nil, desk.Opts{DryRun: true})
+		if c.want == "" && err != nil || c.want != "" && (!errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s to %v with %v: %v, want %q", c.obj.Name, c.obj.Spec["redirect"], c.file, err, c.want)
+		}
+	}
+
+	// One that others made go round (the domain it went to was deleted, and a
+	// wildcard answers for it now) says so.
+	if err := k.Save(ctx, "ws", sends("*.example.org", "www.example.org"), nil, desk.Opts{}); err == nil {
+		t.Fatal("a wildcard to a name it answers for")
+	}
+	if err := k.Save(ctx, "ws", leads("www.example.org", nil), nil, desk.Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Save(ctx, "ws", sends("*.example.org", "www.example.org"), nil, desk.Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Remove(ctx, "ws", leads("www.example.org", nil), desk.Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := k.Get(ctx, "ws", "*.example.org"); o.Status.State != resource.StateFailed || o.Status.Reason != "Circles" {
+		t.Errorf("visitors go round: %+v", o.Status)
+	}
+	// A file that says where a domain goes on to has its one path.
+	file := desk.WithComing(ctx, []resource.Object{sends("new.example.com", "example.com")})
+	if paths, ok, err := g.Paths(file, "ws", "new.example.com"); fmt.Sprint(paths, ok, err) != "[/] true <nil>" {
+		t.Errorf("the paths of one in a file: %v %v %v", paths, ok, err)
 	}
 }

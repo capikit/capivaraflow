@@ -740,9 +740,12 @@ containers need no port of the server), everything else goes on to capivaraflow.
 - an address of capivaraflow itself (an IP, the machine's hostname, `public_host`, the DNS
   certificate's name) is never handed to a workspace;
 - `stripPath` removes the prefix before proxying; `X-Forwarded-*` headers are set;
+- a domain with `redirect` answers 308 to the other one (`Router.sendOn`); one that leads
+  nowhere is a route with `Nowhere`, kept by the router only so that nothing (the panel, a
+  wildcard) answers at its name;
 - a domain that leads to an app shows it at that address, with nothing redirected: the
-  app's data API (`/api/v1/apps/<id>/…`) and the build's assets go to capivaraflow as they
-  are, and so do signing in and out (`/api/v1/auth/login`, `/api/v1/auth/logout`: an app
+  app's data API (`/api/v1/apps/<id>/…`) and the build's assets go to capivaraflow, and so
+  do signing in and out (`/api/v1/auth/login`, `/api/v1/auth/logout`: an app
   for members shows its own sign-in form there, `lib/apps/AppSignIn.svelte`, because the
   panel's cookie belongs to another address, and once a member is in, its header has
   *Sign out*; the *Edit* button stays in the panel's `/apps/<id>` only, and `/apps/<id>/edit` there
@@ -751,7 +754,10 @@ containers need no port of the server), everything else goes on to capivaraflow.
   (`ui.SPA.ServeApp`, wired as `Router.AppPage`). The frontend's `reroute` hook
   (`src/hooks.ts`, `lib/apps/mount.ts`) then renders the app page for those addresses
   and the app's own links stay under it (`/prices` on a domain, `/shop/prices`
-  on a path);
+  on a path). On a path everything of the app is under it, `/shop/api/v1/…` and
+  `/shop/_app/…` included, since the rest of the domain may be somebody else's: the router
+  takes the path away before it hands the request on, `ServeApp` writes the page's
+  addresses with it, and the frontend asks through `ownHref()`;
 - each domain has `tls`: `auto` (default), `manual` or `off` (below).
 
 The router reloads after each change through the API. A domain's `check` action
@@ -779,8 +785,8 @@ and :443 in front of its Ingress rules:
   (`Router.GetCertificate`): capivaraflow's own certificate when it covers the name (it is
   preferred, so nothing is requested), else the ACME certificate of a domain with
   `tls: auto`, else capivaraflow's certificate for `manual`. A name that no domain has gets
-  no certificate. Requests are served only for those domains (their paths, plus
-  the app page and assets where one leads to an app) and for `public_host`, capivaraflow's own domain;
+  no certificate. Requests are served only for those domains (their paths)
+  and for `public_host`, capivaraflow's own domain;
   anything else is a 404, so capivaraflow's login page is not reachable under a workspace's
   domain. The protocol list includes `acme-tls/1`, so TLS-ALPN-01 validation works with
   port 443 alone.

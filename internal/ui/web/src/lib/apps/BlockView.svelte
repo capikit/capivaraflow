@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ownHref } from './mount.js';
 	import { safeHref } from './style.js';
 	import { toast } from 'svelte-sonner';
 	import { scaleBand } from 'd3-scale';
@@ -185,7 +186,7 @@
 	let pickedVideo = $state('');
 	const videoChoices = $derived((data?.choices ?? []) as VideoChoice[]);
 	const videoNow = $derived(videoChoices.find((c) => c.id === pickedVideo));
-	const videoSrc = $derived(videoNow?.src ?? data?.src ?? '');
+	const videoSrc = $derived(ownHref(videoNow?.src ?? data?.src ?? ''));
 	const videoCaption = $derived(videoNow ? videoNow.title || videoNow.name : data?.caption);
 
 	let pressing = $state(false);

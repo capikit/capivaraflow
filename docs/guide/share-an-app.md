@@ -71,6 +71,8 @@ The address of an app is the one of your server, followed by a long code. For on
 
 The domain also has to point to your server. [Addresses and HTTPS](domains.md) explains that part, which is done once in the place where you rented it.
 
+To put the app beside a site you already have, such as `example.com/quotes`, choose **Add a path** in the domain of that site instead.
+
 The new address does not change who can open the app. Members sign in on the page of the app itself. Personal links keep the address of your server: to use them, send the link as you copied it.
 
 When the app is open to anyone, programs that show a preview of a link, such as a chat, use its name and its **Description**. You write both in **App settings**.

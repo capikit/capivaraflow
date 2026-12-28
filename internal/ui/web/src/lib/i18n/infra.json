@@ -839,6 +839,14 @@
     "o contêiner ou app para onde ele leva, pelo nome (site), ou um para cada caminho ({/: site, /api: api}); vazio: guardado para depois",
     "el contenedor o app al que lleva, por nombre (site), o uno para cada ruta ({/: site, /api: api}); vacío: guardado para después"
   ],
+  "Redirect to": [
+    "Redirecionar para",
+    "Redirigir a"
+  ],
+  "in place of that, the domain its visitors are sent to, with the path they asked for: example.com, for www.example.com. Browsers and search engines take it as permanent": [
+    "no lugar disso, o domínio para onde os visitantes são mandados, com o caminho que pediram: example.com, para www.example.com. Navegadores e buscadores tratam como definitivo",
+    "en lugar de eso, el dominio al que se manda a los visitantes, con la ruta que pidieron: example.com, para www.example.com. Navegadores y buscadores lo toman como definitivo"
+  ],
   "an address on the internet: where it leads and who may come in; the workspace that uses a domain owns every name under it": [
     "um endereço na internet: para onde leva e quem pode entrar; o workspace que usa um domínio é dono de todos os nomes abaixo dele",
     "una dirección en internet: adónde lleva y quién puede entrar; el espacio de trabajo que usa un dominio es dueño de todos los nombres debajo de él"
