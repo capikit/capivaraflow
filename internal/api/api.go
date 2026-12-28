@@ -384,6 +384,7 @@ func (s *Server) Handler() http.Handler {
 					r.Patch("/rows/{rid}", s.need(domain.ActEdit, s.updateRow))
 					r.Delete("/rows/{rid}", s.need(domain.ActEdit, s.deleteRow))
 					r.Get("/export.csv", s.need(domain.ActView, s.exportCSV))
+					r.Get("/uses", s.need(domain.ActView, s.tableUses))
 					r.Post("/import", s.need(domain.ActEdit, s.importCSV))
 				})
 

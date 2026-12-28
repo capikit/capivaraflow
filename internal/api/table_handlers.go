@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -250,10 +251,10 @@ func (s *Server) dropTable(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// queryFromURL reads ?limit=&offset=&sort=col|-col&where=<json filters>.
+// queryFromURL reads ?limit=&offset=&sort=col|-col&where=<json filters>&search=.
 func queryFromURL(r *http.Request) (userdata.Query, error) {
-	q := userdata.Query{}
 	v := r.URL.Query()
+	q := userdata.Query{Search: v.Get("search")}
 	q.Limit, _ = strconv.Atoi(v.Get("limit"))
 	q.Offset, _ = strconv.Atoi(v.Get("offset"))
 	for _, s := range strings.Split(v.Get("sort"), ",") {
@@ -399,14 +400,25 @@ func (s *Server) exportCSV(w http.ResponseWriter, r *http.Request) {
 		s.tableFail(w, r, err)
 		return
 	}
+	form, err := sheetFormOf(r.URL.Query())
+	if err != nil {
+		s.tableFail(w, r, err)
+		return
+	}
 	cols := []string{"id"}
+	dates := map[string]bool{"created_at": true, "updated_at": true}
 	for _, c := range t.Columns {
 		cols = append(cols, c.Name)
+		dates[c.Name] = c.Type == userdata.Date
 	}
 	cols = append(cols, "created_at", "updated_at")
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.csv"`)
+	if form.mark {
+		_, _ = w.Write([]byte("\ufeff"))
+	}
 	cw := csv.NewWriter(w)
+	cw.Comma = form.separator
 	_ = cw.Write(cols)
 	for off := 0; off < 100000; off += userdata.MaxRows {
 		rows, _, err := st.Select(r.Context(), wsID(r), name, userdata.Query{Limit: userdata.MaxRows, Offset: off})
@@ -417,7 +429,7 @@ func (s *Server) exportCSV(w http.ResponseWriter, r *http.Request) {
 		for _, row := range rows {
 			rec := make([]string, len(cols))
 			for i, c := range cols {
-				rec[i] = cell(row[c])
+				rec[i] = form.cell(row[c], dates[c])
 			}
 			_ = cw.Write(rec)
 		}
@@ -428,18 +440,60 @@ func (s *Server) exportCSV(w http.ResponseWriter, r *http.Request) {
 	cw.Flush()
 }
 
-func cell(v any) string {
+// sheetForm is how an exported file is written. A script reads the plain one:
+// commas, no mark, dates as RFC 3339. A spreadsheet program opens the one its
+// country expects.
+type sheetForm struct {
+	separator rune
+	mark      bool           // the byte-order mark, which says that the text is UTF-8
+	zone      *time.Location // the clock of the dates; nil leaves them as they are
+}
+
+// sheetFormOf reads ?separator=comma|semicolon|tab&bom=1&tz=.
+func sheetFormOf(q url.Values) (sheetForm, error) {
+	f := sheetForm{separator: ',', mark: q.Get("bom") == "1"}
+	switch v := q.Get("separator"); v {
+	case "", "comma":
+	case "semicolon":
+		f.separator = ';'
+	case "tab":
+		f.separator = '\t'
+	default:
+		return f, fmt.Errorf("separator is comma, semicolon or tab, not %q", v)
+	}
+	if tz := q.Get("tz"); tz != "" {
+		loc, err := time.LoadLocation(tz)
+		if err != nil {
+			return f, fmt.Errorf("unknown time zone %q", tz)
+		}
+		f.zone = loc
+	}
+	return f, nil
+}
+
+func (f sheetForm) cell(v any, date bool) string {
 	switch x := v.(type) {
 	case nil:
 		return ""
 	case string:
+		if at, err := time.Parse(time.RFC3339Nano, x); date && f.zone != nil && err == nil {
+			if at = at.UTC(); at.Equal(at.Truncate(24 * time.Hour)) {
+				return at.Format("2006-01-02") // a day has no time
+			}
+			return at.In(f.zone).Format("2006-01-02 15:04:05")
+		}
 		return sheet.Safe(x)
 	case map[string]any, []any:
 		b, _ := json.Marshal(x)
 		return string(b)
 	case float64:
-		// Numbers stay numbers: -5 is not a formula.
-		return strconv.FormatFloat(x, 'f', -1, 64)
+		// Numbers stay numbers: -5 is not a formula. Where semicolons keep the
+		// values apart, the comma marks decimals.
+		n := strconv.FormatFloat(x, 'f', -1, 64)
+		if f.separator == ';' {
+			n = strings.Replace(n, ".", ",", 1)
+		}
+		return n
 	case int64:
 		return strconv.FormatInt(x, 10)
 	case int:
@@ -453,7 +507,8 @@ func cell(v any) string {
 // importCSV adds the rows of a CSV file (first line: column names). Columns
 // the table lacks are added with the type their values have, or the one given
 // (?type=code:text, as many as needed); with ?create=1 a missing table is
-// made. ?tz= is the time zone of times written without one.
+// made, in the project and folder of ?projectId= and ?folderId=. ?tz= is the
+// time zone of times written without one.
 func (s *Server) importCSV(w http.ResponseWriter, r *http.Request) {
 	st, ok := s.tables(w)
 	if !ok {
@@ -473,6 +528,12 @@ func (s *Server) importCSV(w http.ResponseWriter, r *http.Request) {
 		}
 		o.Zone = loc
 	}
+	at, err := s.tablePlace(r.Context(), wsID(r), userdata.Place{ProjectID: q.Get("projectId"), FolderID: q.Get("folderId")})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	o.At = at
 	got, err := st.ImportCSV(r.Context(), wsID(r), name, r.Body, o)
 	if err != nil {
 		s.tableFail(w, r, err)

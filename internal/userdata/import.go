@@ -20,8 +20,9 @@ const MaxImport = 20 << 20
 
 // Import is how a file is read into a table.
 type Import struct {
-	// Create makes the table when it does not exist.
+	// Create makes the table when it does not exist, At in its project.
 	Create bool
+	At     Place
 	// Types are the types of new columns whose values would tell another one.
 	Types map[string]ColumnType
 	// Zone is the clock that times written without a time zone are on.
@@ -45,7 +46,7 @@ func (e *RowError) Unwrap() error { return e.Err }
 
 // ImportCSV adds the lines of a CSV file as rows; the first line names the
 // columns. A column the table lacks is added with the type all its values
-// have: numbers, dates and true or false as each country writes them, text
+// have: numbers, dates, yes and no as each country writes them, text
 // otherwise. Nothing is written when a line does not fit.
 func (s *Store) ImportCSV(ctx context.Context, ws, name string, r io.Reader, o Import) (Imported, error) {
 	var out Imported
@@ -131,7 +132,7 @@ func (s *Store) ImportCSV(ctx context.Context, ws, name string, r io.Reader, o I
 	}
 	switch {
 	case missing:
-		_, err = s.CreateTable(ctx, ws, name, out.Columns)
+		_, err = s.CreateTableAt(ctx, ws, name, out.Columns, o.At)
 	case len(out.Columns) > 0:
 		_, err = s.AlterTable(ctx, ws, name, Change{Add: out.Columns})
 	default:

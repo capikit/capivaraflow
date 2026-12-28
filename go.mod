@@ -41,6 +41,7 @@ require (
 	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
 	gvisor.dev/gvisor v0.0.0-20261214112648-7a4422cae3b9
+	modernc.org/sqlite v1.46.1
 )
 
 require (
@@ -117,5 +118,4 @@ require (
 	modernc.org/libc v1.68.0 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
-	modernc.org/sqlite v1.46.1 // indirect
 )

@@ -81,7 +81,7 @@ type Reader struct {
 }
 
 // Column tells what every value of a column is and gives the values as that:
-// numbers, true or false, dates (a day as 2006-01-02, a moment as RFC 3339).
+// numbers, yes or no, dates (a day as 2006-01-02, a moment as RFC 3339).
 // It is text unless all of them say otherwise, so nothing is lost: "007" and
 // a phone number stay as written. Empty cells are nil, except in text.
 func (r Reader) Column(values []string) (Kind, []any) {
@@ -94,10 +94,11 @@ func (r Reader) Column(values []string) (Kind, []any) {
 		}
 		some = true
 		number = number && !code(v)
-		boolean = boolean && (strings.EqualFold(v, "true") || strings.EqualFold(v, "false"))
+		_, yesNo := ParseBool(v)
+		boolean = boolean && yesNo
 	}
 	if some && boolean {
-		return Boolean, each(values, func(v string) (any, bool) { return strings.EqualFold(v, "true"), true })
+		return Boolean, each(values, func(v string) (any, bool) { yes, ok := ParseBool(v); return yes, ok })
 	}
 	if some && number {
 		if out, ok := r.Numbers(values); ok {
@@ -110,6 +111,19 @@ func (r Reader) Column(values []string) (Kind, []any) {
 		}
 	}
 	return Text, each(values, func(v string) (any, bool) { return v, true }, "")
+}
+
+// ParseBool reads a yes or a no as people write it in English, Portuguese and
+// Spanish. A letter or a digit alone (S, N, 1) is not taken for one: it may as
+// well be a size or an amount.
+func ParseBool(s string) (yes, ok bool) {
+	switch strings.ToLower(s) {
+	case "true", "yes", "sim", "sí", "si", "verdadeiro", "verdadero":
+		return true, true
+	case "false", "no", "não", "nao", "falso":
+		return false, true
+	}
+	return false, false
 }
 
 // each reads the cells of a column; it gives nil as soon as one cannot be

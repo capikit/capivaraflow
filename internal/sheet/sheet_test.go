@@ -73,7 +73,12 @@ func TestColumn(t *testing.T) {
 		{world, "|", "text  "},
 		{world, " two spaces |x", "text  two spaces  x"},
 		{world, "true|FALSE||True", "boolean true false <nil> true"},
-		{world, "yes|no", "text yes no"},
+		{world, "Yes|no", "boolean true false"},
+		{brazil, "Sim|não||NAO", "boolean true false <nil> false"},
+		{brazil, "Sí|no", "boolean true false"},
+		// Letters and digits alone may be something else.
+		{brazil, "S|N", "text S N"},
+		{world, "yes|maybe", "text yes maybe"},
 		{world, "2026-12-01|2026-12-03", "date 2026-12-01 2026-12-03"},
 		{brazil, "2026-12-01 00:00:00|2026-12-03 00:00", "date 2026-12-01 2026-12-03"},
 		{brazil, "2026-12-01 00:00|2026-12-03 14:30|2026-12-04", "date 2026-12-01T00:00:00-03:00 2026-12-03T14:30:00-03:00 2026-12-04"},

@@ -124,12 +124,13 @@ func mcpTools() []mcpTool {
 			Description: "Lists the tables of the workspace's own data (kept apart from capivaraflow's database): name, project and folder, columns with types, row count. Table names are unique in the workspace: steps and apps use the name, whatever the project.",
 			InputSchema: obj(withWorkspace(map[string]any{"project": str("Only this project (name); \"none\" for tables in no project")}))},
 		{Name: "query_table", Title: "Read rows of a table", Annotations: read,
-			Description: "Reads rows of a data table. where: [{column, op, value}] with op eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty. sort: a column, - in front for largest first.",
+			Description: "Reads rows of a data table. where: [{column, op, value}] with op eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty. search: words, each found in some column, whatever the accents and the case. sort: a column, - in front for largest first.",
 			InputSchema: obj(withWorkspace(map[string]any{
-				"table": str("Table name"),
-				"where": map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
-				"sort":  str("Column; prefix - for descending"),
-				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 1000, "description": "Default 100"},
+				"table":  str("Table name"),
+				"where":  map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+				"search": str("Words to find in the rows"),
+				"sort":   str("Column; prefix - for descending"),
+				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 1000, "description": "Default 100"},
 			}), "table")},
 		{Name: "add_rows", Title: "Add rows to a table", Annotations: write, write: true,
 			Description: "Adds rows (objects of column: value) to a data table. Unknown columns are an error; create them in the Data page or with a table step.",
@@ -572,6 +573,9 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		q := map[string]any{"limit": 100}
 		if w, ok := a["where"]; ok {
 			q["where"] = w
+		}
+		if words := argString(a, "search"); words != "" {
+			q["search"] = words
 		}
 		if n, ok := a["limit"].(float64); ok {
 			q["limit"] = int(n)
