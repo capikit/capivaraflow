@@ -653,3 +653,16 @@ func TestAppReferenceIsForPeople(t *testing.T) {
 		t.Error("a model reads the rules and the same format")
 	}
 }
+
+// A workflow of one step is built the way it is stored, so applying its file
+// again changes nothing.
+func TestOneStepIsBuiltAsItIsStored(t *testing.T) {
+	m, probs := Parse([]byte("workflow: Alone\nsteps:\n  - name: Start\n    type: trigger.manual\n"))
+	if len(probs) > 0 {
+		t.Fatal(probs)
+	}
+	g, probs := Build(m, catalog(t), nil)
+	if len(probs) > 0 || g.Edges == nil || len(g.Edges) != 0 {
+		t.Fatalf("problems %v, edges %#v", probs, g.Edges)
+	}
+}

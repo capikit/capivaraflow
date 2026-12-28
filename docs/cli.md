@@ -689,6 +689,11 @@ Rules:
   referred to by name; an id works too. The server keeps the id, and export writes the
   name back when only one workflow has it. A name nobody has is a warning, since the next
   file may bring it: the step fails until there is one.
+- `project:` and `folder:` (the path of a folder in that project, such as
+  `Reports/Daily`) are where the workflow is; both have to exist. A new workflow
+  without them goes to the first project, outside of folders; one that exists is looked
+  up by name in the project, moves to the `folder:` the file gives and stays in its own
+  when the file gives none. Export writes both.
 - A setting makes the choice it is for: `cron:` alone is a schedule by cron (no `mode:`
   needed), `json:` alone a JSON body. Export leaves out a setting that does nothing under
   the choices made.

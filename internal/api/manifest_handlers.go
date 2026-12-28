@@ -83,6 +83,11 @@ func (s *Server) exportManifest(ctx context.Context, ws string, wf domain.Workfl
 	if p, err := s.Store.Project(ctx, ws, wf.ProjectID); err == nil {
 		project = p.Name
 	}
+	folders, err := s.Store.ListFolders(ctx, wf.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	cat.FolderPath = func(id string) string { return domain.FolderPath(folders, id) }
 	return manifest.Export(wf, project, cat)
 }
 
@@ -175,6 +180,21 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 			return fail(fmt.Sprintf("there is no project named %q (projects: %s)", m.Project, strings.Join(names, ", ")))
 		}
 	}
+	folder := "" // the file names none: a new workflow goes outside of folders
+	if m.Folder != "" {
+		folders, err := s.Store.ListFolders(ctx, project.ID)
+		if err != nil {
+			return res, err
+		}
+		f, err := domain.FindFolder(folders, m.Folder)
+		if errors.Is(err, domain.ErrNotFound) {
+			return fail(fmt.Sprintf("there is no folder %q in project %q; create it with: capi workspace folder create", m.Folder, project.Name))
+		}
+		if err != nil {
+			return fail(err.Error())
+		}
+		folder = f.ID
+	}
 	wfs, err := s.Store.ListWorkflows(ctx, ws, project.ID)
 	if err != nil {
 		return res, err
@@ -229,7 +249,7 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 
 	if existing == nil {
 		res.Created, res.Changed = true, true
-		wf := domain.Workflow{WorkspaceID: ws, ProjectID: project.ID, Name: strings.TrimSpace(m.Workflow),
+		wf := domain.Workflow{WorkspaceID: ws, ProjectID: project.ID, FolderID: folder, Name: strings.TrimSpace(m.Workflow),
 			Description: m.Description, Graph: g, ErrorWorkflowID: errorWorkflow, CreatedBy: userFrom(r).ID}
 		res.Workflow = &wf
 		if dryRun {
@@ -246,8 +266,12 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 		graphChanged := string(before) != string(after)
 		metaChanged := wf.Description != m.Description
 		settingsChanged := wf.ErrorWorkflowID != errorWorkflow
-		res.Changed = graphChanged || metaChanged || settingsChanged
+		moved := folder != "" && wf.FolderID != folder
+		res.Changed = graphChanged || metaChanged || settingsChanged || moved
 		wf.Graph, wf.Description, wf.ErrorWorkflowID = g, m.Description, errorWorkflow
+		if moved {
+			wf.FolderID = folder
+		}
 		res.Workflow = &wf
 		if dryRun {
 			if res.Changed {
@@ -271,6 +295,11 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 				return res, err
 			}
 		}
+		if moved {
+			if err := s.Store.MoveWorkflow(ctx, ws, wf.ID, wf.ProjectID, wf.FolderID); err != nil {
+				return res, err
+			}
+		}
 		if settingsChanged {
 			if err := s.Store.SetErrorWorkflow(ctx, wf.ID, wf.ErrorWorkflowID); err != nil {
 				return res, err
@@ -280,7 +309,9 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 			s.auditWorkflow(r, "workflow.apply", wf, map[string]any{"revision": wf.Revision, "nodes": len(g.Nodes)})
 		}
 	}
-	if publish && (res.Changed || res.Workflow.PublishedVersionID == nil) {
+	// What is published is the steps: a draft that already is needs no new
+	// version, and one that is not gets it, even when this file changed nothing.
+	if wf := res.Workflow; publish && (wf.PublishedVersionID == nil || wf.Revision != wf.PublishedRevision) {
 		v, left, err := s.publishWorkflow(r, res.Workflow, "applied from a file", true)
 		if err != nil {
 			return res, err

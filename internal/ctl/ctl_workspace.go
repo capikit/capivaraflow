@@ -62,26 +62,11 @@ func (c *Client) findFolderCtx(ctx context.Context, projectID, ref string) (doma
 	if err != nil {
 		return domain.Folder{}, err
 	}
-	var hits []domain.Folder
-	for _, f := range d.Folders {
-		if f.ID == ref {
-			return f, nil
-		}
-		if strings.EqualFold(folderPath(d.Folders, f.ID), ref) || strings.EqualFold(f.Name, ref) {
-			hits = append(hits, f)
-		}
+	f, err := domain.FindFolder(d.Folders, ref)
+	if errors.Is(err, domain.ErrNotFound) {
+		return f, fmt.Errorf("no folder %q in project %q (see: capi workspace folder --project %q)", ref, d.Project.Name, d.Project.Name)
 	}
-	switch len(hits) {
-	case 1:
-		return hits[0], nil
-	case 0:
-		return domain.Folder{}, fmt.Errorf("no folder %q in project %q (see: capi workspace folder --project %q)", ref, d.Project.Name, d.Project.Name)
-	}
-	var paths []string
-	for _, h := range hits {
-		paths = append(paths, folderPath(d.Folders, h.ID))
-	}
-	return domain.Folder{}, fmt.Errorf("%d folders are named %q; use the path: %s", len(hits), ref, strings.Join(paths, ", "))
+	return f, err
 }
 
 func projectsCmd() *cobra.Command {
