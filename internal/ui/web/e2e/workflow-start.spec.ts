@@ -47,6 +47,18 @@ async function openStep(page: Page, isMobile: boolean | undefined, name: string)
 	return panel;
 }
 
+/** How each run of a workflow began and whose name it had, the latest first. */
+async function begun(page: Page, id: string): Promise<string[]> {
+	const ws = await workspace(page);
+	const read = async (p: string) => (await page.request.get(`/api/v1/workspaces/${ws}/executions${p}`, { headers: H })).json();
+	const out: string[] = [];
+	for (const { id: run } of await read(`?workflowId=${id}`)) {
+		const { mode, check, triggerData } = await read(`/${run}`);
+		out.push(`${check ? 'check' : mode} ${triggerData?.who ?? triggerData?.body?.name}`);
+	}
+	return out;
+}
+
 for (const mode of ['light', 'dark'] as const) {
 	const shot = async (page: Page, isMobile: boolean | undefined, what: string) => {
 		if (!shots) return;
@@ -80,9 +92,14 @@ for (const mode of ['light', 'dark'] as const) {
 		await expect(visitor.getByText('Thank you')).toBeVisible();
 		await visitor.close();
 		// The test is followed in the editor.
-		await openStep(page, isMobile, 'Say it');
+		const says = await openStep(page, isMobile, 'Say it');
 		await page.getByRole('tab', { name: 'Output' }).click();
 		await expect(page.getByRole('cell', { name: 'Ana Lima' }).first()).toBeVisible();
+		// The next one does not have to be filled in again.
+		await says.getByRole('button', { name: 'Close', exact: true }).click();
+		await page.getByRole('button', { name: 'Test run' }).click();
+		await page.getByRole('button', { name: 'Repeat the last answers' }).click();
+		await expect.poll(() => begun(page, id)).toEqual(['manual Ana Lima', 'form Ana Lima']);
 	});
 
 	// "Test" inside a step ran everything, also what came after.
@@ -122,6 +139,30 @@ for (const mode of ['light', 'dark'] as const) {
 		await expect(page.getByText('No output yet')).toHaveCount(0);
 		await noSidewaysScroll(page);
 		await shot(page, isMobile, 'step-error');
+	});
+
+	// "Run for real", after a simulation, starts with what the simulation had.
+	test(`a simulation runs for real with the same data (${mode})`, async ({ page, isMobile }) => {
+		await theme(page, mode);
+		const id = await flow(page, `Simulate ${mode}`, [
+			{ id: 'call', type: 'trigger.webhook', name: 'Call', params: { path: `simulate-${mode}-${Date.now()}` } },
+			set('name', 'Take the name', '{{ $json.body.name }}')
+		]);
+		await page.goto(`/workflow/${id}`);
+		const called = await openStep(page, isMobile, 'Call');
+		await expect(page.getByLabel('Address to call')).toHaveValue(new RegExp(`^http://[^/]+/webhook/simulate-${mode}-`));
+		await expect(page.getByLabel('To test this draft')).toHaveValue(/\/webhook-test\/simulate-/);
+		await shot(page, isMobile, 'webhook-address');
+		await called.getByRole('button', { name: 'Close', exact: true }).click();
+		await page.getByRole('banner').getByRole('button', { name: 'More' }).click();
+		await page.getByRole('menuitem', { name: /^Simulate/ }).click();
+		await page.getByLabel('Data (JSON)').fill('{ "body": { "name": "Bruno Reis" } }');
+		await page.getByRole('dialog').getByRole('button', { name: 'Simulate' }).click();
+		await page.getByRole('button', { name: 'Run for real' }).click({ trial: true });
+		await noSidewaysScroll(page);
+		await shot(page, isMobile, 'simulated');
+		await page.getByRole('button', { name: 'Run for real' }).click();
+		await expect.poll(() => begun(page, id)).toEqual(['manual Bruno Reis', 'check Bruno Reis']);
 	});
 
 	test(`a schedule is chosen in plain words (${mode})`, async ({ page, isMobile }) => {
