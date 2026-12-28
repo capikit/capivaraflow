@@ -147,6 +147,53 @@ func TestAuthorizeUseAndRenew(t *testing.T) {
 	}
 }
 
+// An account whose access ended shows as not connected, so that somebody
+// signs in again; one whose service is down for a while does not.
+func TestAccessThatEnded(t *testing.T) {
+	ctx := context.Background()
+	answer := http.StatusServiceUnavailable
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(answer)
+		if answer == http.StatusBadRequest {
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": "invalid_grant", "error_description": "the access was taken back"})
+		}
+	}))
+	defer provider.Close()
+	ct := nodes.CredentialType{Name: "demo.account", OAuth: &nodes.OAuthSpec{AuthURL: provider.URL, TokenURL: provider.URL}}
+	values := func(tok Tokens) []byte {
+		data, _ := json.Marshal(map[string]any{"clientId": "cid", "clientSecret": "shh", Key: tok})
+		return data
+	}
+	past := time.Now().Add(-time.Hour)
+	st := &memStore{c: domain.Credential{ID: "c1", WorkspaceID: "w1", Name: "Demo", Type: ct.Name,
+		Data: values(Tokens{AccessToken: "a", RefreshToken: "r", ExpiresAt: past, ConnectedAt: past})}}
+	svc := &Service{Store: st, Vault: plain{}, Type: func(n string) (nodes.CredentialType, bool) { return ct, n == ct.Name }}
+	use := func() (Status, error) {
+		cur := map[string]any{}
+		_ = json.Unmarshal(st.c.Data, &cur)
+		_, err := svc.Resolve(ctx, st.c, cur)
+		cur = map[string]any{}
+		_ = json.Unmarshal(st.c.Data, &cur)
+		return StatusOf(cur), err
+	}
+	if s, err := use(); err == nil || !s.Connected || s.Ended {
+		t.Fatalf("the service is down: %+v %v", s, err)
+	}
+	answer = http.StatusBadRequest
+	if s, err := use(); err == nil || !strings.Contains(err.Error(), "connect the account again") || s.Connected || !s.Ended || s.Renews {
+		t.Fatalf("the access was taken back: %+v %v", s, err)
+	}
+	st.c.Data = values(Tokens{AccessToken: "a", ExpiresAt: past, ConnectedAt: past})
+	if s, err := use(); err == nil || s.Connected || !s.Ended {
+		t.Fatalf("it ended and cannot be renewed: %+v %v", s, err)
+	}
+	st.c.Data = values(Tokens{AccessToken: "a", ExpiresAt: time.Now().Add(time.Hour), ConnectedAt: past})
+	if s, err := use(); err != nil || !s.Connected || s.Ended {
+		t.Fatalf("still good: %+v %v", s, err)
+	}
+}
+
 // A field an address needs must be filled in, and cannot smuggle a path.
 func TestAddressFields(t *testing.T) {
 	if _, err := fill("https://x.example/{tenant}/a", map[string]any{}); err == nil {

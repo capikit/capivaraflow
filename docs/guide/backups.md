@@ -51,7 +51,7 @@ A 0 removes that limit. The newest backup is never deleted. The limits also coun
 capi admin backup settings --schedule "30 2 * * *" --keep 14 --keep-days 30
 ```
 
-Backups with many files or images fill a disk. To keep them on another one, give its folder in `backup.dir`, in the [settings of the server](configure.md#backups-updates-and-integrations). The user `capivaraflow` must be able to write there.
+Backups with many files or images fill a disk. The same page shows how much room is left. To keep them on another disk, give its folder in `backup.dir`, in the [settings of the server](configure.md#backups-updates-and-integrations). The user `capivaraflow` must be able to write there.
 
 ## Keep a copy somewhere else
 

@@ -13,6 +13,9 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Copy, Link2, Unlink } from '@lucide/svelte';
 	import ParamField from './ParamField.svelte';
+	import { Trial } from '#lib/connections/trial.svelte.js';
+	import TrialResult from '#lib/connections/TrialResult.svelte';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { onMount } from 'svelte';
 
 	let {
@@ -58,8 +61,19 @@
 		}
 	});
 	let error = $state('');
+	// What is typed is tried as it is, before it is saved.
+	const trial = new Trial();
+	function test() {
+		error = '';
+		void trial.run(edit?.id ?? '', edit ? { data } : { type: selType, data });
+	}
 
 	const ct = $derived(session.credentialTypes.find((c) => c.name === selType));
+	function restart() {
+		data = {};
+		error = '';
+		trial.clear();
+	}
 	const choices = $derived(
 		types?.length
 			? session.credentialTypes.filter((c) => types.includes(c.name))
@@ -121,7 +135,7 @@
 
 <!-- Inside a height-limited container (a dialog) only the fields scroll;
      the buttons stay in view. -->
-<form class="flex min-h-0 flex-col gap-4" onsubmit={save}>
+<form class="flex min-h-0 flex-col gap-4" onsubmit={save} oninput={() => trial.clear()}>
 	<div class="-mx-1 grid min-h-0 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto px-1 pb-1">
 		{#if !edit && !type && choices.length > 1}
 			<Field.Field>
@@ -131,14 +145,14 @@
 						id="ct"
 						bind:value={selType}
 						options={choices.map((c) => ({ value: c.name, label: c.displayName, keywords: wordsFor(c) })).sort((a, b) => a.label.localeCompare(b.label))}
-						onValueChange={() => { data = {}; error = ''; }}
+						onValueChange={restart}
 					/>
 				{:else}
 					<OptionSelect
 						id="ct"
 						bind:value={selType}
 						options={choices.map((c) => ({ value: c.name, label: c.displayName }))}
-						onValueChange={() => { data = {}; error = ''; }}
+						onValueChange={restart}
 					/>
 				{/if}
 				{#if !types?.length && session.modules.some((m) => m.included && !m.installed)}
@@ -152,7 +166,7 @@
 		</Field.Field>
 		{#if !loading}
 			{#each ct?.fields ?? [] as f (selType + f.name)}
-				<ParamField spec={f} value={data[f.name] ?? (edit ? undefined : f.default)} onchange={(v) => (data[f.name] = v)} />
+				<ParamField spec={f} value={data[f.name] ?? (edit ? undefined : f.default)} onchange={(v) => { data[f.name] = v; trial.clear(); }} />
 			{/each}
 		{/if}
 		{#if ct?.oauth}
@@ -171,6 +185,7 @@
 						{account.renews ? t('oauth.renews') : t('oauth.noRenew')}
 					</p>
 				{/if}
+				{#if account?.ended}<p class="text-xs text-destructive">{t('oauth.ended')}</p>{/if}
 				<p class="text-xs text-pretty text-muted-foreground">{t('oauth.callback')}</p>
 				<div class="flex items-center gap-2">
 					<code class="min-w-0 flex-1 truncate rounded-md border bg-background px-2 py-1.5 font-mono text-xs">{callback}</code>
@@ -193,14 +208,20 @@
 		{/if}
 	</div>
 	{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+	<TrialResult {trial} />
 	<div class="flex justify-end gap-2">
+		{#if ct?.tests}
+			<Button variant="outline" type="button" class="mr-auto max-sm:h-10" disabled={trial.busy || busy || loading} onclick={test}>
+				{#if trial.busy}<Spinner data-icon="inline-start" />{/if}{t('Test')}
+			</Button>
+		{/if}
 		{#if oncancel}<Button variant="ghost" type="button" class="max-sm:h-10" onclick={oncancel}>
 				{t('Cancel')}
 			</Button>{/if}
 		{#if ct?.oauth && mayConnect && edit}
 			<Button type="submit" variant="outline" class="max-sm:h-10" disabled={busy || loading}>{t('Save')}</Button>
 			<Button type="submit" data-connect="1" class="max-sm:h-10" disabled={busy || loading}>
-				<Link2 data-icon="inline-start" />{account?.connected ? t('Connect again') : t('Connect account')}
+				<Link2 data-icon="inline-start" />{account?.connected || account?.ended ? t('Connect again') : t('Connect account')}
 			</Button>
 		{:else if ct?.oauth && mayConnect}
 			<Button type="submit" class="max-sm:h-10" disabled={busy || loading}><Link2 data-icon="inline-start" />{t('Save and connect account')}</Button>

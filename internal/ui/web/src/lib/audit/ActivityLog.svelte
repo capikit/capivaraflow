@@ -211,7 +211,7 @@
 		<ol class="divide-y rounded-lg border bg-card">
 			{#each g.items as e (e.id)}
 				{@const Icon = icon(e)}
-				{@const extra = facts(e)}
+				{@const extra = server && e.ip ? [...facts(e), t('activity.from', { ip: e.ip })] : facts(e)}
 				<li class="flex gap-3 px-3 py-2.5">
 					<span
 						class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground data-[kind=agent]:bg-primary/10 data-[kind=agent]:text-primary data-[kind=infra]:bg-amber-500/10 data-[kind=infra]:text-amber-600 dark:data-[kind=infra]:text-amber-400"
@@ -234,7 +234,7 @@
 									{e.targetName || e.target}
 								</a>
 							{:else if e.targetName || e.target}
-								<span class="font-medium break-all">{e.targetName || e.target}</span>
+								<span class="font-medium wrap-anywhere">{e.targetName || e.target}</span>
 							{/if}
 						</p>
 						{#if extra.length}

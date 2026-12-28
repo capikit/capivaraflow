@@ -78,7 +78,7 @@ Each workflow can have a room of its own. Open the workflow, choose **Room** at 
 
 ## What it costs and where the words go
 
-Each answer is one use of an AI model. A message to four agents is four answers, and each one carries the recent conversation, so long rooms cost more. The room does not show the cost: see it in your account at the company of the model.
+Each answer is one use of an AI model. A message to four agents is four answers, and each one carries the recent conversation, so long rooms cost more. Above each answer of an agent, the room shows how many tokens it used: pieces of words, which AI companies charge by. The amount in money is in your account at the company of the model.
 
 To spend less, call one agent by name, start a new room for a new subject, or choose a free model or one that runs on a machine of yours.
 

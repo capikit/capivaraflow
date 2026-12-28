@@ -116,6 +116,7 @@ for (const mode of ['light', 'dark'] as const) {
 		await signIns();
 		await expect(activity.getByText(email)).toHaveCount(0);
 		await expect(activity.getByText('signed in').first()).toBeVisible();
+		await expect(activity.getByText(/^from [\d.:a-f]+$/).first()).toBeVisible(); // the address they came from
 		await noSidewaysScroll(page);
 	});
 
@@ -126,7 +127,7 @@ for (const mode of ['light', 'dark'] as const) {
 		);
 		await page.goto('/settings/server#updates');
 		await expect(page.getByText('Could not check for updates. This server needs to reach the internet')).toBeVisible();
-		await expect(page.getByText('no such host')).toHaveCount(0);
+		await expect(page.getByText('no such host')).toBeHidden();
 		await page.getByRole('button', { name: 'Technical details' }).click();
 		await expect(page.getByText('no such host')).toBeVisible();
 		await noSidewaysScroll(page);
@@ -139,7 +140,8 @@ for (const mode of ['light', 'dark'] as const) {
 		const ws = await workspace(page);
 		const made = await page.request.post(`/api/v1/workspaces/${ws}/rooms`, { headers: H, data: { name: `Opening ${Date.now()}` } });
 		expect(made.ok(), await made.text()).toBeTruthy();
-		await page.goto(`/rooms/${(await made.json()).id}`);
+		const body = await made.json();
+		await page.goto(`/rooms/${(body.room ?? body).id}`);
 		const box = page.getByRole('textbox').last();
 		await expect(box).toBeVisible();
 		const button = page.getByRole('button', { name: 'Open the assistant' });
@@ -150,5 +152,61 @@ for (const mode of ['light', 'dark'] as const) {
 			})
 			.toBeLessThanOrEqual(0);
 		await shot(page, 'room-box');
+	});
+
+	test(`a room says how many tokens each answer used (${mode})`, async ({ page, isMobile }) => {
+		await theme(page, mode);
+		const ws = await workspace(page);
+		const made = await page.request.post(`/api/v1/workspaces/${ws}/rooms`, { headers: H, data: { name: `Menu ${Date.now()}` } });
+		expect(made.ok(), await made.text()).toBeTruthy();
+		const body = await made.json();
+		const id = (body.room ?? body).id;
+		// No AI model answers in the tests: the answer is made up here.
+		await page.route(/\/rooms\/[^/]+\/messages\?/, (r) =>
+			r.fulfill({
+				json: {
+					hasMore: false,
+					messages: [
+						{
+							id: 'm1', roomId: id, seq: 1, authorKind: 'agent', authorId: 'a1', authorName: 'Numbers', provider: 'ollama', model: 'small-model',
+							text: 'Sundays pay for themselves with 40 coffees.', kind: 'message', state: 'answered', inputTokens: 1234, outputTokens: 56, createdAt: new Date().toISOString()
+						}
+					]
+				}
+			})
+		);
+		await page.goto(`/rooms/${id}`);
+		await expect(page.getByText('Sundays pay for themselves')).toBeVisible();
+		await expect(page.getByText('1,290 tokens')).toBeVisible();
+		if (isMobile) expect((await page.getByRole('button', { name: 'Reply to' }).boundingBox())!.height).toBeGreaterThanOrEqual(40);
+		await noSidewaysScroll(page);
+		await shot(page, 'room-tokens');
+	});
+
+	test(`administrators see how full the server's disk is (${mode})`, async ({ page, isMobile }) => {
+		await theme(page, mode);
+		const GB = 1024 ** 3;
+		await page.goto('/settings/server#backups');
+		const data = page.getByRole('group', { name: 'Disk of the server' });
+		await expect(data.getByText(/ free of /)).toBeVisible(); // what this computer has
+		// One that is almost full, and backups on another one.
+		await page.route(/\/api\/v1\/backups(\?.*)?$/, async (r) => {
+			const res = await r.fetch();
+			const disks = [
+				{ path: '/var/lib/capivaraflow', used: 36 * GB, free: 4 * GB },
+				{ path: '/mnt/copies', used: 20 * GB, free: 80 * GB }
+			];
+			await r.fulfill({ response: res, json: { ...(await res.json()), disks } });
+		});
+		await page.reload();
+		await expect(data.getByText('4.0 GB free of 40.0 GB')).toBeVisible();
+		await expect(data.getByText('Almost full. Keep fewer backups')).toBeVisible();
+		const copies = page.getByRole('group', { name: 'Disk of the backups' });
+		await expect(copies.getByText('80.0 GB free of 100.0 GB')).toBeVisible();
+		await expect(copies.getByText('Almost full')).toHaveCount(0);
+		if (isMobile) expect((await page.getByRole('button', { name: 'Back up now' }).boundingBox())!.height).toBeGreaterThanOrEqual(40);
+		await copies.scrollIntoViewIfNeeded();
+		await noSidewaysScroll(page);
+		await shot(page, 'server-disk');
 	});
 }

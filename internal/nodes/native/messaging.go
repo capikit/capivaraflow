@@ -172,42 +172,57 @@ func message(from string, to []string, subject, text, html string, files []attac
 	return b.String()
 }
 
-func sendMail(ctx context.Context, cred map[string]any, to []string, subject, text, html string, files []attachment) error {
+// openMail connects to the server of an SMTP connection and signs in.
+func openMail(ctx context.Context, cred map[string]any) (*smtp.Client, error) {
 	host := credString(cred, "host")
 	port, _ := strconv.Atoi(credString(cred, "port"))
 	if port == 0 {
 		port = 587
 	}
-	from := credString(cred, "from")
-	addr := net.JoinHostPort(host, strconv.Itoa(port))
-	var conn net.Conn
-	var err error
-	conn, err = netguard.DialTimeout(20*time.Second)(ctx, "tcp", addr)
-	if err == nil && credString(cred, "security") == "tls" {
+	conn, err := netguard.DialTimeout(20*time.Second)(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return nil, err
+	}
+	if credString(cred, "security") == "tls" {
 		tc := tls.Client(conn, &tls.Config{ServerName: host})
-		if err = tc.HandshakeContext(ctx); err != nil {
+		if err := tc.HandshakeContext(ctx); err != nil {
 			conn.Close()
+			return nil, err
 		}
 		conn = tc
 	}
-	if err != nil {
-		return err
+	if until, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(until) // a server that takes the call and says nothing
 	}
 	cl, err := smtp.NewClient(conn, host)
 	if err != nil {
-		return err
+		conn.Close()
+		return nil, err
 	}
-	defer cl.Close()
-	if credString(cred, "security") == "starttls" {
+	// Saved without a choice, it is encrypted when the server offers to.
+	offers, _ := cl.Extension("STARTTLS")
+	if sec := credString(cred, "security"); sec == "starttls" || sec == "" && offers {
 		if err := cl.StartTLS(&tls.Config{ServerName: host}); err != nil {
-			return err
+			cl.Close()
+			return nil, err
 		}
 	}
 	if u := credString(cred, "username"); u != "" {
 		if err := cl.Auth(smtp.PlainAuth("", u, credString(cred, "password"), host)); err != nil {
-			return err
+			cl.Close()
+			return nil, err
 		}
 	}
+	return cl, nil
+}
+
+func sendMail(ctx context.Context, cred map[string]any, to []string, subject, text, html string, files []attachment) error {
+	from := credString(cred, "from")
+	cl, err := openMail(ctx, cred)
+	if err != nil {
+		return err
+	}
+	defer cl.Close()
 	if err := cl.Mail(from); err != nil {
 		return err
 	}

@@ -61,7 +61,7 @@ func Credentials() []nodes.CredentialType {
 	secret := func(name, label string) nodes.ParamSpec {
 		return nodes.ParamSpec{Name: name, Label: label, Type: nodes.TString, Required: true, Secret: true}
 	}
-	return []nodes.CredentialType{
+	types := []nodes.CredentialType{
 		{Name: "httpBearer", DisplayName: "Bearer token", Icon: "key-round", Fields: []nodes.ParamSpec{secret("token", "Token")}, Secret: []string{"token"}},
 		{Name: "httpHeader", DisplayName: "Header auth", Icon: "key-round", Fields: []nodes.ParamSpec{s("name", "Header name"), secret("value", "Header value")}, Secret: []string{"value"}},
 		{Name: "httpBasic", DisplayName: "Basic auth", Icon: "key-round", Fields: []nodes.ParamSpec{s("user", "User"), secret("password", "Password")}, Secret: []string{"password"}},
@@ -116,6 +116,10 @@ func Credentials() []nodes.CredentialType {
 			{Name: "database", Label: "Database", Type: nodes.TString, Required: true},
 		}, Secret: []string{"uri"}},
 	}
+	for i, t := range types {
+		types[i].Tests = CanTry(t.Name)
+	}
+	return types
 }
 
 // httpClient is for the integrations' own requests (what an AI step

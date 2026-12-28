@@ -134,6 +134,7 @@ for (const mode of ['light', 'dark'] as const) {
 		await expect(sure).toContainText('No workflow or app names this column.');
 		await expect(sure).toContainText('These use the table without naming the column. Look at them too:');
 		await sure.getByRole('button', { name: 'Delete column' }).click();
+		await expect(list.getByText('town', { exact: true })).toBeVisible(); // the list is back
 		await expect(list.getByText('since', { exact: true })).toHaveCount(0);
 		await page.keyboard.press('Escape');
 		await expect(list).toHaveCount(0);

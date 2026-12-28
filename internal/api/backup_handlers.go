@@ -35,6 +35,7 @@ type backupList struct {
 	KeepDays int           `json:"keepDays"`
 	Volumes  bool          `json:"volumes"`
 	Database string        `json:"database"` // included | external
+	Disks    []backup.Disk `json:"disks"`    // how full the server's disks are
 	backup.Status
 }
 
@@ -49,7 +50,7 @@ func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {
 	}
 	set := s.Backups.Settings()
 	out := backupList{Backups: list, Dir: s.Backups.Dir, Schedule: set.Schedule, Keep: set.Keep, KeepDays: set.KeepDays,
-		Volumes: s.Backups.Volumes && s.Backups.VolumesDir != "", Database: "external", Status: s.Backups.Status()}
+		Volumes: s.Backups.Volumes && s.Backups.VolumesDir != "", Database: "external", Disks: s.Backups.Disks(), Status: s.Backups.Status()}
 	if s.Backups.Driver == "sqlite" {
 		out.Database = "included"
 	}

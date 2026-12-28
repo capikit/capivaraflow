@@ -1340,7 +1340,8 @@ and the retention (newest N, at most D days; the newest backup always stays) are
 `backup.Settings`: an administrator changes them while the server runs (Settings >
 Backups, `PUT /backups/settings`, `capi admin backup settings`), they are kept as an
 instance setting, and `backup.schedule` / `backup.keep` in the configuration are only
-what a new server starts with. Restoring is offline
+what a new server starts with. The list also says how full the disk of the data is, and
+that of the backups when it is another one (`backup.Manager.Disks`). Restoring is offline
 (`capi local restore FILE`, as the server's user): it refuses while the server answers,
 reads the whole file first (a damaged one changes nothing), stops the containers that use a
 volume of the backup, moves what it

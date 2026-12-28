@@ -330,6 +330,7 @@ leave out the leading `capi`.
 | `workspace connection`, `workspace connection types [TYPE]` | list; connection types and their fields (`*` secret, `!` required) | `GET /credentials`, `GET /credential-types` |
 | `workspace connection show NAME` | type and non-secret fields; secrets show only as set | `GET /credentials/{id}` |
 | `workspace connection create TYPE`, `workspace connection edit NAME` | `--name`, `--set F=V`, `--from-file FILE` (`-` stdin), `--stdin-field F`, `--ask F`; required fields left out are asked on a terminal (secrets without echo) | `POST`/`PATCH /credentials` |
+| `workspace connection test NAME` | the server signs in with it and leaves: e-mail, mailboxes, SSH, PostgreSQL, MySQL, MongoDB, Redis | `POST /credentials/{id}/test` |
 | `workspace connection delete NAME` | says which steps use it, asks and deletes (`--yes` does not ask) | `DELETE /credentials/{id}` |
 | `workspace connection connect NAME`, `workspace connection disconnect NAME` | for connections that sign in to an account: prints the callback address and the address to open in a browser, then waits (`--wait 10m`, `0` only prints); `disconnect` forgets the account | `POST /credentials/{id}/oauth/start`, `DELETE /credentials/{id}/oauth` |
 | `workspace provider`, `workspace provider kinds` | AI providers; the kinds and what each needs | `GET /providers`, `GET /provider-kinds` |
@@ -359,7 +360,7 @@ leave out the leading `capi`.
 | `admin user show EMAIL`, `admin user edit EMAIL [--name N] [--email E]` | an account and its workspaces; change its name or e-mail | `GET`/`PATCH /users/{id}` |
 | `admin user disable\|enable EMAIL`, `admin user signout EMAIL` | switch an account off (no sign-in; its sessions and API keys stop; nothing is deleted) and back on; end every session and revoke its API keys | `PATCH /users/{id}`, `POST /users/{id}/signout` |
 | `admin invite`, `admin invite delete ID` | invites to create an account: list, cancel | `GET`/`DELETE /invites` |
-| `admin backup`, `admin backup create\|download NAME\|delete NAME`, `admin backup settings [--schedule CRON\|--off] [--keep N] [--keep-days D]` | the server's backups (administrators), when they are made and how long they are kept; `create` waits until it is done (`--no-wait`). Restoring runs on the server with capivaraflow stopped: `capi local restore FILE` | `/backups` |
+| `admin backup`, `admin backup create\|download NAME\|delete NAME`, `admin backup settings [--schedule CRON\|--off] [--keep N] [--keep-days D]` | the server's backups (administrators), when they are made, how long they are kept and how much room the disk has left; `create` waits until it is done (`--no-wait`). Restoring runs on the server with capivaraflow stopped: `capi local restore FILE` | `/backups` |
 | `admin https`, `admin https set --provider duckdns\|desec --domain NAME [--ip A] [--token-file F]`, `admin https renew`, `admin https off` | HTTPS on a private network (administrators): a name at a DNS service pointed at the server, with a certificate proved through DNS. The token is asked without echo or read from a file, never passed as an argument | `/https` |
 | `admin manifest` | the server's manifests folder and what each file did (administrators); files there are applied like `apply --publish` when they change | `GET /manifests` |
 
@@ -417,7 +418,7 @@ same verbs over `/infra/{kind}`.
 | workspaces | `GET`/`POST /workspaces`, `GET`/`PATCH`/`DELETE /workspaces/{ws}`, `POST /workspaces/{ws}/leave` | `capi workspace [create\|show\|edit\|leave\|delete]` |
 | members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}`, `POST /owner` | `capi workspace member [add\|edit\|delete]` |
 | AI providers | `GET`/`POST /providers`, `PATCH`/`DELETE /providers/{id}`, `GET /provider-kinds`, `/providers/{id}/models` | `capi workspace provider [kinds\|create\|edit\|models\|delete]` |
-| connections | `GET`/`POST /credentials`, `GET`/`PATCH`/`DELETE /credentials/{id}`, `GET /credential-types` | `capi workspace connection [types\|show\|create\|edit\|delete]` |
+| connections | `GET`/`POST /credentials`, `GET`/`PATCH`/`DELETE /credentials/{id}`, `POST /credentials/{id}/test`, `GET /credential-types` | `capi workspace connection [types\|show\|create\|edit\|test\|delete]` |
 | projects | `GET`/`POST /projects`, `GET`/`PATCH`/`DELETE /projects/{id}` | `capi workspace project [show\|create\|edit\|delete]` |
 | folders | `POST /projects/{id}/folders`, `PATCH`/`DELETE /folders/{f}` | `capi workspace folder [create\|edit\|move\|delete]` |
 | workflows: list, create, duplicate | `GET`/`POST /workflows` | `capi workflow [create]`; duplicate: `capi export` + edit + `capi apply` |

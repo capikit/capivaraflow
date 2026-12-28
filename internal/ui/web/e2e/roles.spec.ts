@@ -62,5 +62,18 @@ for (const mode of ['light', 'dark'] as const) {
 		await page.goto('/credentials');
 		await page.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Edit' }).click();
 		await expect(page.getByRole('button', { name: 'Connect account' })).toBeVisible();
+
+		// Access that the service ended is asked for again.
+		await theme(page, mode);
+		await page.route(/\/credentials\/[^/?]+$/, async (r) => {
+			const res = await r.fetch();
+			await r.fulfill({ response: res, json: { ...(await res.json()), oauth: { connected: false, ended: true } } });
+		});
+		await page.reload();
+		await page.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Edit' }).click();
+		await expect(page.getByText('The access ended. Connect the account again.')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Connect again' })).toBeVisible();
+		await noSidewaysScroll(page);
+		await shot(page, 'connection-ended');
 	});
 }

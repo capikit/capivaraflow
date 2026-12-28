@@ -371,6 +371,8 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/credentials", s.need(domain.ActView, s.listCredentials))
 				r.Post("/credentials", s.need(domain.ActEdit, s.createCredential))
 				r.Get("/credentials/{id}", s.need(domain.ActView, s.getCredential))
+				r.Post("/credentials/test", s.need(domain.ActEdit, s.testNewCredential))
+				r.Post("/credentials/{id}/test", s.need(domain.ActEdit, s.testCredential))
 				r.Patch("/credentials/{id}", s.need(domain.ActManageCreds, s.updateCredential))
 				r.Delete("/credentials/{id}", s.need(domain.ActManageCreds, s.deleteCredential))
 				r.Post("/credentials/{id}/oauth/start", s.need(domain.ActManageCreds, s.startOAuth))

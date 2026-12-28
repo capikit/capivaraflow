@@ -126,7 +126,7 @@ Open **Infrastructure**, then **Containers**, and choose the program. The page n
 
 - Many workflows start at the same hour. The server does 8 runs at a time, and the others wait as **Queued**. Spread them over different minutes.
 - One program takes everything. **Infrastructure** → **Running now** shows the processor and the memory each one uses.
-- The disk is full. The screen does not show how much room is left, so an administrator has to look on the server. Backups, images and the files of programs take most of it. In **Settings** → **Server** → **Backups**, keep fewer.
+- The disk is full. Administrators see how much room is left in **Settings** → **Server** → **Backups**. Backups, images and the files of programs take most of it, so keep fewer backups there.
 
 Runs older than 30 days are deleted by themselves. So are the images that nothing uses, when the disk is almost full.
 

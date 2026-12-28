@@ -156,17 +156,11 @@ func mongoRun() nodes.Node {
 		if cred == nil {
 			return nil, errors.New("choose a MongoDB connection")
 		}
-		uri := credString(cred, "uri")
-		if !strings.HasPrefix(uri, "mongodb://") && !strings.HasPrefix(uri, "mongodb+srv://") {
-			return nil, errors.New("the connection's address must start with mongodb:// or mongodb+srv://")
-		}
 		op := str(c.Raw("operation"))
 		if c.Check() && mongoRisk[op] != nodes.RiskRead {
 			return nodes.Main([]domain.Item{{"wouldRun": op}}), nil
 		}
-		opts := options.Client().ApplyURI(uri).SetDialer(mongoDialer(c.Dial)).
-			SetServerSelectionTimeout(15 * time.Second).SetConnectTimeout(15 * time.Second).SetMaxPoolSize(2)
-		client, err := mongo.Connect(opts)
+		client, err := openMongo(cred, c.Dial)
 		if err != nil {
 			return nil, err
 		}

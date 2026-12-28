@@ -69,6 +69,11 @@ capi local restore FILE on the server (see capi local restore --help).`,
 				Keep     int          `json:"keep"`
 				KeepDays int          `json:"keepDays"`
 				Database string       `json:"database"`
+				Disks    []struct {
+					Path string `json:"path"`
+					Used int64  `json:"used"`
+					Free int64  `json:"free"`
+				} `json:"disks"`
 			}
 			if err := c.Do(cmd.Context(), "GET", "/backups", nil, &out); err != nil {
 				return err
@@ -91,6 +96,9 @@ capi local restore FILE on the server (see capi local restore --help).`,
 					}
 				}
 				fmt.Printf("\nKept in %s; schedule %s; %s.\n", out.Dir, sched, retentionText(out.Keep, out.KeepDays))
+				for _, d := range out.Disks {
+					fmt.Printf("Disk of %s: %s free of %s.\n", d.Path, sizeText(d.Free), sizeText(d.Used+d.Free))
+				}
 				if out.Database == "external" {
 					fmt.Println("The database is Postgres or MySQL: back it up with its own tools (pg_dump, mysqldump).")
 				}

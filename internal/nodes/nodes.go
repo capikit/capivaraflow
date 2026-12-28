@@ -336,6 +336,9 @@ type CredentialType struct {
 	// OAuth, when set, makes this a connection that signs in to an account:
 	// the person authorizes it in the browser and steps get accessToken.
 	OAuth *OAuthSpec `json:"oauth,omitempty"`
+	// Tests: the server can try the connection without a step
+	// (POST /credentials/{id}/test).
+	Tests bool `json:"tests,omitempty"`
 }
 
 // OAuthSpec says how a connection signs in to an account (OAuth 2,
