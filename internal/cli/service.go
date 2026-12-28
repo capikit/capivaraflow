@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -80,7 +81,7 @@ it changes only what differs and restarts capivaraflow only then.`,
 	install.Flags().StringVar(&o.Address, "address", "127.0.0.1", "listen address, on the first install")
 	install.Flags().IntVar(&o.Port, "port", 7731, "port, on the first install")
 	install.Flags().BoolVar(&o.Docker, "docker", false, "run containers on Docker (adds the service user to the docker group)")
-	install.Flags().BoolVar(&o.PublicPorts, "public-ports", false, "let the service listen on :80 and :443 for routes with automatic HTTPS; kept on later installs")
+	install.Flags().BoolVar(&o.PublicPorts, "public-ports", false, "let the service listen on ports 80 and 443, for domains with HTTPS; kept on later installs")
 	install.Flags().BoolVar(&o.NoStart, "no-start", false, "install without starting")
 
 	var purge, yes bool
@@ -108,14 +109,17 @@ it changes only what differs and restarts capivaraflow only then.`,
 	uninstall.Flags().BoolVar(&purge, "purge", false, "also delete /opt/capivaraflow (data, config), the master key and the capivaraflow user")
 	uninstall.Flags().BoolVar(&yes, "yes", false, "do not ask before --purge")
 
-	simple := func(use, short string, args ...string) *cobra.Command {
+	simple := func(use, short string, do func(ctx context.Context) error) *cobra.Command {
 		return &cobra.Command{Use: use, Short: short, Args: cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				if !l.Installed() {
 					return errors.New("the service is not installed: sudo capi local install")
 				}
-				return service.Systemctl(cmd.Context(), args...)
+				return do(cmd.Context())
 			}}
+	}
+	systemctl := func(verb string) func(context.Context) error {
+		return func(ctx context.Context) error { return service.Systemctl(ctx, verb) }
 	}
 	status := &cobra.Command{
 		Use:   "status",
@@ -139,10 +143,14 @@ it changes only what differs and restarts capivaraflow only then.`,
 	restart := &cobra.Command{
 		Use:   "restart",
 		Short: "Restart capivaraflow",
-		Long: `Restarts capivaraflow. Before it stops, capivaraflow lets running executions
-and assistant answers finish (up to exec.drain_timeout, 10 minutes), while it
-goes on answering. --now restarts at once and cuts them; on a capivaraflow that
-is already restarting (an update, say) it ends that wait.`,
+		Long: `Restarts capivaraflow with the settings that config.yaml and capivaraflow.env hold
+now, its address and ports included. When config.yaml has a mistake the server
+does not start with, it says which and leaves capivaraflow running.
+
+Before it stops, capivaraflow lets running executions and assistant answers finish
+(up to exec.drain_timeout, 10 minutes), while it goes on answering. --now restarts at
+once and cuts them; on a capivaraflow that is already restarting (an update, say) it
+ends that wait.`,
 		Example: `  sudo capi local restart
   sudo capi local restart --now`,
 		Args: cobra.NoArgs,
@@ -150,10 +158,7 @@ is already restarting (an update, say) it ends that wait.`,
 			if !l.Installed() {
 				return errors.New("the service is not installed: sudo capi local install")
 			}
-			if !now {
-				return service.Systemctl(cmd.Context(), "restart")
-			}
-			return service.RestartNow(cmd.Context(), l.Endpoint(cmd.Context()), 2*time.Minute, os.Stdout)
+			return l.Restart(cmd.Context(), now, 2*time.Minute, os.Stdout)
 		},
 	}
 	restart.Flags().BoolVar(&now, "now", false, "do not wait for running executions and assistant answers: cut them")
@@ -177,11 +182,11 @@ is already restarting (an update, say) it ends that wait.`,
 	logs.Flags().IntVarP(&lines, "lines", "n", 50, "how many recent lines")
 
 	root.AddCommand(install, uninstall,
-		simple("start", "Start capivaraflow", "start"),
-		simple("stop", "Stop capivaraflow (its containers keep running and are adopted again)", "stop"),
+		simple("start", "Start capivaraflow", func(ctx context.Context) error { return l.Start(ctx, os.Stdout) }),
+		simple("stop", "Stop capivaraflow (its containers keep running and are adopted again)", systemctl("stop")),
 		restart,
-		simple("enable", "Start capivaraflow at boot", "enable"),
-		simple("disable", "Do not start capivaraflow at boot", "disable"),
+		simple("enable", "Start capivaraflow at boot", systemctl("enable")),
+		simple("disable", "Do not start capivaraflow at boot", systemctl("disable")),
 		status, logs)
 	return root
 }

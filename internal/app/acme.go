@@ -164,7 +164,7 @@ func listenError(addr string, err error) error {
 
 // listenPublic binds addr and serves h on it, over TLS with tlsCfg.
 func (a *App) listenPublic(addr string, h http.Handler, tlsCfg *tls.Config) (*http.Server, error) {
-	ln, err := listen(addr)
+	ln, err := listen(addr, a.Log)
 	if err != nil {
 		return nil, listenError(addr, err)
 	}

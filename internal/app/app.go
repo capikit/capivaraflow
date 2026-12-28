@@ -475,11 +475,12 @@ func (a *App) Run(sig context.Context) error {
 	go a.DNSCert.Run(ctx)
 	// Without a certificate of its own, capivaraflow's port answers HTTP and
 	// HTTPS: the DNS certificate, when there is one, serves the second.
-	mainLn, err := listen(srv.Addr)
+	mainLn, err := listen(srv.Addr, a.Log)
 	if err != nil {
 		stopEngine()
 		return fmt.Errorf("listen on %s: %w", srv.Addr, err)
 	}
+	refuseInherited(ctx, a.Log)
 	if certs == nil {
 		ln := mainLn
 		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: a.DNSCert.GetCertificate, NextProtos: []string{"h2", "http/1.1"}}

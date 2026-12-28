@@ -30,8 +30,9 @@ same data directory, a different key is rejected at startup.
 
 ## Configuration
 
-Precedence: flags, then environment variables (`CAPIVARAFLOW_*`), then the YAML file,
-then defaults. No file is required. The file is looked up as `--config`,
+Precedence: flags, then environment variables (`CAPIVARAFLOW_*`), then `capivaraflow.env`
+beside the YAML file (what the service gets from systemd, read by every `capi local`
+command too), then the YAML file, then defaults. No file is required. The file is looked up as `--config`,
 `$CAPIVARAFLOW_CONFIG`, `./capivaraflow.yaml`, the user config dir, `/etc/capivaraflow/capivaraflow.yaml`,
 then `config.yaml` in the install folder of the binary (`/opt/capivaraflow/config.yaml`
 for `/opt/capivaraflow/bin/capi`, so admin commands on a server need no flag).
@@ -51,7 +52,7 @@ set `data_dir` to keep it, or move it (`mv data ~/.capivaraflow/data`).
 | Command | Does |
 |---|---|
 | `capi local config init [-o file]` | writes a commented file with every key and its current value (never overwrites without `--force`; secrets left empty) |
-| `capi local config validate [file]` | unknown keys (with a suggestion) are warnings; wrong types, ports, durations and values are errors, with the line |
+| `capi local config validate [file]` | unknown keys (with a suggestion) and a 0 that means the default are warnings; wrong types, ports, durations and values, and a key written twice, are errors, with the line. Checks the `capivaraflow.env` beside the file too |
 | `capi local config show [-o yaml\|json\|env]` | the settings in effect, secrets masked |
 | `capi local config example` | the commented file with the defaults |
 
@@ -361,11 +362,11 @@ checkout it uses the build next to it (`dist/capi`). It is POSIX `sh`, and runs 
 | `/opt/capivaraflow/bin/capi` | the binary, root-owned, replaced atomically on upgrade |
 | `/usr/local/bin/capi` | a link to it, the only file on the `PATH` outside `/opt/capivaraflow` (replaces the old `/etc/profile.d/capivaraflow.sh`, removed on upgrade) |
 | `/opt/capivaraflow/config.yaml` | settings, `root:capivaraflow 0640`, written once by `capi local config init` with every key commented (`--address`, `--port`, `--docker` of `capi local install` set its first values) |
-| `/opt/capivaraflow/capivaraflow.env` | secrets and overrides as `CAPIVARAFLOW_*` (or `ANTHROPIC_API_KEY`…) lines, `root:capivaraflow 0640`, read by the unit with `EnvironmentFile=` |
+| `/opt/capivaraflow/capivaraflow.env` | secrets and overrides as `CAPIVARAFLOW_*` (or `ANTHROPIC_API_KEY`…) lines, `root:capivaraflow 0640`, read by the unit with `EnvironmentFile=` and by the `capi local` commands typed on the server |
 | `/opt/capivaraflow/data/` | database, files, images, containers (`capivaraflow`, `0750`) |
 | `/opt/capivaraflow/home/` | `HOME` of the service user, for CLI tools such as Codex, Claude Code, Antigravity and OpenCode (log in to them as that user) |
 | `/etc/systemd/system/capivaraflow.service` | the unit |
-| `/etc/systemd/system/capivaraflow.socket` | the ports (the panel's and, when set, `http_addr`/`https_addr`), held by systemd so they stay open while capivaraflow restarts; written from the settings on each `capi local install`, so run it again after changing a port |
+| `/etc/systemd/system/capivaraflow.socket` | the ports (the panel's and, when set, `http_addr`/`https_addr`), held by systemd so they stay open while capivaraflow restarts; written from the settings by `capi local install`, and by `capi local restart` and `start` when an address or a port changed (`internal/service/ports.go`). Restarted another way, the server answers only what the settings say, closes what comes in on a port they no longer name, and says in its log that `capi local restart` is missing (`internal/app/inherit.go`) |
 | `/etc/systemd/system/capivaraflow-update.{path,service}` | installs updates approved in the app (root) |
 | `/etc/credstore.encrypted/capivaraflow.master_key` | the master key, encrypted by `systemd-creds` |
 
@@ -398,7 +399,8 @@ checkout it uses the build next to it (`dist/capi`). It is POSIX `sh`, and runs 
   AppArmor profile that allows user namespaces for the binary.
 - The service runs `/opt/capivaraflow/bin/capi local run --config /opt/capivaraflow/config.yaml`.
   To change a setting, edit `config.yaml` (or put secrets in `capivaraflow.env`), check it
-  with `sudo capi local config validate` and `sudo capi local restart`.
+  with `sudo capi local config validate` and `sudo capi local restart`, which refuses a
+  file the server would not start with and leaves it running.
   On the server the binary finds `config.yaml` by itself (it sits next to `bin/`), so
   admin commands need no `--config`.
 - Installs from before this layout had `capivaraflow.yaml`; the installer renames it.

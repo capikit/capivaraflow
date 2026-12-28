@@ -53,7 +53,7 @@ func (m *fakeMachine) install(t *testing.T) *httptest.Server {
 			return m.state, nil
 		case args[0] == "restart" && m.stuck:
 			return "", nil
-		case args[0] == "restart":
+		case args[0] == "restart", args[0] == "stop" && args[1] == "--no-block":
 			// The server drains: it keeps answering, now as "draining".
 			m.state, m.status = "deactivating", "draining"
 			if m.dead {
@@ -82,7 +82,7 @@ func TestRestartNow(t *testing.T) {
 	m := &fakeMachine{pid: "100", state: "active", status: "ok"}
 	srv := m.install(t)
 	var out bytes.Buffer
-	if err := RestartNow(context.Background(), srv.URL, 5*time.Second, &out); err != nil {
+	if err := restartNow(context.Background(), srv.URL, srv.URL, false, 5*time.Second, &out); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.stopped) != 1 || m.stopped[0] != 100 {
@@ -98,7 +98,7 @@ func TestRestartNow(t *testing.T) {
 	// Already restarting (an update): no second restart, only the stop.
 	m = &fakeMachine{pid: "300", state: "deactivating", status: "draining"}
 	srv = m.install(t)
-	if err := RestartNow(context.Background(), srv.URL, 5*time.Second, &out); err != nil {
+	if err := restartNow(context.Background(), srv.URL, srv.URL, false, 5*time.Second, &out); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.stopped) != 1 || m.stopped[0] != 300 || strings.Contains(strings.Join(m.calls, "\n"), "restart") {
@@ -108,25 +108,25 @@ func TestRestartNow(t *testing.T) {
 	// systemctl refuses, or capivaraflow never answers again.
 	m = &fakeMachine{pid: "100", state: "active", status: "ok", restartE: context.DeadlineExceeded}
 	srv = m.install(t)
-	if err := RestartNow(context.Background(), srv.URL, time.Second, &out); err == nil {
+	if err := restartNow(context.Background(), srv.URL, srv.URL, false, time.Second, &out); err == nil {
 		t.Error("no error when systemctl failed")
 	}
 	m = &fakeMachine{pid: "0", state: "inactive", dead: true}
 	srv = m.install(t)
-	if err := RestartNow(context.Background(), srv.URL, 10*time.Millisecond, &out); err == nil || !strings.Contains(err.Error(), "did not answer") {
+	if err := restartNow(context.Background(), srv.URL, srv.URL, false, 10*time.Millisecond, &out); err == nil || !strings.Contains(err.Error(), "did not answer") {
 		t.Errorf("err = %v, want: did not answer", err)
 	}
 	// The old process cannot be stopped; the caller gives up waiting.
 	m = &fakeMachine{pid: "100", state: "active", status: "ok", stopE: syscall.EPERM}
 	srv = m.install(t)
-	if err := RestartNow(context.Background(), srv.URL, time.Second, &out); err == nil || !strings.Contains(err.Error(), "pid 100") {
+	if err := restartNow(context.Background(), srv.URL, srv.URL, false, time.Second, &out); err == nil || !strings.Contains(err.Error(), "pid 100") {
 		t.Errorf("err = %v, want the stop's", err)
 	}
 	m = &fakeMachine{pid: "100", state: "active", status: "ok", stuck: true}
 	srv = m.install(t)
 	ctx, stop := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer stop()
-	if err := RestartNow(ctx, srv.URL, time.Minute, &out); err == nil {
+	if err := restartNow(ctx, srv.URL, srv.URL, false, time.Minute, &out); err == nil {
 		t.Error("no error when the caller gave up")
 	}
 	garbled := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("not json")) }))
@@ -138,7 +138,9 @@ func TestRestartNow(t *testing.T) {
 	// The real ones: systemctl may be missing (an error, then); the stop
 	// ends a process of the test's own.
 	systemctlOut, stopPID = oldSystemctl, oldStop
-	systemctlOut(context.Background(), "--version")
+	if _, err := systemctlOut(context.Background(), "no-such-command"); err == nil || !strings.HasPrefix(err.Error(), "systemctl no-such-command: ") {
+		t.Errorf("a command systemctl does not have: %v", err)
+	}
 	child := exec.Command("sleep", "30")
 	if err := child.Start(); err != nil {
 		t.Fatal(err)
@@ -149,7 +151,7 @@ func TestRestartNow(t *testing.T) {
 	if err := child.Wait(); err == nil {
 		t.Error("the child was not stopped")
 	}
-	if err := RestartNow(context.Background(), srv.URL, time.Second, &out); err != ErrNoSystemd {
+	if err := (Layout{Prefix: t.TempDir()}).Restart(context.Background(), true, time.Second, &out); err != ErrNoSystemd {
 		t.Errorf("err = %v without systemd", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

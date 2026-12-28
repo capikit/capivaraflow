@@ -104,14 +104,8 @@ func (in *Installer) Install(ctx context.Context, self string) error {
 		in.changed = true
 	}
 	if in.socketChanged {
-		// The ports change hands: the service lets go of them, the socket
-		// unit takes them, and the service gets them back from it.
 		in.say("Starting capivaraflow")
-		_ = run(ctx, "systemctl", "stop", "capivaraflow.service")
-		if err := run(ctx, "systemctl", "restart", "capivaraflow.socket"); err != nil {
-			in.warn("the ports are not kept open across restarts (capivaraflow.socket did not start): %v", err)
-		}
-		if err := run(ctx, "systemctl", "start", "capivaraflow.service"); err != nil {
+		if err := movePorts(ctx, in.Out); err != nil {
 			return err
 		}
 	} else if in.changed || run(ctx, "systemctl", "is-active", "--quiet", "capivaraflow.service") != nil {
@@ -454,18 +448,24 @@ func (in *Installer) units(ctx context.Context, encrypted bool) error {
 	old, _ := os.ReadFile(in.Unit())
 	public := in.PublicPorts || HasPublicPorts(old)
 	any := false
-	oldSocket, _ := os.ReadFile(in.Socket())
-	socket := in.SocketFile(in.Listens(ctx))
-	in.socketChanged = !bytes.Equal(oldSocket, socket)
-	for _, f := range []struct {
+	type file struct {
 		path string
 		data []byte
-	}{
+	}
+	files := []file{
 		{in.Unit(), in.UnitFile(encrypted, public)},
-		{in.Socket(), socket},
 		{in.UpdatePath(), in.UpdatePathFile()},
 		{in.UpdateUnit(), in.UpdateUnitFile()},
-	} {
+	}
+	if addrs, err := in.Listens(ctx); err != nil {
+		in.warn("%v\nIts addresses and ports stay as they were.", err)
+	} else {
+		oldSocket, _ := os.ReadFile(in.Socket())
+		socket := in.SocketFile(addrs)
+		in.socketChanged = !bytes.Equal(oldSocket, socket)
+		files = append(files, file{in.Socket(), socket})
+	}
+	for _, f := range files {
 		wrote, err := WriteIfChanged(f.path, f.data, 0o644)
 		if err != nil {
 			return err

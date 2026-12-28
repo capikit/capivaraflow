@@ -235,13 +235,13 @@ or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
 | `capi local update [VERSION]`, `capi local update list [--all]` | this machine's capi, or its server when it runs one (above) |
 | `sudo capi local install` | turns this machine into a server: a systemd service under `/opt/capivaraflow` (what `deploy/install.sh --server` runs); run it again after replacing the binary. `--address` and `--port` (first install), `--public-ports`, `--docker`, `--no-start` |
 | `sudo capi local uninstall` | removes the service and the binary and keeps the data; `--purge` deletes everything (`--yes`) |
-| `sudo capi local start\|stop\|restart`, `capi local enable\|disable` | the service; `restart --now` does not wait for running work, also when a restart is already waiting |
+| `sudo capi local start\|stop\|restart`, `capi local enable\|disable` | the service. `restart` (and `start`) applies what changed in `config.yaml` and `capivaraflow.env`, addresses and ports included, and refuses a file the server would not start with; `restart --now` does not wait for running work, also when a restart is already waiting |
 | `capi local status`, `capi local logs` | the service and whether the API answers; its log (`-f`, `-n N`) |
 | `capi local run` | the server in the foreground, without a service (`--port`, `--address`, `--data-dir`, `--master-key-file`, `--http-addr`, `--https-addr`, `--workers`, `--container-engine`) |
 | `capi local config init\|validate\|show\|example` | the config file: write one, check it, what is in effect, the defaults (see [development.md](development.md#configuration)) |
 | `capi local migrate`, `capi local migrate status` | apply the pending database migrations; list them |
 | `capi local user create\|invite\|password\|list\|disable\|enable\|admin` | accounts, straight in the database (the way back in when nobody can sign in) |
-| `capi local keygen`, `capi local rotate-master-key` | print a new master key; wrap every workspace's data key again under a new one (with the server stopped) |
+| `capi local keygen`, `capi local rotate-master-key` | print a new master key; wrap every workspace's data key again under a new one, in the database of the server's settings (with the server stopped) |
 | `capi local restore FILE` | put a backup back, with the server stopped: database, tables, volumes, certificates, modules and the images built on that server |
 | `capi local recover` | the recovery path: prints the installed and the latest release; `sudo capi local recover --install v0.1.29` installs one over this machine's binary while the server is down |
 
