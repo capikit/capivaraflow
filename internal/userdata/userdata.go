@@ -590,7 +590,11 @@ func InferColumns(t Table, rows []map[string]any) []Column {
 				continue
 			}
 			seen[k] = true
-			out = append(out, Column{Name: k, Type: typeOf(v)})
+			kind := typeOf(v)
+			if kind == Date && !onlyDates(rows, k) {
+				kind = Text
+			}
+			out = append(out, Column{Name: k, Type: kind})
 		}
 	}
 	return out
@@ -607,11 +611,33 @@ func typeOf(v any) ColumnType {
 	case time.Time:
 		return Date
 	case string:
-		if _, err := time.Parse(time.RFC3339, x); err == nil {
+		if isDate(x) {
 			return Date
 		}
 	}
 	return Text
+}
+
+// isDate reports whether a text is a moment (RFC 3339) or a day, as the date
+// of a form is (2006-01-02).
+func isDate(s string) bool {
+	for _, f := range []string{time.RFC3339, time.DateOnly} {
+		if _, err := time.Parse(f, s); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// onlyDates reports whether every row has a date, or nothing, in a field: one
+// text among them ("to be agreed") would not fit in a date column.
+func onlyDates(rows []map[string]any, field string) bool {
+	for _, r := range rows {
+		if s, ok := r[field].(string); ok && strings.TrimSpace(s) != "" && !isDate(s) {
+			return false
+		}
+	}
+	return true
 }
 
 // EnsureTable returns the table, creating it (in no project) or adding the
