@@ -312,7 +312,7 @@ export interface AppTheme {
 export interface AppBlock { id: string; type: string; x: number; y: number; w: number; h: number; props: Record<string, any>; style?: AppStyle }
 export interface AppSection { id: string; name?: string; style?: AppStyle; blocks: AppBlock[] }
 export interface AppFilter { id: string; label: string; kind: 'period' | 'select' | 'search'; column: string; options?: string[]; table?: string; default?: string }
-export interface AppPage { id: string; title: string; path: string; group?: string; summary?: string; sections: AppSection[]; filters?: AppFilter[]; refresh?: number }
+export interface AppPage { id: string; title: string; path: string; group?: string; summary?: string; source?: string; sections: AppSection[]; filters?: AppFilter[]; refresh?: number }
 export interface App {
 	id: string; workspaceId: string; projectId?: string; name: string; slug: string; description?: string;
 	access: AppAccess; theme: AppTheme; pages: AppPage[]; createdAt: string; updatedAt: string;

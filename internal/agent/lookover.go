@@ -458,7 +458,11 @@ func (r *run) lookAtApps(apps []string, f *findings) {
 			pages = append(pages, fmt.Sprintf("%q", p.Title))
 		}
 		f.fact("the app %q at %s, with the pages %s: %s", a.Name, r.a.link("/apps/"+a.ID), strings.Join(pages, ", "), whoOpens(a.Access))
-		for _, s := range append(AppNotes(a), r.appTrouble(a)...) {
+		notes := append(AppNotes(a), r.appTrouble(a)...)
+		if half := r.halfSite(a); half != "" {
+			notes = []string{half}
+		}
+		for _, s := range notes {
 			f.bad("the app %q: %s", a.Name, s)
 		}
 	}

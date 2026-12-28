@@ -83,14 +83,12 @@ func (r *run) storeApp(a domain.App, action string) (any, error) {
 	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 		Action: action, Target: out.ID, TargetName: out.Name, Via: "assistant", Details: map[string]any{"slug": out.Slug, "access": out.Access}})
 	blocks := 0
-	pages := make([]string, 0, len(out.Pages))
 	for _, p := range out.Pages {
 		blocks += len(p.AllBlocks())
-		pages = append(pages, "/"+p.Path+" "+p.Title)
 	}
 	r.did.savedApp(out.ID)
 	res := map[string]any{"saved": out.Slug, "id": out.ID, "address": r.a.link("/apps/" + out.ID), "editor": r.a.link("/apps/" + out.ID + "/edit"),
-		"access": out.Access, "opensFor": whoOpens(out.Access), "pages": pages, "blocks": blocks}
+		"access": out.Access, "opensFor": whoOpens(out.Access), "pages": pageNames(out), "blocks": blocks}
 	if n := append(AppNotes(out), r.appTrouble(out)...); len(n) > 0 {
 		res["look"] = n
 	}
@@ -266,6 +264,14 @@ func tidyApp(a *domain.App, was []domain.AppPage) {
 }
 
 func tidyPage(p *domain.AppPage, was domain.AppPage) {
+	// What a page is about stays when a model writes it again without it; so
+	// does what it was written from, which then no longer matches the page and
+	// so says that somebody changed it.
+	for _, k := range []struct{ now, was *string }{{&p.Group, &was.Group}, {&p.Summary, &was.Summary}, {&p.Source, &was.Source}} {
+		if *k.now == "" {
+			*k.now = *k.was
+		}
+	}
 	old := was.AllBlocks()
 	tidyBlocks(p.Blocks, old)
 	for i := range p.Sections {
@@ -441,6 +447,10 @@ func AppNotes(a domain.App) []string {
 	for _, p := range a.Pages {
 		pages[p.Path] = anchors(p)
 	}
+	groups := map[string]bool{}
+	for _, p := range a.Pages {
+		groups[p.Group] = true
+	}
 	var out []string
 	for _, p := range a.Pages {
 		if len(p.AllBlocks()) == 0 {
@@ -448,6 +458,13 @@ func AppNotes(a domain.App) []string {
 		}
 		seen := map[string]bool{}
 		for _, b := range p.AllBlocks() {
+			if list, _ := b.Props["groups"].([]any); b.Type == "pages" {
+				for _, g := range list {
+					if g, _ := g.(map[string]any); g != nil && !groups[s(g, "name")] {
+						out = append(out, fmt.Sprintf("page %q: no page is in the group %q that it lists, so nobody sees it: give the pages that group", p.Title, s(g, "name")))
+					}
+				}
+			}
 			for _, k := range slices.Sorted(maps.Keys(b.Props)) {
 				if reads := domain.AppBlockProps[b.Type]; !slices.Contains(reads, k) && !seen[b.Type+"."+k] {
 					seen[b.Type+"."+k] = true

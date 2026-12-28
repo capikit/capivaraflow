@@ -1,8 +1,10 @@
 package agent
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -72,7 +74,7 @@ func markOf(text string) string {
 	return hex.EncodeToString(sum[:5])
 }
 
-// pageText is all a page says, for its mark.
+// pageText is all a page says.
 func pageText(p domain.AppPage) string {
 	var out strings.Builder
 	for _, b := range p.AllBlocks() {
@@ -85,8 +87,17 @@ func pageText(p domain.AppPage) string {
 	return out.String()
 }
 
+// pageMark tells a page from the same one with other words or blocks.
+func pageMark(p domain.AppPage) string {
+	kinds := ""
+	for _, b := range p.AllBlocks() {
+		kinds += b.Type + " "
+	}
+	return markOf(kinds + "\n" + pageText(p))
+}
+
 // byHand reports whether somebody changed a page after it was written.
-func byHand(p domain.AppPage, m siteMark) bool { return markOf(pageText(p)) != m.Text }
+func byHand(p domain.AppPage, m siteMark) bool { return pageMark(p) != m.Text }
 
 // siteTask is a page of the site still to write.
 type siteTask struct {
@@ -97,9 +108,11 @@ type siteTask struct {
 
 // siteOwed is a site a turn began and did not finish.
 type siteOwed struct {
-	left  int
-	asked int
-	again string // the call that goes on with it
+	app    string // its id
+	left   int
+	asked  int
+	again  string // the call that goes on with it
+	failed bool   // the model stopped answering
 }
 
 func (r *run) writeSite(in map[string]any) (any, error) {
@@ -110,7 +123,7 @@ func (r *run) writeSite(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	app, isNew, err := r.siteApp(in)
+	site, app, err := r.siteApp(in)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +148,7 @@ func (r *run) writeSite(in map[string]any) (any, error) {
 		}
 		return text, nil
 	}}
-	return r.fillSite(in, app, isNew, w)
+	return r.fillSite(in, site, app, w)
 }
 
 // siteRetries is how many times a page is asked for when the provider is
@@ -146,51 +159,49 @@ const siteRetries = 11
 // is written from it take the window together, beside the instructions.
 func partFor(window int) int { return min(sitePart, max(1200, (window-2500)*3/5)) }
 
-// siteApp finds the app the site goes in, or makes the one it will be.
-func (r *run) siteApp(in map[string]any) (a domain.App, isNew bool, err error) {
+// siteApp finds the app the site goes in; one that is not there yet comes
+// without an id.
+func (r *run) siteApp(in map[string]any) (*siteAt, domain.App, error) {
 	name, key := s(in, "name"), s(in, "app")
+	if name == "" && key == "" {
+		return nil, domain.App{}, errors.New("name: say what the site is called, in its language; or app, the one to write it in")
+	}
 	if key == "" {
 		key = domain.SlugOf(name)
 	}
-	if name == "" && s(in, "app") == "" {
-		return a, false, errors.New("name: say what the site is called, in its language; or app, the one to write it in")
-	}
 	project, err := r.projectID(in)
 	if err != nil {
-		return a, false, err
+		return nil, domain.App{}, err
 	}
-	a, err = r.a.store.App(r.ctx, r.wsID, key)
-	if isNew = err != nil; isNew {
+	a, err := r.a.store.App(r.ctx, r.wsID, key)
+	if err != nil {
 		if name == "" {
-			return a, false, fmt.Errorf("app %q not found: see list_apps, or give a name to make a new one", key)
+			return nil, a, fmt.Errorf("app %q not found: see list_apps, or give a name to make a new one", key)
 		}
+		a = domain.App{Name: name, WorkspaceID: r.wsID, CreatedBy: r.user.ID, Access: domain.AppInternal, Theme: domain.AppTheme{Layout: "docs"}}
 		if project == "" {
 			project = r.flowProject()
 		}
-		a = domain.App{Name: name, WorkspaceID: r.wsID, CreatedBy: r.user.ID, Access: domain.AppInternal, Theme: domain.AppTheme{Layout: "docs"}}
 	}
-	if project != "" {
-		a.ProjectID = project
-	}
+	site := &siteAt{r: r, id: a.ID, project: project}
 	if s(in, "access") == domain.AppPublic && a.Access != domain.AppPublic {
 		if !askedPublic(s(in, "publicBecause"), r.personSaid()) {
-			return a, false, errors.New(`nothing was written: opening the site to everybody takes the user's own words. If they asked for that, call again with publicBecause: their words, copied from their message; if not, leave access out and tell them who can open it`)
+			return nil, a, errors.New(`nothing was written: opening the site to everybody takes the user's own words. If they asked for that, call again with publicBecause: their words, copied from their message; if not, leave access out and tell them who can open it`)
 		}
-		a.Access = domain.AppPublic
+		site.access = domain.AppPublic
 	}
-	return a, isNew, nil
+	site.settings(&a)
+	return site, a, nil
 }
 
 // fillSite writes the pages the site lacks, and those whose source changed.
-func (r *run) fillSite(in map[string]any, app domain.App, isNew bool, w *siteWriter) (any, error) {
-	began := time.Now()
+func (r *run) fillSite(in map[string]any, site *siteAt, app domain.App, w *siteWriter) (any, error) {
+	began, isNew := time.Now(), app.ID == ""
 	replace, _ := in["replace"].(bool)
 	tasks, kept, gone := siteTasks(app, w.lang, nameList(in["rewrite"]))
 	home := siteHome(app)
 	newHome := home == nil || ours(home) && staleHome(home, w.lang) || replace && !ours(home)
-	if len(tasks) == 0 && len(gone) == 0 && !newHome && !(replace && othersIn(app)) {
-		return r.siteResult(app, 0, 0, nil, kept, nil, "Every page is there and up to date: nothing had to be written.")
-	}
+	res := siteResult{kept: kept}
 	r.siteProgress(in, 0, len(tasks), "")
 
 	// The names first: the menu, the titles, the words of the links.
@@ -198,7 +209,6 @@ func (r *run) fillSite(in map[string]any, app domain.App, isNew bool, w *siteWri
 	if err != nil {
 		return nil, fmt.Errorf("nothing was written yet: %w", err)
 	}
-	site := &siteAt{r: r, id: app.ID}
 	if isNew {
 		app.Description = firstLine(names.index.Intro)
 		app.Pages = []domain.AppPage{names.home(nil)}
@@ -206,20 +216,23 @@ func (r *run) fillSite(in map[string]any, app domain.App, isNew bool, w *siteWri
 			return nil, err
 		}
 		site.id = app.ID
-		r.audit("app.create", app)
-	} else if newHome && (home == nil || ours(home)) {
-		// The first page somebody made stays until the site is whole.
-		if err := site.change(func(a *domain.App) { names.regroup(a); putPage(a, names.home(home)) }); err != nil {
-			return nil, err
+		r.auditSite("app.create", app)
+	} else if err := site.change(func(a *domain.App) {
+		// A first page that somebody made stays until the site is whole.
+		if newHome && (home == nil || ours(home)) {
+			names.regroup(a)
+			putPage(a, names.home(home))
 		}
+	}); err != nil {
+		return nil, err
 	}
-	defer r.did.savedApp(site.id)
+	r.did.savedApp(site.id)
 
-	left, wrong, failed := r.sitePages(in, w, site, tasks, names, began)
-	if left == 0 && (replace || len(gone) > 0) {
-		err := site.change(func(a *domain.App) {
-			first := siteHome(*a)
-			if replace && first != nil && !ours(first) && names.index.Title != "" {
+	res.left, res.wrong, res.failed = r.sitePages(in, w, site, tasks, names, began)
+	res.written = len(tasks) - res.left
+	if res.left == 0 && (replace || len(gone) > 0) {
+		if err := site.change(func(a *domain.App) {
+			if first := siteHome(*a); replace && first != nil && !ours(first) {
 				names.regroup(a)
 				putPage(a, names.home(first))
 				a.Theme.Layout = "docs"
@@ -228,8 +241,7 @@ func (r *run) fillSite(in map[string]any, app domain.App, isNew bool, w *siteWri
 				_, mine := readMark(p.Source)
 				return slices.Contains(gone, p.ID) || replace && !mine && p.Path != ""
 			})
-		})
-		if err != nil {
+		}); err != nil {
 			return nil, err
 		}
 	}
@@ -237,18 +249,11 @@ func (r *run) fillSite(in map[string]any, app domain.App, isNew bool, w *siteWri
 	if err != nil {
 		return nil, err
 	}
-	if !isNew {
-		r.audit("app.update", out)
+	if !isNew && site.changed {
+		r.auditSite("app.update", out)
 	}
-	note := "The site is whole."
-	switch {
-	case failed != nil && left > 0:
-		note = fmt.Sprintf("The model stopped answering and %d pages are still to be written: %v. What was written is saved. Tell the person so: the same request goes on from there later, also with another model.", left, failed)
-	case left > 0:
-		note = fmt.Sprintf("%d pages are still to be written: call write_site again now, with app: %q and the same settings, to go on.", left, out.Slug)
-	}
-	r.owe(out.Slug, w.lang, left, failed != nil)
-	return r.siteResult(out, len(tasks)-left, left, wrong, kept, failed, note)
+	r.owe(out, w.lang, res)
+	return r.siteAnswer(out, res)
 }
 
 // siteWords are the names of a site in its language.
@@ -270,20 +275,25 @@ func (r *run) siteNames(app domain.App, w *siteWriter, tasks []siteTask, newHome
 	for _, p := range docs.GuidePages() {
 		n.was[p.Name+".md"], group[guideMark+p.Name] = p.Title, p.Group
 	}
+	rewritten := map[string]bool{}
+	for _, t := range tasks {
+		if t.was != nil {
+			rewritten[t.was.ID] = true
+		}
+	}
 	taken := map[string]bool{"": true, "edit": true}
 	for _, p := range app.Pages {
-		taken[p.Path] = true
 		m, ok := readMark(p.Source)
-		if !ok {
+		if !ok || !m.is(w.lang) {
+			// A page to be written in another language gets another address.
+			taken[p.Path] = !rewritten[p.ID]
 			continue
 		}
+		taken[p.Path] = true
 		file := strings.TrimPrefix(m.From, guideMark) + ".md"
-		n.paths[file] = p.Path
-		if m.is(w.lang) {
-			n.titles[file] = p.Title
-			if g := group[m.From]; g != "" && !newHome {
-				n.groups[g] = p.Group
-			}
+		n.paths[file], n.titles[file] = p.Path, p.Title
+		if g := group[m.From]; g != "" && !newHome {
+			n.groups[g] = p.Group
 		}
 	}
 	ask := siteIndex{Groups: map[string]siteLine{}, Pages: map[string]siteLine{}}
@@ -356,7 +366,7 @@ func (n siteWords) home(was *domain.AppPage) domain.AppPage {
 	if was != nil {
 		p.ID = was.ID
 	}
-	p.Source = siteMark{homeMark, n.lang.Code, markOf(homeSource()), markOf(pageText(p))}.String()
+	p.Source = siteMark{homeMark, n.lang.Code, markOf(homeSource()), pageMark(p)}.String()
 	return p
 }
 
@@ -389,7 +399,7 @@ func (n siteWords) page(t siteTask, text string) domain.AppPage {
 		text = "# " + p.Title + "\n" + rest
 	}
 	p.Sections = []domain.AppSection{{Blocks: []domain.AppBlock{{Type: "text", W: 12, H: 1, Props: map[string]any{"text": strings.TrimSpace(text) + "\n"}}}}}
-	p.Source = siteMark{guideMark + t.page.Name, n.lang.Code, markOf(t.page.Text), markOf(pageText(p))}.String()
+	p.Source = siteMark{guideMark + t.page.Name, n.lang.Code, markOf(t.page.Text), pageMark(p)}.String()
 	return p
 }
 
@@ -427,7 +437,12 @@ func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []
 				var p domain.AppPage
 				if err == nil {
 					p = names.page(t, text)
-					err = site.change(func(a *domain.App) { putPage(a, p) })
+					err = site.change(func(a *domain.App) {
+						if t.was != nil {
+							moved(a, *t.was, p)
+						}
+						putPage(a, p)
+					})
 				}
 				mu.Lock()
 				if err != nil {
@@ -546,10 +561,6 @@ func staleHome(p *domain.AppPage, lang siteLang) bool {
 	return !m.is(lang) || m.Source != markOf(homeSource())
 }
 
-func othersIn(a domain.App) bool {
-	return slices.ContainsFunc(a.Pages, func(p domain.AppPage) bool { _, ok := readMark(p.Source); return !ok })
-}
-
 // sitePath is the address of a page: its title, or its file's name where a
 // title gives none (another alphabet) or a page has it already.
 func sitePath(title, file string, lang siteLang, taken map[string]bool) string {
@@ -571,10 +582,22 @@ func firstLine(text string) string {
 	return strings.TrimSpace(mdMarks.ReplaceAllString(line, ""))
 }
 
-// siteAt is a site being written, whatever else changes in the app meanwhile.
+// siteAt is the app a site is written in, whatever else changes in it
+// meanwhile.
 type siteAt struct {
-	r  *run
-	id string
+	r               *run
+	id              string
+	project, access string // what was asked for them, if anything
+	changed         bool
+}
+
+func (s *siteAt) settings(a *domain.App) {
+	if s.project != "" {
+		a.ProjectID = s.project
+	}
+	if s.access != "" {
+		a.Access = s.access
+	}
 }
 
 func (s *siteAt) change(f func(a *domain.App)) error {
@@ -584,9 +607,15 @@ func (s *siteAt) change(f func(a *domain.App)) error {
 	if err != nil {
 		return err
 	}
+	was, _ := json.Marshal(a)
+	s.settings(&a)
 	f(&a)
 	settle(&a)
 	sortSite(&a)
+	if now, _ := json.Marshal(a); bytes.Equal(was, now) {
+		return nil
+	}
+	s.changed = true
 	_, err = s.r.a.store.SaveApp(s.r.ctx, a)
 	return err
 }
@@ -656,33 +685,73 @@ func settle(a *domain.App) {
 			continue
 		}
 		own := to[strings.TrimPrefix(m.From, guideMark)+".md"]
-		for _, b := range p.AllBlocks() {
-			for _, k := range []string{"text", "subtitle"} {
-				text, _ := b.Props[k].(string)
-				if text == "" {
-					continue
+		eachText(*p, func(text string) string {
+			return mdpage.Links(text, func(picture bool, _, l string) string {
+				file, anchor, cut := strings.Cut(l, "#")
+				if file == "" && own.heads[anchor] != "" { // a heading of this page
+					return "#" + own.heads[anchor]
 				}
-				b.Props[k] = mdpage.Links(text, func(picture bool, _, l string) string {
-					file, anchor, cut := strings.Cut(l, "#")
-					if file == "" && own.heads[anchor] != "" { // a heading of this page
-						return "#" + own.heads[anchor]
-					}
-					t, ok := to[file]
-					if picture || !ok {
-						return l
-					}
-					if l = "/" + t.path; cut {
-						if h := t.heads[anchor]; h != "" {
-							anchor = h
-						}
-						l += "#" + anchor
-					}
+				t, ok := to[file]
+				if picture || !ok {
 					return l
-				})
+				}
+				if h := t.heads[anchor]; h != "" {
+					anchor = h
+				}
+				if l = "/" + t.path; cut {
+					l += "#" + anchor
+				}
+				return l
+			})
+		})
+		m.Text = pageMark(*p)
+		p.Source = m.String()
+	}
+}
+
+// moved takes along the links to a page that is written again: its address and
+// its headings may have other names now.
+func moved(a *domain.App, was, now domain.AppPage) {
+	heads := map[string]string{}
+	if from, here := mdpage.Read(pageText(was)).Headings, mdpage.Read(pageText(now)).Headings; len(from) == len(here) {
+		for i, h := range from {
+			heads[domain.SlugOf(h.Text)] = domain.SlugOf(here[i].Text)
+		}
+	}
+	for i := range a.Pages {
+		p := &a.Pages[i]
+		m, ok := readMark(p.Source)
+		if !ok || byHand(*p, m) || p.ID == was.ID {
+			continue
+		}
+		eachText(*p, func(text string) string {
+			return mdpage.Links(text, func(picture bool, _, l string) string {
+				path, anchor, cut := strings.Cut(l, "#")
+				if picture || path != "/"+was.Path {
+					return l
+				}
+				if h := heads[anchor]; h != "" {
+					anchor = h
+				}
+				if l = "/" + now.Path; cut {
+					l += "#" + anchor
+				}
+				return l
+			})
+		})
+		m.Text = pageMark(*p)
+		p.Source = m.String()
+	}
+}
+
+// eachText changes the texts of a page.
+func eachText(p domain.AppPage, f func(string) string) {
+	for _, b := range p.AllBlocks() {
+		for _, k := range []string{"text", "subtitle"} {
+			if v, _ := b.Props[k].(string); v != "" {
+				b.Props[k] = f(v)
 			}
 		}
-		m.Text = markOf(pageText(*p))
-		p.Source = m.String()
 	}
 }
 
@@ -696,10 +765,10 @@ func (r *run) siteProgress(in map[string]any, done, total int, page string) {
 }
 
 // owe remembers a site that is not whole, so the turn does not end on it.
-func (r *run) owe(slug string, lang siteLang, left int, failed bool) {
+func (r *run) owe(a domain.App, lang siteLang, did siteResult) {
 	r.siteMu.Lock()
 	defer r.siteMu.Unlock()
-	if left == 0 || failed {
+	if did.left == 0 {
 		r.site = nil
 		return
 	}
@@ -707,39 +776,72 @@ func (r *run) owe(slug string, lang siteLang, left int, failed bool) {
 	if r.site != nil {
 		asked = r.site.asked
 	}
-	r.site = &siteOwed{left: left, asked: asked, again: fmt.Sprintf("write_site with app: %q, language: %q", slug, lang.Code)}
+	r.site = &siteOwed{app: a.ID, left: did.left, asked: asked, failed: did.failed != nil,
+		again: fmt.Sprintf("write_site with app: %q, language: %q", a.Slug, lang.Code)}
 }
 
 // siteLeft sends a turn that would end with a site half written back to it.
 func (r *run) siteLeft() string {
 	r.siteMu.Lock()
 	defer r.siteMu.Unlock()
-	if r.site == nil || r.site.asked >= siteAsks {
+	if r.site == nil || r.site.failed || r.site.asked >= siteAsks {
 		return ""
 	}
 	r.site.asked++
 	return fmt.Sprintf("(From capivaraflow, not from the person.) The site is not whole: %d pages are still to be written. Call %s now, to go on from where it stopped.", r.site.left, r.site.again)
 }
 
-func (r *run) audit(action string, a domain.App) {
+// halfSite says that an app is a site this turn did not finish ("" when it is
+// not): its links and groups are then still to come.
+func (r *run) halfSite(a domain.App) string {
+	r.siteMu.Lock()
+	defer r.siteMu.Unlock()
+	if r.site == nil || r.site.app != a.ID {
+		return ""
+	}
+	return fmt.Sprintf("%d of its pages are still to be written: %s goes on with them", r.site.left, r.site.again)
+}
+
+func (r *run) auditSite(action string, a domain.App) {
 	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 		Action: action, Target: a.ID, TargetName: a.Name, Via: "assistant", Details: map[string]any{"slug": a.Slug, "access": a.Access}})
 }
 
-func (r *run) siteResult(a domain.App, written, left int, wrong []map[string]any, kept []string, failed error, note string) (any, error) {
-	if failed != nil && written == 0 && r.ctx.Err() == nil {
-		return nil, fmt.Errorf("no page could be written: %w", failed)
+// siteResult is what a call of write_site did.
+type siteResult struct {
+	written, left int
+	wrong         []map[string]any // pages that still differ from their source
+	kept          []string         // pages somebody changed, left as they are
+	failed        error            // why the model stopped answering
+}
+
+func (r *run) siteAnswer(a domain.App, did siteResult) (any, error) {
+	if did.failed != nil && did.written == 0 {
+		return nil, fmt.Errorf("no page could be written: %w", did.failed)
+	}
+	var note string
+	switch {
+	case did.failed != nil:
+		note = fmt.Sprintf("The model stopped answering and %d pages are still to be written: %v. What was written is saved. Tell the person so: the same request goes on from there later, also with another model.", did.left, did.failed)
+	case did.left > 0:
+		note = fmt.Sprintf("%d pages are still to be written: call write_site again now, with app: %q and the same settings, to go on.", did.left, a.Slug)
+	case did.written == 0:
+		note = "Every page was there and up to date: nothing had to be written."
+	default:
+		note = "The site is whole: every page of the guide is in it."
 	}
 	res := map[string]any{"saved": a.Slug, "id": a.ID, "address": r.a.link("/apps/" + a.ID), "editor": r.a.link("/apps/" + a.ID + "/edit"),
-		"access": a.Access, "opensFor": whoOpens(a.Access), "written": written, "pages": len(a.Pages), "left": left, "note": note}
-	if len(wrong) > 0 {
-		res["toCheck"] = wrong
-		res["note"] = note + ` In the pages under "toCheck" something still differs from the source after three attempts: tell the person which, or have one written again with rewrite.`
+		"access": a.Access, "opensFor": whoOpens(a.Access), "written": did.written, "pages": len(a.Pages), "left": did.left}
+	if len(did.wrong) > 0 {
+		res["toCheck"] = did.wrong
+		note += ` Under "toCheck" are the pages in which something still differs from the source after it was asked for again: tell the person which, or have them written once more with rewrite.`
 	}
-	if len(kept) > 0 {
-		res["changedByHand"] = kept
+	if len(did.kept) > 0 {
+		res["changedByHand"] = did.kept
+		note += ` The pages under "changedByHand" were changed by somebody after they were written and were left as they are: say so; naming one in rewrite writes it again.`
 	}
-	if left == 0 {
+	res["note"] = note
+	if did.left == 0 {
 		if n := append(AppNotes(a), r.appTrouble(a)...); len(n) > 0 {
 			res["look"] = n
 		}

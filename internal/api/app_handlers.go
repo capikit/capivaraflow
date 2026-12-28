@@ -206,7 +206,11 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out := publicApp{Name: a.Name, Slug: a.Slug, Description: a.Description, Access: a.Access, Theme: a.Theme, Pages: a.Pages}
+	pages := slices.Clone(a.Pages)
+	for i := range pages {
+		pages[i].Source = "" // for who writes the app, not for who reads it
+	}
+	out := publicApp{Name: a.Name, Slug: a.Slug, Description: a.Description, Access: a.Access, Theme: a.Theme, Pages: pages}
 	out.ID = a.ID
 	if user.ID != "" {
 		out.SignedIn = true

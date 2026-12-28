@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"capivaraflow/internal/domain"
 )
@@ -40,7 +41,40 @@ func (r *run) getApp(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("app %q not found", s(in, "app"))
 	}
+	if v := s(in, "page"); v != "" {
+		path := strings.Trim(strings.ToLower(v), "/ ")
+		for _, p := range a.Pages {
+			if p.Path == path || strings.EqualFold(p.Title, v) {
+				return map[string]any{"app": a.Slug, "page": p}, nil
+			}
+		}
+		if path != "" && path != "home" {
+			return nil, fmt.Errorf("the app %q has no page %q; its pages: %s", a.Name, v, strings.Join(pageNames(a), "; "))
+		}
+		if home := siteHome(a); home != nil {
+			return map[string]any{"app": a.Slug, "page": *home}, nil
+		}
+	}
+	if b, _ := json.Marshal(a); len(b) > wholeApp {
+		// Cut at the end it would be taken for the whole of it.
+		pages := pageNames(a)
+		a.Pages = nil
+		return map[string]any{"app": a, "pages": pages,
+			"note": "A large app, so its pages come only by name: read one with {app, page: its path}, and change it with save_app_page. Do not call save_app with pages: those given replace all of them."}, nil
+	}
 	return a, nil
+}
+
+// wholeApp is how large an app may be, in characters, to be read at once.
+const wholeApp = 28000
+
+// pageNames lists the pages of an app: the path and the title of each.
+func pageNames(a domain.App) []string {
+	out := make([]string, 0, len(a.Pages))
+	for _, p := range a.Pages {
+		out = append(out, "/"+p.Path+" "+p.Title)
+	}
+	return out
 }
 
 // saveApp creates an app, or changes one: what is left out of an app that

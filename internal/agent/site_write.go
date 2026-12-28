@@ -7,6 +7,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -297,9 +298,32 @@ type siteLine struct {
 	About string `json:"about"`
 }
 
-// index writes the names of a site in its language, all in one request, so
-// that they go together.
+// index writes the names of a site in its language, all in one request where
+// the model has room for that, so that they go together.
 func (w *siteWriter) index(source siteIndex) (siteIndex, error) {
+	if source.Groups == nil {
+		source.Groups = map[string]siteLine{}
+	}
+	out := siteIndex{Groups: map[string]siteLine{}, Pages: map[string]siteLine{}}
+	part := siteIndex{Title: source.Title, Intro: source.Intro, Home: source.Home, Groups: source.Groups, Pages: map[string]siteLine{}}
+	names := slices.Sorted(maps.Keys(source.Pages))
+	for i, n := range names {
+		part.Pages[n] = source.Pages[n]
+		if b, _ := json.Marshal(part); i < len(names)-1 && len(b) < w.part*3/2 {
+			continue
+		}
+		if err := w.indexPart(part, &out); err != nil {
+			return out, err
+		}
+		part = siteIndex{Pages: map[string]siteLine{}}
+	}
+	if len(names) == 0 {
+		return out, w.indexPart(part, &out)
+	}
+	return out, nil
+}
+
+func (w *siteWriter) indexPart(source siteIndex, all *siteIndex) error {
 	in, _ := json.MarshalIndent(source, "", " ")
 	sys := fmt.Sprintf(`You translate the index of a guide about a program from English into %s: its title, its opening words, the groups of its pages, and the title and a line about each page. Who reads it wants to find the page they need: some have never seen a server, some work with them every day.
 - A title is short and says what one will do or find, as a person would say it, with a capital letter only at its beginning and in names. Two pages never have the same title.
@@ -316,19 +340,38 @@ func (w *siteWriter) index(source siteIndex) (siteIndex, error) {
 		sys += "- The person who asked for the site also said: " + w.notes + "\n"
 	}
 	sys += `You get a JSON object and answer with the same object, the same keys, and only the values translated: no other text.`
-	text, why := string(in), ""
+	text := string(in)
+	if len(all.Pages) > 0 {
+		var taken []string
+		for _, l := range all.Pages {
+			taken = append(taken, l.Title)
+		}
+		sort.Strings(taken)
+		text += "\n\nThe other pages are already called: " + strings.Join(taken, "; ") + "."
+	}
+	ask, why := text, ""
 	for try := 0; try <= siteTries; try++ {
-		answer, err := w.ask(sys, text)
+		answer, err := w.ask(sys, ask)
 		if err != nil {
-			return siteIndex{}, err
+			return err
 		}
 		var out siteIndex
 		if why = readIndex(answer, source, &out); why == "" {
-			return out, nil
+			if source.Title != "" {
+				all.Title, all.Intro, all.Home = out.Title, out.Intro, out.Home
+			}
+			// Only what was asked for: a model may add keys of its own.
+			for k := range source.Groups {
+				all.Groups[k] = out.Groups[k]
+			}
+			for k := range source.Pages {
+				all.Pages[k] = out.Pages[k]
+			}
+			return nil
 		}
-		text = fmt.Sprintf("%s\n\nYou answered this before, and it was not right: %s. Answer again with the whole object.", in, why)
+		ask = fmt.Sprintf("%s\n\nYou answered this before, and it was not right: %s. Answer again with the whole object.", text, why)
 	}
-	return siteIndex{}, errors.New("the model did not write the index of the site as asked: " + why)
+	return errors.New("the model did not write the index of the site as asked: " + why)
 }
 
 // readIndex reads what the model answered to index, and says what is wrong
