@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -42,30 +43,11 @@ func requestData(r *http.Request) (map[string]any, error) {
 			return nil, fmt.Errorf("invalid JSON body")
 		}
 	case strings.Contains(ct, "x-www-form-urlencoded"):
-		_ = r.ParseForm()
-		m := map[string]any{}
-		r.Body = io.NopCloser(strings.NewReader(string(body)))
-		if err := r.ParseForm(); err == nil {
-			for k, v := range r.PostForm {
-				if len(v) == 1 {
-					m[k] = v[0]
-				} else {
-					m[k] = v
-				}
-			}
-		}
-		parsed = m
+		form, _ := url.ParseQuery(string(body)) // with an error, what could be read
+		parsed = fieldsOf(form)
 	default:
 		if err := json.Unmarshal(body, &parsed); err != nil {
 			parsed = string(body)
-		}
-	}
-	q := map[string]any{}
-	for k, v := range r.URL.Query() {
-		if len(v) == 1 {
-			q[k] = v[0]
-		} else {
-			q[k] = v
 		}
 	}
 	h := map[string]any{}
@@ -76,7 +58,25 @@ func requestData(r *http.Request) (map[string]any, error) {
 		}
 		h[lk] = r.Header.Get(k)
 	}
-	return map[string]any{"body": parsed, "query": q, "headers": h, "method": r.Method}, nil
+	return map[string]any{"body": parsed, "query": fieldsOf(r.URL.Query()), "headers": h, "method": r.Method}, nil
+}
+
+// fieldsOf are the fields of an address or of a form's body: a name given more
+// than once is a list.
+func fieldsOf(vals url.Values) map[string]any {
+	m := make(map[string]any, len(vals))
+	for k, v := range vals {
+		if len(v) == 1 {
+			m[k] = v[0]
+			continue
+		}
+		list := make([]any, len(v))
+		for i, x := range v {
+			list[i] = x
+		}
+		m[k] = list
+	}
+	return m
 }
 
 // webhook serves /webhook/<path> (published, active workflows) and
