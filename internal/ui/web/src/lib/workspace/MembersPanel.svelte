@@ -144,8 +144,8 @@
 				bind:value={adding.email}
 				required
 			/>
-			<OptionSelect class="w-auto" aria-label={t('Role')} bind:value={adding.role} options={given} />
-			<Button type="submit" variant="outline">
+			<OptionSelect class="w-auto max-sm:data-[size=default]:h-10" aria-label={t('Role')} bind:value={adding.role} options={given} />
+			<Button type="submit" variant="outline" class="max-sm:h-10">
 				<Plus data-icon="inline-start" />{t('Add member')}
 			</Button>
 		</form>

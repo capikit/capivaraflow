@@ -28,7 +28,7 @@
 			<AlertDialog.Title>{c?.title}</AlertDialog.Title>
 			{#if c?.body}<AlertDialog.Description>{c.body}</AlertDialog.Description>{/if}
 		</AlertDialog.Header>
-		<AlertDialog.Footer>
+		<AlertDialog.Footer class="max-sm:*:h-10">
 			<AlertDialog.Cancel onclick={() => done(false)}>{t('Cancel')}</AlertDialog.Cancel>
 			{#if c?.alt}<Button variant="outline" onclick={() => done('alt')}>{c.alt}</Button>{/if}
 			<AlertDialog.Action variant={c?.destructive ? 'destructive' : 'default'} onclick={() => done(true)}>{c?.action}</AlertDialog.Action>
@@ -53,7 +53,7 @@
 					<Field.FieldLabel for="ask-text">{p?.label}</Field.FieldLabel>
 					<Input id="ask-text" bind:value={text} autocomplete="off" maxlength={p?.max} />
 				</Field.Field>
-				<Dialog.Footer>
+				<Dialog.Footer class="max-sm:*:h-10">
 					<Button variant="outline" type="button" onclick={() => done(null)}>{t('Cancel')}</Button>
 					<Button type="submit" disabled={!p?.optional && !text.trim()}>{p?.action}</Button>
 				</Dialog.Footer>

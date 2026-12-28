@@ -53,7 +53,10 @@ export async function member(
 	// for good (the cookie notice).
 	const { origins } = await page.context().storageState();
 	const context = await page.context().browser()!.newContext({ storageState: { cookies: [], origins } });
-	const r = await context.request.post('/api/v1/auth/login', { headers: H, data: { email, password } });
+	// From an address of their own, as people at work: many sign-ins of one
+	// address in a minute are refused.
+	const from = `203.0.113.${1 + Math.floor(Math.random() * 250)}`;
+	const r = await context.request.post('/api/v1/auth/login', { headers: { ...H, 'X-Forwarded-For': from }, data: { email, password } });
 	expect(r.ok(), await r.text()).toBeTruthy();
 	await context.request.patch('/api/v1/auth/me', { headers: H, data: { welcomed: true } });
 	await context.addInitScript((open) => localStorage.setItem('capivaraflow.ws', open), id);

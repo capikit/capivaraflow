@@ -37,5 +37,5 @@
 		maxlength={200}
 		required
 	/>
-	<Button type="submit" variant="outline" disabled={busy || !changed}>{t('Save')}</Button>
+	<Button type="submit" variant="outline" class="max-sm:h-10" disabled={busy || !changed}>{t('Save')}</Button>
 </form>

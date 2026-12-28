@@ -88,7 +88,7 @@
 <Dialog.Root bind:open>
 	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-md">
 		<Dialog.Header>
-			<Dialog.Title>{t('ws.delete.title', { name })}</Dialog.Title>
+			<Dialog.Title class="leading-snug">{t('ws.delete.title', { name })}</Dialog.Title>
 			<Dialog.Description>{t(first.length ? 'ws.delete.first' : 'ws.delete.body')}</Dialog.Description>
 		</Dialog.Header>
 		{#if !holds}
@@ -102,7 +102,7 @@
 					</li>
 				{/each}
 			</ul>
-			<Dialog.Footer>
+			<Dialog.Footer class="max-sm:*:h-10">
 				<Button variant="outline" onclick={() => (open = false)}>{t('Cancel')}</Button>
 				<Button onclick={look}>{t('ws.delete.again')}</Button>
 			</Dialog.Footer>
@@ -128,7 +128,7 @@
 						<Field.FieldLabel for="ws-delete-name">{t('ws.delete.type', { name })}</Field.FieldLabel>
 						<Input id="ws-delete-name" bind:value={typed} autocomplete="off" />
 					</Field.Field>
-					<Dialog.Footer>
+					<Dialog.Footer class="max-sm:*:h-10">
 						<Button variant="outline" type="button" onclick={() => (open = false)}>{t('Cancel')}</Button>
 						<Button variant="destructive" type="submit" disabled={busy || typed.trim() !== name}>
 							{#if busy}<Spinner data-icon="inline-start" />{/if}{t('ws.delete.action')}

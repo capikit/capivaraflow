@@ -31,6 +31,14 @@ for (const mode of ['light', 'dark'] as const) {
 			await ana.getByRole('menuitem', { name: 'New workspace' }).click();
 			await stayIn(ana, await create(ana, 'Harbor'));
 
+			// Its home has nothing yet, and the box that says so ends with the page.
+			await ana.goto('/');
+			const nothing = ana.locator('[data-slot=empty]').first();
+			await expect(nothing).toBeVisible();
+			const box = (await nothing.boundingBox())!;
+			expect(box.x + box.width).toBeLessThanOrEqual(ana.viewportSize()!.width - 16);
+			await shot(ana, 'home-empty');
+
 			await ana.goto('/settings/workspace');
 			const save = ana.locator('#name').getByRole('button', { name: 'Save' });
 			await expect(save).toBeDisabled();
