@@ -89,7 +89,10 @@ func validateAccount(in credentialsInput) error {
 	if err := auth.ValidatePassword(in.Password); err != nil {
 		return domain.Invalid("password", err.Error())
 	}
-	return nil
+	if len(in.Workspace) > 200 {
+		return domain.Invalid("workspace", "too long")
+	}
+	return domain.CheckLocale(in.Locale)
 }
 
 func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
@@ -114,9 +117,6 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
-	}
-	if in.Workspace == "" {
-		in.Workspace = "My workspace"
 	}
 	u := &domain.User{Name: strings.TrimSpace(in.Name), Email: in.Email, PasswordHash: hash, Locale: in.Locale}
 	if _, err := s.Store.Bootstrap(r.Context(), u, in.Workspace); err != nil {
@@ -247,7 +247,11 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 	if in.Name != nil && strings.TrimSpace(*in.Name) != "" {
 		u.Name = strings.TrimSpace(*in.Name)
 	}
-	if in.Locale != nil {
+	if in.Locale != nil && *in.Locale != "" {
+		if err := domain.CheckLocale(*in.Locale); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 		u.Locale = *in.Locale
 	}
 	if in.Welcomed != nil {
@@ -398,50 +402,16 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	u := &domain.User{Name: in.Name, Email: in.Email, PasswordHash: hash, Locale: in.Locale}
-	if err := s.Store.CreateUser(r.Context(), u); err != nil {
+	u := &domain.User{Name: strings.TrimSpace(in.Name), Email: in.Email, PasswordHash: hash, Locale: in.Locale}
+	if _, err := s.Store.CreateAccount(r.Context(), u, in.Workspace); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	_, _ = s.Store.CreateWorkspace(r.Context(), u.Name+"'s workspace", u.ID)
+	s.auditAccount(r, "user.create", *u)
 	writeJSON(w, http.StatusCreated, u)
 }
 
-// --- workspaces & members -------------------------------------------------
-
-func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
-	wss, err := s.workspacesOf(r.Context(), userFrom(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	reached := wss[:0:0]
-	for _, ws := range wss {
-		if keyReaches(r, ws.ID) {
-			reached = append(reached, ws)
-		}
-	}
-	writeJSON(w, http.StatusOK, reached)
-}
-
-func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Name string `json:"name"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	if strings.TrimSpace(in.Name) == "" {
-		s.fail(w, r, domain.Invalid("name", "required"))
-		return
-	}
-	ws, err := s.Store.CreateWorkspace(r.Context(), strings.TrimSpace(in.Name), userFrom(r).ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, domain.WorkspaceWithRole{Workspace: ws, Role: domain.RoleOwner})
-}
+// --- members -----------------------------------------------------------------
 
 func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) {
 	ms, err := s.Store.ListMembers(r.Context(), wsID(r))
@@ -473,12 +443,25 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Invalid("email", "no user with this e-mail; ask an administrator to create the account first"))
 		return
 	}
+	action := "member.add"
+	if _, err := s.Store.MemberRole(r.Context(), wsID(r), u.ID); err == nil {
+		action = "member.role" // a member already: only the role changes
+	}
 	if err := s.Store.UpsertMember(r.Context(), wsID(r), u.ID, in.Role); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "member.add", u.Email, map[string]any{"role": in.Role})
+	s.auditMember(r, action, u.ID, map[string]any{"role": in.Role})
 	writeJSON(w, http.StatusCreated, map[string]any{"ok": true})
+}
+
+// auditMember records what was done about a member, by name.
+func (s *Server) auditMember(r *http.Request, action, userID string, details map[string]any) {
+	ev := domain.AuditEvent{Action: action, Target: userID, Details: details}
+	if u, err := s.Store.UserByID(r.Context(), userID); err == nil {
+		ev.TargetName = u.Email
+	}
+	s.auditEvent(r, ev)
 }
 
 func (s *Server) updateMember(w http.ResponseWriter, r *http.Request) {
@@ -493,34 +476,25 @@ func (s *Server) updateMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := chi.URLParam(r, "userId")
-	cur, err := s.Store.MemberRole(r.Context(), wsID(r), target)
-	if err != nil {
+	if _, err := s.Store.MemberRole(r.Context(), wsID(r), target); err != nil {
 		s.fail(w, r, err)
-		return
-	}
-	if cur == domain.RoleOwner {
-		s.fail(w, r, domain.Invalid("role", "the owner's role cannot be changed"))
 		return
 	}
 	if err := s.Store.UpsertMember(r.Context(), wsID(r), target, in.Role); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "member.role", target, map[string]any{"role": in.Role})
+	s.auditMember(r, "member.role", target, map[string]any{"role": in.Role})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 	target := chi.URLParam(r, "userId")
-	if cur, err := s.Store.MemberRole(r.Context(), wsID(r), target); err == nil && cur == domain.RoleOwner {
-		s.fail(w, r, domain.Invalid("userId", "the owner cannot be removed"))
-		return
-	}
 	if err := s.Store.RemoveMember(r.Context(), wsID(r), target); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "member.remove", target, nil)
+	s.auditMember(r, "member.remove", target, nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 

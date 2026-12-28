@@ -300,6 +300,19 @@ func (s *Store) ActiveWorkflows(ctx context.Context) ([]ActiveWorkflow, error) {
 	return out, nil
 }
 
+// WorkflowsIn loads the workflows of a workspace with their steps, by name.
+func (s *Store) WorkflowsIn(ctx context.Context, workspaceID string) ([]domain.Workflow, error) {
+	var rows []workflowRow
+	if err := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("name", "id").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]domain.Workflow, len(rows))
+	for i := range rows {
+		out[i] = rows[i].toDomain()
+	}
+	return out, nil
+}
+
 // AllWorkflows loads every workflow (used to resolve test webhooks on drafts).
 func (s *Store) AllWorkflows(ctx context.Context) ([]domain.Workflow, error) {
 	var rows []workflowRow

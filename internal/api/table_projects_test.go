@@ -35,6 +35,18 @@ func TestTablesInProjects(t *testing.T) {
 	ctlOK(t, "table", "create", "invoices", "--column", "total:number", "--project", "Finance", "--folder", "Reports/Daily")
 	ctlOK(t, "table", "create", "incidents", "--project", "Ops")
 
+	// From a file, whose first line names the columns.
+	file := filepath.Join(t.TempDir(), "visits.csv")
+	if err := os.WriteFile(file, []byte("Name;Came\nAna;sim\nBruno;não\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctlOK(t, "table", "import", "visits", file, "--create", "--project", "Finance", "--folder", "Reports")
+	if tb, _ := f.api.UserData.GetTable(ctx, f.ws, "visits"); tb.ProjectID == "" || tb.FolderID == "" || len(tb.Columns) != 2 || tb.Columns[1].Type != "boolean" {
+		t.Fatalf("a table made from a file: %+v", tb)
+	}
+	ctlFails(t, "no project", "table", "import", "elsewhere", file, "--create", "--project", "Nope")
+	ctlOK(t, "table", "delete", "visits", "--yes")
+
 	list := ctlOK(t, "table")
 	has(t, list, "PROJECT", "FOLDER", "legacy", "invoices", "Finance", "Reports/Daily", "incidents", "Ops")
 	fin := ctlOK(t, "table", "--project", "Finance")

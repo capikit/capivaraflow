@@ -285,6 +285,11 @@ func (s *Server) Handler() http.Handler {
 
 			r.Route("/workspaces/{ws}", func(r chi.Router) {
 				r.Use(s.workspace)
+				r.Get("/", s.need(domain.ActView, s.getWorkspace))
+				r.Patch("/", s.need(domain.ActManageWorkspace, s.renameWorkspace))
+				r.Delete("/", s.need(domain.ActManageWorkspace, s.personOrOwnKey(s.deleteWorkspace)))
+				r.Post("/owner", s.need(domain.ActManageWorkspace, s.personOrOwnKey(s.passWorkspaceOn)))
+				r.Post("/leave", s.need(domain.ActView, s.personOrOwnKey(s.leaveWorkspace)))
 				r.Get("/members", s.need(domain.ActView, s.listMembers))
 				r.Post("/members", s.need(domain.ActManageMembers, s.addMember))
 				r.Patch("/members/{userId}", s.need(domain.ActManageMembers, s.updateMember))
@@ -384,6 +389,7 @@ func (s *Server) Handler() http.Handler {
 					r.Patch("/rows/{rid}", s.need(domain.ActEdit, s.updateRow))
 					r.Delete("/rows/{rid}", s.need(domain.ActEdit, s.deleteRow))
 					r.Get("/export.csv", s.need(domain.ActView, s.exportCSV))
+					r.Get("/uses", s.need(domain.ActView, s.tableUses))
 					r.Post("/import", s.need(domain.ActEdit, s.importCSV))
 				})
 
@@ -624,11 +630,19 @@ func (s *Server) workspace(next http.Handler) http.Handler {
 	})
 }
 
+// whoMay says who can do what a role does not allow.
+var whoMay = map[domain.Action]string{
+	domain.ActEdit:            "your role in this workspace only looks; an editor, an admin or the owner can do this",
+	domain.ActManageCreds:     "only an admin or the owner of the workspace can do this",
+	domain.ActManageMembers:   "only an admin or the owner of the workspace can do this",
+	domain.ActManageWorkspace: "only the owner of the workspace can do this",
+}
+
 func (s *Server) need(a domain.Action, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		role, _ := r.Context().Value(ctxRole).(domain.Role)
 		if !role.Can(a) {
-			writeError(w, http.StatusForbidden, "forbidden", "your role does not allow this action")
+			writeError(w, http.StatusForbidden, "forbidden", whoMay[a])
 			return
 		}
 		h(w, r)
@@ -698,11 +712,19 @@ func (s *Server) auditWorkflow(r *http.Request, action string, wf domain.Workflo
 		ProjectID: wf.ProjectID, Details: details})
 }
 
-// auditEvent fills who, from where and through what, then stores the event.
+// auditEvent records an event of the workspace in the address, unless it
+// names another.
 func (s *Server) auditEvent(r *http.Request, ev domain.AuditEvent) {
 	if ev.WorkspaceID == "" {
 		ev.WorkspaceID = wsID(r)
 	}
+	s.auditServer(r, ev)
+}
+
+// auditServer fills who, from where and through what, then stores the event.
+// One of no workspace is the server's own: accounts, sign-ins, a workspace
+// that was deleted.
+func (s *Server) auditServer(r *http.Request, ev domain.AuditEvent) {
 	if ev.UserID == "" {
 		ev.UserID = userFrom(r).ID
 	}

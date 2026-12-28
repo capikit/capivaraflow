@@ -13,6 +13,8 @@ export CAPIVARAFLOW_DATA_DIR="$DIR/data"
 export CAPIVARAFLOW_PORT="${E2E_PORT:-7891}"
 # chat-scroll.spec.ts plays an AI provider at this address; 127.0.0.1 stays refused.
 export CAPIVARAFLOW_OUTBOUND_ALLOW="127.0.0.2/32"
+# The people of the tests (fixtures.ts, member) come from addresses of their own.
+export CAPIVARAFLOW_TRUSTED_PROXIES="127.0.0.1,::1"
 # The official modules of this very source, signed with a key made now.
 (cd ../../.. && go run ./scripts/modules dev "$DIR/modules" > "$DIR/modules.env")
 . "$DIR/modules.env"

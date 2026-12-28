@@ -484,7 +484,7 @@ Servers that worked before may need one of these settings:
 - **A model server on this machine** (Ollama at `http://localhost:11434`, a provider on
   loopback, `llm.ollama_base_url`): add its address, e.g.
   `outbound.allow: [127.0.0.1/32, "::1"]` (or `localhost`). Providers are guarded too,
-  including those a workspace administrator adds in Settings and the ones from the
+  including those a workspace's owner adds in Settings and the ones from the
   server's environment.
 - **Containers that call the LAN or another service of this server** (a database installed
   on the machine): the same two settings apply to them.
@@ -589,6 +589,22 @@ Workspace roles and their actions (`domain/user.go`):
 
 Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
 
+A workspace always has exactly one owner. No route that changes members touches that
+role: the owner passes the workspace on to one of its admins (`POST …/owner`) and becomes
+an admin, and leaves only after that; any other member leaves on their own
+(`POST …/leave`). Managing the workspace (its name, its AI providers, passing it on,
+deleting it) is the owner's alone; an instance administrator does not do it for them.
+Passing on, leaving and deleting need a person signed in to the panel or an API key of
+`capi` that is not read-only, never an agent through MCP.
+
+Deleting a workspace (`DELETE …?name=`, its exact name) takes every row that belongs to
+it, its tables' file, its pictures, its data keys, its activity log and the API keys bound
+to it. It is refused, saying what to do first, while the workspace has infrastructure, an
+execution that has not ended, the assistant answering or files of the manifests folder
+applied to it. `internal/store/workspace_delete_test.go` fills every table and fails when
+a new one is left out. The deletion is recorded among the server's own events, with no
+workspace. Backups made before still hold it.
+
 Workspace quotas (CPUs, memory and copies for its containers and jobs) are set
 only by instance administrators, so a workspace's owner cannot raise its own cap. An
 administrator sets the quota of any workspace, member or not, from the panel or with a
@@ -621,7 +637,7 @@ owner (`Store.MemberRole`), and nobody else sees it. It holds what serves the wh
 server. The panel's domain is one of its domains (`to: panel`, only valid
 there): `public_host` in the configuration only seeds it the first time, and
 from then on the domain wins. The panel's own port keeps answering whatever the domains
-say, so a wrong one never locks the administrator out. `GET /api/v1/routes` lists
+say, so a wrong one never locks the administrator out. `GET /api/v1/domains` lists
 where the domains of every workspace lead, for administrators.
 
 **Domains belong to one workspace.** The first workspace that uses a domain owns its

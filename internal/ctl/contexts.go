@@ -86,7 +86,7 @@ func (c *Client) announce(method, path string) {
 	if method == "GET" || method == "HEAD" || onlyAsks(path) {
 		return
 	}
-	c.announceTarget(strings.HasPrefix(path, c.ws("")+"/"))
+	c.announceTarget(strings.HasPrefix(path, c.ws("")))
 }
 
 // onlyAsks reports whether a request only says what would change.

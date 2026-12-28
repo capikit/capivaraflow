@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"capivaraflow/internal/domain"
 )
 
 const (
@@ -446,4 +448,51 @@ func TestAskingWhatWouldChangeIsQuiet(t *testing.T) {
 			t.Errorf("capi %v says where it goes: %v\n%s", c.args, got, errOut)
 		}
 	}
+}
+
+// Before a workspace is deleted the command says what goes with it, and with
+// something still running it does not get as far as asking.
+func TestDeleteWorkspaceSaysWhatGoes(t *testing.T) {
+	scratch(t)
+	holding := domain.WorkspaceContents{Projects: 1, Workflows: 2, Active: 1, Tables: 1, Rows: 40, Apps: 1, Connections: 3, Providers: 1, Rooms: 1, Pictures: 5, Members: 2}
+	var deleted []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path := strings.TrimPrefix(r.URL.Path, "/api/v1/workspaces"); {
+		case r.Method == "DELETE":
+			deleted = append(deleted, r.URL.Query().Get("name"))
+			w.WriteHeader(http.StatusNoContent)
+		case path == "":
+			json.NewEncoder(w).Encode([]workspace{{wsMain, "Main", "owner"}, {wsMarketing, "Marketing", "owner"}})
+		default:
+			json.NewEncoder(w).Encode(map[string]any{"id": wsMarketing, "name": "Marketing", "role": "owner", "contents": holding})
+		}
+	}))
+	t.Cleanup(srv.Close)
+	if err := useSaved(srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	_, errOut, err := run(t, "workspace", "delete", "Marketing", "--yes")
+	want := "The workspace Marketing holds: 2 workflows (1 on), 1 table (40 rows), 1 app, 3 connections, 1 AI provider, 1 room, 5 pictures. Members: 2."
+	if err != nil || !strings.Contains(errOut, want) || !strings.Contains(errOut, ", workspace Marketing") {
+		t.Errorf("it said %q (%v)", errOut, err)
+	}
+	if !slices.Equal(deleted, []string{"Marketing"}) {
+		t.Errorf("it sent the names %q", deleted)
+	}
+	holding.Infra = map[string]int{"container": 2, "domain": 1}
+	if _, _, err := run(t, "workspace", "delete", "Marketing", "--yes"); err == nil || !strings.Contains(err.Error(), "delete its infrastructure (2 containers, 1 domain)") || len(deleted) > 1 {
+		t.Errorf("with containers: %v, deleted %q", err, deleted)
+	}
+	if out, _, err := run(t, "workspace", "show", "Marketing"); err != nil || !strings.Contains(out, "2 containers, 1 domain") {
+		t.Errorf("show: %q %v", out, err)
+	}
+	if holds(domain.WorkspaceContents{Projects: 1}) != "nothing yet" {
+		t.Error("an empty workspace holds nothing yet")
+	}
+}
+
+// useSaved saves a login to a server, in its workspace Main.
+func useSaved(server string) error {
+	_, err := writeCtlFile(ctlFile{Current: "prod", Contexts: []savedContext{{Name: "prod", Server: server, Token: "lf_ok", Workspace: wsMain, WorkspaceName: "Main"}}})
+	return err
 }

@@ -43,7 +43,7 @@ The owner and the admins of a workspace can do this.
 
 Nobody is told about it, so tell the person yourself. They load the page again and choose your workspace at the top right.
 
-The message `no user with this e-mail` means that the account does not exist yet, or uses another e-mail.
+The message **No user with this e-mail; ask an administrator to create the account first** means that the account does not exist yet, or uses another e-mail.
 
 ## What each role may do
 
@@ -59,7 +59,7 @@ The message `no user with this e-mail` means that the account does not exist yet
 | Add people, change their roles, remove them | No | No | Yes |
 | See [who did what](workspaces.md#see-who-did-what) | No | No | Yes |
 
-There is also the **Owner**, the person who created the workspace. The owner may do all of this, and is the only one who can choose the [AI models](models.md).
+There is also the **Owner**, the person who created the workspace or received it from the owner before. The owner may do all of this, and is the only one who can choose the [AI models](models.md), rename the workspace or delete it.
 
 An app has rules of its own. A viewer who opens one can fill in its forms, press its buttons and change the rows that the app lets people change.
 
@@ -71,7 +71,7 @@ In **Members**, choose another role next to the name. It is valid from that mome
 
 To remove a person, choose the bin next to the name. They stop seeing the workspace at once. Their account stays, and so does everything they made there: workflows keep running, and tables and apps stay where they are.
 
-The owner's role cannot be changed, and the owner cannot be removed.
+The owner cannot be removed, and their role changes only when they [pass the workspace on](workspaces.md#leave-a-workspace-or-pass-it-on) to an admin.
 
 If the person knew the password of a connection, such as the e-mail of the shop, change that password too.
 
@@ -105,7 +105,8 @@ From any computer, you can manage the members of the current workspace:
 ```bash
 capi workspace member add bruno@example.com --role editor
 capi workspace member edit bruno@example.com --role viewer
+capi workspace member edit ana@example.com --role owner
 capi workspace member delete bruno@example.com
 ```
 
-See [The capi command](cli.md) and [Keep it safe](safety.md).
+The role `owner` passes the workspace on to an admin, and only its owner can give it. See [The capi command](cli.md) and [Keep it safe](safety.md).

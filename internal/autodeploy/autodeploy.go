@@ -38,8 +38,9 @@ type Workspaces func(ctx context.Context) ([]domain.Workspace, error)
 
 // File is the state of one file in the folder.
 type File struct {
-	Path      string    `json:"path"` // relative to the folder
-	Workspace string    `json:"workspace,omitempty"`
+	Path      string `json:"path"` // relative to the folder
+	Workspace string `json:"workspace,omitempty"`
+	wsID      string
 	Status    string    `json:"status"` // applied | error | pending
 	Messages  []string  `json:"messages,omitempty"`
 	Error     string    `json:"error,omitempty"`
@@ -72,6 +73,19 @@ func (w *Watcher) Files() []File {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
+}
+
+// FilesFor counts the files applied to a workspace.
+func (w *Watcher) FilesFor(workspaceID string) int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n := 0
+	for _, f := range w.files {
+		if f.wsID == workspaceID {
+			n++
+		}
+	}
+	return n
 }
 
 // LastScan is when the folder was last read.
@@ -139,7 +153,7 @@ func (w *Watcher) Scan(ctx context.Context) {
 		seen[rel] = true
 		data, err := os.ReadFile(p)
 		if err != nil {
-			w.record(rel, "", "", nil, err)
+			w.record(rel, domain.Workspace{}, "", nil, err)
 			return nil
 		}
 		sum := sha256.Sum256(data)
@@ -149,7 +163,7 @@ func (w *Watcher) Scan(ctx context.Context) {
 		}
 		ws, err := pick(wss, rel)
 		if err != nil {
-			w.record(rel, "", hash, nil, err)
+			w.record(rel, domain.Workspace{}, hash, nil, err)
 			return nil
 		}
 		docs := manifest.Split(data)
@@ -200,7 +214,7 @@ func (w *Watcher) Scan(ctx context.Context) {
 		} else {
 			w.Log.Info("manifests: applied", "file", t.path, "workspace", t.ws.Name, "result", strings.Join(msgs, "; "))
 		}
-		w.record(t.path, t.ws.Name, t.hash, msgs, err)
+		w.record(t.path, t.ws, t.hash, msgs, err)
 	}
 }
 
@@ -216,13 +230,13 @@ func (w *Watcher) due(rel, hash string) bool {
 	return f.Status == "error" && time.Since(f.AppliedAt) > time.Minute
 }
 
-func (w *Watcher) record(rel, ws, hash string, msgs []string, err error) {
+func (w *Watcher) record(rel string, ws domain.Workspace, hash string, msgs []string, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.files == nil {
 		w.files = map[string]*File{}
 	}
-	f := &File{Path: rel, Workspace: ws, Status: "applied", Messages: msgs, AppliedAt: time.Now().UTC(), hash: hash}
+	f := &File{Path: rel, Workspace: ws.Name, wsID: ws.ID, Status: "applied", Messages: msgs, AppliedAt: time.Now().UTC(), hash: hash}
 	if err != nil {
 		f.Status, f.Error = "error", err.Error()
 	}

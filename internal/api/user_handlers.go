@@ -36,13 +36,10 @@ func (s *Server) account(w http.ResponseWriter, r *http.Request) (domain.User, b
 	return u, true
 }
 
+// auditAccount records what was done about an account among the server's own
+// events.
 func (s *Server) auditAccount(r *http.Request, action string, target domain.User) {
-	via := "api"
-	if v, _ := r.Context().Value(ctxViaCookie).(bool); v {
-		via = "ui"
-	}
-	_ = s.Store.Audit(r.Context(), domain.AuditEvent{UserID: userFrom(r).ID, Actor: domain.ActorUser, Action: action,
-		Target: target.ID, TargetName: target.Email, IP: clientIP(r), Via: via})
+	s.auditServer(r, domain.AuditEvent{Action: action, Target: target.ID, TargetName: target.Email})
 }
 
 // getUser answers an account with the workspaces it belongs to.

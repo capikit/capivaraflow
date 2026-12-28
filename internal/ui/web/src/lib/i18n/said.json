@@ -1,0 +1,358 @@
+{
+  "a folder cannot be moved into itself": [
+    "Uma pasta não pode ir para dentro dela mesma",
+    "Una carpeta no puede ir dentro de sí misma"
+  ],
+  "a room has 8 agents at most": [
+    "Uma sala tem no máximo 8 agentes",
+    "Una sala tiene 8 agentes como máximo"
+  ],
+  "a workflow cannot be its own error workflow": [
+    "Um fluxo não pode ser o fluxo de erro dele mesmo",
+    "Un flujo no puede ser su propio flujo de error"
+  ],
+  "a workspace needs at least one project": [
+    "Um workspace precisa de pelo menos um projeto",
+    "Un espacio de trabajo necesita al menos un proyecto"
+  ],
+  "add an agent to the room first": [
+    "Adicione antes um agente à sala",
+    "Añade antes un agente a la sala"
+  ],
+  "add nodes before running the workflow": [
+    "Adicione passos antes de executar o fluxo",
+    "Añade pasos antes de ejecutar el flujo"
+  ],
+  "an empty workflow cannot be published": [
+    "Um fluxo vazio não pode ser publicado",
+    "Un flujo vacío no se puede publicar"
+  ],
+  "an invite lasts from 1 to 30 days": [
+    "Um convite vale de 1 a 30 dias",
+    "Una invitación vale de 1 a 30 días"
+  ],
+  "another account has this e-mail": [
+    "Já existe uma conta com este e-mail",
+    "Ya existe una cuenta con este correo"
+  ],
+  "another agent of this room has this name": [
+    "Outro agente desta sala tem este nome",
+    "Otro agente de esta sala tiene este nombre"
+  ],
+  "choose admin, editor or viewer": [
+    "Escolha administrador, editor ou leitor",
+    "Elige administrador, editor o lector"
+  ],
+  "choose an AI provider": [
+    "Escolha um provedor de IA",
+    "Elige un proveedor de IA"
+  ],
+  "column {1} already exists": [
+    "Já existe uma coluna chamada {1}",
+    "Ya existe una columna llamada {1}"
+  ],
+  "column {1} appears twice": [
+    "A coluna {1} aparece duas vezes",
+    "La columna {1} aparece dos veces"
+  ],
+  "column {1} is added by capivaraflow to every table: leave it out, or give yours another name": [
+    "A coluna {1} já vem em toda tabela. Tire-a ou dê outro nome à sua",
+    "La columna {1} ya viene en todas las tablas. Quítala o dale otro nombre a la tuya"
+  ],
+  "column {1}: {2} is not a date (use 2006-01-02 or RFC 3339)": [
+    "Coluna {1}: {2} não é uma data (escreva como 2027-01-31)",
+    "Columna {1}: {2} no es una fecha (escribe como 2027-01-31)"
+  ],
+  "column {1}: {2} is not a number": [
+    "Coluna {1}: {2} não é um número",
+    "Columna {1}: {2} no es un número"
+  ],
+  "column {1}: {2} is not true or false": [
+    "Coluna {1}: {2} não é sim nem não",
+    "Columna {1}: {2} no es sí ni no"
+  ],
+  "give the room a name of up to 120 characters": [
+    "Dê à sala um nome de até 120 caracteres",
+    "Da a la sala un nombre de hasta 120 caracteres"
+  ],
+  "give the workspace's exact name to delete it": [
+    "Para excluir, escreva o nome exato do workspace",
+    "Para eliminarlo, escribe el nombre exacto del espacio de trabajo"
+  ],
+  "invalid e-mail address": [
+    "E-mail inválido",
+    "Correo no válido"
+  ],
+  "keep the instruction under 2,000 characters": [
+    "A instrução pode ter até 2.000 caracteres",
+    "La instrucción puede tener hasta 2.000 caracteres"
+  ],
+  "move or delete its apps first": [
+    "Mova ou exclua antes os apps dele",
+    "Mueve o elimina antes sus aplicaciones"
+  ],
+  "move or delete its infrastructure (containers, domains, jobs, volumes, images) first": [
+    "Mova ou exclua antes a infraestrutura dele (contêineres, domínios, jobs, volumes, imagens)",
+    "Mueve o elimina antes su infraestructura (contenedores, dominios, jobs, volúmenes, imágenes)"
+  ],
+  "move or delete its tables first": [
+    "Mova ou exclua antes as tabelas dele",
+    "Mueve o elimina antes sus tablas"
+  ],
+  "move or delete its workflows first": [
+    "Mova ou exclua antes os fluxos dele",
+    "Mueve o elimina antes sus flujos"
+  ],
+  "no AI provider is configured: add one in Settings → Workspace → AI providers": [
+    "Nenhum provedor de IA configurado. Adicione um em Configurações → Workspace → Provedores de IA",
+    "No hay ningún proveedor de IA configurado. Añade uno en Configuración → Espacio de trabajo → Proveedores de IA"
+  ],
+  "no step is waiting with this id (answered, timed out or stopped)": [
+    "Este passo não está mais esperando: foi respondido, o prazo acabou ou a execução parou",
+    "Este paso ya no está esperando: fue respondido, terminó el plazo o la ejecución se detuvo"
+  ],
+  "no user with this e-mail; ask an administrator to create the account first": [
+    "Ninguém neste servidor tem este e-mail. Peça antes a um administrador para criar a conta",
+    "Nadie en este servidor tiene este correo. Pide antes a un administrador que cree la cuenta"
+  ],
+  "not allowed": [
+    "Você não tem permissão para isto",
+    "No tienes permiso para esto"
+  ],
+  "not found": [
+    "Isto não existe mais",
+    "Esto ya no existe"
+  ],
+  "only a person signed in to the panel can make or unmake an administrator": [
+    "Só alguém que entrou no painel pode tornar outra pessoa administradora ou tirar esse papel dela",
+    "Solo alguien que inició sesión en el panel puede nombrar administradora a otra persona o quitarle ese rol"
+  ],
+  "only an admin of the workspace can become its owner; make this person an admin first": [
+    "Só um administrador do workspace pode virar dono dele. Dê antes esse papel a esta pessoa",
+    "Solo un administrador del espacio de trabajo puede pasar a ser su propietario. Dale antes ese rol a esta persona"
+  ],
+  "only an admin or the owner of the workspace can do this": [
+    "Só um administrador ou o dono do workspace pode fazer isto",
+    "Solo un administrador o el propietario del espacio de trabajo puede hacer esto"
+  ],
+  "only the owner of the workspace can do this": [
+    "Só o dono do workspace pode fazer isto",
+    "Solo el propietario del espacio de trabajo puede hacer esto"
+  ],
+  "only the room's creator or a workspace administrator may do this": [
+    "Só quem criou a sala ou um administrador do workspace pode fazer isto",
+    "Solo quien creó la sala o un administrador del espacio de trabajo puede hacer esto"
+  ],
+  "password must have at least 8 characters": [
+    "A senha precisa ter pelo menos 8 caracteres",
+    "La contraseña debe tener al menos 8 caracteres"
+  ],
+  "password must have at most 256 bytes": [
+    "A senha é longa demais",
+    "La contraseña es demasiado larga"
+  ],
+  "publish the workflow before activating it": [
+    "Publique o fluxo antes de ativá-lo",
+    "Publica el flujo antes de activarlo"
+  ],
+  "row not found": [
+    "Esta linha não existe mais",
+    "Esta fila ya no existe"
+  ],
+  "save the client ID before connecting the account": [
+    "Salve o client ID antes de conectar a conta",
+    "Guarda el client ID antes de conectar la cuenta"
+  ],
+  "say what the task is": [
+    "Diga qual é a tarefa",
+    "Di cuál es la tarea"
+  ],
+  "say who the invite is for (up to 200 characters)": [
+    "Diga para quem é o convite (até 200 caracteres)",
+    "Di para quién es la invitación (hasta 200 caracteres)"
+  ],
+  "send a PNG, JPEG, GIF or WebP picture": [
+    "Envie uma imagem PNG, JPEG, GIF ou WebP",
+    "Envía una imagen PNG, JPEG, GIF o WebP"
+  ],
+  "setup was already completed; sign in instead": [
+    "A configuração inicial já foi feita. Entre com a sua conta",
+    "La configuración inicial ya se hizo. Inicia sesión con tu cuenta"
+  ],
+  "sign in to continue": [
+    "Entre na sua conta para continuar",
+    "Inicia sesión para continuar"
+  ],
+  "something went wrong; check the server logs": [
+    "Algo deu errado. Veja os logs do servidor",
+    "Algo salió mal. Revisa los registros del servidor"
+  ],
+  "table {1} already exists": [
+    "Já existe uma tabela chamada {1}",
+    "Ya existe una tabla llamada {1}"
+  ],
+  "the chosen AI provider no longer exists: pick another one in the model menu": [
+    "O provedor de IA escolhido não existe mais. Escolha outro no menu de modelo",
+    "El proveedor de IA elegido ya no existe. Elige otro en el menú de modelo"
+  ],
+  "the folder is not empty": [
+    "A pasta não está vazia",
+    "La carpeta no está vacía"
+  ],
+  "the message is too long (20,000 characters at most)": [
+    "A mensagem é longa demais (no máximo 20.000 caracteres)",
+    "El mensaje es demasiado largo (20.000 caracteres como máximo)"
+  ],
+  "the module of this connection is not installed": [
+    "O módulo desta conexão não está instalado",
+    "El módulo de esta conexión no está instalado"
+  ],
+  "the request is too large": [
+    "O envio é grande demais",
+    "El envío es demasiado grande"
+  ],
+  "the system workspace belongs to the server and stays as it is": [
+    "O workspace do sistema é do servidor e fica como está",
+    "El espacio del sistema es del servidor y se queda como está"
+  ],
+  "the system workspace has no members: every instance administrator manages it": [
+    "O workspace do sistema não tem membros: todos os administradores do servidor cuidam dele",
+    "El espacio del sistema no tiene miembros: lo gestionan todos los administradores del servidor"
+  ],
+  "the workflow kept changing; try again": [
+    "O fluxo mudou enquanto era salvo. Tente de novo",
+    "El flujo cambió mientras se guardaba. Inténtalo de nuevo"
+  ],
+  "there are no answers to comment on yet": [
+    "Ainda não há respostas para comentar",
+    "Aún no hay respuestas para comentar"
+  ],
+  "this account is disabled, so it cannot own a workspace": [
+    "Esta conta está desativada, por isso não pode ser dona de um workspace",
+    "Esta cuenta está desactivada, por eso no puede ser propietaria de un espacio de trabajo"
+  ],
+  "this account was disabled; ask an administrator of this server": [
+    "Esta conta foi desativada. Fale com um administrador deste servidor",
+    "Esta cuenta fue desactivada. Habla con un administrador de este servidor"
+  ],
+  "this agent is no longer in the room": [
+    "Este agente não está mais na sala",
+    "Este agente ya no está en la sala"
+  ],
+  "this invite is no longer valid; ask for a new one": [
+    "Este convite não vale mais. Peça outro",
+    "Esta invitación ya no es válida. Pide otra"
+  ],
+  "this is the only administrator who can sign in; make another one first": [
+    "Este é o único administrador que consegue entrar. Escolha outro antes",
+    "Este es el único administrador que puede iniciar sesión. Nombra otro antes"
+  ],
+  "this person owns the workspace; their role changes, and they can be removed, once the owner passes it on to an admin": [
+    "Esta pessoa é dona do workspace. O papel dela só muda, e ela só pode sair, depois de passar o workspace a um administrador",
+    "Esta persona es propietaria del espacio de trabajo. Su rol solo cambia, y solo puede salir, después de ceder el espacio a un administrador"
+  ],
+  "this question was already answered": [
+    "Esta pergunta já foi respondida",
+    "Esta pregunta ya fue respondida"
+  ],
+  "this question was already answered or timed out": [
+    "Esta pergunta já foi respondida ou o prazo dela acabou",
+    "Esta pregunta ya fue respondida o su plazo terminó"
+  ],
+  "this row does not exist": [
+    "Esta linha não existe mais",
+    "Esta fila ya no existe"
+  ],
+  "this step was already answered": [
+    "Este passo já foi respondido",
+    "Este paso ya fue respondido"
+  ],
+  "this table does not exist": [
+    "Esta tabela não existe",
+    "Esta tabla no existe"
+  ],
+  "too long": [
+    "O texto é longo demais",
+    "El texto es demasiado largo"
+  ],
+  "too many attempts; wait a minute": [
+    "Muitas tentativas. Espere um minuto",
+    "Demasiados intentos. Espera un minuto"
+  ],
+  "too many password attempts; wait a minute and try again": [
+    "Muitas tentativas de senha. Espere um minuto e tente de novo",
+    "Demasiados intentos de contraseña. Espera un minuto e inténtalo de nuevo"
+  ],
+  "too many requests; try again in a minute": [
+    "Muitos pedidos. Tente de novo em um minuto",
+    "Demasiadas solicitudes. Inténtalo de nuevo en un minuto"
+  ],
+  "too many sign-in attempts; wait a minute and try again": [
+    "Muitas tentativas de entrar. Espere um minuto e tente de novo",
+    "Demasiados intentos de iniciar sesión. Espera un minuto e inténtalo de nuevo"
+  ],
+  "too many submissions; try again in a minute": [
+    "Muitos envios. Tente de novo em um minuto",
+    "Demasiados envíos. Inténtalo de nuevo en un minuto"
+  ],
+  "unknown credential type": [
+    "Este tipo de conexão não existe neste servidor",
+    "Este tipo de conexión no existe en este servidor"
+  ],
+  "unknown folder": [
+    "Esta pasta não existe mais",
+    "Esta carpeta ya no existe"
+  ],
+  "unknown folder in this project": [
+    "Esta pasta não existe neste projeto",
+    "Esta carpeta no existe en este proyecto"
+  ],
+  "unknown project": [
+    "Este projeto não existe mais",
+    "Este proyecto ya no existe"
+  ],
+  "workspace not found": [
+    "Este workspace não existe ou você não participa dele",
+    "Este espacio de trabajo no existe o no participas en él"
+  ],
+  "write a message": [
+    "Escreva uma mensagem",
+    "Escribe un mensaje"
+  ],
+  "wrong e-mail or password": [
+    "E-mail ou senha incorretos",
+    "Correo o contraseña incorrectos"
+  ],
+  "wrong password": [
+    "Senha atual incorreta",
+    "Contraseña actual incorrecta"
+  ],
+  "you cannot disable your own account": [
+    "Você não pode desativar a sua própria conta",
+    "No puedes desactivar tu propia cuenta"
+  ],
+  "you cannot take your own administrator role; ask another administrator": [
+    "Você não pode tirar o seu próprio papel de administrador. Peça a outro administrador",
+    "No puedes quitarte tu propio rol de administrador. Pídeselo a otro administrador"
+  ],
+  "you own this workspace: pass it on to one of its admins first, or delete it": [
+    "Você é dono deste workspace. Passe-o antes a um dos administradores, ou exclua-o",
+    "Eres propietario de este espacio de trabajo. Cédelo antes a uno de sus administradores, o elimínalo"
+  ],
+  "your role cannot change secrets": [
+    "O seu papel não permite alterar segredos",
+    "Tu rol no permite cambiar secretos"
+  ],
+  "your role cannot change this": [
+    "O seu papel não permite alterar isto",
+    "Tu rol no permite cambiar esto"
+  ],
+  "your role in this workspace only looks; an editor, an admin or the owner can do this": [
+    "O seu papel neste workspace só permite ver. Um editor, um administrador ou o dono pode fazer isto",
+    "Tu rol en este espacio de trabajo solo permite ver. Un editor, un administrador o el propietario puede hacer esto"
+  ],
+  "{1} is not a valid name: use lower-case letters, digits and _, starting with a letter": [
+    "{1} não serve como nome. Use letras minúsculas sem acento, números e _, começando com uma letra",
+    "{1} no sirve como nombre. Usa letras minúsculas sin acento, números y _, empezando con una letra"
+  ]
+}

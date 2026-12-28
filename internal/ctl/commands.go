@@ -28,6 +28,23 @@ import (
 )
 
 func connect() (*Client, error) {
+	c, err := connectServer()
+	if err != nil {
+		return nil, err
+	}
+	if c.Workspace == "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := c.onlyWorkspace(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
+}
+
+// connectServer is connect for what needs no workspace in use: a login whose
+// last workspace is gone still lists and creates them.
+func connectServer() (*Client, error) {
 	s, err := Load()
 	if err != nil {
 		return nil, err
@@ -40,11 +57,6 @@ func connect() (*Client, error) {
 	defer cancel()
 	if err := c.settle(ctx); err != nil {
 		return nil, err
-	}
-	if c.Workspace == "" {
-		if err := c.onlyWorkspace(ctx); err != nil {
-			return nil, err
-		}
 	}
 	connected = c
 	return c, nil

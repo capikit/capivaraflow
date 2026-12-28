@@ -62,7 +62,7 @@ The list says when each key was last used. The bin cancels a key at once, and th
 
 ## Leave
 
-To leave a workspace, ask its owner or an admin to remove you. You cannot do it yourself.
+To leave a workspace, open **Settings**, then **Workspace**, and choose **Leave** next to your name. If you are its owner, pass it on to somebody first, or delete it. See [Leave a workspace, or pass it on](workspaces.md#leave-a-workspace-or-pass-it-on).
 
 To stop using the server, ask an administrator to disable your account. Nobody can sign in with it any more and its keys stop working. What you made stays, and your workflows keep running, so switch off first the ones that must stop.
 

@@ -167,13 +167,15 @@
 				{t('scope.empty.title', { project: scopeLabel() })}
 			</p>
 		{:else if inView.length === 0}
-			<Empty.Root class="mx-4 border border-dashed sm:mx-8">
-				<Empty.Header>
-					<Empty.Media variant="icon"><WorkflowIcon /></Empty.Media>
-					<Empty.Title>{t('empty.workflows.title')}</Empty.Title>
-					<Empty.Description>{t('empty.workflows.body')}</Empty.Description>
-				</Empty.Header>
-			</Empty.Root>
+			<div class="px-4 sm:px-8">
+				<Empty.Root class="border border-dashed">
+					<Empty.Header>
+						<Empty.Media variant="icon"><WorkflowIcon /></Empty.Media>
+						<Empty.Title>{t('empty.workflows.title')}</Empty.Title>
+						<Empty.Description>{t('empty.workflows.body')}</Empty.Description>
+					</Empty.Header>
+				</Empty.Root>
+			</div>
 		{:else}
 			<div
 				class="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_11rem_5.5rem] gap-x-6 border-y bg-muted px-8 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase md:grid"

@@ -254,7 +254,7 @@ Create a table with capi table create, or with a "table:" file and capi apply
 	}
 	outputFlag(cmd, &output)
 	cmd.Flags().StringVar(&projectName, "project", "", `only the tables of this project ("none": those in no project)`)
-	cmd.AddCommand(tableGetCmd(), tableCreateCmd(), tableMoveCmd(), tableAlterCmd(), tableDropCmd(), tableRowsCmd(), tableImportCmd(), tableExportCmd())
+	cmd.AddCommand(tableGetCmd(), tableCreateCmd(), tableMoveCmd(), tableAlterCmd(), tableDropCmd(), tableRowsCmd(), tableImportCmd(), tableExportCmd(), tableUsesCmd())
 	return cmd
 }
 
@@ -499,13 +499,14 @@ text. Quote to keep digits as text: --set code='"007"'.`,
 }
 
 func tableRowsListCmd() *cobra.Command {
-	var output, where, sortBy string
+	var output, where, search, sortBy string
 	var limit, offset int
 	cmd := &cobra.Command{
 		Use:     "ls TABLE",
 		Aliases: []string{"list"},
-		Short:   "List rows (filter with --where, order with --sort)",
+		Short:   "List rows (find with --search, filter with --where, order with --sort)",
 		Example: `  capi table row list quotes --sort -id --limit 5
+  capi table row list customers --search "ana lima"
   capi table row list quotes --where '[{"column":"price","op":"gt","value":5}]' -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -523,6 +524,9 @@ func tableRowsListCmd() *cobra.Command {
 			}
 			if where != "" {
 				q.Set("where", where)
+			}
+			if search != "" {
+				q.Set("search", search)
 			}
 			var page struct {
 				Rows  []map[string]any `json:"rows"`
@@ -557,6 +561,7 @@ func tableRowsListCmd() *cobra.Command {
 	}
 	outputFlag(cmd, &output)
 	cmd.Flags().StringVar(&where, "where", "", `filters as JSON: [{"column":"c","op":"eq|ne|gt|gte|lt|lte|contains|in","value":...}]`)
+	cmd.Flags().StringVar(&search, "search", "", "words to find, each in some column, whatever the accents and the case")
 	cmd.Flags().StringVar(&sortBy, "sort", "", "columns to order by, -col for descending (comma-separated)")
 	cmd.Flags().IntVar(&limit, "limit", 100, "most rows")
 	cmd.Flags().IntVar(&offset, "offset", 0, "rows to skip")
@@ -687,6 +692,7 @@ func tableRowsDeleteCmd() *cobra.Command {
 
 func tableImportCmd() *cobra.Command {
 	var create bool
+	var projectName, folderName string
 	var columns []string
 	cmd := &cobra.Command{
 		Use:   "import TABLE FILE.csv",
@@ -696,12 +702,13 @@ With --create a missing table is made. FILE "-" reads standard input. Up to 20 M
 
 The values may be apart by commas, semicolons or tabs. A column the table
 lacks is added with the type all its values have: number (1234.50, 1.234,50,
-R$ 10,00), date (2026-03-01, 01/03/2026 14:30), boolean (true, false), or text.
+R$ 10,00), date (2026-03-01, 01/03/2026 14:30), boolean (yes, no, sim, não, true),
+or text.
 Codes stay text (007, a phone number); --column says another type. A time
 without a time zone is read on this machine's clock. When a line does not fit,
 nothing is imported and the message names the line.`,
 		Example: `  capi table import quotes quotes.csv --create
-  capi table import customers customers.csv --create --column code:text
+  capi table import customers customers.csv --create --project Sales --column code:text
   cat export.csv | capi table import quotes -`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -721,6 +728,16 @@ nothing is imported and the message names the line.`,
 			q := url.Values{}
 			if create {
 				q.Set("create", "1")
+			}
+			if projectName != "" || folderName != "" {
+				pid, fid, err := c.placeIDs(cmd.Context(), projectName, folderName)
+				if err != nil {
+					return err
+				}
+				q.Set("projectId", pid)
+				if fid != "" {
+					q.Set("folderId", fid)
+				}
 			}
 			if tz := localZone(); tz != "" {
 				q.Set("tz", tz)
@@ -755,23 +772,94 @@ nothing is imported and the message names the line.`,
 		},
 	}
 	cmd.Flags().BoolVar(&create, "create", false, "create the table when it does not exist")
+	cmd.Flags().StringVar(&projectName, "project", "", "project to create it in (default: none)")
+	cmd.Flags().StringVar(&folderName, "folder", "", "folder of that project (name or path, such as Reports/Daily)")
 	cmd.Flags().StringArrayVar(&columns, "column", nil, "NAME:TYPE of a new column whose values would tell another type (repeat)")
 	return cmd
 }
 
-func tableExportCmd() *cobra.Command {
-	var out string
+// tableUsesCmd answers what to look at before a table or a column goes.
+func tableUsesCmd() *cobra.Command {
+	var output, column string
 	cmd := &cobra.Command{
-		Use:     "export TABLE",
-		Short:   "Write every row as CSV (up to 100 000)",
-		Example: `  capi table export quotes -o quotes.csv`,
-		Args:    cobra.ExactArgs(1),
+		Use:   "uses TABLE",
+		Short: "List the workflows and apps that name a table, or one of its columns",
+		Long: `Lists the workflows, with their steps, and the apps that name a table. Nothing
+adjusts them when the table is deleted, or when a column is renamed or deleted:
+look here first. --column keeps the ones that also mention that column.`,
+		Example: `  capi table uses customers
+  capi table uses customers --column email`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
 			if err != nil {
 				return err
 			}
-			resp, err := c.Stream(cmd.Context(), "GET", c.ws(tablePath(args[0])+"/export.csv"), nil, "")
+			path := tablePath(args[0]) + "/uses"
+			if column != "" {
+				path += "?column=" + url.QueryEscape(column)
+			}
+			type use struct {
+				ID    string   `json:"id"`
+				Name  string   `json:"name"`
+				Steps []string `json:"steps"`
+			}
+			var uses struct {
+				Workflows []use `json:"workflows"`
+				Apps      []use `json:"apps"`
+			}
+			if err := c.Do(cmd.Context(), "GET", c.ws(path), nil, &uses); err != nil {
+				return err
+			}
+			return render(output, uses, func(tb *table) {
+				tb.head("KIND", "NAME", "STEPS")
+				for _, w := range uses.Workflows {
+					tb.row("workflow", w.Name, strings.Join(w.Steps, ", "))
+				}
+				for _, a := range uses.Apps {
+					tb.row("app", a.Name, "-")
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	cmd.Flags().StringVar(&column, "column", "", "only what also mentions this column")
+	return cmd
+}
+
+func tableExportCmd() *cobra.Command {
+	var out, separator, tz string
+	var bom bool
+	cmd := &cobra.Command{
+		Use:   "export TABLE",
+		Short: "Write every row as CSV (up to 100 000)",
+		Long: `Writes every row of a table as CSV: commas, and dates as 2026-03-01T14:30:00Z,
+what a script reads. For a spreadsheet program, --separator semicolon where the
+comma marks decimals (Portuguese, Spanish), --bom so that it reads the accents,
+and --tz for dates on the clock of a place.`,
+		Example: `  capi table export quotes -o quotes.csv
+  capi table export quotes --separator semicolon --bom --tz America/Sao_Paulo -o quotes.csv`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			q := url.Values{}
+			if separator != "comma" {
+				q.Set("separator", separator)
+			}
+			if bom {
+				q.Set("bom", "1")
+			}
+			if tz != "" {
+				q.Set("tz", tz)
+			}
+			path := tablePath(args[0]) + "/export.csv"
+			if len(q) > 0 {
+				path += "?" + q.Encode()
+			}
+			resp, err := c.Stream(cmd.Context(), "GET", c.ws(path), nil, "")
 			if err != nil {
 				return err
 			}
@@ -796,6 +884,9 @@ func tableExportCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default: standard output)")
+	cmd.Flags().StringVar(&separator, "separator", "comma", "what keeps the values apart: comma, semicolon (decimals then have a comma) or tab")
+	cmd.Flags().BoolVar(&bom, "bom", false, "write the byte-order mark, by which spreadsheet programs know the text is UTF-8")
+	cmd.Flags().StringVar(&tz, "tz", "", "write dates on this clock (America/Sao_Paulo)")
 	return cmd
 }
 

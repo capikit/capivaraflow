@@ -435,6 +435,10 @@
 		"pt-BR": "Confirmar tarefa",
 		"es": "Confirmar tarea"
 	},
+	"Connect account": {
+		"pt-BR": "Conectar conta",
+		"es": "Conectar cuenta"
+	},
 	"Connect again": {
 		"pt-BR": "Conectar de novo",
 		"es": "Conectar de nuevo"
@@ -582,6 +586,10 @@
 	"Delete table": {
 		"pt-BR": "Excluir tabela",
 		"es": "Eliminar tabla"
+	},
+	"Delete workspace": {
+		"pt-BR": "Excluir workspace",
+		"es": "Eliminar espacio de trabajo"
 	},
 	"Description": {
 		"pt-BR": "Descrição",
@@ -999,6 +1007,10 @@
 		"pt-BR": "Camadas",
 		"es": "Capas"
 	},
+	"Leave": {
+		"pt-BR": "Sair",
+		"es": "Salir"
+	},
 	"Light mode": {
 		"pt-BR": "Modo claro",
 		"es": "Modo claro"
@@ -1183,6 +1195,10 @@
 		"pt-BR": "Novo fluxo",
 		"es": "Nuevo flujo"
 	},
+	"New workspace": {
+		"pt-BR": "Novo workspace",
+		"es": "Nuevo espacio de trabajo"
+	},
 	"Next": {
 		"pt-BR": "Próxima",
 		"es": "Siguiente"
@@ -1195,6 +1211,10 @@
 		"pt-BR": "Nenhuma linha ainda",
 		"es": "Aún no hay filas"
 	},
+	"No user with this e-mail; ask an administrator to create the account first": {
+		"pt-BR": "Ninguém neste servidor tem este e-mail. Peça antes a um administrador para criar a conta",
+		"es": "Nadie en este servidor tiene este correo. Pide antes a un administrador que cree la cuenta"
+	},
 	"Nobody": {
 		"pt-BR": "Ninguém",
 		"es": "Nadie"
@@ -1202,6 +1222,10 @@
 	"Node settings": {
 		"pt-BR": "Configurações do nó",
 		"es": "Ajustes del nodo"
+	},
+	"Not connected": {
+		"pt-BR": "Não conectada",
+		"es": "Sin conectar"
 	},
 	"Not installed": {
 		"pt-BR": "Não instalado",
@@ -1306,6 +1330,10 @@
 	"Parameters": {
 		"pt-BR": "Parâmetros",
 		"es": "Parámetros"
+	},
+	"Pass it on": {
+		"pt-BR": "Passar",
+		"es": "Ceder"
 	},
 	"Pass through": {
 		"pt-BR": "Repassar",
@@ -1935,6 +1963,10 @@
 		"pt-BR": "Tema",
 		"es": "Tema"
 	},
+	"This account was disabled; ask an administrator of this server": {
+		"pt-BR": "Esta conta foi desativada. Fale com um administrador deste servidor",
+		"es": "Esta cuenta fue desactivada. Habla con un administrador de este servidor"
+	},
 	"This app opens with a personal link": {
 		"pt-BR": "Este app abre com um link pessoal",
 		"es": "Esta app se abre con un enlace personal"
@@ -1974,6 +2006,10 @@
 	"Token": {
 		"pt-BR": "Token",
 		"es": "Token"
+	},
+	"Too many sign-in attempts; wait a minute and try again": {
+		"pt-BR": "Muitas tentativas de entrar. Espere um minuto e tente de novo",
+		"es": "Demasiados intentos de iniciar sesión. Espera un minuto e inténtalo de nuevo"
 	},
 	"Tour of capivaraflow": {
 		"pt-BR": "Conhecer o capivaraflow",
@@ -2130,6 +2166,10 @@
 	"Written answer": {
 		"pt-BR": "Resposta escrita",
 		"es": "Respuesta escrita"
+	},
+	"Wrong e-mail or password": {
+		"pt-BR": "E-mail ou senha incorretos",
+		"es": "Correo o contraseña incorrectos"
 	},
 	"XML": {
 		"pt-BR": "XML",

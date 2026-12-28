@@ -1,6 +1,6 @@
 # When something goes wrong
 
-Find here what you see on the screen, what it means and what to do. The messages written `like this` come from the server or from another service, so they are in English whatever your language is.
+Find here what you see on the screen, what it means and what to do. The messages written `like this` come from another service or from inside the server, so they are in English whatever your language is.
 
 ## Ask the assistant first
 
@@ -10,9 +10,9 @@ Open the page with the problem, choose the round button at the bottom right and 
 
 | What you see | What to do |
 |---|---|
-| `wrong e-mail or password` | Check the e-mail too. If you forgot the password, ask an administrator of the server for a new one |
-| `too many sign-in attempts; wait a minute and try again` | Wait a minute. Your account is not blocked |
-| `this account was disabled; ask an administrator of this server` | Somebody switched the account off. An administrator can switch it on again |
+| **Wrong e-mail or password** | Check the e-mail too. If you forgot the password, ask an administrator of the server for a new one |
+| **Too many sign-in attempts; wait a minute and try again** | Wait a minute. Your account is not blocked |
+| **This account was disabled; ask an administrator of this server** | Somebody switched the account off. An administrator can switch it on again |
 | **This invite is no longer valid** | It was used, or its time ended. Ask for another link |
 | **The server did not answer. Check your connection and try again.** | If other sites open, the server is off or restarting. Wait a minute, and then tell its administrator |
 | **This page could not load** | capivaraflow was probably updated a moment ago. Load the page again |

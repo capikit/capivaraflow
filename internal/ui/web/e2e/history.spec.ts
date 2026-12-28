@@ -44,7 +44,7 @@ for (const mode of ['light', 'dark'] as const) {
 
 		const choose = async (label: string) => {
 			if (!isMobile) return page.getByRole('radio', { name: label, exact: true }).click();
-			await page.getByRole('button', { name: 'Status' }).click();
+			await page.getByRole('combobox', { name: 'Status' }).click();
 			await page.getByRole('option', { name: label, exact: true }).click();
 		};
 		await choose('Waiting');

@@ -243,7 +243,7 @@ or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
 | `capi local run` | the server in the foreground, without a service (`--port`, `--address`, `--data-dir`, `--master-key-file`, `--http-addr`, `--https-addr`, `--workers`, `--container-engine`; `--paused` to look at a copy of a server, with nothing starting by itself) |
 | `capi local config init\|validate\|show\|example` | the config file: write one, check it, what is in effect, the defaults (see [development.md](development.md#configuration)) |
 | `capi local migrate`, `capi local migrate status` | apply the pending database migrations; list them |
-| `capi local user create\|invite\|password\|list\|disable\|enable\|admin` | accounts, straight in the database (the way back in when nobody can sign in) |
+| `capi local user create\|invite\|password\|list\|disable\|enable\|admin` | accounts, straight in the database (the way back in when nobody can sign in); `create --language pt-BR` names the workspace it starts with in that language |
 | `capi local keygen`, `capi local rotate-master-key` | print a new master key; wrap every workspace's data key again under a new one, in the database of the server's settings (with the server stopped) |
 | `capi local restore FILE` | put a backup back, with the server stopped: database, tables, volumes, certificates, modules and the images built on that server. Containers that use a volume of the backup are stopped, and start again with the server |
 | `capi local recover` | the recovery path: prints the installed and the latest release; `sudo capi local recover --install v0.1.29` installs one over this machine's binary while the server is down |
@@ -340,8 +340,12 @@ leave out the leading `capi`.
 | Command | Does | REST |
 |---|---|---|
 | `workspace`, `workspace use NAME`, `workspace create NAME` | yours (`*` in use); switch, as `capi use NAME`; create one | `GET`/`POST /workspaces` |
+| `workspace show [NAME]` | your role in it, how many members, and what it holds (`-o json`: also what is running in it) | `GET /workspaces/{ws}` |
+| `workspace edit NAME --name NEW` | rename it (its owner); the saved logins follow | `PATCH /workspaces/{ws}` |
+| `workspace leave NAME` | leave it (not its owner) | `POST /workspaces/{ws}/leave` |
+| `workspace delete NAME [--yes]` | delete it with everything in it (its owner): says what it holds and asks for its name; with infrastructure, executions that have not ended, the assistant answering or files of the manifests folder applied to it, says what to do first and deletes nothing | `DELETE /workspaces/{ws}?name=` |
 | `workspace quota [--cpus N] [--memory MB] [--copies N] [--clear]` | the workspace's quota and what is in use; administrators of the server set it, in any workspace, with a key that is not read-only (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
-| `workspace member`, `workspace member add EMAIL --role R`, `workspace member edit MEMBER --role R`, `workspace member delete MEMBER` | members and roles (admin, editor, viewer) | `/members` |
+| `workspace member`, `workspace member add EMAIL --role R`, `workspace member edit MEMBER --role R`, `workspace member delete MEMBER` | members and roles (admin, editor, viewer); `edit MEMBER --role owner` passes the workspace on to an admin and asks first (`--yes`) | `/members`, `POST /workspaces/{ws}/owner` |
 | `key` | your API keys (start, scopes, last use) | `GET /api-keys` |
 | `workspace project`, `workspace project show NAME` | list with how many workflows, tables, apps and infrastructure resources each holds; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` (`counts`) |
 | `workspace project create NAME`, `workspace project edit NAME`, `workspace project delete NAME` | `--description`; a workspace keeps at least one project; one that holds workflows, tables, apps or infrastructure is not deleted (move them first) | `POST`/`PATCH`/`DELETE /projects` |
@@ -388,7 +392,7 @@ Invites follow the same rule: making one needs a person (Settings in the panel, 
 `capi local user invite --for NAME --days 7` on the server, which prints the link's path);
 `capi admin invite` lists them and `capi admin invite delete ID` cancels one.
 
-`GET /api/v1/routes` lists the routes of every workspace, capivaraflow's own (the
+`GET /api/v1/domains` lists the domains of every workspace, capivaraflow's own (the
 system workspace, which holds the panel's domain) included; administrators of the server only.
 
 ## Parity: panel action, REST endpoint, command
@@ -407,8 +411,8 @@ same verbs over `/infra/{kind}`.
 | restart now (a restart waiting for running work) | `POST /restart/now`, `GET /health` | `capi admin update --now`, `sudo capi local restart --now` on the server |
 | updates | `GET`/`POST /update`, `GET /update/releases` | `capi admin update [VERSION]`, `capi admin update list`, `capi admin update --auto HH:MM [--days mon-fri]|"CRON"|off|show` (the current context's server; `GET`/`PUT /update/auto`), `capi local update` (this machine's capi), `capi local recover` (recovery on the server's machine) |
 | modules | `GET`/`POST /modules`, `POST /modules/preview`, `POST /modules/refresh`, `POST /modules/{m}/rollback`, `GET`/`PUT /modules/options`, `PUT`/`DELETE /modules/{m}` | `capi admin module`; the rest: panel only |
-| workspaces | `GET`/`POST /workspaces` | `capi workspace [create]` |
-| members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `capi workspace member [add\|edit\|delete]` |
+| workspaces | `GET`/`POST /workspaces`, `GET`/`PATCH`/`DELETE /workspaces/{ws}`, `POST /workspaces/{ws}/leave` | `capi workspace [create\|show\|edit\|leave\|delete]` |
+| members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}`, `POST /owner` | `capi workspace member [add\|edit\|delete]` |
 | AI providers | `GET`/`POST /providers`, `PATCH`/`DELETE /providers/{id}`, `GET /provider-kinds`, `/providers/{id}/models` | `capi workspace provider [kinds\|create\|edit\|models\|delete]` |
 | connections | `GET`/`POST /credentials`, `GET`/`PATCH`/`DELETE /credentials/{id}`, `GET /credential-types` | `capi workspace connection [types\|show\|create\|edit\|delete]` |
 | projects | `GET`/`POST /projects`, `GET`/`PATCH`/`DELETE /projects/{id}` | `capi workspace project [show\|create\|edit\|delete]` |

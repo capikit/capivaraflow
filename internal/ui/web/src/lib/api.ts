@@ -1,6 +1,7 @@
 // Thin client for the capivaraflow REST API. Every mutation sends the
 // X-Requested-With header the server requires for cookie sessions.
-import { t } from '#lib/i18n/index.svelte.js';
+import { i18n, t } from '#lib/i18n/index.svelte.js';
+import { said } from '#lib/i18n/said.js';
 import { mounted } from '#lib/apps/mount.js';
 import { failures } from '#lib/failures.svelte.js';
 
@@ -8,6 +9,13 @@ export class ApiError extends Error {
 	constructor(public status: number, public code: string, message: string, public field?: string, public body?: any, public method = '', public path = '') {
 		super(message);
 	}
+}
+
+/** What an answer that failed says, for a person, in their language. */
+export function refusal(data: any, res: Response): string {
+	const e = data?.error ?? {};
+	// The server is about to restart for an update.
+	return e.code === 'restarting' ? t('error.restarting') : said(e.message ?? res.statusText, e.field, i18n.locale);
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -34,9 +42,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 				location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
 			}
 		}
-		// The server is about to restart for an update: say so in the person's language.
-		const message = e.code === 'restarting' ? t('error.restarting') : (e.message ?? res.statusText);
-		throw new ApiError(res.status, e.code ?? 'error', message, e.field, data, method, path);
+		throw new ApiError(res.status, e.code ?? 'error', refusal(data, res), e.field, data, method, path);
 	}
 	return data as T;
 }

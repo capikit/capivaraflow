@@ -23,8 +23,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/uptrace/bun/driver/sqliteshim"
-
 	"capivaraflow/internal/sheet"
 )
 
@@ -88,6 +86,7 @@ type Sort struct {
 // Query selects rows.
 type Query struct {
 	Where  []Filter `json:"where,omitempty"`
+	Search string   `json:"search,omitempty"` // words, each in some column of the row
 	Sort   []Sort   `json:"sort,omitempty"`
 	Limit  int      `json:"limit,omitempty"` // default 100, at most MaxRows
 	Offset int      `json:"offset,omitempty"`
@@ -158,7 +157,9 @@ func (s *Store) open(ws string) (*sql.DB, *sync.Mutex, error) {
 	if err := os.MkdirAll(s.dir, 0o750); err != nil {
 		return nil, nil, fmt.Errorf("create %s: %w", s.dir, err)
 	}
-	db, err := sql.Open(sqliteshim.ShimName, "file:"+p+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(on)")
+	// The driver by its own name: it is the one that has the function of
+	// search.go.
+	db, err := sql.Open("sqlite", "file:"+p+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(on)")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -692,10 +693,14 @@ func encode(c Column, v any) (any, error) {
 			}
 			return 0, nil
 		case string:
-			switch strings.ToLower(strings.TrimSpace(x)) {
-			case "true", "1", "yes", "sim", "sí", "y", "on":
+			s := strings.ToLower(strings.TrimSpace(x))
+			if yes, ok := sheet.ParseBool(s); ok {
+				return encode(c, yes)
+			}
+			switch s {
+			case "1", "y", "on":
 				return 1, nil
-			case "false", "0", "no", "não", "nao", "n", "off":
+			case "0", "n", "off":
 				return 0, nil
 			case "":
 				return nil, nil
@@ -1158,7 +1163,7 @@ func (s *Store) Select(ctx context.Context, ws, name string, q Query) ([]Row, in
 	if err != nil {
 		return nil, 0, err
 	}
-	cond, args, err := t.where(q.Where)
+	cond, args, err := t.matching(q)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1305,7 +1310,7 @@ func byIDs(ctx context.Context, db queryer, t Table, ids []int64) ([]Row, error)
 }
 
 func selectRows(ctx context.Context, db queryer, t Table, q Query) ([]Row, error) {
-	cond, args, err := t.where(q.Where)
+	cond, args, err := t.matching(q)
 	if err != nil {
 		return nil, err
 	}

@@ -24,7 +24,7 @@
 		FolderInput
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import { api } from '#lib/api.js';
+	import { api, refusal } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -398,7 +398,7 @@
 		});
 		const data = await res.json().catch(() => ({}));
 		if (fileInput) fileInput.value = ''; // the same file may be chosen again
-		if (!res.ok) return toast.error(data?.error?.message ?? res.statusText);
+		if (!res.ok) return toast.error(refusal(data, res));
 		toast.success(t('{n} rows imported', { n: data.imported }));
 		await reload();
 	}

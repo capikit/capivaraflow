@@ -21,11 +21,13 @@ export function ws(): Workspace | undefined {
 	return session.workspaces.find((w) => w.id === session.wsId);
 }
 
+/** What the person may do in this workspace, as the server decides it
+ *  (rolePerms, internal/domain/user.go): what it refuses is not offered. */
 export function can(action: 'view' | 'edit' | 'credentials' | 'members' | 'workspace'): boolean {
 	const role = ws()?.role;
 	if (!role) return false;
 	const rank = { viewer: 0, editor: 1, admin: 2, owner: 3 }[role];
-	const need = { view: 0, edit: 1, credentials: 2, members: 2, workspace: 2 }[action];
+	const need = { view: 0, edit: 1, credentials: 2, members: 2, workspace: 3 }[action];
 	return rank >= need;
 }
 
@@ -136,10 +138,18 @@ $effect.root(() => {
 });
 
 export async function loadProviders() {
-	if (!session.wsId) return;
-	session.providers = await api.get<Provider[]>(wsPath('/providers'));
+	session.providers = session.wsId ? await api.get<Provider[]>(wsPath('/providers')) : [];
 }
 
+/** Changes the language of the panel and of the account: other browsers start
+ *  in it, and what the server names for the person is written in it. */
+export function chooseLocale(l: Locale) {
+	setLocale(l);
+	if (session.user) session.user.locale = l;
+	api.patch('/auth/me', { locale: l }).catch(() => {});
+}
+
+/** Shows another workspace ('' when the person is in none). */
 export function switchWorkspace(id: string) {
 	session.wsId = id;
 	localStorage.setItem('capivaraflow.ws', id);

@@ -26,9 +26,6 @@ type Folder struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// DefaultProjectName names the project every workspace starts with.
-const DefaultProjectName = "General"
-
 // ValidName checks a project or folder name.
 func ValidName(field, name string) (string, error) {
 	name = strings.TrimSpace(name)

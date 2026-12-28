@@ -14,9 +14,14 @@ import (
 // guessed value matches.
 func TestEditorCannotProbeSecrets(t *testing.T) {
 	e := newInfraEnv(t)
-	if err := e.st.UpsertMember(context.Background(), e.ws, e.user.ID, domain.RoleEditor); err != nil {
+	owner, editor := e.user, domain.User{Email: "editor@example.test", Name: "E", PasswordHash: "x"}
+	if err := e.st.CreateUser(context.Background(), &editor); err != nil {
 		t.Fatal(err)
 	}
+	if err := e.st.UpsertMember(context.Background(), e.ws, editor.ID, domain.RoleEditor); err != nil {
+		t.Fatal(err)
+	}
+	e.user = editor
 	const secret = "kind: secret\nname: db\ndata: {password: guess}\n"
 	f := &fakeInfra{outcomes: []infra.Outcome{{Kind: "secret", Name: "db", Action: infra.ActUnchanged}}}
 	r, _ := e.run(f, domain.AgentAuto)
@@ -39,10 +44,9 @@ func TestEditorCannotProbeSecrets(t *testing.T) {
 	if f.diffCtx == nil || infra.SecretsAllowed(f.diffCtx) {
 		t.Fatal("an editor's diff may read secrets")
 	}
-	// The owner (Bootstrap's role) may.
-	if err := e.st.UpsertMember(context.Background(), e.ws, e.user.ID, domain.RoleOwner); err != nil {
-		t.Fatal(err)
-	}
+	// The owner may.
+	e.user = owner
+	r, _ = e.run(f, domain.AgentAuto)
 	if _, err := r.diffInfra(map[string]any{"yaml": secret}); err != nil {
 		t.Fatalf("owner diff: %v", err)
 	}
