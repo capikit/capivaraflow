@@ -1194,6 +1194,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'Back to apps': ['Back to apps', 'Voltar aos apps', 'Volver a las apps'],
 	Bars: ['Bars', 'Barras', 'Barras'],
 	'Before the number': ['Before the number', 'Antes do número', 'Antes del número'],
+	'Section settings': ['Section settings', 'Configurações da seção', 'Ajustes de la sección'],
 	'Block settings': ['Block settings', 'Configurações do bloco', 'Ajustes del bloque'],
 	'Block {type}: drag to move, arrows to nudge, Shift+arrows to resize': ['Block {type}: drag to move, arrows to nudge, Shift+arrows to resize', 'Bloco {type}: arraste para mover, setas para ajustar, Shift+setas para redimensionar', 'Bloque {type}: arrastra para mover, flechas para ajustar, Shift+flechas para redimensionar'],
 	Button: ['Button', 'Botão', 'Botón'],

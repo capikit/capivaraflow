@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Copy, Trash2 } from '@lucide/svelte';
+	import { ChevronDown, ChevronUp, Copy, Trash2 } from '@lucide/svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import SpecForm from '#lib/components/SpecForm.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -10,12 +10,19 @@
 	// The settings of the selected block, drawn with the step parameter fields.
 	let {
 		block,
+		first,
+		last,
 		onchange,
+		onmove,
 		onduplicate,
 		onremove
 	}: {
 		block: AppBlock;
+		/** Nothing of its section comes before it, or after it. */
+		first: boolean;
+		last: boolean;
 		onchange: (props: Record<string, any>) => void;
+		onmove: (by: -1 | 1) => void;
 		onduplicate: () => void;
 		onremove: () => void;
 	} = $props();
@@ -46,7 +53,9 @@
 		{:else}
 			<Field.FieldDescription>{t('block.noSettings')}</Field.FieldDescription>
 		{/if}
-		<div class="flex gap-2">
+		<div class="flex flex-wrap gap-1.5 [&>button]:pointer-coarse:h-10">
+			<Button variant="outline" size="sm" disabled={first} onclick={() => onmove(-1)}><ChevronUp data-icon="inline-start" />{t('Move up')}</Button>
+			<Button variant="outline" size="sm" disabled={last} onclick={() => onmove(1)}><ChevronDown data-icon="inline-start" />{t('Move down')}</Button>
 			<Button variant="outline" size="sm" onclick={onduplicate}>
 				<Copy data-icon="inline-start" />{t('Duplicate')}
 			</Button>

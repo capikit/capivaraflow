@@ -55,6 +55,7 @@
 	import { autosave, guardUnsaved } from '#lib/autosave.svelte.js';
 	import AppPageView from '#lib/apps/AppPageView.svelte';
 	import BlockSettings from '#lib/apps/BlockSettings.svelte';
+	import BlockSize from '#lib/apps/BlockSize.svelte';
 	import StylePanel from '#lib/apps/StylePanel.svelte';
 	import ThemePanel from '#lib/apps/ThemePanel.svelte';
 	import PageSettings from '#lib/apps/PageSettings.svelte';
@@ -74,7 +75,7 @@
 	import { cn } from '#lib/utils.js';
 	import { clip, copyBlock } from '#lib/apps/clipboard.svelte.js';
 	import { themeClass, themeStyle } from '#lib/apps/style.js';
-	import { bottom, settle } from '#lib/apps/layout.js';
+	import { bottom, reading, resize, settle, shift, toSide } from '#lib/apps/layout.js';
 	import { columnsOf, provideColumns } from '#lib/data/columns.js';
 	import type { App, AppBlock, AppPage, AppSection, AppStyle, DataTable } from '#lib/types.js';
 
@@ -170,18 +171,18 @@
 	const editable = $derived(can('edit'));
 	/** What the side panel is about. */
 	const focus = $derived(block ? 'block' : section ? 'section' : 'page');
+	const panelName = $derived(t(focus === 'page' ? 'Page settings' : focus === 'section' ? 'Section settings' : 'Block settings'));
 
 	// Selecting something (in the layers, or when the docked panel opens and
 	// the canvas shrinks) brings it into view.
 	$effect(() => {
-		const id = selected;
-		const sec = sectionId;
-		if (!id && !sec) return;
+		if (selected || sectionId) reveal(selected, sectionId);
+	});
+	const reveal = (id: string, sec = '') =>
 		requestAnimationFrame(() => {
 			const el = document.querySelector(id ? `[data-block="${id}"]` : `[data-section="${sec}"]`);
 			el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 		});
-	});
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function changed(record = true) {
@@ -306,6 +307,16 @@
 		changed();
 	}
 	const home = (id: string) => current?.sections.find((s) => s.blocks.some((b) => b.id === id));
+	/** The blocks beside the selected one, as they are read. */
+	const order = $derived(reading(home(selected)?.blocks ?? []));
+	/** Moves the selected block, or gives it another size, in its section. */
+	function arrange(by: (blocks: AppBlock[], id: string) => AppBlock[]) {
+		const sec = home(selected);
+		if (!sec) return;
+		sec.blocks = by($state.snapshot(sec.blocks) as AppBlock[], selected);
+		reveal(selected);
+		changed();
+	}
 	function duplicate() {
 		const sec = home(selected);
 		if (!sec || !block) return;
@@ -480,9 +491,18 @@
 					<Tabs.Trigger value="style" class="flex-1">{t('Style')}</Tabs.Trigger>
 				</Tabs.List>
 				<Tabs.Content value="content">
-					<BlockSettings {block} onchange={setProps} onduplicate={duplicate} onremove={removeBlock} />
+					<BlockSettings
+						{block}
+						first={order[0]?.id === block.id}
+						last={order.at(-1)?.id === block.id}
+						onchange={setProps}
+						onmove={(by) => arrange((blocks, id) => shift(blocks, id, by))}
+						onduplicate={duplicate}
+						onremove={removeBlock}
+					/>
 				</Tabs.Content>
 				<Tabs.Content value="style">
+					<BlockSize {block} onresize={(size) => arrange((blocks, id) => resize(blocks, id, size))} onside={(side) => arrange((blocks, id) => toSide(blocks, id, side))} />
 					<StylePanel style={block.style ?? {}} kind="block" onchange={setBlockStyle} />
 				</Tabs.Content>
 			</Tabs.Root>
@@ -500,9 +520,9 @@
 				</div>
 				<Field.Field>
 					<Field.FieldLabel for="sec-name">{t('Name')}</Field.FieldLabel>
-					<Input id="sec-name" class="h-8" value={section.name ?? ''} placeholder={`${t('Section')} ${at + 1}`} onchange={(e) => patchSection({ name: e.currentTarget.value.trim() })} />
+					<Input id="sec-name" class="h-8 pointer-coarse:h-10" value={section.name ?? ''} placeholder={`${t('Section')} ${at + 1}`} onchange={(e) => patchSection({ name: e.currentTarget.value.trim() })} />
 				</Field.Field>
-				<div class="flex flex-wrap gap-1.5">
+				<div class="flex flex-wrap gap-1.5 [&>button]:pointer-coarse:h-10">
 					<Button variant="outline" size="sm" disabled={at === 0} onclick={() => moveSection(section.id, -1)}><ChevronUp data-icon="inline-start" />{t('Move up')}</Button>
 					<Button variant="outline" size="sm" disabled={at === current.sections.length - 1} onclick={() => moveSection(section.id, 1)}><ChevronDown data-icon="inline-start" />{t('Move down')}</Button>
 					<Button variant="outline" size="sm" onclick={() => duplicateSection(section.id)}><Copy data-icon="inline-start" />{t('Duplicate')}</Button>
@@ -556,7 +576,7 @@
 			<div class="flex shrink-0 items-center gap-1.5 max-md:gap-0.5">
 				{#if editable}
 					<DropdownMenu.Root>
-						<DropdownMenu.Trigger class={cn(buttonVariants({ size: 'sm' }), 'max-md:size-10 max-md:p-0')} aria-label={t('Add')}>
+						<DropdownMenu.Trigger class={cn(buttonVariants({ size: 'sm' }), 'max-md:size-10 max-md:p-0!')} aria-label={t('Add')}>
 							<Plus data-icon="inline-start" /><span class="max-md:hidden">{t('Add')}</span>
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content align="end" class="max-h-[75dvh] w-72 overflow-y-auto">
@@ -630,7 +650,7 @@
 	{:else}
 		<div class="flex min-h-0 flex-1">
 			{#if roomy.current && editable}
-				<aside class="flex w-64 shrink-0 flex-col gap-2 overflow-y-auto border-r p-3">
+				<aside class="flex w-64 shrink-0 flex-col gap-2 overflow-y-auto border-r p-3" aria-label={t('Layers')}>
 					<h2 class="px-2 text-xs font-medium text-muted-foreground">{t('Layers')}</h2>
 					{@render layers()}
 				</aside>
@@ -671,7 +691,7 @@
 						</DropdownMenu.Root>
 					{/if}
 					{#if editable}
-						<Button variant="ghost" size="sm" class="max-md:size-10 max-md:p-0" onclick={addPage} aria-label={t('Page')}>
+						<Button variant="ghost" size="sm" class="max-md:size-10 max-md:p-0!" onclick={addPage} aria-label={t('Page')}>
 							<FilePlus2 data-icon="inline-start" /><span class="max-md:hidden">{t('Page')}</span>
 						</Button>
 						{#if !wide.current}
@@ -730,12 +750,13 @@
 				</div>
 			</main>
 			{#if wide.current && editable}
-				<aside class="w-72 shrink-0 overflow-y-auto border-l p-4 lg:w-80">{@render inspector()}</aside>
+				<!-- The room at the end is for the assistant's round button. -->
+				<aside class="w-72 shrink-0 overflow-y-auto border-l p-4 pb-24 lg:w-80" aria-label={panelName}>{@render inspector()}</aside>
 			{/if}
 		</div>
 		{#if docked}
 			<!-- Small screens: docked under the canvas, which stays visible and usable. -->
-			<aside class="flex shrink-0 flex-col border-t bg-background {tall ? 'h-[70dvh]' : 'h-[42dvh]'}" aria-label={t(focus === 'page' ? 'Page settings' : 'Block settings')}>
+			<aside class="flex shrink-0 flex-col border-t bg-background {tall ? 'h-[70dvh]' : 'h-[42dvh]'}" aria-label={panelName}>
 				<div class="flex shrink-0 items-center justify-end gap-1 border-b px-2 py-1">
 					{@render iconButton(tall ? t('Smaller panel') : t('Larger panel'), tall ? ChevronDown : ChevronUp, () => (tall = !tall))}
 					{@render iconButton(t('Close'), X, closePanel)}

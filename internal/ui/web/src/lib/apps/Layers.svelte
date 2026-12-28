@@ -25,7 +25,9 @@
 		onremove: (id: string) => void;
 	} = $props();
 
-	const act = 'grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30';
+	const act = 'grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 pointer-coarse:size-10';
+	// A finger needs room: these two are in the section's settings as well.
+	const rare = cn(act, 'pointer-coarse:hidden');
 </script>
 
 <ul class="flex flex-col gap-1 text-sm">
@@ -33,7 +35,7 @@
 		<li>
 			<div class={cn('group flex items-center gap-1 rounded-md pr-1', section === sec.id && !selected ? 'bg-ring/15' : 'hover:bg-accent/60')}>
 				<button
-					class="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left font-medium"
+					class="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left font-medium pointer-coarse:min-h-10"
 					onclick={() => {
 						section = sec.id;
 						selected = '';
@@ -46,8 +48,8 @@
 				<span class="flex shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
 					<button class={act} disabled={i === 0} onclick={() => onmove(sec.id, -1)} aria-label={t('Move up')}><ChevronUp class="size-3.5" /></button>
 					<button class={act} disabled={i === page.sections.length - 1} onclick={() => onmove(sec.id, 1)} aria-label={t('Move down')}><ChevronDown class="size-3.5" /></button>
-					<button class={act} onclick={() => onduplicate(sec.id)} aria-label={t('Duplicate')}><Copy class="size-3.5" /></button>
-					<button class={act} onclick={() => onremove(sec.id)} aria-label={t('Delete')}><Trash2 class="size-3.5" /></button>
+					<button class={rare} onclick={() => onduplicate(sec.id)} aria-label={t('Duplicate')}><Copy class="size-3.5" /></button>
+					<button class={rare} onclick={() => onremove(sec.id)} aria-label={t('Delete')}><Trash2 class="size-3.5" /></button>
 				</span>
 			</div>
 			<ul class="ml-3.5 flex flex-col border-l pl-1.5">
@@ -56,7 +58,7 @@
 					{@const Icon = kind?.icon}
 					<li>
 						<button
-							class={cn('flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px]', selected === b.id ? 'bg-ring/15' : 'hover:bg-accent/60')}
+							class={cn('flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] pointer-coarse:min-h-10', selected === b.id ? 'bg-ring/15' : 'hover:bg-accent/60')}
 							onclick={() => {
 								selected = b.id;
 								section = sec.id;

@@ -61,9 +61,13 @@
 
 	function start(e: PointerEvent, b: AppBlock, mode: 'move' | 'resize') {
 		if (!editable || e.button !== 0) return;
+		// A finger on a block scrolls the page; it drags the one it chose before.
+		if (e.pointerType !== 'mouse' && selected !== b.id) return;
 		e.preventDefault();
 		e.stopPropagation();
 		selected = b.id;
+		// The arrows move what was just taken hold of.
+		(e.currentTarget as HTMLElement).closest('.app-block')?.querySelector<HTMLElement>('[role="button"][tabindex]')?.focus({ preventScroll: true });
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		drag = { id: b.id, mode, sx: e.clientX, sy: e.clientY, orig: b, now: b };
 	}
@@ -133,7 +137,7 @@
 	style="grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat({rows}, minmax({ROW}px, auto)); gap: {GAP}px; --row: {ROW}px; --gap: {GAP}px"
 	onpointermove={move}
 	onpointerup={end}
-	onpointercancel={end}
+	onpointercancel={() => (drag = null)}
 	role="presentation"
 >
 	{#each shown as b (b.id)}
@@ -149,21 +153,26 @@
 			{...attrs(b)}
 			data-block={b.id}
 		>
-			<div class={cn('app-inner', grows(b) ? 'h-full' : 'size-full overflow-hidden [contain:size]')}>
+			<!-- What fills its box is cut at its edge, a pixel outside of its frame. -->
+			<div class={cn('app-inner', grows(b) ? 'h-full' : 'size-full overflow-hidden p-px [contain:size]')}>
 				{@render view(b)}
 			</div>
 			{#if editable}
 				<div
-					class="absolute inset-0 cursor-move hover:bg-ring/8"
+					class={cn('absolute inset-0 cursor-move hover:bg-ring/8', selected === b.id && 'touch-none')}
 					role="button"
 					tabindex="0"
 					aria-label={t('Block {type}: drag to move, arrows to nudge, Shift+arrows to resize', { type: b.type })}
 					onpointerdown={(e) => start(e, b, 'move')}
+					onclick={() => (selected = b.id)}
 					onkeydown={(e) => nudge(e, b)}
 					onfocus={() => (selected = b.id)}
 				></div>
 				<div
-					class={cn('absolute -right-1.5 -bottom-1.5 z-10 size-3.5 cursor-se-resize rounded-sm border-2 border-ring bg-background opacity-0 group-hover/block:opacity-100', selected === b.id && 'opacity-100')}
+					class={cn(
+						'absolute -right-1.5 -bottom-1.5 z-10 size-3.5 cursor-se-resize touch-none rounded-sm border-2 border-ring bg-background opacity-0 group-hover/block:opacity-100 pointer-coarse:-right-3 pointer-coarse:-bottom-3 pointer-coarse:size-7',
+						selected === b.id ? 'opacity-100' : 'pointer-coarse:pointer-events-none'
+					)}
 					role="presentation"
 					onpointerdown={(e) => start(e, b, 'resize')}
 				></div>

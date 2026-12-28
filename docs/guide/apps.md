@@ -59,7 +59,7 @@ The app keeps how it was after each change: the last 30 versions, with the newes
 
 People see that version at once. The one you left stays in the list, so you can return to it. The rows of your tables, the address and who can open the app stay as they are.
 
-What one person changes in a row, stopping for less than ten minutes, is one version.
+What one person changes in a row is one version. It ends after ten minutes without a change, or after an hour.
 
 ## Every block
 

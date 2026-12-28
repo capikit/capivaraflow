@@ -545,7 +545,12 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
   just made narrower).
 - `lib/apps/AppGrid.svelte` lays a section's blocks on the grid (drag to move, corner
   to resize, arrows to nudge; `settle` pushes overlapping blocks down). On phones it
-  renders one column in reading order instead.
+  renders one column in reading order instead. A finger scrolls the page: it drags only the
+  block chosen before;
+- what the mouse does with a block has buttons too, for a finger and for the keyboard:
+  *Move up* and *Move down* in its settings (`shift` in `layout.ts`: it changes places with
+  its neighbour of the same row, and at the end of the row the whole rows change places),
+  width, height and side at the top of its style (`BlockSize.svelte`: `resize`, `toSide`);
 - rows of the app grid are at least 40 px and stretch with their content: a text, a heading or a card without a picture is as tall as what it says (`grows` in `AppGrid.svelte`), so a long text is never cut or scrolled inside its box; charts, tables, lists and pictures keep the box that was drawn (`contain: size`);
 - `lib/apps/BlockView.svelte` draws a block with Card, Table, Item, Chart (LayerChart)
   and Field; the gauge and the small line under a number are plain SVG.
