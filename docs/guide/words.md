@@ -7,7 +7,7 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Word | What it means |
 |---|---|
 | Activity | The list of who created, changed, ran or published something in a [workspace](workspaces.md#see-who-did-what). |
-| Administrator | A person who looks after the whole server: accounts, updates, backups. The Admin role is something else: it counts in one workspace only. |
+| Administrator | A person who looks after the whole server: accounts, updates, backups. The **Admin** role is something else: it counts in one workspace only. |
 | Agent | An AI model that does a task with a name and an instruction of its own. Agents talk in [rooms](rooms.md), and agents from outside connect [over MCP](mcp.md). |
 | API | A way for programs to ask things of each other, as a screen is for people. A [REST API](api.md) does it through web addresses. |
 | App | A [screen you make](apps.md) for your team or your customers, with lists, numbers, charts, forms and buttons. |
@@ -99,7 +99,7 @@ Every term of this guide, in one or two sentences and in alphabetical order. Loo
 | Repository | The files of a program kept with git, with all their versions. |
 | Request | One call from a program or a browser to an address. The answer comes back to whoever called. |
 | Restore | To put a [backup](backups.md#put-a-backup-back) in the place of what is on the server. |
-| Role | What a person [may do in a workspace](invite-people.md#what-each-role-may-do): Viewer, Editor, Admin or Owner. |
+| Role | What a person [may do in a workspace](invite-people.md#what-each-role-may-do): **Viewer**, **Editor**, **Admin** or **Owner**. |
 | Room | A [conversation](rooms.md) where people and several agents take part. |
 | root | The user of a Linux computer who may do everything on it. |
 | Row and column | A table has a row for each thing, such as a customer, and a column for each detail, such as the phone. |

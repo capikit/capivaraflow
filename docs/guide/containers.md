@@ -130,7 +130,7 @@ Deleting a container keeps its volumes and secrets.
 - **Published port**, `publish: "30432:5432"`: a port of the server that leads to the container, for programs that are not a browser. The server accepts ports 30000 to 30999, unless its settings say otherwise. Anyone may try it, so limit it with a [firewall](firewall.md).
 - **Sleep when idle (min)**, `sleepAfterMin: 30`: after 30 minutes without a visit it stops and frees its memory. The next visit wakes it and waits. Containers that talk to each other do not count as visits, so do not use it on a database.
 - **Helpers**, `helpers`: up to four small containers beside the main one, which share its `localhost`. With `once: true`, a helper runs before the program and has to end well, for example to prepare data.
-- **Registry login**, `registry`: a private image needs a connection of the type Container registry, made in **Connections**. It is used by itself. Fill in this field only to choose between two.
+- **Registry login**, `registry`: a private image needs a connection of the type `Container registry`, made in **Connections**. It is used by itself. Fill in this field only to choose between two.
 
 ## When it does not work
 

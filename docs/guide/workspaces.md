@@ -31,7 +31,7 @@ Your browser remembers the choice, so you come back to the same workspace next t
 
 ## Create another workspace
 
-Every new account starts with a workspace of its own, which has one project, General.
+Every new account starts with a workspace of its own, which has one project, `General`.
 
 There is no button to create a second one. It takes one command in a terminal, shown [at the end of this page](#for-technical-people). Whoever runs it becomes the owner of the new workspace, and can then [invite people](invite-people.md) to it.
 

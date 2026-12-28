@@ -135,7 +135,7 @@ func (r *run) writeSite(in map[string]any) (any, error) {
 	if n := llm.RequestLimit(provider, model); n > 0 {
 		window = min(window, n)
 	}
-	w := &siteWriter{lang: lang, notes: s(in, "notes"), part: partFor(window), ask: func(system, text string) (string, error) {
+	w := &siteWriter{lang: lang, notes: s(in, "notes"), part: partFor(window), readTwice: partFor(window) == sitePart, ask: func(system, text string) (string, error) {
 		resp, err := streamRetrying(&local{r: r}, provider, llm.Request{Model: model, System: system,
 			Messages:  []llm.Message{{Role: "user", Parts: []llm.Part{{Type: "text", Text: text}}}},
 			MaxTokens: min(16000, window/2), Effort: "low", Reasoning: offFor(r.opts.Effort)}, siteRetries, func(llm.Event) {})
@@ -394,10 +394,6 @@ func (n siteWords) page(t siteTask, text string) domain.AppPage {
 		}
 		return to
 	})
-	// The title of the page is the one of the menu.
-	if first, rest, ok := strings.Cut(strings.TrimSpace(text), "\n"); ok && strings.HasPrefix(first, "# ") {
-		text = "# " + p.Title + "\n" + rest
-	}
 	p.Sections = []domain.AppSection{{Blocks: []domain.AppBlock{{Type: "text", W: 12, H: 1, Props: map[string]any{"text": strings.TrimSpace(text) + "\n"}}}}}
 	p.Source = siteMark{guideMark + t.page.Name, n.lang.Code, markOf(t.page.Text), pageMark(p)}.String()
 	return p

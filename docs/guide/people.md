@@ -95,7 +95,7 @@ If nothing is connected to that way out, the run ends there and nothing else hap
 
 Open **History**. A run that waits for somebody has the status **Waiting**. Open it and choose **Answer** on the step to see the question and approve or reject it there, without the link.
 
-Your name is recorded with the answer when you do it this way. People with the Viewer role see the run but cannot answer.
+Your name is recorded with the answer when you do it this way. People with the **Viewer** role see the run but cannot answer.
 
 ## Try it before you publish
 

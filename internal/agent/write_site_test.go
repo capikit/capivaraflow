@@ -47,6 +47,8 @@ func (m *translating) Stream(ctx context.Context, req llm.Request, on func(llm.E
 		}
 		b, _ := json.Marshal(inOther(in))
 		return say(string(b))
+	case strings.HasPrefix(req.System, "You are a careful"):
+		return say("[]")
 	case strings.HasPrefix(req.System, "You translate the pages"):
 		m.mu.Lock()
 		m.pages++

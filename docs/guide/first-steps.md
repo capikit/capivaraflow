@@ -58,7 +58,7 @@ Press the square with your initials, at the top on the right. The menu that open
 - **Light mode** or **Dark mode**: the screen starts dark, and here you change it.
 - **Language**: English, Português (Brasil) or Español.
 - **Tour of capivaraflow**: the tour, from the beginning.
-- **Sign out**: leaves your account on this device.
+- **Sign out**: signs you out on this device.
 
 What you choose counts for the browser you are using. On another device you may have to choose again.
 

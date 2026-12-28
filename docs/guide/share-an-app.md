@@ -25,7 +25,7 @@ A new app is for members only, unless you choose something else when you create 
 
 The address is in the same settings, under **Address**. You can also choose **Open app** and copy it from the browser. It never changes, even when you give the app another name.
 
-People of your team need an account and a place in your workspace. The Viewer role is enough to use an app. See [Invite people](invite-people.md).
+People of your team need an account and a place in your workspace. The **Viewer** role is enough to use an app. See [Invite people](invite-people.md).
 
 ## Give a link to one person
 
@@ -54,7 +54,7 @@ If you change the app to **Members only**, all the links stop. They work again i
 | See the pages and use the filters | Yes | Yes |
 | Fill in a form or press a button | Yes | Yes |
 | Change the rows of a table | If the block allows it | No |
-| Change the app itself | Owner, Admin and Editor | No |
+| Change the app itself | **Owner**, **Admin** and **Editor** | No |
 
 People who are not members reach only what the app shows. They do not see your other tables, your workflows or the rest of the workspace.
 

@@ -22,10 +22,11 @@ import (
 // says it is done all the same.
 type siteWriter struct {
 	// ask sends one request to the model and gives its answer.
-	ask   func(system, text string) (string, error)
-	lang  siteLang
-	notes string // what the person asked about how it is written
-	part  int    // how many characters of a page are written at once
+	ask       func(system, text string) (string, error)
+	lang      siteLang
+	notes     string // what the person asked about how it is written
+	part      int    // how many characters of a page are written at once
+	readTwice bool   // each page is read again beside its source (proofread)
 }
 
 // siteLang is the language of a site.
@@ -193,7 +194,7 @@ const siteTries = 2
 // is still wrong with it, if anything.
 func (w *siteWriter) page(title, source string) (string, []string, error) {
 	var out, wrong []string
-	parts := mdpage.Parts(source, w.part)
+	parts := mdpage.Parts(titled(source, title), w.part)
 	for i, p := range parts {
 		about := fmt.Sprintf("the page %q", title)
 		if len(parts) > 1 {
@@ -203,9 +204,54 @@ func (w *siteWriter) page(title, source string) (string, []string, error) {
 		if err != nil {
 			return "", nil, err
 		}
+		if w.readTwice {
+			text = w.proofread(p, text)
+		}
 		out, wrong = append(out, text), append(wrong, left...)
 	}
-	return strings.Join(out, "\n\n"), wrong, nil
+	return titled(strings.Join(out, "\n\n"), title), wrong, nil
+}
+
+// titled gives a page the title it has in the menu.
+func titled(page, title string) string {
+	page = strings.TrimSpace(page)
+	if first, rest, ok := strings.Cut(page, "\n"); ok && strings.HasPrefix(first, "# ") {
+		return "# " + title + "\n" + rest
+	}
+	return page
+}
+
+// proofread has the model read what it wrote beside the source: also one that
+// writes well swaps a meaning here and there ("signs you out" became "closes
+// your account"). It only names the sentences to change, so nothing that was
+// right gets lost, and a change that takes away something of the source is
+// not made.
+func (w *siteWriter) proofread(source, text string) string {
+	answer, err := w.ask(fmt.Sprintf(`You are a careful %[1]s editor. You get a page of a guide in English and its version in %[1]s, and you look for sentences of the version that are wrong:
+- they say something else than the source, or leave out part of what it says;
+- they have a mistake of grammar, or a word is missing;
+- a native speaker would stumble over them, because they were translated word by word.
+Do not touch what is only a matter of taste, nor anything that is in bold, between backquotes, in a link's address or in a block of code.
+
+Answer with a JSON list, one entry for each sentence to change: {"is": "the sentence exactly as it is in the version, with its Markdown", "should": "the same sentence put right", "why": "a few words"}. When nothing is wrong, answer [].`, w.lang.Name),
+		fmt.Sprintf("The source:\n\n%s\n\n---\n\nThe version in %s:\n\n%s", strings.TrimSpace(source), w.lang.Name, text))
+	i, j := strings.Index(answer, "["), strings.LastIndex(answer, "]")
+	var list []struct{ Is, Should string }
+	if err != nil || i < 0 || j < i || json.Unmarshal([]byte(answer[i:j+1]), &list) != nil {
+		return text // the page is whole without a second reading
+	}
+	was := weight(w.wrong(source, text))
+	for _, c := range list {
+		is, should := strings.TrimSpace(c.Is), strings.TrimSpace(c.Should)
+		if is == "" || should == "" || strings.Count(text, is) != 1 || len(should) > 2*len(is)+80 {
+			continue
+		}
+		now := strings.Replace(text, is, should, 1)
+		if n := weight(w.wrong(source, now)); n <= was {
+			text, was = now, n
+		}
+	}
+	return text
 }
 
 // piece writes some sections of a page and has mended those that lack
@@ -272,7 +318,8 @@ func (w *siteWriter) wrong(source, text string) []string {
 		if v == "" || strings.Contains(en, " ") || strings.Contains(v, en) {
 			continue
 		}
-		if regexp.MustCompile(`(?i)(^|[^\p{L}])` + en + `s?([^\p{L}]|$)`).MatchString(prose) {
+		// With a capital or a hyphen it is part of a name (Server-Sent Events).
+		if regexp.MustCompile(`(^|[^\p{L}-])` + en + `s?([^\p{L}-]|$)`).MatchString(prose) {
 			left = append(left, fmt.Sprintf("%q is %q here", en, v))
 		}
 	}

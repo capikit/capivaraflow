@@ -260,7 +260,8 @@ internal/infra          the one place that changes infrastructure (API, CLI, YAM
 internal/infra/{supply,workload,gateway,access}   the four parts behind Manager (docs/architecture.md, "The four parts"); infra/desk is what they share
 internal/parts          the test that keeps the parts apart: a part that reaches another it may not use fails it
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
-internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents; openflow.go (the workflow the workspace assistant has open), ops.go/params.go (reading what models write), unfinished.go (what keeps a workflow from working), testrun.go (test runs), lookover.go (the look at the end of a turn); compact.go (small models), summarize.go (conversation summaries, reasoning level); turn.go (the model loop of a turn and the host interface it needs from the server), remote.go (the assistant role: that loop in a process of its own, over a local socket)
+internal/mdpage         reads a page written in Markdown as the things it is made of and compares a page written from another with it (headings, rows, code, links, names); mends what needs no model
+internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents; site.go and site_write.go (write_site: a site with the user guide, one request per page, each held against its source); openflow.go (the workflow the workspace assistant has open), ops.go/params.go (reading what models write), unfinished.go (what keeps a workflow from working), testrun.go (test runs), lookover.go (the look at the end of a turn); compact.go (small models), summarize.go (conversation summaries, reasoning level); turn.go (the model loop of a turn and the host interface it needs from the server), remote.go (the assistant role: that loop in a process of its own, over a local socket)
 internal/room           agent rooms: several agents (provider, model, instruction) and people in one discussion; who answers, each agent's context (context.go), rounds, approved tasks through the assistant (tasks.go)
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI, Claude Code CLI, Antigravity CLI and OpenCode adapters)
 internal/crypto         envelope-encryption vault
@@ -281,7 +282,8 @@ internal/service        `capi local`: installs capivaraflow as a systemd service
 scripts/                check-private.sh: personal and server data in a change's added lines and commit messages; covercheck/: the coverage rule (changed statements and the total); pack/: compresses what the binary embeds
 internal/ui/web/screenshots  the README screenshots: seed/ (made-up data of a demo workspace) and shots.mjs, which takes docs/images from a demo server
 internal/ui/web/e2e     browser tests (Playwright): serve.sh starts a throwaway server, auth.setup.ts signs in once, specs run on a desktop and a phone project
-docs/                   documentation for humans and agents
+docs/                   documentation for those who change the code, humans and agents
+docs/guide/             the user guide, in English: what the assistant answers from and what write_site makes a site of. README.md is its index (groups, titles, a line about each page); names.json: the names on the screen in each language, written by internal/ui/web/scripts/guide-names.ts; terms.json: what each thing is called in each language and the names of the examples; ../guide.go reads them
 ```
 
 ## Read next

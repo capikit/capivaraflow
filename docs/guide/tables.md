@@ -103,7 +103,7 @@ Steps and screens are not adjusted when you rename or delete a column. Look for 
 > [!WARNING]
 > Deleting rows, a column or a table cannot be undone here. Export the table first, so that you have a copy.
 
-Tables belong to one workspace, and all its members can see and export them. People with the Viewer role cannot change them here, only on a screen that allows it. See [Invite people](invite-people.md).
+Tables belong to one workspace, and all its members can see and export them. People with the **Viewer** role cannot change them here, only on a screen that allows it. See [Invite people](invite-people.md).
 
 ## For technical people
 

@@ -39,7 +39,7 @@ func writer(t *testing.T, lang string, f func(source, wrong string) string) (*si
 	}}, &n
 }
 
-const shopPage = `# Tables
+const shopPage = `# Tablesez
 
 A table keeps **Orders** safe.
 
@@ -59,10 +59,11 @@ A table keeps **Orders** safe.
 
 func TestPageIsWrittenAndCompared(t *testing.T) {
 	right := func(s string) string { return mdpagetest.Other(s) }
+	whole := strings.TrimSpace(strings.Replace(right(shopPage), "# Tablesezez\n", "# Tablesez\n", 1))
 	t.Run("all there", func(t *testing.T) {
 		w, n := writer(t, "pt-BR", func(s, _ string) string { return "```markdown\n" + right(s) + "\n```" })
-		got, wrong, err := w.page("Tables", shopPage)
-		if err != nil || len(wrong) > 0 || *n != 1 || strings.TrimSpace(got) != strings.TrimSpace(right(shopPage)) {
+		got, wrong, err := w.page("Tablesez", shopPage)
+		if err != nil || len(wrong) > 0 || *n != 1 || strings.TrimSpace(got) != whole {
 			t.Fatalf("%d requests, wrong %q (%v):\n%s", *n, wrong, err, got)
 		}
 	})
@@ -78,8 +79,8 @@ func TestPageIsWrittenAndCompared(t *testing.T) {
 			}
 			return right(s)
 		})
-		got, wrong, err := w.page("Tables", shopPage)
-		if err != nil || len(wrong) > 0 || *n != 2 || !strings.Contains(asks[1], "a table has 2 rows") || strings.TrimSpace(got) != strings.TrimSpace(right(shopPage)) {
+		got, wrong, err := w.page("Tablesez", shopPage)
+		if err != nil || len(wrong) > 0 || *n != 2 || !strings.Contains(asks[1], "a table has 2 rows") || strings.TrimSpace(got) != whole {
 			t.Fatalf("%d requests %q, wrong %q (%v):\n%s", *n, asks, wrong, err, got)
 		}
 	})
@@ -87,8 +88,8 @@ func TestPageIsWrittenAndCompared(t *testing.T) {
 		w, n := writer(t, "pt-BR", func(s, _ string) string {
 			return strings.Replace(right(s), "\n## Withez aez commandez\n", "\n", 1) // only seen where it is not the first line
 		})
-		got, wrong, err := w.page("Tables", shopPage)
-		if err != nil || len(wrong) > 0 || *n != 4 || strings.TrimSpace(got) != strings.TrimSpace(right(shopPage)) {
+		got, wrong, err := w.page("Tablesez", shopPage)
+		if err != nil || len(wrong) > 0 || *n != 4 || strings.TrimSpace(got) != whole {
 			t.Fatalf("%d requests, wrong %q (%v):\n%s", *n, wrong, err, got)
 		}
 	})
@@ -102,22 +103,28 @@ func TestPageIsWrittenAndCompared(t *testing.T) {
 			}
 			return s
 		})
-		got, wrong, err := w.page("Tables", shopPage)
+		got, wrong, err := w.page("Tablesez", shopPage)
 		if err != nil || len(wrong) != 2 || !strings.Contains(wrong[0], "Add row") || n != 1+siteTries || !strings.Contains(got, "totalez") {
 			t.Fatalf("%d requests, wrong %q (%v): the best attempt is kept, not the last\n%s", n, wrong, err, got)
 		}
 	})
 	t.Run("the model fails", func(t *testing.T) {
 		w := &siteWriter{part: sitePart, ask: func(string, string) (string, error) { return "", errors.New("no credit") }}
-		if _, _, err := w.page("Tables", shopPage); err == nil {
+		if _, _, err := w.page("Tablesez", shopPage); err == nil {
 			t.Fatal("no error")
+		}
+	})
+	t.Run("the title of the menu", func(t *testing.T) {
+		w, _ := writer(t, "pt-BR", func(s, _ string) string { return s })
+		if got, _, err := w.page("Tabelas", "# Tables\n\nOne."); err != nil || got != "# Tabelas\n\nOne." {
+			t.Fatalf("%q (%v)", got, err)
 		}
 	})
 	t.Run("in parts", func(t *testing.T) {
 		w, n := writer(t, "pt-BR", func(s, _ string) string { return right(s) })
 		w.part = 120
-		got, wrong, err := w.page("Tables", shopPage)
-		if err != nil || len(wrong) > 0 || *n != 3 || strings.TrimSpace(got) != strings.TrimSpace(right(shopPage)) {
+		got, wrong, err := w.page("Tablesez", shopPage)
+		if err != nil || len(wrong) > 0 || *n != 3 || strings.TrimSpace(got) != whole {
 			t.Fatalf("%d requests, wrong %q (%v):\n%s", *n, wrong, err, got)
 		}
 	})
@@ -130,13 +137,46 @@ func TestEnglishWordsLeft(t *testing.T) {
 	if got := w.wrong(source, "Cada workflow tem um gatilho."); len(got) != 1 || !strings.Contains(got[0], `"workflow" is "fluxo" here`) {
 		t.Errorf("one word: %q", got)
 	}
-	for _, ok := range []string{"Cada fluxo tem um gatilho.", "Cada fluxo tem um gatilho (em inglês, \"workflow\")."} {
+	for _, ok := range []string{"Cada fluxo tem um gatilho.", "Cada fluxo tem um gatilho (em inglês, \"workflow\").", "Cada fluxo usa Server-Sent Events."} {
 		if got := w.wrong(source, ok); len(got) != 0 {
 			t.Errorf("%q: %q", ok, got)
 		}
 	}
 	if got := w.wrong("Run `capi workflow list` now.", "Rode `capi workflow list` agora."); len(got) != 0 {
 		t.Errorf("code: %q", got)
+	}
+}
+
+// The second reading changes only sentences, and only when the page keeps all
+// that its source has.
+func TestProofread(t *testing.T) {
+	const source = "# Account\n\n- **Sign out**: signs you out on this device.\n- Press **Save**.\n\nIt ends. It ends."
+	const text = "# Conta\n\n- **Sign out**: encerra a sua conta neste dispositivo.\n- Aperte **Save**.\n\nAcaba. Acaba."
+	pt, _ := readLang("pt-BR")
+	for name, c := range map[string]struct {
+		answer string
+		err    error
+		want   string
+	}{
+		"a meaning": {"```json\n" + `[{"is": "**Sign out**: encerra a sua conta neste dispositivo.", "should": "**Sign out**: desconecta você neste dispositivo.", "why": "x"}]` + "\n```", nil,
+			strings.Replace(text, "encerra a sua conta", "desconecta você", 1)},
+		"a name gone":     {`[{"is": "Aperte **Save**.", "should": "Aperte **Salvar**."}]`, nil, text},
+		"found twice":     {`[{"is": "Acaba.", "should": "Termina."}]`, nil, text},
+		"not in the page": {`[{"is": "Nada disso.", "should": "Outra coisa."}, {"is": "", "should": "x"}]`, nil, text},
+		"an essay":        {`[{"is": "Aperte **Save**.", "should": "Aperte **Save**. ` + strings.Repeat("E mais. ", 30) + `"}]`, nil, text},
+		"nothing":         {"[]", nil, text},
+		"no list":         {"It is all right.", nil, text},
+		"no answer":       {"", errors.New("no credit"), text},
+	} {
+		w := &siteWriter{lang: pt, part: sitePart, ask: func(sys, ask string) (string, error) {
+			if !strings.Contains(sys, "Brazilian Portuguese editor") || !strings.Contains(ask, source) || !strings.Contains(ask, text) {
+				t.Errorf("%s: what it was asked: %s", name, ask)
+			}
+			return c.answer, c.err
+		}}
+		if got := w.proofread(source, text); got != c.want {
+			t.Errorf("%s:\n%s", name, got)
+		}
 	}
 }
 

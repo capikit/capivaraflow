@@ -102,7 +102,7 @@ To return to the one before, use the second command with `local/shop:1.4`.
 
 A name that does not begin with `local/` comes from a registry, a service that keeps images. It is downloaded the first time it is needed.
 
-For private images, open **Connections** and make one of the type Container registry, with the address (such as `ghcr.io`), the user and a token. Containers, jobs and builds of the workspace then use it by themselves.
+For private images, open **Connections** and make one of the type `Container registry`, with the address (such as `ghcr.io`), the user and a token. Containers, jobs and builds of the workspace then use it by themselves.
 
 When the registry has new content under the same name, download it again and restart the program:
 
