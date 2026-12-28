@@ -135,6 +135,14 @@ func TestScheduleNext(t *testing.T) {
 			t.Fatalf("not Monday 04:00: %v %v", v, err)
 		}
 	}
+	// The same line in the clock of another place.
+	code, out = get("n=1&timezone=Asia/Tokyo&cron=" + url.QueryEscape("30 8 * * *"))
+	if next, _ = out["next"].([]any); code != http.StatusOK || len(next) != 1 || !strings.HasSuffix(next[0].(string), "T08:30:00+09:00") {
+		t.Fatalf("in Tokyo: %d %v", code, out)
+	}
+	if code, out := get("timezone=Nowhere/Land&cron=" + url.QueryEscape("30 8 * * *")); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out), "Nowhere/Land") {
+		t.Fatalf("a place that does not exist: %d %v", code, out)
+	}
 	if code, out := get("cron=" + url.QueryEscape("0 4 * * *") + "&n=5"); code != http.StatusOK || len(out["next"].([]any)) != 5 {
 		t.Fatalf("n=5: %d %v", code, out)
 	}
