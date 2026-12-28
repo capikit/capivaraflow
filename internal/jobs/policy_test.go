@@ -431,3 +431,21 @@ func TestHistoryLimit(t *testing.T) {
 		t.Fatalf("kept %d runs", n)
 	}
 }
+
+// Jobs with a schedule are started by it; one nobody can read is refused.
+func TestSyncSchedules(t *testing.T) {
+	rig := fakeSetup(t, false)
+	ctx := context.Background()
+	rig.job(t, domain.Job{Name: "nightly", Schedule: "0 3 * * *"})
+	rig.job(t, domain.Job{Name: "tokyo", Schedule: "CRON_TZ=Asia/Tokyo 0 3 * * *"})
+	rig.job(t, domain.Job{Name: "by-hand"})
+	if _, err := rig.st.SaveJob(ctx, domain.Job{WorkspaceID: "ws", Name: "odd", Image: "test/app:1", Schedule: "TZ=UTC"}); err == nil {
+		t.Fatal("a schedule with only a time zone was saved")
+	}
+	for range 2 { // the second time adds nothing
+		rig.r.Sync(ctx)
+		if n := len(rig.r.cron.Entries()); n != 2 {
+			t.Fatalf("%d jobs have a schedule, want 2", n)
+		}
+	}
+}

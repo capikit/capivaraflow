@@ -201,7 +201,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					// not from this reload, so publishing another workflow or
 					// restarting the server does not push it back.
 					when = every{from: s.anchor(ctx, aw.Workflow.ID, n.ID, d, true), d: d}
-				} else if when, err = cron.ParseStandard(spec); err != nil {
+				} else if when, err = domain.ParseSchedule(spec); err != nil {
 					s.log.Warn("invalid schedule", "workflow", aw.Workflow.ID, "spec", spec, "error", err)
 					continue
 				}
@@ -364,7 +364,7 @@ func cronSpec(p map[string]any) (string, error) {
 		if expr == "" {
 			return "", fmt.Errorf("cron expression is empty")
 		}
-		if _, err := cron.ParseStandard(expr); err != nil {
+		if _, err := domain.ParseSchedule(expr); err != nil {
 			return "", err
 		}
 		return prefix + expr, nil
@@ -392,7 +392,7 @@ func NextRuns(params map[string]any, now time.Time, n int) ([]time.Time, error) 
 	if err != nil {
 		return nil, err
 	}
-	when, err := cron.ParseStandard(spec)
+	when, err := domain.ParseSchedule(spec)
 	if err != nil {
 		return nil, err
 	}

@@ -138,7 +138,7 @@ func TestScheduleNext(t *testing.T) {
 	if code, out := get("cron=" + url.QueryEscape("0 4 * * *") + "&n=5"); code != http.StatusOK || len(out["next"].([]any)) != 5 {
 		t.Fatalf("n=5: %d %v", code, out)
 	}
-	for _, bad := range []string{"", "cron=" + url.QueryEscape("0 4 * *"), "cron=" + url.QueryEscape("61 4 * * *")} {
+	for _, bad := range []string{"", "cron=" + url.QueryEscape("0 4 * *"), "cron=" + url.QueryEscape("61 4 * * *"), "cron=" + url.QueryEscape("TZ=UTC")} {
 		if code, _ := get(bad); code != http.StatusBadRequest {
 			t.Fatalf("%q: %d", bad, code)
 		}

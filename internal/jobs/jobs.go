@@ -202,11 +202,12 @@ func (r *Runner) Sync(ctx context.Context) {
 			continue
 		}
 		ws, jobID := j.WorkspaceID, j.ID
-		entry, err := r.cron.AddFunc(j.Schedule, func() { r.scheduledRun(ws, jobID) })
+		when, err := domain.ParseSchedule(j.Schedule)
 		if err != nil {
 			r.log.Warn("jobs: schedule", "job", j.Name, "error", err)
 			continue
 		}
+		entry := r.cron.Schedule(when, cron.FuncJob(func() { r.scheduledRun(ws, jobID) }))
 		r.entries[id] = scheduled{expr: j.Schedule, entry: entry}
 	}
 }
