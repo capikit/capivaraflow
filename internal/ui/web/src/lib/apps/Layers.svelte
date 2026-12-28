@@ -5,6 +5,7 @@
 	import type { AppPage } from '#lib/types.js';
 	import { blockKind } from './blocks.js';
 	import { reading } from './layout.js';
+	import { blockTitle } from './titles.js';
 
 	// The page as an outline: its sections in order, each with its blocks in
 	// reading order. The quick way to find and select something on a long page.
@@ -24,10 +25,6 @@
 		onremove: (id: string) => void;
 	} = $props();
 
-	const title = (b: { type: string; props: Record<string, any> }) => {
-		const text = b.props.text || b.props.title || b.props.label || b.props.table || '';
-		return typeof text === 'string' && text ? text.replace(/[#*_`>]/g, '').slice(0, 40) : '';
-	};
 	const act = 'grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30';
 </script>
 
@@ -67,7 +64,7 @@
 						>
 							{#if Icon}<Icon class="size-3.5 shrink-0 text-muted-foreground" />{/if}
 							<span class="shrink-0">{t(kind?.label ?? b.type)}</span>
-							<span class="truncate text-muted-foreground">{title(b)}</span>
+							<span class="truncate text-muted-foreground">{blockTitle(b)}</span>
 							{#if b.style?.hide?.length}<EyeOff class="ml-auto size-3 shrink-0 text-muted-foreground" />{/if}
 						</button>
 					</li>

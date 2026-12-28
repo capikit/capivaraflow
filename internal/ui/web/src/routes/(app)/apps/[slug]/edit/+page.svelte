@@ -534,7 +534,7 @@
 		{#if app}
 			<h1 class="min-w-0 truncate font-medium max-md:flex-1">{app.name}</h1>
 			<Badge variant="secondary" class="hidden md:inline-flex">
-				{#if app.access === 'public'}<Globe />{t('Public')}{:else if app.access === 'restricted'}<Link2 />{t('Restricted')}{:else}<Lock />{t('Members only')}{/if}
+				{#if app.access === 'public'}<Globe />{t('Anyone with the link')}{:else if app.access === 'restricted'}<Link2 />{t('Personal links')}{:else}<Lock />{t('Members only')}{/if}
 			</Badge>
 			{#if editable}
 				<SaveControl unsaved={status === 'unsaved' || status === 'error'} saving={status === 'saving'} failed={status === 'error'} onsave={save} />
