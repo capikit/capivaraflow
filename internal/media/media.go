@@ -177,6 +177,15 @@ func (l *Library) Remove(ctx context.Context, ws, id string) (Item, error) {
 	return it, nil
 }
 
+// DeleteWorkspace deletes the files of a workspace's pictures; their records
+// go with the workspace's.
+func (l *Library) DeleteWorkspace(ws string) error {
+	if !wsRe.MatchString(ws) {
+		return domain.ErrNotFound
+	}
+	return os.RemoveAll(filepath.Join(l.Dir, ws))
+}
+
 var (
 	wsRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 	nameRe = regexp.MustCompile(`[^\p{L}\p{N} ._()-]+`)

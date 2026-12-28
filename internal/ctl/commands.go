@@ -27,6 +27,21 @@ import (
 )
 
 func connect() (*Client, error) {
+	c, err := connectServer()
+	if err != nil {
+		return nil, err
+	}
+	if c.Workspace == "" {
+		return nil, errNoWorkspace
+	}
+	return c, nil
+}
+
+var errNoWorkspace = errors.New("no workspace chosen: see yours with capi status, then capi use NAME")
+
+// connectServer is connect for what needs no workspace in use: a login whose
+// last workspace is gone still lists and creates them.
+func connectServer() (*Client, error) {
 	s, err := Load()
 	if err != nil {
 		return nil, err
@@ -39,9 +54,6 @@ func connect() (*Client, error) {
 	defer cancel()
 	if err := c.settle(ctx); err != nil {
 		return nil, err
-	}
-	if c.Workspace == "" {
-		return nil, errors.New("no workspace chosen: see yours with capi status, then capi use NAME")
 	}
 	connected = c
 	return c, nil

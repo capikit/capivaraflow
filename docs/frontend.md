@@ -72,6 +72,7 @@ src/
     ask/                   confirmAction and askText dialogs
     workspace/             WorkflowCard, NameDialog, MoveDialog (workflows and tables; projectOnly for apps and infrastructure), PlacePicker (project and folder selects), WorkflowPicker, folder helpers,
                            scope.svelte.ts + ProjectScope (the project the panel shows) and ProjectHeading
+                           MembersPanel, WorkspaceName and DeleteWorkspace (Settings > Workspace); workspaces.ts: making one, and what the panel shows once one is gone (the frame says so when a person is in none)
     audit/                 ActivityLog: audit timeline of a project or the workspace (the Activity tab of the History page, routes/(app)/executions), filters, CSV export
 ```
 
@@ -500,9 +501,11 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 A row with a "⋯" menu writes its items once, in a snippet that takes the menu module
 (`DropdownMenu` or `ContextMenu`), and renders it in both: the two menus cannot drift.
 
-The Settings page is four tabs, each with its own path (`/settings`, `/settings/workspace`, `/settings/users`, `/settings/server`; an old `?tab=` address is replaced): my account (profile, API keys), workspace (AI
-providers, members), and for instance administrators users (`lib/users/UsersPanel.svelte`,
-invites) and server (updates, domain and HTTPS, backups, manifests folder, modules).
+The Settings page is three tabs, each with its own path (`/settings`, `/settings/workspace`,
+`/settings/server`; an old `?tab=` address is replaced): my account (profile, API keys), workspace
+(its name, connections, AI providers, members, deleting it) and, for instance administrators, server
+(updates, users in `lib/users/UsersPanel.svelte`, invites, domain and HTTPS, backups, modules, manifests
+folder). What only the owner of the workspace may do (`can('workspace')`) is not drawn for the others.
 Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the section.
 
 ## Apps

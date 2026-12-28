@@ -72,9 +72,9 @@ func TestMembersAndTheOwner(t *testing.T) {
 	}
 	var actions []string
 	for _, e := range log {
-		actions = append(actions, e.Action)
+		actions = append(actions, e.Action+" "+e.TargetName)
 	}
-	if got := strings.Join(actions, " "); got != "member.remove member.role" {
+	if got := strings.Join(actions, ", "); got != "member.remove bruno@example.com, member.role bruno@example.com" {
 		t.Fatalf("recorded: %s", got)
 	}
 }

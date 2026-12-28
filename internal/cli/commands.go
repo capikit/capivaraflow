@@ -102,7 +102,7 @@ func (c *cli) userCmd() *cobra.Command {
 first account, a new password or the administrator role for someone locked
 out, switching an account off. Run it on the server, as root or the service
 user. From anywhere else, "capi admin user" does the day-to-day through the API.`}
-	var email, name string
+	var email, name, language string
 	var admin bool
 	create := &cobra.Command{
 		Use:   "create",
@@ -127,6 +127,9 @@ user. From anywhere else, "capi admin user" does the day-to-day through the API.
 			if err := auth.ValidatePassword(pw); err != nil {
 				return err
 			}
+			if err := domain.CheckLocale(language); err != nil {
+				return err
+			}
 			cfg := c.config()
 			ctx := cmd.Context()
 			st, err := app.OpenStore(ctx, cfg, app.NewLogger(cfg), true)
@@ -138,19 +141,14 @@ user. From anywhere else, "capi admin user" does the day-to-day through the API.
 			if err != nil {
 				return err
 			}
-			u := &domain.User{Email: email, Name: name, PasswordHash: hash}
+			u := &domain.User{Email: email, Name: name, PasswordHash: hash, Locale: language, IsAdmin: admin}
 			if n, _ := st.CountUsers(ctx); n == 0 {
-				if _, err := st.Bootstrap(ctx, u, "My workspace"); err != nil {
-					return err
-				}
+				_, err = st.Bootstrap(ctx, u, "")
 			} else {
-				u.IsAdmin = admin
-				if err := st.CreateUser(ctx, u); err != nil {
-					return err
-				}
-				if _, err := st.CreateWorkspace(ctx, u.Name+"'s workspace", u.ID); err != nil {
-					return err
-				}
+				_, err = st.CreateAccount(ctx, u, "")
+			}
+			if err != nil {
+				return err
 			}
 			fmt.Printf("user %s created (admin: %v)\n", u.Email, u.IsAdmin)
 			return nil
@@ -159,6 +157,7 @@ user. From anywhere else, "capi admin user" does the day-to-day through the API.
 	create.Flags().StringVar(&email, "email", "", "e-mail")
 	create.Flags().StringVar(&name, "name", "", "display name")
 	create.Flags().BoolVar(&admin, "admin", false, "make the user an instance administrator")
+	create.Flags().StringVar(&language, "language", "", "the person's language: en, pt-BR or es (default en); the workspace they start with is named in it")
 	cmd.AddCommand(create)
 
 	var pwEmail string

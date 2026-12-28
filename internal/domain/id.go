@@ -46,4 +46,4 @@ func Invalid(field, msg string) error { return &ValidationError{Field: field, Me
 
 // ErrOwner answers a change of role, or a removal, aimed at the owner of a
 // workspace.
-var ErrOwner = Invalid("role", "this person owns the workspace, so their role stays and they cannot be removed")
+var ErrOwner = Invalid("role", "this person owns the workspace; their role changes, and they can be removed, once the owner passes it on to an admin")

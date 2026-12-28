@@ -11,6 +11,9 @@
 	import ModulesPanel from '#lib/modules/ModulesPanel.svelte';
 	import InvitesPanel from '#lib/invites/InvitesPanel.svelte';
 	import UsersPanel from '#lib/users/UsersPanel.svelte';
+	import MembersPanel from '#lib/workspace/MembersPanel.svelte';
+	import WorkspaceName from '#lib/workspace/WorkspaceName.svelte';
+	import DeleteWorkspace from '#lib/workspace/DeleteWorkspace.svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -19,8 +22,8 @@
 	import { ACCESS_GROUPS, groupProviders } from '#lib/providers.js';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
-	import { session, wsPath, can, loadProviders } from '#lib/session.svelte.js';
-	import { t, locales, setLocale, i18n, relTime } from '#lib/i18n/index.svelte.js';
+	import { session, ws, wsPath, can, loadProviders, chooseLocale } from '#lib/session.svelte.js';
+	import { t, locales, i18n, relTime, type Locale } from '#lib/i18n/index.svelte.js';
 	import { setMode, userPrefersMode } from 'mode-watcher';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -30,9 +33,8 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { cn } from '#lib/utils.js';
-	import type { ProviderKind, Role, User } from '#lib/types.js';
+	import type { ProviderKind, User } from '#lib/types.js';
 
-	type Member = { userId: string; name: string; email: string; role: Role };
 	type Key = {
 		id: string;
 		name: string;
@@ -51,20 +53,19 @@
 	// included. The tab is the path (/settings/workspace); /settings is my
 	// account. Older links (?tab=, /settings/users, or a # naming a section)
 	// still land on the right tab.
-	const anchors: Record<string, string> = { profile: 'account', providers: 'workspace', connections: 'workspace', members: 'workspace', users: 'server', invites: 'server', https: 'server', backups: 'server', manifests: 'server', modules: 'server', updates: 'server' };
+	const anchors: Record<string, string> = { profile: 'account', name: 'workspace', providers: 'workspace', connections: 'workspace', members: 'workspace', delete: 'workspace', users: 'server', invites: 'server', https: 'server', backups: 'server', manifests: 'server', modules: 'server', updates: 'server' };
 	const tabs = $derived([
 		{ id: 'account', label: 'settings.tab.account', icon: UserRound },
-		{ id: 'workspace', label: 'Workspace', icon: Building2 },
+		...(session.wsId ? [{ id: 'workspace', label: 'Workspace', icon: Building2 }] : []),
 		...(session.user?.isAdmin
 			? [
 					{ id: 'server', label: 'settings.tab.server', icon: Server }
 				]
 			: [])
 	]);
-	const workspaceName = $derived.by(() => {
-		const w = session.workspaces.find((w) => w.id === session.wsId);
-		return w?.system ? t('ws.system') : (w?.name ?? '');
-	});
+	const workspaceName = $derived(ws()?.system ? t('ws.system') : (ws()?.name ?? ''));
+	/** Its owner's to rename and delete; the system one is the server's. */
+	const owned = $derived(can('workspace') && !ws()?.system);
 	const settingsPath = (id: string) => (id === 'account' ? '/settings' : `/settings/${id}`);
 	// An old ?tab= address becomes the path, so the address bar stays clean.
 	$effect(() => {
@@ -98,7 +99,6 @@
 		['manifests', 'Manifests folder']
 	];
 
-	let members = $state<Member[]>([]);
 	let keys = $state<Key[]>([]);
 	let newToken = $state('');
 
@@ -108,7 +108,6 @@
 	$effect(() => {
 		if (page.url.hash === '#providers' && !session.providers.length && can('workspace')) showProv = true;
 	});
-	let mem = $state({ email: '', role: 'editor' as Role });
 	let keyName = $state('');
 	let keyAccess = $state<'api' | 'mcp' | 'both'>('api');
 	let keyReadOnly = $state(false);
@@ -116,20 +115,10 @@
 	const mcpURL = typeof location === 'undefined' ? '/mcp' : `${location.origin}/mcp`;
 	let profile = $state({ name: session.user?.name ?? '', currentPassword: '', newPassword: '' });
 
-	async function loadMembers(): Promise<Member[]> {
-		const raw = await api.get<{ userId: string; role: Role; user?: User }[]>(wsPath('/members'));
-		return raw.map((m) => ({
-			userId: m.userId,
-			role: m.role,
-			name: m.user?.name ?? '',
-			email: m.user?.email ?? ''
-		}));
-	}
 	const err = (e: unknown) => toast.error(e instanceof ApiError ? e.message : t('error.generic'));
 
 	onMount(async () => {
 		kinds = await api.get<ProviderKind[]>('/provider-kinds').catch(() => []);
-		members = await loadMembers().catch(() => []);
 		keys = await api.get<Key[]>('/api-keys').catch(() => []);
 	});
 
@@ -156,31 +145,6 @@
 			return;
 		await api.del(wsPath(`/providers/${id}`)).catch(err);
 		await loadProviders();
-	}
-	async function addMember(e: SubmitEvent) {
-		e.preventDefault();
-		try {
-			await api.post(wsPath('/members'), mem);
-			mem.email = '';
-			members = await loadMembers();
-		} catch (e) {
-			err(e);
-		}
-	}
-	async function setRole(m: Member, role: Role) {
-		await api.patch(wsPath(`/members/${m.userId}`), { role }).catch(err);
-	}
-	async function removeMember(m: Member) {
-		if (
-			!(await confirmAction({
-				title: t('confirm.delete', { name: m.name }),
-				action: t('Remove'),
-				destructive: true
-			}))
-		)
-			return;
-		await api.del(wsPath(`/members/${m.userId}`)).catch(err);
-		members = await loadMembers();
 	}
 	async function createKey(e: SubmitEvent) {
 		e.preventDefault();
@@ -393,7 +357,7 @@
 								id="me-lang"
 								value={i18n.locale}
 								options={locales.map((l) => ({ value: l.id, label: l.label }))}
-								onValueChange={(v) => setLocale(v as any)}
+								onValueChange={(v) => chooseLocale(v as Locale)}
 							/>
 						</Field.Field>
 						<Field.Field>
@@ -437,65 +401,9 @@
 			</form>
 		{/snippet}
 
-		{#snippet membersList()}
-			<ul class="divide-y rounded-xl border bg-card">
-				{#each members as m (m.userId)}
-					<li class="flex items-center gap-3 px-4 py-3">
-						<div class="min-w-0 flex-1">
-							<div class="truncate text-sm font-medium">{m.name}</div>
-							<div class="truncate text-xs text-muted-foreground">{m.email}</div>
-						</div>
-						{#if m.role === 'owner' || !can('members')}
-							<span class="text-xs text-muted-foreground">{t('role.' + m.role)}</span>
-						{:else}
-							<OptionSelect
-								size="sm"
-								class="w-auto max-sm:data-[size=sm]:h-10"
-								aria-label={t('Role')}
-								value={m.role}
-								options={['admin', 'editor', 'viewer'].map((r) => ({
-									value: r,
-									label: t('role.' + r)
-								}))}
-								onValueChange={(v) => setRole(m, v as Role)}
-							/>
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								class="max-sm:size-10"
-								onclick={() => removeMember(m)}
-								aria-label={t('Delete')}
-							>
-								<Trash2 />
-							</Button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-			{#if can('members')}
-				<form class="mt-4 flex flex-wrap gap-2" onsubmit={addMember}>
-					<Input
-						class="basis-full sm:max-w-xs sm:flex-1 sm:basis-auto"
-						type="email"
-						placeholder={t('E-mail')}
-						bind:value={mem.email}
-						required
-					/>
-					<OptionSelect
-						class="w-auto"
-						aria-label={t('Role')}
-						bind:value={mem.role}
-						options={['admin', 'editor', 'viewer'].map((r) => ({
-							value: r,
-							label: t('role.' + r)
-						}))}
-					/>
-					<Button type="submit" variant="outline">
-						<Plus data-icon="inline-start" />{t('Add member')}
-					</Button>
-				</form>
-			{/if}
-		{/snippet}
+		{#snippet membersList()}<MembersPanel />{/snippet}
+		{#snippet nameForm()}<WorkspaceName />{/snippet}
+		{#snippet deletion()}<DeleteWorkspace />{/snippet}
 
 		{#snippet connectionsLink()}
 			<Button variant="outline" href="/credentials"><Plug data-icon="inline-start" />{t('settings.connections.open')}</Button>
@@ -637,9 +545,11 @@
 				{@render section(t('API keys'), t('apikeys.body'), keysList)}
 			</Tabs.Content>
 			<Tabs.Content value="workspace" class="mt-8">
+				{#if owned}{@render section(t('Name'), t('ws.name.body'), nameForm, 'name')}{/if}
 				{@render section(t('Connections'), t('nav.connections.d'), connectionsLink, 'connections')}
 				{@render section(t('AI providers'), t('providers.body'), providers, 'providers')}
 				{@render section(t('Members'), t('members.body'), membersList, 'members')}
+				{#if owned}{@render section(t('ws.delete'), t('ws.delete.section'), deletion, 'delete')}{/if}
 			</Tabs.Content>
 			{#if session.user?.isAdmin}
 				<Tabs.Content value="server" class="mt-4">

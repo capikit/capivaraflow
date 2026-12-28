@@ -1,6 +1,6 @@
 # Workspaces and projects
 
-A workspace keeps the work of one client, company or team apart from everything else. Inside it, projects and folders put related things together. This page helps you choose between them, and shows how to create, change and move things.
+A workspace keeps the work of one client, company or team apart from everything else. Inside it, projects and folders put related things together. This page helps you choose between them, and shows how to create, change, move and delete them.
 
 ## What each one is for
 
@@ -25,18 +25,38 @@ When in doubt, start with a project. Moving things between projects takes second
 
 ## Go from one workspace to another
 
-The name of the workspace is at the top right. When you belong to more than one, it is also a menu: choose another name there. Everything on the screen changes with it: workflows, tables, apps, connections and people.
+The name of the workspace is at the top right, and it is a menu: choose another name there. Everything on the screen changes with it: workflows, tables, apps, connections and people.
 
 Your browser remembers the choice, so you come back to the same workspace next time.
 
 ## Create another workspace
 
-Every new account starts with a workspace of its own, which has one project, General.
+Every new account starts with a workspace of its own, which has one project, General. To make one more:
 
-There is no button to create a second one. It takes one command in a terminal, shown [at the end of this page](#for-technical-people). Whoever runs it becomes the owner of the new workspace, and can then [invite people](invite-people.md) to it.
+1. At the top right, open the menu with the name of the workspace.
+2. Choose **New workspace**.
+3. Write a name, such as the name of the client, and choose **Create**.
 
-> [!NOTE]
-> A workspace cannot be renamed or deleted. Choose a name that will still be right later, such as the name of the client.
+The panel goes to the new workspace, which is empty. You are its owner, and can [invite people](invite-people.md) to it.
+
+## Rename or delete a workspace
+
+Only the owner can do this, in **Settings**, then **Workspace**.
+
+To rename it, change the name at the top of the page and choose **Save**. Everything in it stays as it is.
+
+To delete it, go to the end of the page and choose **Delete workspace**. The page counts what is in it, and you write its name to confirm. Workflows and their history, tables, apps, connections and rooms all go with it, and the members lose it at the same moment.
+
+Some things have to be done first, and the page says which: delete its programs and addresses on the **Infrastructure** page, and stop what is still running or wait for it.
+
+> [!WARNING]
+> A deleted workspace does not come back. Only a [backup](backups.md) made before still has it, and restoring one brings the whole server back to that day.
+
+## Leave a workspace, or pass it on
+
+To leave, open **Settings**, then **Workspace**, and choose **Leave** next to your name in **Members**. What you made there stays. To come back, somebody has to add you again.
+
+The owner cannot leave before passing the workspace on. In **Members**, choose **Owner** as the role of one of the admins, and confirm with **Pass it on**. That person becomes the owner and you become an admin. Only the new owner can undo it.
 
 ## Create a project
 
@@ -92,6 +112,18 @@ capi status
 ```
 
 `capi status` lists every server and workspace you can act on, with `*` on the current one. To act on another workspace in one command only, add `--workspace "Harbor Coffee"`. In a script, set the variable `CAPIVARAFLOW_WORKSPACE`. Both take a name or an id.
+
+What the panel does to a whole workspace, a command does too. Deleting asks you to type the name; in a script, add `--yes`:
+
+```bash
+capi workspace show "Harbor Coffee"
+capi workspace edit "Harbor Coffee" --name "Harbor"
+capi workspace member edit ana@example.com --role owner
+capi workspace leave "Harbor"
+capi workspace delete "Old client"
+```
+
+A folder inside the [manifests folder](yaml.md) that carries the name of a workspace has to be renamed with it.
 
 To take a workflow to another workspace, save it as a file and apply it there:
 

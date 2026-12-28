@@ -87,7 +87,7 @@
 		if (a.startsWith('workflow.')) return e.actor === 'agent' ? Bot : FilePen;
 		if (a.startsWith('folder.') || a.startsWith('project.')) return FolderTree;
 		if (a.startsWith('credential.') || a.startsWith('provider.')) return KeyRound;
-		if (a.startsWith('member.')) return Users;
+		if (a.startsWith('member.') || a.startsWith('workspace.')) return Users;
 		if (a.startsWith('auth.')) return LogIn;
 		return WorkflowIcon;
 	}
@@ -109,6 +109,8 @@
 		const d = e.details ?? {};
 		const out: string[] = [];
 		if (d.version) out.push(t('version {n}', { n: d.version }));
+		if (e.action === 'workspace.rename' && d.from) out.push(t('audit.was', { name: String(d.from) }));
+		if (d.role) out.push(t('role.' + d.role));
 		if (d.active !== undefined) out.push(d.active ? t('Active') : t('Inactive'));
 		if (d.image) out.push(String(d.image));
 		if (d.command) out.push('$ ' + String(d.command));

@@ -54,16 +54,17 @@ func (s *Store) InviteByToken(ctx context.Context, tokenHash string) (domain.Inv
 	return r.toDomain(), nil
 }
 
-// DeleteInvite removes an invite.
-func (s *Store) DeleteInvite(ctx context.Context, id string) error {
-	res, err := s.db.NewDelete().Model((*inviteRow)(nil)).Where("id = ?", id).Exec(ctx)
-	if err != nil {
+// DeleteInvite removes an invite and returns what it was.
+func (s *Store) DeleteInvite(ctx context.Context, id string) (domain.Invite, error) {
+	var r inviteRow
+	err := s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		if err := tx.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx); err != nil {
+			return notFound(err)
+		}
+		_, err := tx.NewDelete().Model((*inviteRow)(nil)).Where("id = ?", id).Exec(ctx)
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return domain.ErrNotFound
-	}
-	return nil
+	})
+	return r.toDomain(), err
 }
 
 // AcceptInvite creates the account and its workspace and spends the invite,
@@ -79,10 +80,7 @@ func (s *Store) AcceptInvite(ctx context.Context, tokenHash string, u *domain.Us
 		if n, _ := res.RowsAffected(); n == 0 {
 			return domain.ErrNotFound
 		}
-		if err := s.createUser(ctx, tx, u); err != nil {
-			return err
-		}
-		_, err = s.createWorkspace(ctx, tx, workspace, u.ID)
+		_, err = s.createAccount(ctx, tx, u, workspace)
 		return err
 	})
 }

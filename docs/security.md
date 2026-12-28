@@ -571,6 +571,22 @@ Workspace roles and their actions (`domain/user.go`):
 
 Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
 
+A workspace always has exactly one owner. No route that changes members touches that
+role: the owner passes the workspace on to one of its admins (`POST …/owner`) and becomes
+an admin, and leaves only after that; any other member leaves on their own
+(`POST …/leave`). Managing the workspace (its name, its AI providers, passing it on,
+deleting it) is the owner's alone; an instance administrator does not do it for them.
+Passing on, leaving and deleting need a person signed in to the panel or an API key of
+`capi` that is not read-only, never an agent through MCP.
+
+Deleting a workspace (`DELETE …?name=`, its exact name) takes every row that belongs to
+it, its tables' file, its pictures, its data keys, its activity log and the API keys bound
+to it. It is refused, saying what to do first, while the workspace has infrastructure, an
+execution that has not ended, the assistant answering or files of the manifests folder
+applied to it. `internal/store/workspace_delete_test.go` fills every table and fails when
+a new one is left out. The deletion is recorded among the server's own events, with no
+workspace. Backups made before still hold it.
+
 Workspace quotas (CPUs, memory and copies for its containers and jobs) are set
 only by instance administrators, so a workspace's owner cannot raise its own cap. An
 administrator sets the quota of any workspace, member or not, from the panel or with a

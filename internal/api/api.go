@@ -280,6 +280,11 @@ func (s *Server) Handler() http.Handler {
 
 			r.Route("/workspaces/{ws}", func(r chi.Router) {
 				r.Use(s.workspace)
+				r.Get("/", s.need(domain.ActView, s.getWorkspace))
+				r.Patch("/", s.need(domain.ActManageWorkspace, s.renameWorkspace))
+				r.Delete("/", s.need(domain.ActManageWorkspace, s.personOrOwnKey(s.deleteWorkspace)))
+				r.Post("/owner", s.need(domain.ActManageWorkspace, s.personOrOwnKey(s.passWorkspaceOn)))
+				r.Post("/leave", s.need(domain.ActView, s.personOrOwnKey(s.leaveWorkspace)))
 				r.Get("/members", s.need(domain.ActView, s.listMembers))
 				r.Post("/members", s.need(domain.ActManageMembers, s.addMember))
 				r.Patch("/members/{userId}", s.need(domain.ActManageMembers, s.updateMember))
@@ -701,11 +706,19 @@ func (s *Server) auditWorkflow(r *http.Request, action string, wf domain.Workflo
 		ProjectID: wf.ProjectID, Details: details})
 }
 
-// auditEvent fills who, from where and through what, then stores the event.
+// auditEvent records an event of the workspace in the address, unless it
+// names another.
 func (s *Server) auditEvent(r *http.Request, ev domain.AuditEvent) {
 	if ev.WorkspaceID == "" {
 		ev.WorkspaceID = wsID(r)
 	}
+	s.auditServer(r, ev)
+}
+
+// auditServer fills who, from where and through what, then stores the event.
+// One of no workspace is the server's own: accounts, sign-ins, a workspace
+// that was deleted.
+func (s *Server) auditServer(r *http.Request, ev domain.AuditEvent) {
 	if ev.UserID == "" {
 		ev.UserID = userFrom(r).ID
 	}

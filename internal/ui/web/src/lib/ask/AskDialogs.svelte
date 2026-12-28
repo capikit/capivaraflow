@@ -40,6 +40,7 @@
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{p?.title}</Dialog.Title>
+			{#if p?.body}<Dialog.Description>{p.body}</Dialog.Description>{/if}
 		</Dialog.Header>
 		<form
 			onsubmit={(e) => {
@@ -50,7 +51,7 @@
 			<Field.FieldGroup>
 				<Field.Field>
 					<Field.FieldLabel for="ask-text">{p?.label}</Field.FieldLabel>
-					<Input id="ask-text" bind:value={text} autocomplete="off" />
+					<Input id="ask-text" bind:value={text} autocomplete="off" maxlength={p?.max} />
 				</Field.Field>
 				<Dialog.Footer>
 					<Button variant="outline" type="button" onclick={() => done(null)}>{t('Cancel')}</Button>

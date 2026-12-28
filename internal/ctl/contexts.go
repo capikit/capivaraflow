@@ -86,7 +86,7 @@ func (c *Client) announce(method, path string) {
 	if method == "GET" || method == "HEAD" {
 		return
 	}
-	c.announceTarget(strings.HasPrefix(path, c.ws("")+"/"))
+	c.announceTarget(strings.HasPrefix(path, c.ws("")))
 }
 
 func (c *Client) announceTarget(inWorkspace bool) {

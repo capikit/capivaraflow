@@ -135,10 +135,18 @@ $effect.root(() => {
 });
 
 export async function loadProviders() {
-	if (!session.wsId) return;
-	session.providers = await api.get<Provider[]>(wsPath('/providers'));
+	session.providers = session.wsId ? await api.get<Provider[]>(wsPath('/providers')) : [];
 }
 
+/** Changes the language of the panel and of the account: other browsers start
+ *  in it, and what the server names for the person is written in it. */
+export function chooseLocale(l: Locale) {
+	setLocale(l);
+	if (session.user) session.user.locale = l;
+	api.patch('/auth/me', { locale: l }).catch(() => {});
+}
+
+/** Shows another workspace ('' when the person is in none). */
 export function switchWorkspace(id: string) {
 	session.wsId = id;
 	localStorage.setItem('capivaraflow.ws', id);

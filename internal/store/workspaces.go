@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,7 +30,8 @@ type memberRow struct {
 
 var bootstrapMu sync.Mutex
 
-// Bootstrap creates the first admin user with a default workspace atomically.
+// Bootstrap creates the first account, an administrator's, with its workspace
+// ("" for the usual name).
 func (s *Store) Bootstrap(ctx context.Context, u *domain.User, wsName string) (domain.Workspace, error) {
 	// One at a time: two first sign-ups sent together would both find no
 	// user on a database whose transactions read side by side.
@@ -44,13 +47,32 @@ func (s *Store) Bootstrap(ctx context.Context, u *domain.User, wsName string) (d
 			return domain.ErrConflict
 		}
 		u.IsAdmin = true
-		if err := s.createUser(ctx, tx, u); err != nil {
-			return err
-		}
-		ws, err = s.createWorkspace(ctx, tx, wsName, u.ID)
+		ws, err = s.createAccount(ctx, tx, u, wsName)
 		return err
 	})
 	return ws, err
+}
+
+// CreateAccount creates a person's account with a workspace of its own (""
+// for the usual name, in the person's language).
+func (s *Store) CreateAccount(ctx context.Context, u *domain.User, wsName string) (domain.Workspace, error) {
+	var ws domain.Workspace
+	err := s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		var err error
+		ws, err = s.createAccount(ctx, tx, u, wsName)
+		return err
+	})
+	return ws, err
+}
+
+func (s *Store) createAccount(ctx context.Context, db bun.IDB, u *domain.User, wsName string) (domain.Workspace, error) {
+	if err := s.createUser(ctx, db, u); err != nil {
+		return domain.Workspace{}, err
+	}
+	if wsName = strings.TrimSpace(wsName); wsName == "" {
+		wsName = domain.FirstWorkspaceName(u.Locale, u.Name)
+	}
+	return s.createWorkspace(ctx, db, wsName, u.ID)
 }
 
 // CreateWorkspace creates a workspace owned by ownerID.
@@ -64,6 +86,42 @@ func (s *Store) CreateWorkspace(ctx context.Context, name, ownerID string) (doma
 	return ws, err
 }
 
+// RenameWorkspace gives a workspace another name.
+func (s *Store) RenameWorkspace(ctx context.Context, id, name string) error {
+	_, err := s.db.NewUpdate().Model((*workspaceRow)(nil)).Set("name = ?", name).Where("id = ?", id).Exec(ctx)
+	return err
+}
+
+// PassWorkspaceOn makes one of a workspace's admins its owner, and its owner
+// an admin.
+func (s *Store) PassWorkspaceOn(ctx context.Context, workspaceID, toUserID string) error {
+	return s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		role, err := memberRole(ctx, tx, workspaceID, toUserID)
+		if err != nil {
+			return err
+		}
+		if role != domain.RoleAdmin {
+			return domain.Invalid("userId", "only an admin of the workspace can become its owner; make this person an admin first")
+		}
+		var u userRow
+		if err := tx.NewSelect().Model(&u).Where("id = ?", toUserID).Scan(ctx); err != nil {
+			return notFound(err)
+		}
+		if u.DisabledAt != nil {
+			return domain.Invalid("userId", "this account is disabled, so it cannot own a workspace")
+		}
+		set := func(role domain.Role, where string, who string) error {
+			_, err := tx.NewUpdate().Model((*memberRow)(nil)).Set("role = ?", string(role)).
+				Where("workspace_id = ?", workspaceID).Where(where, who).Exec(ctx)
+			return err
+		}
+		if err := set(domain.RoleAdmin, "role = ?", string(domain.RoleOwner)); err != nil {
+			return err
+		}
+		return set(domain.RoleOwner, "user_id = ?", toUserID)
+	})
+}
+
 func (s *Store) createWorkspace(ctx context.Context, db bun.IDB, name, ownerID string) (domain.Workspace, error) {
 	ws := domain.Workspace{ID: domain.NewID(), Name: name, CreatedAt: now()}
 	if _, err := db.NewInsert().Model(&workspaceRow{ID: ws.ID, Name: ws.Name, CreatedAt: ws.CreatedAt}).Exec(ctx); err != nil {
@@ -72,10 +130,26 @@ func (s *Store) createWorkspace(ctx context.Context, db bun.IDB, name, ownerID s
 	if _, err := db.NewInsert().Model(&memberRow{WorkspaceID: ws.ID, UserID: ownerID, Role: string(domain.RoleOwner), CreatedAt: now()}).Exec(ctx); err != nil {
 		return ws, err
 	}
-	return ws, createProject(ctx, db, &domain.Project{WorkspaceID: ws.ID, Name: domain.DefaultProjectName})
+	locale, err := ownerLocale(ctx, db, ws.ID)
+	if err != nil {
+		return ws, err
+	}
+	return ws, createProject(ctx, db, &domain.Project{WorkspaceID: ws.ID, Name: domain.FirstProjectName(locale)})
 }
 
-// UserWorkspaces lists workspaces a user belongs to with their role.
+// ownerLocale is the language of who owns a workspace; "" when nobody does
+// (the system one).
+func ownerLocale(ctx context.Context, db bun.IDB, workspaceID string) (string, error) {
+	var locale string
+	err := db.NewSelect().Model((*userRow)(nil)).Column("user_row.locale").
+		Join("JOIN workspace_members AS m ON m.user_id = user_row.id").
+		Where("m.workspace_id = ? AND m.role = ?", workspaceID, string(domain.RoleOwner)).Limit(1).Scan(ctx, &locale)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return locale, err
+}
+
 // EnsureSystemWorkspace creates capivaraflow's own workspace when it is missing.
 func (s *Store) EnsureSystemWorkspace(ctx context.Context) error {
 	n, err := s.rd.NewSelect().Model((*workspaceRow)(nil)).Where("id = ?", domain.SystemWorkspaceID).Count(ctx)
@@ -99,13 +173,18 @@ func (s *Store) WorkspaceNames(ctx context.Context) (map[string]string, error) {
 	return out, nil
 }
 
-// SystemWorkspace is capivaraflow's own workspace.
-func (s *Store) SystemWorkspace(ctx context.Context) (domain.Workspace, error) {
+// Workspace loads a workspace.
+func (s *Store) Workspace(ctx context.Context, id string) (domain.Workspace, error) {
 	var r workspaceRow
-	if err := s.rd.NewSelect().Model(&r).Where("id = ?", domain.SystemWorkspaceID).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx); err != nil {
 		return domain.Workspace{}, notFound(err)
 	}
-	return domain.Workspace{ID: r.ID, Name: r.Name, CreatedAt: r.CreatedAt, System: true}, nil
+	return domain.Workspace{ID: r.ID, Name: r.Name, CreatedAt: r.CreatedAt, System: r.ID == domain.SystemWorkspaceID}, nil
+}
+
+// SystemWorkspace is capivaraflow's own workspace.
+func (s *Store) SystemWorkspace(ctx context.Context) (domain.Workspace, error) {
+	return s.Workspace(ctx, domain.SystemWorkspaceID)
 }
 
 func (s *Store) UserWorkspaces(ctx context.Context, userID string) ([]domain.WorkspaceWithRole, error) {

@@ -1214,7 +1214,8 @@ files, several documents per file with `---`, in dependency order: tables, then 
 infrastructure document (`kind:`) in one apply (which orders the kinds itself), then
 workflows and apps; a file that failed is tried again once a
 minute. Files at the top go to the oldest workspace, files in a subfolder to the
-workspace with that name or id.
+workspace with that name or id: a folder that carries the name is renamed with the
+workspace. A workspace is not deleted while files here are applied to it.
 
 It does not apply anything itself: each document goes through `ctl.Apply`, the code
 behind `capi apply --publish`, with a client whose transport is the server's own

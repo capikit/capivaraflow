@@ -108,7 +108,7 @@
 	</div>
 {/if}
 
-{#if !dock.open && session.loaded}
+{#if !dock.open && session.loaded && session.wsId}
 	<div
 		class="fixed right-4 md:right-6 md:bottom-6 {dock.spotlight
 			? 'dock-spotlight pointer-events-none z-[60]'

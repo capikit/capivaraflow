@@ -1129,11 +1129,13 @@ func membersCmd() *cobra.Command {
 		Aliases: []string{"member"},
 		Short:   "List the workspace's members; add them, change their role, remove them",
 		Long: `Roles: admin (everything but owning), editor (workflows, tables, apps,
-infrastructure), viewer (read only). The account must exist first (an
+infrastructure), viewer (read only). A workspace has one owner, who passes it on
+to an admin by giving them that role. The account must exist first (an
 administrator creates it in the panel or with capi local user on the server).`,
 		Example: `  capi workspace member
   capi workspace member add ana@example.com --role editor
   capi workspace member edit ana@example.com --role viewer
+  capi workspace member edit ana@example.com --role owner   # pass the workspace on to an admin
   capi workspace member delete ana@example.com`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -1178,14 +1180,18 @@ administrator creates it in the panel or with capi local user on the server).`,
 	}
 	add.Flags().StringVar(&role, "role", "editor", "admin, editor or viewer")
 	var newRole string
+	var passOn bool
 	setRole := &cobra.Command{
-		Use:     "edit MEMBER",
-		Short:   "Change a member's role (admin, editor or viewer)",
-		Example: `  capi workspace member edit ana@example.com --role viewer`,
-		Args:    cobra.ExactArgs(1),
+		Use:   "edit MEMBER",
+		Short: "Change a member's role (admin, editor or viewer), or pass the workspace on to them (owner)",
+		Long: `Changes a member's role. With --role owner, the owner passes the workspace on to
+one of its admins, and stays in it as an admin: only the new owner can undo it.`,
+		Example: `  capi workspace member edit ana@example.com --role viewer
+  capi workspace member edit ana@example.com --role owner`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if newRole == "" {
-				return errors.New("nothing to change: use --role admin, editor or viewer")
+				return errors.New("nothing to change: use --role admin, editor, viewer or owner")
 			}
 			c, err := connect()
 			if err != nil {
@@ -1195,6 +1201,16 @@ administrator creates it in the panel or with capi local user on the server).`,
 			if err != nil {
 				return err
 			}
+			if newRole == string(domain.RoleOwner) {
+				if err := confirm(passOn, fmt.Sprintf("%s becomes the owner of the workspace %s, and you an admin of it. Go on?", args[0], c.workspaceName())); err != nil {
+					return err
+				}
+				if err := c.Do(cmd.Context(), "POST", c.ws("/owner"), map[string]any{"userId": m.UserID}, nil); err != nil {
+					return err
+				}
+				fmt.Printf("%s now owns the workspace %s; you are an admin of it.\n", args[0], c.workspaceName())
+				return nil
+			}
 			if err := c.Do(cmd.Context(), "PATCH", c.ws("/members/"+url.PathEscape(m.UserID)), map[string]any{"role": newRole}, nil); err != nil {
 				return err
 			}
@@ -1202,7 +1218,8 @@ administrator creates it in the panel or with capi local user on the server).`,
 			return nil
 		},
 	}
-	setRole.Flags().StringVar(&newRole, "role", "", "admin, editor or viewer")
+	setRole.Flags().StringVar(&newRole, "role", "", "admin, editor or viewer; owner passes the workspace on")
+	setRole.Flags().BoolVar(&passOn, "yes", false, "do not ask before passing the workspace on")
 	var yes bool
 	rm := &cobra.Command{
 		Use:     "rm MEMBER",
@@ -1349,60 +1366,6 @@ folder (modules.source in the configuration).`,
 		},
 	}
 	outputFlag(cmd, &output)
-	return cmd
-}
-
-func workspacesCmd() *cobra.Command {
-	var output string
-	cmd := &cobra.Command{
-		Use:     "workspaces",
-		Aliases: []string{"workspace", "ws"},
-		Short:   "List your workspaces (* is the one in use); switch, create one",
-		Example: `  capi workspace
-  capi workspace create Marketing
-  capi workspace use Marketing   # switch to it (also: capi use Marketing)`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			var wss []workspace
-			if err := c.Do(cmd.Context(), "GET", "/workspaces", nil, &wss); err != nil {
-				return err
-			}
-			return render(output, wss, func(t *table) {
-				t.head("", "NAME", "ROLE", "ID")
-				for _, w := range wss {
-					cur := ""
-					if w.ID == c.Workspace {
-						cur = "*"
-					}
-					t.row(cur, w.Name, w.Role, w.ID)
-				}
-			})
-		},
-	}
-	outputFlag(cmd, &output)
-	cmd.AddCommand(quotaCmd(), useWorkspaceCmd())
-	cmd.AddCommand(&cobra.Command{
-		Use:     "create NAME",
-		Short:   "Create a workspace (you own it)",
-		Example: `  capi workspace create Marketing`,
-		Args:    cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			var w workspace
-			if err := c.Do(cmd.Context(), "POST", "/workspaces", map[string]any{"name": args[0]}, &w); err != nil {
-				return err
-			}
-			fmt.Printf("Created workspace %q (%s). Switch to it with: capi use %s\n", w.Name, w.ID, quoted(w.Name))
-			return nil
-		},
-	})
 	return cmd
 }
 
