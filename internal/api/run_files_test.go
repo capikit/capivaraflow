@@ -101,6 +101,14 @@ func TestRunAppliesFiles(t *testing.T) {
 	r.want(t, want("created"), files...)
 	r.want(t, want("unchanged"), files...)
 
+	// A file that goes away deletes nothing.
+	r.want(t, "c.yaml table/quotes unchanged\nc.yaml workflow/Tell the owner unchanged", files[4:]...)
+	for _, thing := range []string{"volume/data", "domain/quotes.example.com"} {
+		if code, _ := r.restDo(t, "GET", "/infra/"+thing, r.admin, ""); code != 200 {
+			t.Errorf("%s, once its file went away: %d", thing, code)
+		}
+	}
+
 	// The workflows are published by whom the run acts as, and the changes
 	// are in the activity as the workflow's.
 	wfs, _ := r.st.WorkflowNames(context.Background(), r.ws)
