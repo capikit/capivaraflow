@@ -715,6 +715,9 @@ Rules:
 - `settings:` holds the workflow's options. `error_workflow` names the workflow (in any
   project of the workspace; a name must be unique, else use the id) that runs when a
   published run fails, starting at its `trigger.error` step. Leaving it out clears it.
+- Any other setting is in the file as it was typed. `capi export` names the steps whose
+  headers, query or address have what looks like a key, on standard error, so the file
+  itself stays clean: keep keys in connections.
 - A loop's body hangs from its `batch` output:
   `next: { batch: Enrich, done: Report }`; the body's last step ends with `next: end`
   (never back to the loop: graphs have no cycles).

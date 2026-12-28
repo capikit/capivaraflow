@@ -162,7 +162,7 @@ An export leaves out what was saved as a secret. A connection appears by its nam
 On another server there is no saved value yet. Create the connections there first, with the same names, and write the value where the dots are.
 
 > [!WARNING]
-> A key typed in an ordinary field, such as a header or the address of a call, goes out in the file as it is. Keep keys in a [connection](connections.md), and read a file before you put it in git.
+> A key typed in an ordinary field, such as a header or the address of a call, goes out in the file as it is, and `capi export` names the steps where it finds one. Keep keys in a [connection](connections.md), and read a file before you put it in git.
 
 ## Projects and folders
 

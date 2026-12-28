@@ -1136,8 +1136,11 @@ func exportCmd() *cobra.Command {
 		Use:   "export WORKFLOW | export --kind app|table|KIND [NAME]",
 		Short: "Print a workflow, an app, a table or an infrastructure resource as a YAML file",
 		Long: `Prints the workflow's draft as a simple YAML file, to keep in git, review and
-apply elsewhere. Secrets are never included: connections, and the workflows a
-step or an app calls, appear by name.
+apply elsewhere. Connections, and the workflows a step or an app calls, appear
+by name; the secrets of connections and secret settings stay on the server.
+What is typed into a step is in the file as it was typed: when that looks like
+a key, in a header or in an address, the command names the step, so that you
+can keep it in a connection.
 See the format with: capi explain workflow`,
 		Example: `  capi export "Daily report" > daily-report.yaml
   capi export "Daily report" -o daily-report.yaml
@@ -1206,6 +1209,11 @@ See the format with: capi explain workflow`,
 				}
 				if err := c.Do(cmd.Context(), "GET", c.ws("/workflows/"+wf.ID+"/export"), nil, &data); err != nil {
 					return err
+				}
+				if m, _ := manifest.Parse(data); m != nil {
+					for _, k := range m.TypedKeys() {
+						fmt.Fprintf(os.Stderr, "note: %s looks like a key, and is in the file as it was typed; a connection keeps it on the server\n", k)
+					}
 				}
 			}
 			if out == "" || out == "-" {
