@@ -449,17 +449,28 @@ func folderRemoveCmd(projectName *string) *cobra.Command {
 // --- connections (credentials) --------------------------------------------------------
 
 type credentialType struct {
+	Name        string            `json:"name"`
+	DisplayName string            `json:"displayName"`
+	Fields      []credentialField `json:"fields"`
+}
+
+type credentialField struct {
 	Name        string `json:"name"`
-	DisplayName string `json:"displayName"`
-	Fields      []struct {
-		Name        string `json:"name"`
-		Label       string `json:"label"`
-		Type        string `json:"type"`
-		Required    bool   `json:"required"`
-		Secret      bool   `json:"secret"`
-		Description string `json:"description"`
-		Default     any    `json:"default"`
-	} `json:"fields"`
+	Label       string `json:"label"`
+	Type        string `json:"type"`
+	Required    bool   `json:"required"`
+	Secret      bool   `json:"secret"`
+	Description string `json:"description"`
+	Default     any    `json:"default"`
+}
+
+// usual is the value a field has when nothing is said of it, in words; ""
+// for one without, and for a secret.
+func (f credentialField) usual() string {
+	if f.Default == nil || f.Secret {
+		return ""
+	}
+	return fmt.Sprint(f.Default)
 }
 
 func (c *Client) credentialType(cmd *cobra.Command, name string) (credentialType, error) {
@@ -552,9 +563,9 @@ func connectionTypesCmd() *cobra.Command {
 					return err
 				}
 				return render(output, ct, func(t *table) {
-					t.head("FIELD", "LABEL", "REQUIRED", "SECRET", "DESCRIPTION")
+					t.head("FIELD", "LABEL", "REQUIRED", "SECRET", "DEFAULT", "DESCRIPTION")
 					for _, f := range ct.Fields {
-						t.row(f.Name, f.Label, yesNo(f.Required), yesNo(f.Secret), dash(f.Description))
+						t.row(f.Name, f.Label, yesNo(f.Required), yesNo(f.Secret), dash(f.usual()), dash(f.Description))
 					}
 				})
 			}
@@ -718,9 +729,16 @@ func connectionSaveCmd(create bool) *cobra.Command {
 			toAsk := append([]string{}, ask...)
 			if create {
 				for _, f := range ct.Fields {
-					if _, ok := data[f.Name]; !ok && f.Required && !contains(toAsk, f.Name) {
-						toAsk = append(toAsk, f.Name)
+					if _, ok := data[f.Name]; ok || !f.Required || contains(toAsk, f.Name) {
+						continue
 					}
+					// As the form on the screen, which comes with it filled in.
+					if usual := f.usual(); usual != "" {
+						fmt.Fprintf(stderr, "%s: %s (the default; another with --set %s=...)\n", labelOf(ct, f.Name), usual, f.Name)
+						data[f.Name] = f.Default
+						continue
+					}
+					toAsk = append(toAsk, f.Name)
 				}
 			}
 			for _, k := range toAsk {

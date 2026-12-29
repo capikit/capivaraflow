@@ -156,6 +156,13 @@ func TestResourcesDescribe(t *testing.T) {
 			t.Fatalf("missing %q in:\n%s", w, out)
 		}
 	}
+	// A summary that says no more than the state is not said again.
+	out = cliStdout(t, func() {
+		describe(resource.Object{Kind: "build", Name: "site", Status: &resource.Status{State: "failed", Summary: "failed", Reason: "BuildFailed", Message: "no such file"}})
+	})
+	if !strings.Contains(out, "State:    failed\nReason:   BuildFailed: no such file\n") {
+		t.Fatalf("a build that failed:\n%s", out)
+	}
 	// A reason that says all there is to say has nothing after it.
 	out = cliStdout(t, func() {
 		describe(resource.Object{Kind: "firewall", Name: "staff", Status: &resource.Status{State: "idle", Reason: "Observing"}})

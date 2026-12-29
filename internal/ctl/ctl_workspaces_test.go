@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -522,4 +523,45 @@ func TestDeleteWorkspaceSaysWhatGoes(t *testing.T) {
 func useSaved(server string) error {
 	_, err := writeCtlFile(ctlFile{Current: "prod", Contexts: []savedContext{{Name: "prod", Server: server, Token: "lf_ok", Workspace: wsMain, WorkspaceName: "Main"}}})
 	return err
+}
+
+// A field that has a usual value needs no answer: the form on the screen comes
+// with it filled in, and a script has no terminal to be asked on.
+func TestConnectionTakesTheUsualValue(t *testing.T) {
+	scratch(t)
+	var sent map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			sent = nil
+			json.NewDecoder(r.Body).Decode(&sent)
+			json.NewEncoder(w).Encode(map[string]any{"id": "x", "name": "Office", "type": "office"})
+			return
+		}
+		json.NewEncoder(w).Encode([]map[string]any{{"name": "office", "displayName": "Office", "fields": []map[string]any{
+			{"name": "url", "label": "Address", "type": "string", "required": true, "default": "https://office.example.com"},
+			{"name": "port", "label": "Port", "type": "number", "default": 22},
+			{"name": "key", "label": "Key", "type": "string", "required": true, "secret": true, "default": "never taken"},
+		}}})
+	}))
+	defer server.Close()
+	t.Setenv("CAPIVARAFLOW_SERVER", server.URL)
+	t.Setenv("CAPIVARAFLOW_TOKEN", "lf_ok")
+	t.Setenv("CAPIVARAFLOW_WORKSPACE", wsMain)
+
+	_, told, err := run(t, "workspace", "connection", "create", "office", "--name", "Office", "--set", "key=k")
+	want := map[string]any{"url": "https://office.example.com", "key": "k"}
+	if err != nil || !reflect.DeepEqual(sent["data"], want) || !strings.Contains(told, "Address (url): https://office.example.com (the default; another with --set url=...)") {
+		t.Fatalf("%v: %v\n%s", err, sent, told)
+	}
+	_, told, err = run(t, "workspace", "connection", "create", "office", "--name", "Office", "--set", "key=k", "--set", "url=https://other.example.com")
+	if data, _ := sent["data"].(map[string]any); err != nil || data["url"] != "https://other.example.com" || strings.Contains(told, "the default") {
+		t.Fatalf("a value of one's own: %v: %v\n%s", err, sent, told)
+	}
+	// What a type has as a secret's default is no secret: it is asked for.
+	if _, _, err = run(t, "workspace", "connection", "create", "office", "--name", "Office"); err == nil || !strings.Contains(err.Error(), `missing required field "key"`) {
+		t.Fatalf("a secret nobody gave: %v", err)
+	}
+	if out, _, err := run(t, "workspace", "connection", "types", "office"); err != nil || !strings.Contains(out, "DEFAULT") || !strings.Contains(out, "https://office.example.com") || strings.Contains(out, "never taken") {
+		t.Fatalf("the fields of the type: %v\n%s", err, out)
+	}
 }
