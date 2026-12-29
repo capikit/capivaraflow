@@ -11,7 +11,7 @@ Choose the button with your initials, at the top right, and then **My account**.
 3. For another password, write the one you use today in **Current password** and the new one in **New password**. It needs at least 8 characters.
 4. Choose **Save**.
 
-A new password signs you out of every other browser and phone. The one you are using stays signed in.
+A new password signs you out of every other browser and phone. The device you are using stays signed in.
 
 Your e-mail is what you sign in with, and you cannot change it yourself. Ask an administrator of the server to do it.
 
@@ -62,7 +62,7 @@ The list says when each key was last used. The bin cancels a key at once, and th
 
 ## Leave
 
-To leave a workspace, open **Settings**, then **Workspace**, and choose **Leave** next to your name. If you are its owner, pass it on to somebody first, or delete it. See [Leave a workspace, or pass it on](workspaces.md#leave-a-workspace-or-pass-it-on).
+To leave a workspace, choose **Workspace** in the menu under your initials, and then **Leave** next to your name. If you are its owner, pass it on to somebody first, or delete it. See [Leave a workspace, or pass it on](workspaces.md#leave-a-workspace-or-pass-it-on).
 
 To stop using the server, ask an administrator to disable your account. Nobody can sign in with it any more and its keys stop working. What you made stays, and your workflows keep running, so switch off first the ones that must stop.
 

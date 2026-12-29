@@ -41,7 +41,7 @@ The panel goes to the new workspace, which is empty. You are its owner, and can 
 
 ## Rename or delete a workspace
 
-Only the owner can do this, in **Settings**, then **Workspace**.
+Only the owner can do this. Press the square with your initials, at the top on the right, and choose **Workspace**, under **Settings**.
 
 To rename it, change the name at the top of the page and choose **Save**. Everything in it stays as it is.
 
@@ -54,7 +54,7 @@ Some things have to be done first, and the page says which: delete its programs 
 
 ## Leave a workspace, or pass it on
 
-To leave, open **Settings**, then **Workspace**, and choose **Leave** next to your name in **Members**. What you made there stays. To come back, somebody has to add you again.
+To leave, open the same page, **Workspace**, and choose **Leave** next to your name in **Members**. What you made there stays. To come back, somebody has to add you again.
 
 The owner cannot leave before passing the workspace on. In **Members**, choose **Owner** as the role of one of the admins, and confirm with **Pass it on**. That person becomes the owner and you become an admin. Only the new owner can undo it.
 

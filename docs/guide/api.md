@@ -8,7 +8,7 @@ A REST API is a set of web addresses that answer programs instead of people. You
 
 A key is a long password for programs. It acts as you: it reaches your workspaces, and does there what your role allows.
 
-1. Open **Settings** → **My account** and find **API keys**.
+1. In the menu under your initials, at the top on the right, open **Settings** → **My account** and find **API keys**.
 2. Write a name that says which program will use it, and choose **Terminal and REST API**.
 3. If the program only reads, tick **Read-only: can look, cannot change or run**.
 4. Press **New key** and copy the key. It is shown only once.

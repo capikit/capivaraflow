@@ -25,7 +25,7 @@ You can also create it yourself:
 
 | What you want | Type | Have at hand |
 |---|---|---|
-| Send e-mail | `SMTP` | The sending server of your mail service, your user name and password |
+| Send e-mail | `SMTP` | The sending server of your mail service, your user name and password. [Connect your e-mail](#connect-your-e-mail) says what to write |
 | Read a mailbox | **Mailbox (IMAP)** | The receiving server, your user name and password |
 | Use a database | **PostgreSQL database**, **MySQL / MariaDB database**, `MongoDB` or `Redis` | Its address, user name and password. `Redis` often has no user name |
 | Call a service on the web with a key | **Bearer token**, **Header auth**, **Query auth** or **Basic auth** | The key, and what the service says about how to send it |
@@ -33,12 +33,30 @@ You can also create it yourself:
 
 A service with steps of its own, such as a calendar or an online spreadsheet, has its own type. It appears in the list after its integration is installed: see [Add integrations](integrations.md).
 
-> [!TIP]
-> If your mail service uses sign-in in two steps, it may refuse your everyday password here. Look in its help for "app password": a separate password that you create for one program.
+## Connect your e-mail
+
+What to do depends on who keeps your mail. Look at what comes after the @ in your address.
+
+| Your address | What to choose |
+|---|---|
+| Gmail | The type `SMTP`, with the **Host** `smtp.gmail.com` and an app password |
+| Outlook or Hotmail | The integration of Outlook, because this mail takes no password from other programs. [Add it](integrations.md), and then [connect the account with your browser](#connect-an-account-with-your-browser) |
+| Your own name, such as `sales@example.com` | The type `SMTP`, with the **Host** that your mail company gives. Search its help for "SMTP" |
+
+For the type `SMTP`, fill in the form like this:
+
+1. In **Host**, write the sending server. Leave **Port** empty and **Security** as it is, unless the help of your mail says something else.
+2. In **Username** and in **From address**, write your whole address, such as `sales@example.com`.
+3. In **Password**, write the password of that mailbox, or an app password.
+4. Choose **Test**. When it works, choose **Save**.
+
+An app password is a separate password that you create for one program, on the page of your account at the mail service. Gmail always asks for one, and so does most mail that has sign-in in two steps. In a Google account, turn on the sign-in in two steps first, and then search the settings of the account for "app passwords".
+
+To read messages from Gmail, choose **Mailbox (IMAP)**, with the **Host** `imap.gmail.com` and the same app password.
 
 ## Connect an account with your browser
 
-Some services, such as the ones from Google and Microsoft, do not take a password here. You sign in on their page and allow the access. The first time takes a little longer, because the service has to know your server before it lets you sign in.
+Many services with an integration, such as a calendar or an online spreadsheet, do not take a password here. You sign in on their page and allow the access. The first time takes a little longer, because the service has to know your server before it lets you sign in.
 
 1. Choose **New connection** and, in **Type**, the account you want.
 2. In the box **Account**, copy the address shown. The text under it says where to go in the service and what to turn on there.

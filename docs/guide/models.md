@@ -11,7 +11,7 @@ The [assistant](assistant.md), the steps whose name begins with "AI:" and the [a
 A provider is the service that runs the model. Most of them ask only for a key, which is a long password made for programs.
 
 1. Make a key on the site of the provider. The table below says where.
-2. In capivaraflow, open **Settings** → **Workspace** → **AI providers** and choose **Add provider**.
+2. In capivaraflow, press the square with your initials, at the top on the right. Open **Settings** → **Workspace** → **AI providers** and choose **Add provider**.
 3. In **Type**, choose the provider. In **Name**, write a short name. Workflows use it to say which provider they want.
 4. Paste the key in **API key**.
 5. In **Default model**, write the name of a model, or leave it empty and capivaraflow picks one from the provider's list.

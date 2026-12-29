@@ -19,7 +19,7 @@ The quickest way is from inside a workflow:
 
 Only an administrator of the server can install. Everybody else sees the same description and is told to ask one. An integration serves every workspace of the server, so it is installed once.
 
-You can also see the whole list in **Settings** → **Server** → **Modules**. Search for the service and choose **Install** beside it.
+An administrator can also see the whole list: in the menu under the initials, **Settings** → **Server** → **Modules**. Search for the service and choose **Install** beside it.
 
 The assistant knows the list too, and can tell you which one your request needs.
 

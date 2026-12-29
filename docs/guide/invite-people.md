@@ -11,7 +11,7 @@ There are two steps. First the person gets an account on the server. Then you ad
 
 Only an administrator of the server can do this. Whoever made the first account, when capivaraflow was installed, is one. Give each person an account of their own, so that you can always tell who did what.
 
-1. Open **Settings**, then **Server**, and go to **Invites**.
+1. Press the square with your initials, at the top on the right. Under **Settings**, choose **Server**, and go to **Invites**.
 2. Write who the invite is for. It is a note for you.
 3. Choose for how long the link works: 1, 7 or 30 days.
 4. Choose **Create invite link** and copy the link. It is shown only once.
@@ -35,7 +35,7 @@ The link works once. After that, or when its time ends, the page says **This inv
 The owner and the admins of a workspace can do this.
 
 1. At the top right, check that you are in the right workspace.
-2. Open **Settings**, then **Workspace**, and go to **Members**.
+2. Press the square with your initials, beside it. Under **Settings**, choose **Workspace**, and go to **Members**.
 3. Write the e-mail of the person's account and choose a role.
 4. Choose **Add member**. The name appears in the list.
 
@@ -77,7 +77,7 @@ If the person knew the password of a connection, such as the e-mail of the shop,
 
 ## Look after the accounts of the server
 
-Administrators see every account in **Settings**, then **Server**, under **Users**. The "…" menu of each one has these options:
+Administrators see every account under **Users**, in the page **Server** of the **Settings**. The "…" menu of each one has these options:
 
 | Option | What it does |
 |---|---|

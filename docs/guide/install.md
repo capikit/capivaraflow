@@ -112,7 +112,7 @@ A server that the internet does not reach can have HTTPS too, with a free name f
 
 1. On the server, run `sudo capi local install --public-ports`.
 2. Create an account at `duckdns.org` and choose a name there, such as `harbor-coffee`.
-3. In the panel, open **Settings** → **Server** → **Domain and HTTPS**.
+3. In the panel, press the square with your initials, at the top on the right, and open **Settings** → **Server** → **Domain and HTTPS**.
 4. In **DNS service**, keep **DuckDNS (free name)**. Fill in **Name** and paste the **Token** from your DuckDNS account.
 5. Press **Turn on HTTPS**. In a minute or two the screen shows the address, such as `https://harbor-coffee.duckdns.org`.
 

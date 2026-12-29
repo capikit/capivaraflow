@@ -6,7 +6,7 @@ New versions bring corrections and new things. This page shows how to see that t
 
 The server looks for new versions twice a day. When there is one, administrators see a notice at the top of the panel, with the link **Review**.
 
-1. Open **Settings** → **Server** → **Updates**. It shows the version you have and the latest one.
+1. In the menu under your initials, at the top on the right, open **Settings** → **Server** → **Updates**. It shows the version you have and the latest one.
 2. Read **Release notes**, which say what changed.
 3. Press the button with the name of the new version, such as `Update to v0.1.78`, and then **Update**.
 4. Wait. The page loads again by itself and shows the new version.

@@ -10,7 +10,7 @@ No. You say what you need, and the [assistant](assistant.md) builds it. You can 
 
 ### What does it cost?
 
-capivaraflow is free, with an open license. What may cost money is around it: the server where it runs, the company of the [AI model](models.md) and the services you connect. Some models are free, or run on a machine of yours.
+capivaraflow is free, with an open license. What may cost money is around it: the server where it runs, when you rent one, the company of the [AI model](models.md) and the services you connect. Some models are free, or run on a machine of yours.
 
 ### What do I need to use it?
 
