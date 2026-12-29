@@ -139,7 +139,7 @@
 				<InputGroup.Input placeholder={t('Search all workflows')} bind:value={q} aria-label={t('Search')} />
 				<InputGroup.Addon><Search /></InputGroup.Addon>
 			</InputGroup.Root>
-			<div class="flex h-10 overflow-hidden rounded-lg border" role="group" aria-label={t('Status')}>
+			<div class="flex h-10 overflow-hidden rounded-lg border pointer-coarse:h-10.5" role="group" aria-label={t('Status')}>
 				<button
 					class="px-4 text-[14px] {onlyActive ? 'bg-foreground font-medium text-background' : 'text-muted-foreground hover:text-foreground'}"
 					aria-pressed={onlyActive}
@@ -153,7 +153,7 @@
 			</div>
 			<div class="flex-1"></div>
 			{#if can('edit')}
-				<Button variant="outline" class="h-10" onclick={() => create()} disabled={creating}><Plus data-icon="inline-start" />{t('New workflow')}</Button>
+				<Button variant="outline" class="h-10 pointer-coarse:h-10.5" onclick={() => create()} disabled={creating}><Plus data-icon="inline-start" />{t('New workflow')}</Button>
 			{/if}
 		</div>
 	</div>
