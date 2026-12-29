@@ -34,10 +34,28 @@ export function showDate(v: unknown, lang: string): string {
 		: d.toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' });
 }
 
+/** Parts of a date in the reader's order, and nothing between them: "Dec 12",
+ *  "12 dez", "dez 2026". */
+function inShort(d: Date, lang: string, parts: Intl.DateTimeFormatOptions): string {
+	return new Intl.DateTimeFormat(lang, parts)
+		.formatToParts(d)
+		.filter((p) => p.type !== 'literal')
+		.map((p) => p.value.replace('.', ''))
+		.join(' ');
+}
+
+/** The point of a chart over time, named by the first day of its day, week,
+ *  month or year (by). With long, a day says its year too. */
+export function periodLabel(first: Date, by: string, lang: string, long = false): string {
+	if (by === 'year') return String(first.getFullYear());
+	if (by === 'month') return inShort(first, lang, { month: 'short', year: 'numeric' });
+	return inShort(first, lang, { day: 'numeric', month: 'short', ...(long ? { year: 'numeric' } : {}) });
+}
+
 /** A date value as a short label for a chart. */
 export function dateLabel(v: unknown, lang: string): string {
 	const day = dayOf(v);
-	if (day) return localDay(day).toLocaleDateString(lang, { month: 'short', day: 'numeric' });
+	if (day) return periodLabel(localDay(day), 'day', lang);
 	const d = new Date(String(v));
 	// No year: many labels share one axis.
 	return isNaN(d.getTime())

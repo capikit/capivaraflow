@@ -123,6 +123,9 @@ type AppFilter struct {
 // AppPeriods are the values a period filter takes.
 var AppPeriods = []string{"today", "week", "7d", "month", "30d", "90d", "year", "all"}
 
+// AppUnits are the periods a chart groups the dates of its axis by.
+var AppUnits = []string{"day", "week", "month", "year"}
+
 // PeriodStart is where a period filter's value begins ("all" has no start).
 func PeriodStart(v string, now time.Time) (time.Time, bool) {
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
@@ -219,7 +222,7 @@ var AppBlockProps = map[string][]string{
 	"stat":    {"label", "table", "op", "column", "prefix", "suffix", "decimals", "spark", "thresholds", "where"},
 	"gauge":   {"label", "table", "op", "column", "min", "max", "prefix", "suffix", "decimals", "thresholds", "where"},
 	"table":   {"title", "table", "columns", "sort", "desc", "limit", "where", "edit", "add", "remove"},
-	"chart":   {"title", "table", "kind", "x", "y", "op", "series", "stacked", "limit", "where"},
+	"chart":   {"title", "table", "kind", "x", "by", "y", "op", "series", "stacked", "limit", "where"},
 	"list":    {"title", "table", "titleColumn", "subtitle", "meta", "sort", "desc", "limit", "where"},
 	"form":    {"title", "fields", "table", "workflow", "submit", "success"},
 	"button":  {"label", "link", "workflow", "variant", "big", "confirm", "success"},
@@ -485,11 +488,26 @@ func (a *App) Normalize() error {
 				if err := safeLinks(b.Props); err != nil {
 					return err
 				}
+				if err := chartBy(*b); err != nil {
+					return err
+				}
 				a.ownLinks(b.Props)
 			}
 		}
 	}
 	return nil
+}
+
+// chartBy checks the period a chart groups its dates by.
+func chartBy(b AppBlock) error {
+	by, given := b.Props["by"]
+	if b.Type != "chart" || !given || by == nil || by == "" {
+		return nil
+	}
+	if unit, _ := by.(string); slices.Contains(AppUnits, unit) {
+		return nil
+	}
+	return Invalid("pages", fmt.Sprintf("a chart groups its dates by %s, not by %v; without by, what suits the dates is chosen", strings.Join(AppUnits, ", "), by))
 }
 
 // ownLinks writes the links of a block to a page of its own app as the app
@@ -626,7 +644,7 @@ Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 p
 - pages {groups} the index of the app's own pages, by group, each a link with its summary; it follows the pages, so never write that list by hand. groups (optional) says which ones, in which order and with what words: [{name, text}]; without it, all of them
 - stat {label, table, op: count|sum|avg|min|max|latest, column (not for count), prefix, suffix, decimals, spark (true: a small line with the latest values of column), thresholds: [{from, color: good|warn|bad|accent}] (the number takes the colour of the highest "from" it reached), where}
 - gauge {label, table, op, column, min, max, prefix, suffix, decimals, thresholds, where} a half circle filled from min to max
-- chart {title, table, kind: line|area|bar|pie, x (column for the horizontal axis or the slices), y (value column), op: ""|count|sum|avg|min|max (combine rows grouped by x; "" draws one point per row; rows with an empty x show as "—" on a text axis and are left out on a date or number axis), series (a column: one line or bar colour per value, up to 8; needs op), stacked (bar and area), limit, where}
+- chart {title, table, kind: line|area|bar|pie, x (column for the horizontal axis or the slices), y (value column), op: ""|count|sum|avg|min|max (combine rows grouped by x; "" draws one point per row; rows with an empty x show as "—" on a text axis and are left out on a date or number axis), by: day|week|month|year (when x is a date and rows are combined: one point per day, week (from Monday), month or year, those without rows included; leave it out and what suits the dates is chosen: days up to two months, months up to five years, then years), series (a column: one line or bar colour per value, up to 8; needs op), stacked (bar and area), limit, where}
 - table {title, table, columns ("a, b, c", or a list whose items may be {column, label} to give a title; empty = all; without a title a column shows its name in plain words, due_date as "Due date"), sort, desc, limit, where, edit (true: workspace members change a value by clicking its cell; a true/false column is a switch there, the way to mark a row as done: have the step that adds the row store false in it, such as done: false), add (true: they add rows), remove (true: they delete rows); signed-out visitors of a public app always get it read-only}
 - list {title, table, titleColumn, subtitle, meta, sort, desc, limit, where}
 - form {title, fields: [{label, column (lower_snake_case), type: text|long|email|number|date|boolean|select, options: ["…", "…"] (the answers of a select: use one whenever the answers are known), required}], table (each answer becomes a row; table and columns are created when missing), workflow (a published workflow, by name, that starts with trigger.called; it receives the answers as the item; a "message" field in its output is shown), submit, success}

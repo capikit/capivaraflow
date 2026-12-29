@@ -22,7 +22,7 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { ApiError } from '#lib/api.js';
 	import { t, i18n } from '#lib/i18n/index.svelte.js';
-	import { dateLabel, dayOf, localDay } from '#lib/data/days.js';
+	import { dateLabel, dayOf, localDay, periodLabel, showDate } from '#lib/data/days.js';
 	import { markdown, mdActions } from '#lib/editor/markdown.js';
 	import { columnTitle, show } from '#lib/data/format.js';
 	import { plainName } from '#lib/data/names.js';
@@ -103,20 +103,27 @@
 		const first = ((data?.points ?? []) as { x: any }[]).find((pt) => !noX(pt.x))?.x;
 		return first === undefined || typeof first === 'boolean' || (typeof first === 'string' && !isoDate.test(first));
 	});
+	// Over time each point is a day, a week, a month or a year (data.by), named
+	// by its first day; a day says its year when the same one comes round again.
+	const by = $derived<string>(data?.by ?? '');
+	const everyX = $derived(((data?.points ?? []) as { x: any }[]).map((pt) => pt.x).filter((x) => !noX(x)));
+	const long = $derived(!!by && Date.parse(everyX.at(-1)) - Date.parse(everyX[0]) > 330 * 864e5);
 	function xOf(x: any) {
 		if (noX(x)) return xIsCategory ? '—' : undefined;
 		if (typeof x === 'boolean') return yesNo(x);
 		if (typeof x !== 'string' || !isoDate.test(x)) return x;
 		// Bars and slices name each date (the day alone when it has no time);
 		// lines and areas place it on a time axis, a whole day at its own day.
-		if (p.kind === 'pie' || p.kind === 'bar') return dateLabel(x, i18n.locale);
 		const day = dayOf(x);
+		if (p.kind === 'pie' || p.kind === 'bar') return by && day ? periodLabel(localDay(day), by, i18n.locale, long) : dateLabel(x, i18n.locale);
 		return day ? localDay(day) : new Date(x);
 	}
+	/** A period without a value (no average of nothing) stays without one. */
+	const yOf = (y: unknown) => (typeof y === 'number' ? y : by && y === null && p.kind !== 'pie' ? null : Number(y));
 	const points = $derived(
 		((data?.points ?? []) as { x: any; y: any }[])
-			.map((pt) => ({ x: xOf(pt.x), y: typeof pt.y === 'number' ? pt.y : Number(pt.y) }))
-			.filter((pt) => pt.x !== undefined)
+			.map((pt) => ({ x: xOf(pt.x), y: yOf(pt.y) }))
+			.filter((pt) => pt.x !== undefined && (pt.y !== null || p.kind === 'bar'))
 	);
 	const palette = Array.from({ length: 8 }, (_, i) => `var(--chart-${i + 1})`);
 	// With a series column, each of its values is a line or a bar colour: the
@@ -130,12 +137,28 @@
 			const x = xOf(pt.x);
 			if (x === undefined) return;
 			const key = noX(pt.x) ? '' : String(pt.x);
-			const row = byX.get(key) ?? { x, ...Object.fromEntries(seriesNames.map((_, i) => ['s' + i, 0])) };
-			row['s' + seriesNames.indexOf(pt.s)] = typeof pt.y === 'number' ? pt.y : Number(pt.y);
+			const none = by && data.none === null ? null : 0;
+			const row = byX.get(key) ?? { x, ...Object.fromEntries(seriesNames.map((_, i) => ['s' + i, none])) };
+			row['s' + seriesNames.indexOf(pt.s)] = yOf(pt.y);
 			byX.set(key, row);
 		});
 		return [...byX.values()];
 	});
+	// The labels under a chart over time are its own periods, as many as fit.
+	const axis = $derived.by(() => {
+		if (!by) return {};
+		if (p.kind === 'bar') return { xAxis: { tickOcclusion: true } };
+		return { xAxis: { ticks: rows.map((r) => r.x), format: (d: Date) => periodLabel(d, by, i18n.locale, long), tickOcclusion: true } };
+	});
+	/** Room for half a label before the first point of a line and after the last. */
+	const ends = $derived<[number, number] | undefined>(by && rows.length > 1 ? [14, 14] : undefined);
+	/** What the box over a point says it is. */
+	function pointName(x: unknown): string {
+		if (!(x instanceof Date)) return by === 'week' && x !== '—' ? t('chart.weekOf', { day: String(x) }) : String(x);
+		if (by) return pointName(periodLabel(x, by, i18n.locale, true));
+		const whole = !x.getHours() && !x.getMinutes() && !x.getSeconds();
+		return whole ? x.toLocaleDateString(i18n.locale, { dateStyle: 'short' }) : showDate(x.toISOString(), i18n.locale);
+	}
 	const series = $derived(
 		seriesNames.length
 			? seriesNames.map((name, i) => ({ key: 's' + i, label: byYesNo ? yesNo(name) : name, color: palette[i % palette.length] }))
@@ -497,16 +520,17 @@
 							{series}
 							seriesLayout={p.stacked ? 'stack' : 'group'}
 							legend={seriesNames.length > 0}
+							props={axis}
 						>
-							{#snippet tooltip()}<Chart.Tooltip />{/snippet}
+							{#snippet tooltip()}<Chart.Tooltip labelFormatter={pointName} />{/snippet}
 						</BarChart>
 					{:else if p.kind === 'area'}
-						<AreaChart data={rows} x="x" axis="x" {series} seriesLayout={p.stacked ? 'stack' : 'overlap'} legend={seriesNames.length > 0}>
-							{#snippet tooltip()}<Chart.Tooltip />{/snippet}
+						<AreaChart data={rows} x="x" axis="x" {series} seriesLayout={p.stacked ? 'stack' : 'overlap'} legend={seriesNames.length > 0} points={rows.length === 1} xPadding={ends} props={axis}>
+							{#snippet tooltip()}<Chart.Tooltip labelFormatter={pointName} />{/snippet}
 						</AreaChart>
 					{:else}
-						<LineChart data={rows} x="x" axis="x" {series} legend={seriesNames.length > 0}>
-							{#snippet tooltip()}<Chart.Tooltip />{/snippet}
+						<LineChart data={rows} x="x" axis="x" {series} legend={seriesNames.length > 0} points={rows.length === 1} xPadding={ends} props={axis}>
+							{#snippet tooltip()}<Chart.Tooltip labelFormatter={pointName} />{/snippet}
 						</LineChart>
 					{/if}
 				</Chart.Container>

@@ -71,7 +71,7 @@ What one person changes in a row is one version. It ends after ten minutes witho
 | **Image** | A picture | **Image address**, **Fit** |
 | **Number** | How many rows there are, a sum, an average or the latest value | **Table**, **Show** |
 | **Gauge** | How far a number is between two limits, such as zero and a goal | **Start of the scale**, **End of the scale** |
-| **Chart** | Lines, areas, bars or a pie | **Horizontal axis (or slices)**, **Combine rows** |
+| **Chart** | Lines, areas, bars or a pie | **Horizontal axis (or slices)**, **Combine rows**, **Group the dates by** |
 | **Table** | Rows and columns | **Columns**, **People can change the values** |
 | **List** | One or two lines for each row | **Main text column**, **Second line column** |
 | **Form** | Questions for people to answer | **Fields**, **Table** |
@@ -83,6 +83,8 @@ What one person changes in a row is one version. It ends after ten minutes witho
 When a setting asks for a column, pick it from the list, or write its name as it is in **Data**. A **Table** block shows the name in plain words above the column. To write something else there, choose the column in **Columns** and fill in its **Title**.
 
 The blocks that read a table have **Only rows where**. With the column `answered`, the condition `=` and the value `false`, a **Number** counts the quotes nobody has answered yet. A yes/no column that was never filled in counts as no.
+
+A **Chart** of the quotes of each month has `created_at` in **Horizontal axis (or slices)**, **Count rows** in **Combine rows** and **Month** in **Group the dates by**. With **Automatic** the chart follows how much time the rows cover: days up to two months, months up to five years, then years. A day or a month without a row shows as zero. The day begins at midnight for the person who looks, and a week on Monday.
 
 ## Let people change a table
 

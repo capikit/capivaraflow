@@ -279,6 +279,10 @@
 		"pt-BR": "Autorizar",
 		"es": "Autorizar"
 	},
+	"Automatic": {
+		"pt-BR": "Automático",
+		"es": "Automático"
+	},
 	"Automatic updates": {
 		"pt-BR": "Atualizações automáticas",
 		"es": "Actualizaciones automáticas"
@@ -530,6 +534,10 @@
 	"Copy link": {
 		"pt-BR": "Copiar link",
 		"es": "Copiar enlace"
+	},
+	"Count rows": {
+		"pt-BR": "Contar linhas",
+		"es": "Contar filas"
 	},
 	"Create": {
 		"pt-BR": "Criar",
@@ -899,6 +907,10 @@
 		"pt-BR": "Agrupar em um",
 		"es": "Agrupar en uno"
 	},
+	"Group the dates by": {
+		"pt-BR": "Agrupar as datas por",
+		"es": "Agrupar las fechas por"
+	},
 	"Groups": {
 		"pt-BR": "Grupos",
 		"es": "Grupos"
@@ -1178,6 +1190,10 @@
 	"MongoDB: read or write": {
 		"pt-BR": "MongoDB: ler ou gravar",
 		"es": "MongoDB: leer o escribir"
+	},
+	"Month": {
+		"pt-BR": "Mês",
+		"es": "Mes"
 	},
 	"More": {
 		"pt-BR": "Mais",

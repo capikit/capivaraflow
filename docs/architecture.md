@@ -1447,6 +1447,15 @@ address), served by the embedded UI.
   come from a table. `refresh` on the page says how often the data is read again.
 - A chart with a `series` column is grouped twice (`userdata.Store.AggregateSeries`,
   at most 8 series); a stat with `spark` also gets its latest 40 values.
+- A chart that combines its rows by a **date** has a point for each day, week, month or year
+  (`api/app_chart.go`, `userdata.Store.AggregateOver`): the block's `by`, or without one what
+  suits the span of the rows (`UnitThatReads`: days up to two months, months up to five years,
+  then years; a line or an area of a single day keeps every moment). The days are the visitor's,
+  by the same `tz` as a period; a date with no time is that day everywhere. Periods without a
+  row between the first and the last are sent too (0 for a count or a sum, nothing for an
+  average, a smallest or a largest), up to 400 points; beyond that, the latest that have rows.
+  The answer says which one it was (`by`), and the page names each point in the reader's
+  language (`periodLabel` in `lib/data/days.ts`).
 
 - **Pictures** come from an address or from the workspace's media library
   (`internal/media`, table `media`, files in `data_dir/media/<workspace>/<id>`): PNG,
