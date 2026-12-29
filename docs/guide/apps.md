@@ -137,6 +137,8 @@ A **Text** block takes tables, code with its colours, lists and pictures. A para
 
 The assistant can write the whole site. Tell it what the site is about, who reads it and where it can learn the subject: "Make a site with the manual of our coffee machines for the team of the shop. The texts are at this address."
 
+It can also turn this guide into a site, for the people who use your server: "Make a site with the documentation of capivaraflow, in Portuguese." That takes some minutes. After an update of capivaraflow, ask it to bring the site up to date. It writes only the parts that changed, and a page you changed yourself stays as you left it.
+
 ## Who sees it
 
 A new app is only for the members of your workspace. [Share an app](share-an-app.md) shows how to open it to other people, give it an address of its own and put it on the home screen of a phone.
