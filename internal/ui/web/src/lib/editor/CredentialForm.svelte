@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyText } from '#lib/copy.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -102,10 +103,7 @@
 		account = { connected: false, renews: false };
 		toast.success(t('Account disconnected'));
 	}
-	async function copyCallback() {
-		await navigator.clipboard.writeText(callback);
-		toast.success(t('Copied'));
-	}
+	const copyCallback = () => copyText(callback);
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();

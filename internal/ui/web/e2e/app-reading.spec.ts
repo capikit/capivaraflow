@@ -1,5 +1,5 @@
 import { test, expect, workspace, noSidewaysScroll, theme } from './fixtures';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 const H = { 'X-Requested-With': 'capivaraflow' };
 const text = (t: string, y = 0) => ({ type: 'text', x: 0, y, w: 12, h: 1, props: { text: t } });
@@ -31,6 +31,17 @@ ${filler(12)}
 Check the plug, then see [who delivers](/apps/SLUG/beans#suppliers).
 
 ## Count the till
+
+Ask the assistant for it:
+
+\`\`\`text
+Every day at 6, add up what was sold in the shop today, by card and in cash, and send me an e-mail with the two totals.
+\`\`\`
+
+\`\`\`text
+PAID BY   SOLD TODAY   SOLD YESTERDAY   SOLD THIS WEEK   SOLD THIS MONTH   SOLD THIS YEAR   SOLD SINCE WE OPENED
+Card      120.00       98.50            610.20           2304.00           28110.40         91020.75
+\`\`\`
 
 ${filler(6)}`;
 
@@ -160,6 +171,10 @@ test('a page to read shows its headings, code, notes and pictures', async ({ pag
 		await expect(page.locator('.hljs-attr')).toHaveText('machine:');
 		await expect(page.locator('.md-note')).toContainText('Clean the filter first.');
 		await expect(page.locator('.md-note')).toContainText('Tip');
+		// A request to copy is read whole; columns stay in place and scroll.
+		const cut = (box: Locator) => box.evaluate((e) => e.scrollWidth > e.clientWidth);
+		expect(await cut(page.locator('.md-code pre', { hasText: 'Every day at 6' }))).toBe(false);
+		expect(await cut(page.locator('.md-code pre', { hasText: 'PAID BY' }))).toBe(true);
 		// The steps go on counting after the picture.
 		await expect(page.locator('.prose-app ol').nth(1)).toHaveAttribute('start', '2');
 		const picture = page.getByRole('button', { name: 'Enlarge the picture: The machine, with its button lit' });

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyText } from '#lib/copy.js';
 	import { reveal } from '#lib/motion.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
@@ -271,10 +272,7 @@
 							<Button
 								size="sm"
 								variant="outline"
-								onclick={() => {
-									navigator.clipboard.writeText(newToken);
-									toast.success(t('Copied'));
-								}}
+								onclick={() => copyText(newToken)}
 							>
 								<Copy data-icon="inline-start" />{t('Copy')}
 							</Button>
@@ -290,10 +288,7 @@
 								<Button
 									size="sm"
 									variant="outline"
-									onclick={() => {
-										navigator.clipboard.writeText(mcpURL);
-										toast.success(t('Copied'));
-									}}
+									onclick={() => copyText(mcpURL)}
 								>
 									<Copy data-icon="inline-start" />{t('Copy')}
 								</Button>

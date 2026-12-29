@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ArrowUpRight, Copy, MoreHorizontal, Pencil, Trash2, Wrench } from '@lucide/svelte';
+	import { copyText } from '#lib/copy.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import { actionIcon, actionKey, fits, grouped, onThePage, quickActions } from './menu.js';
 	import { goto } from '$app/navigation';
@@ -171,7 +172,7 @@
 				</DropdownMenu.Group>
 			{/if}
 			<DropdownMenu.Separator />
-			<DropdownMenu.Item onclick={() => navigator.clipboard.writeText(r.name)}>
+			<DropdownMenu.Item onclick={() => copyText(r.name)}>
 				<Copy />{t('Copy name')}
 			</DropdownMenu.Item>
 			{#if kind.delete && writable(r)}

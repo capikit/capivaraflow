@@ -3,6 +3,7 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import { Button, type ButtonProps } from "#lib/components/ui/button/index.js";
+	import { toClipboard } from '#lib/copy.js';
 	import { cn } from "#lib/utils.js";
 	import { t } from '#lib/i18n/index.svelte.js';
 
@@ -23,8 +24,7 @@
 	let timeout: ReturnType<typeof setTimeout> | undefined;
 
 	function copy() {
-		navigator.clipboard
-			.writeText(value)
+		toClipboard(value)
 			.then(() => {
 				copied = true;
 				clearTimeout(timeout);

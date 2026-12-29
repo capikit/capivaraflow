@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyText } from '#lib/copy.js';
 	import { providersLink } from '#lib/settings-links.js';
 	import Mascot from '#lib/components/Mascot.svelte';
 	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
@@ -33,7 +34,6 @@
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
-	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { session, can } from '#lib/session.svelte.js';
 	import { groupProviders } from '#lib/providers.js';
@@ -293,14 +293,6 @@
 		});
 		return s;
 	});
-	async function copy(text: string) {
-		try {
-			await navigator.clipboard.writeText(text);
-			toast.success(t('Copied'));
-		} catch {
-			toast.error(t('error.generic'));
-		}
-	}
 	let editing = $state('');
 	let draft = $state('');
 	function startEdit(m: ChatMessage) {
@@ -548,7 +540,7 @@
 						{txt}<MessageTime at={m.createdAt} class="float-right mt-1.5 ml-3 text-primary-foreground/75" />
 					</ContextMenu.Trigger>
 					<ContextMenu.Content class="w-52">
-						<ContextMenu.Item onclick={() => copy(txt)}><Copy />{t('Copy')}</ContextMenu.Item>
+						<ContextMenu.Item onclick={() => copyText(txt)}><Copy />{t('Copy')}</ContextMenu.Item>
 						{#if editable}
 							<ContextMenu.Item disabled={!canAct} onclick={() => startEdit(m)}>
 								<Pencil />{t('chat.edit')}
@@ -560,7 +552,7 @@
 					</ContextMenu.Content>
 				</ContextMenu.Root>
 				<div class="msg-actions flex items-center gap-0.5 text-muted-foreground">
-					{@render act(t('Copy'), Copy, () => copy(txt))}
+					{@render act(t('Copy'), Copy, () => copyText(txt))}
 					{#if editable}{@render act(t('chat.edit'), Pencil, () => startEdit(m), !canAct)}{/if}
 				</div>
 			</div>
@@ -597,7 +589,7 @@
 					<div class="flex items-center gap-0.5 text-muted-foreground">
 						<MessageTime at={m.createdAt} class="mr-1" />
 						<div class="msg-actions flex min-w-0 items-center gap-0.5">
-						{@render act(t('Copy'), Copy, () => copy(answer))}
+						{@render act(t('Copy'), Copy, () => copyText(answer))}
 						{#if editable}{@render act(t('chat.retry'), RotateCw, () => retry(m), !canAct)}{/if}
 						{#if m.model}<span class="ml-1 min-w-0 truncate text-[11px]">
 								{shortModel(m.model)}
@@ -607,7 +599,7 @@
 				{/if}
 			</ContextMenu.Trigger>
 			<ContextMenu.Content class="w-52">
-				<ContextMenu.Item disabled={!answer} onclick={() => copy(answer)}>
+				<ContextMenu.Item disabled={!answer} onclick={() => copyText(answer)}>
 					<Copy />{t('Copy')}
 				</ContextMenu.Item>
 				{#if editable}

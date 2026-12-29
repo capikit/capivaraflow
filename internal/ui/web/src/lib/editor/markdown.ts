@@ -5,7 +5,9 @@
 // header with their language and a copy button (see copyCode).
 import { Marked, type Tokens } from 'marked';
 import DOMPurify from 'dompurify';
+import { toast } from 'svelte-sonner';
 import { ownHref } from '#lib/apps/mount.js';
+import { toClipboard } from '#lib/copy.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import { plain } from './textparts.js';
 
@@ -38,10 +40,13 @@ const md = new Marked({
 		},
 		code({ text, lang }: Tokens.Code) {
 			const name = (lang ?? '').trim().split(/\s+/)[0];
+			const words = /^(text|plain|txt|plaintext)$/i.test(name);
+			// Sentences are read whole; what stands in columns keeps them and scrolls.
+			const wraps = words && !/\S {2,}\S/.test(text);
 			return (
-				`<div class="md-code"><div class="md-code-head"><span>${/^(text|plain|txt|plaintext)$/i.test(name) ? '' : esc(name)}</span>` +
+				`<div class="md-code"><div class="md-code-head"><span>${words ? '' : esc(name)}</span>` +
 				`<button type="button" data-copy-code>${esc(t('Copy'))}</button></div>` +
-				`<pre><code data-lang="${esc(name.toLowerCase())}">${esc(text)}</code></pre></div>`
+				`<pre${wraps ? ' data-wrap' : ''}><code data-lang="${esc(name.toLowerCase())}">${esc(text)}</code></pre></div>`
 			);
 		},
 		blockquote(this: { parser: { parse(tokens: Tokens.Generic[]): string } }, quote: Tokens.Blockquote) {
@@ -114,10 +119,13 @@ export function mdActions(node: HTMLElement) {
 		const btn = (e.target as HTMLElement | null)?.closest?.('[data-copy-code]') as HTMLElement | null;
 		if (!btn || !node.contains(btn)) return;
 		const code = btn.closest('.md-code')?.querySelector('pre code')?.textContent ?? '';
-		navigator.clipboard?.writeText(code).then(() => {
-			btn.textContent = t('Copied');
-			setTimeout(() => (btn.textContent = t('Copy')), 1500);
-		});
+		toClipboard(code).then(
+			() => {
+				btn.textContent = t('Copied');
+				setTimeout(() => (btn.textContent = t('Copy')), 1500);
+			},
+			() => toast.error(t('copy.refused'))
+		);
 	};
 	node.addEventListener('click', onClick);
 	return { destroy: () => node.removeEventListener('click', onClick) };

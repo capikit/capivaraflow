@@ -623,7 +623,10 @@ An app whose theme has `layout: docs` is a site to read (documentation, a handbo
 The rules without a screen are in `reading.ts` (groups, headings, pieces for the search,
 excerpts) with their tests beside them. In a text, a quote that begins with `[!TIP]`,
 `[!NOTE]` or `[!WARNING]` is a note, code is coloured by `highlight.ts` in the languages it
-lists, and has a button to copy it; a picture opens larger when it is chosen (`enrich.ts`).
+lists, and has a button to copy it; a `text` block of sentences wraps, one with columns
+scrolls; a picture opens larger when it is chosen (`enrich.ts`). Every button that copies
+uses `copyText` (`lib/copy.ts`), never `navigator.clipboard`: browsers do not have that on a
+panel opened without HTTPS.
 `e2e/app-reading.spec.ts` walks through such a site at both widths. The server writes the
 title and the summary of the page into the HTML (`SPA.About`), for link previews and search
 engines.

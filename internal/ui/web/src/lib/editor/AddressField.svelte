@@ -2,17 +2,14 @@
 	// An address to give to somebody or to paste at a service: whole, with a
 	// button that copies it and, for a page, one that opens it.
 	import { Copy, ExternalLink } from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
+	import { copyText } from '#lib/copy.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 
 	let { id, label, url, help, page = false }: { id: string; label: string; url: string; help: string; page?: boolean } = $props();
 
-	async function copy() {
-		await navigator.clipboard.writeText(url);
-		toast.success(t('Copied'));
-	}
+	const copy = () => copyText(url);
 </script>
 
 <Field.Field>

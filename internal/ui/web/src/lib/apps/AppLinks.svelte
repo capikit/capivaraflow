@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { Copy, Plus, Trash2 } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
+	import { copyText } from '#lib/copy.js';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
@@ -41,11 +42,7 @@
 		}
 	}
 
-	async function copy() {
-		if (!fresh) return;
-		await navigator.clipboard.writeText(fresh.url);
-		toast.success(t('Copied'));
-	}
+	const copy = () => fresh && copyText(fresh.url);
 
 	async function remove(l: AppLink) {
 		if (!(await confirmAction({ title: t('app.links.remove', { name: l.label }), action: t('Delete'), destructive: true }))) return;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	// One line of a room: who wrote it (a person, or an agent with its model
 	// and state), the text, what it replies to, and what can be done with it.
+	import { copyText } from '#lib/copy.js';
 	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import {
@@ -66,9 +67,7 @@
 	);
 	const failed = $derived(m.state === 'failed' || m.state === 'stopped');
 	const finished = $derived(!agent || m.state === 'answered');
-	function copy() {
-		navigator.clipboard?.writeText(m.text);
-	}
+	const copy = () => copyText(m.text);
 	function shortModel(s: string) {
 		return s.replace(/\.gguf$/i, '').replace(/[-_](ud[-_])?(i?q\d|f16|bf16|fp8)[\w.-]*$/i, '');
 	}

@@ -647,6 +647,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'code.palette.help': ['Every command of the editor, by name.', 'Todos os comandos do editor, por nome.', 'Todos los comandos del editor, por nombre.'],
 	'code.palette.placeholder': ['Type a command…', 'Digite um comando…', 'Escribe un comando…'],
 	'Copied': ['Copied', 'Copiado', 'Copiado'],
+	'copy.refused': ['The browser did not copy it. Select the text and choose Copy.', 'O navegador não copiou. Selecione o texto e escolha Copiar.', 'El navegador no lo copió. Selecciona el texto y elige Copiar.'],
 	'Copy': ['Copy', 'Copiar', 'Copiar'],
 	'confirm.delete': ['Delete "{name}"? This cannot be undone.', 'Excluir "{name}"? Isso não pode ser desfeito.', '¿Eliminar "{name}"? No se puede deshacer.'],
 	'Versions': ['Versions', 'Versões', 'Versiones'],

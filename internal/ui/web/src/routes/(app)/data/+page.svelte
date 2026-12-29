@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyText } from '#lib/copy.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
@@ -362,12 +363,7 @@
 		await reload();
 	}
 	const copyPicked = () => copyValue(rows.filter((r) => picked.includes(r.id)));
-	async function copyValue(v: unknown) {
-		await navigator.clipboard.writeText(
-			typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '')
-		);
-		toast.success(t('Copied'));
-	}
+	const copyValue = (v: unknown) => copyText(typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? ''));
 
 	async function dropTable() {
 		if (!current) return;

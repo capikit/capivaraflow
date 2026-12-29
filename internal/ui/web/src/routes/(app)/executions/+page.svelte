@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyText } from '#lib/copy.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import Tip from '#lib/components/Tip.svelte';
@@ -204,7 +205,7 @@
 								<ContextMenu.Item onSelect={() => goto(`/workflow/${e.workflowId}`)}><Workflow />{t('Open the workflow')}</ContextMenu.Item>
 								{#if e.error}
 									<ContextMenu.Separator />
-									<ContextMenu.Item onSelect={() => navigator.clipboard.writeText(e.error ?? '')}><Copy />{t('Copy the error')}</ContextMenu.Item>
+									<ContextMenu.Item onSelect={() => copyText(e.error ?? '')}><Copy />{t('Copy the error')}</ContextMenu.Item>
 								{/if}
 							</ContextMenu.Content>
 							</ContextMenu.Root>
