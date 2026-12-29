@@ -159,7 +159,8 @@ a request of its own that carries nothing but that page (`site_write.go`), three
   written from and marks of both texts. So the same call goes on from where it stopped, writes
   again only what changed in the guide, and leaves alone a page that somebody changed
   (`changedByHand`), unless it is named in `rewrite`. When few were written, the answer names
-  them (`writtenPages`), so the person hears which changed.
+  them (`writtenPages`), so the person hears which changed. It counts every call of the turn: the
+  answer of a long one may not have arrived, and the next finds nothing left to write.
 - **A call lasts about twenty minutes at most**, because programs that call tools give up on
   long ones; what is left is said in the answer, and a turn that would end with pages missing is sent back
   to it (`siteLeft`). When the provider stops answering, the turn ends and says how many pages are left.

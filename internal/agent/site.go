@@ -233,8 +233,7 @@ func (r *run) fillSite(in map[string]any, site *siteAt, app domain.App, w *siteW
 	}
 	r.did.savedApp(site.id)
 
-	res.titles, res.wrong, res.failed = r.sitePages(in, w, site, tasks, names, began)
-	res.written = len(res.titles)
+	res.written, res.wrong, res.failed = r.sitePages(in, w, site, tasks, names, began)
 	res.left = len(tasks) - res.written
 	if res.left == 0 && (replace || len(gone) > 0) {
 		if err := site.change(func(a *domain.App) {
@@ -408,9 +407,9 @@ func (n siteWords) page(t siteTask, text string) domain.AppPage {
 var guidePicture = regexp.MustCompile(`static/guide/en/([\w.-]+)$`)
 
 // sitePages writes the pages, some at a time, and saves each when it is
-// ready. It gives the titles of those, what is still wrong in them and why the
+// ready. It gives how many those are, what is still wrong in them and why the
 // model stopped answering, if it did.
-func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []siteTask, names siteWords, began time.Time) (titles []string, wrong []map[string]any, failed error) {
+func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []siteTask, names siteWords, began time.Time) (written int, wrong []map[string]any, failed error) {
 	var mu sync.Mutex
 	total, inARow := len(tasks), 0
 	wrote := map[string]bool{} // by the name of the page in the guide
@@ -455,6 +454,7 @@ func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []
 						queue = append(queue, t)
 					}
 				} else {
+					r.wroteSite(site.id, p.Path)
 					inARow, wrote[t.page.Name] = 0, true
 					if len(bad) > 0 {
 						wrong = append(wrong, map[string]any{"page": p.Title, "path": "/" + p.Path, "what": shortened(bad)})
@@ -472,12 +472,33 @@ func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []
 	} else if failed == nil {
 		failed = r.ctx.Err()
 	}
-	for _, t := range tasks {
-		if wrote[t.page.Name] {
-			titles = append(titles, names.titles[t.page.Name+".md"])
+	return len(wrote), wrong, failed
+}
+
+// wroteSite remembers a page this turn wrote, and siteWritten names those of a
+// site in its order: the answer of a long call may not have reached the model,
+// which calls again and finds nothing left to write.
+func (r *run) wroteSite(app, path string) {
+	r.siteMu.Lock()
+	defer r.siteMu.Unlock()
+	if r.siteDone[app] == nil {
+		if r.siteDone == nil {
+			r.siteDone = map[string]map[string]bool{}
+		}
+		r.siteDone[app] = map[string]bool{}
+	}
+	r.siteDone[app][path] = true
+}
+
+func (r *run) siteWritten(a domain.App) (titles []string) {
+	r.siteMu.Lock()
+	defer r.siteMu.Unlock()
+	for _, p := range a.Pages {
+		if r.siteDone[a.ID][p.Path] {
+			titles = append(titles, p.Title)
 		}
 	}
-	return titles, wrong, failed
+	return titles
 }
 
 // shortened cuts what is said of a page to what fits a tool's answer.
@@ -830,7 +851,6 @@ const siteNamed = 12
 // siteResult is what a call of write_site did.
 type siteResult struct {
 	written, left int
-	titles        []string         // of the pages written
 	wrong         []map[string]any // pages that still differ from their source
 	kept          []string         // pages somebody changed, left as they are
 	failed        error            // why the model stopped answering
@@ -840,21 +860,25 @@ func (r *run) siteAnswer(a domain.App, did siteResult) (any, error) {
 	if did.failed != nil && did.written == 0 {
 		return nil, fmt.Errorf("no page could be written: %w", did.failed)
 	}
+	titles := r.siteWritten(a)
 	var note string
 	switch {
 	case did.failed != nil:
 		note = fmt.Sprintf("The model stopped answering and %d pages are still to be written: %v. What was written is saved. Tell the person so: the same request goes on from there later, also with another model.", did.left, did.failed)
 	case did.left > 0:
 		note = fmt.Sprintf("%d pages are still to be written: call write_site again now, with app: %q and the same settings, to go on.", did.left, a.Slug)
-	case did.written == 0:
+	case len(titles) == 0:
 		note = "Every page was there and up to date: nothing had to be written."
 	default:
 		note = "The site is whole: every page of the guide is in it."
 	}
+	if did.written < len(titles) {
+		note += ` "written" counts every call of this turn, also one whose answer did not arrive.`
+	}
 	res := map[string]any{"saved": a.Slug, "id": a.ID, "address": r.a.link("/apps/" + a.ID), "editor": r.a.link("/apps/" + a.ID + "/edit"),
-		"access": a.Access, "opensFor": whoOpens(a.Access), "written": did.written, "pages": len(a.Pages), "left": did.left}
-	if did.written > 0 && did.written <= siteNamed {
-		res["writtenPages"] = did.titles
+		"access": a.Access, "opensFor": whoOpens(a.Access), "written": len(titles), "pages": len(a.Pages), "left": did.left}
+	if len(titles) > 0 && len(titles) <= siteNamed {
+		res["writtenPages"] = titles
 	}
 	if len(did.wrong) > 0 {
 		res["toCheck"] = did.wrong

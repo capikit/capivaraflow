@@ -190,8 +190,11 @@ func TestWriteSite(t *testing.T) {
 	if _, err := f.st.SaveApp(ctx, b); err != nil {
 		t.Fatal(err)
 	}
-	model.turns = []llm.Message{site(nil)}
-	if said := f.ask(t, model, "atualize"); model.pages == pages || model.pages > pages+3 || !strings.Contains(said, `\"written\":1,\"writtenPages\":[\"`+b.Pages[at].Title+`\"]`) {
+	// A second call of the same turn still says it: the answer of the first may
+	// not have arrived.
+	model.turns = []llm.Message{site(nil), site(nil)}
+	if said := f.ask(t, model, "atualize"); model.pages == pages || model.pages > pages+3 || strings.Count(said, `\"written\":1,\"writtenPages\":[\"`+b.Pages[at].Title+`\"]`) != 2 ||
+		strings.Count(said, "counts every call of this turn") != 1 {
 		t.Fatalf("%d requests: %s", model.pages-pages, said)
 	}
 }
