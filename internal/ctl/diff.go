@@ -66,7 +66,9 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 		f, data := in.name, in.data
 		kind, err := manifest.Kind(data)
 		if err != nil {
-			return fmt.Errorf("%s: %w", f, err)
+			fmt.Fprintf(os.Stderr, "%s: error: %v\n", f, err)
+			bad++
+			continue
 		}
 		if kind == "infra" {
 			infra = append(append(infra, "\n---\n"...), data...)

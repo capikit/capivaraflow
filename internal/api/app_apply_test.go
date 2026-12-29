@@ -84,3 +84,40 @@ func TestDeleteAPictureAsksFirst(t *testing.T) {
 		t.Error("the picture is still there")
 	}
 }
+
+// A mistake in one of several files does not stop the others, even one that
+// makes the file unreadable: the files around it are applied, and the command
+// ends with an error that names it.
+func TestAFileThatCannotBeReadDoesNotStopTheOthers(t *testing.T) {
+	f := ctlServer(t)
+	dir := t.TempDir()
+	args := []string{}
+	for _, file := range [][2]string{
+		{"a.yaml", "table: visits\ncolumns:\n  - { name: who, type: text }\n"},
+		{"b.yaml", "table: broken: twice\n  columns: ["},
+		{"c.yaml", "table: orders\ncolumns:\n  - { name: item, type: text }\n"},
+	} {
+		path := filepath.Join(dir, file[0])
+		if err := os.WriteFile(path, []byte(file[1]), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		args = append(args, "-f", path)
+	}
+	out, err := ctlCLI(t, "", append([]string{"diff"}, args...)...)
+	if err == nil || !strings.Contains(err.Error(), "1 file(s) with errors") {
+		t.Fatalf("diff: %v\n%s", err, out)
+	}
+	has(t, out, "table/visits", "table/orders", "b.yaml: error: not valid YAML")
+
+	out, err = ctlCLI(t, "", append([]string{"apply"}, args...)...)
+	if err == nil || !strings.Contains(err.Error(), "1 file(s) not applied") {
+		t.Fatalf("apply: %v\n%s", err, out)
+	}
+	has(t, out, `table "visits" created`, `table "orders" created`, "b.yaml: error: not valid YAML")
+	for _, name := range []string{"visits", "orders"} {
+		var got any
+		if code := f.get(t, "/tables/"+name, &got); code != 200 {
+			t.Errorf("the table %s: %d", name, code)
+		}
+	}
+}
