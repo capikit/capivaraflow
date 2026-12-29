@@ -165,9 +165,23 @@ test('a page to read shows its headings, code, notes and pictures', async ({ pag
 		await expect(parts.getByRole('link')).toHaveText(['Turn on the machine', 'If it does not start', 'Count the till']);
 		await parts.getByRole('link', { name: 'If it does not start' }).click();
 		const heading = page.getByRole('heading', { name: 'If it does not start' });
+		// Under the bar at the top, not behind it, also once a phone's list has folded.
+		if (isMobile) await expect(parts).toBeHidden();
 		await expect(heading).toBeInViewport();
-		// Under the bar at the top, not behind it.
-		expect((await heading.boundingBox())!.y).toBeGreaterThan((await page.getByRole('banner').boundingBox())!.height);
+		const bar = (await page.getByRole('banner').boundingBox())!.height;
+		const under = async () => (await heading.boundingBox())!.y - bar;
+		await expect.poll(under).toBeGreaterThan(0);
+		// What arrives late above it does not take it away, also in a browser that
+		// does not keep the place by itself.
+		const before = await under();
+		await heading.evaluate((h) => {
+			document.documentElement.style.overflowAnchor = 'none';
+			const late = document.createElement('div');
+			late.style.height = '400px';
+			h.before(late);
+		});
+		await expect.poll(under).toBeLessThanOrEqual(before + 1);
+		expect(await under()).toBeGreaterThan(0);
 		if (!isMobile) await expect(parts.getByRole('link', { name: 'If it does not start' })).toHaveAttribute('aria-current', 'location');
 
 		// Written with the address of the app itself, a link stays in the site.
