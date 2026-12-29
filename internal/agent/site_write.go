@@ -126,13 +126,17 @@ type term struct {
 var falseFriends = map[string][]string{"pt-BR": {"role"}}
 
 // slips are mistakes a language invites, and what to write in their place: a
-// model gives the name of the product the gender of the capybara in it.
+// model gives the name of the product the gender of the capybara in it, and
+// the canvas that of a screen.
 var slips = map[string][]struct {
 	said *regexp.Regexp
 	why  string
 }{
-	"pt-BR": {{regexp.MustCompile(`(?i)(?:^|\PL)(?:a|da|na|à|pela|uma|esta|essa|desta|dessa|nesta|nessa) capivaraflow(?:\PL|$)`), `capivaraflow is masculine: "o capivaraflow", "do capivaraflow"`}},
-	"es":    {{regexp.MustCompile(`(?i)(?:^|\PL)(?:la|una|esta|esa) capivaraflow(?:\PL|$)`), `capivaraflow takes no article: "capivaraflow", "de capivaraflow"`}},
+	"pt-BR": {
+		{regexp.MustCompile(`(?i)(?:^|\PL)(?:a|da|na|à|pela|uma|esta|essa|desta|dessa|nesta|nessa) capivaraflow(?:\PL|$)`), `capivaraflow is masculine: "o capivaraflow", "do capivaraflow"`},
+		{regexp.MustCompile(`(?i)(?:^|\PL)(?:a|da|na|à|pela|uma|esta|essa|desta|dessa|nesta|nessa) canvas(?:\PL|$)`), `canvas is masculine: "o canvas", "no canvas"`},
+	},
+	"es": {{regexp.MustCompile(`(?i)(?:^|\PL)(?:la|una|esta|esa) capivaraflow(?:\PL|$)`), `capivaraflow takes no article: "capivaraflow", "de capivaraflow"`}},
 }
 
 var langTerms sync.Map // the code of a language → []term

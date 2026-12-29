@@ -28,7 +28,7 @@
     "volume": {"pt-BR": "volume", "es": "volumen"},
     "secret": {"pt-BR": "secret", "es": "secret"},
     "image of a program": {"pt-BR": "imagem", "es": "imagen"},
-    "build": {"pt-BR": "build", "es": "build"},
+    "build of a program": {"pt-BR": "build", "es": "build"},
     "domain": {"pt-BR": "domínio", "es": "dominio"},
     "backup": {"pt-BR": "backup", "es": "copia de seguridad"},
     "server": {"pt-BR": "servidor", "es": "servidor"},

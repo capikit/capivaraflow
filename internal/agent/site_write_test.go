@@ -154,6 +154,14 @@ func TestEnglishWordsLeft(t *testing.T) {
 	}
 }
 
+// The word for the work of making an image is not that for making a workflow.
+func TestBuildOfAProgram(t *testing.T) {
+	pt, _ := readLang("pt-BR")
+	if got := (&siteWriter{lang: pt}).terms("The assistant builds it."); !strings.Contains(got, "build of a program = build") {
+		t.Errorf("%q", got)
+	}
+}
+
 // The product's name has one gender in each language.
 func TestTheNameOfTheProduct(t *testing.T) {
 	const source = "It is all in capivaraflow."
@@ -173,6 +181,13 @@ func TestTheNameOfTheProduct(t *testing.T) {
 				t.Errorf("%s: %q: %q", lang, s, got)
 			}
 		}
+	}
+	w, _ := writer(t, "pt-BR", func(s, _ string) string { return s })
+	if got := w.wrong("The canvas.", "Confira os nomes na canvas."); len(got) != 1 || !strings.Contains(got[0], "no canvas") {
+		t.Errorf("the canvas: %q", got)
+	}
+	if got := w.wrong("The canvas.", "Confira os nomes no canvas."); len(got) != 0 {
+		t.Errorf("the canvas: %q", got)
 	}
 }
 
