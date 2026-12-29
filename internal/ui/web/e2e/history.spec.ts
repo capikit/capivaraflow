@@ -31,7 +31,7 @@ async function ran(page: Page, name: string, step: object, check = false): Promi
 for (const mode of ['light', 'dark'] as const) {
 	test(`the history of one workflow, and of what waits (${mode})`, async ({ page, isMobile }) => {
 		await theme(page, mode);
-		const at = `${mode} ${Date.now()}`;
+		const at = `${mode} ${isMobile ? 'phone' : 'desktop'} ${Date.now()}`; // the two may begin at the same moment
 		const waits = `Holiday request ${at}`;
 		const tried = `Stock of cups ${at}`;
 		await ran(page, waits, { type: 'core.approval', params: { title: 'Two weeks in July?' } });
@@ -67,6 +67,32 @@ for (const mode of ['light', 'dark'] as const) {
 		await expect(row(tried)).toBeVisible();
 		await choose('Failed');
 		await expect(page.getByText('No execution fits what you chose above.')).toBeVisible();
+	});
+}
+
+// The list of runs used to stay as it was when the page was opened.
+for (const mode of ['light', 'dark'] as const) {
+	test(`the history follows the runs while it is open (${mode})`, async ({ page, isMobile }) => {
+		await theme(page, mode);
+		const at = `${mode} ${isMobile ? 'phone' : 'desktop'} ${Date.now()}`; // the two may begin at the same moment
+		await ran(page, `First ${at}`, { type: 'core.noop' });
+		const listening = page.waitForRequest(/\/executions\/events$/);
+		await page.goto('/executions');
+		await listening;
+		const row = (name: string) => page.getByRole(isMobile ? 'listitem' : 'row').filter({ hasText: name });
+		await expect(row(`First ${at}`)).toContainText('Succeeded');
+
+		// One that begins shows up, on top, and says when it waits and how it ended.
+		const id = await ran(page, `Holiday request ${at}`, { type: 'core.approval', params: { title: 'Two weeks in July?' } });
+		await expect(row(`Holiday request ${at}`)).toContainText('Waiting');
+		await noSidewaysScroll(page);
+		await shot(page, 'history-live');
+		const on = `/api/v1/workspaces/${await workspace(page)}`;
+		const runs = await (await page.request.get(`${on}/executions?workflowId=${id}`)).json();
+		const stopped = await page.request.post(`${on}/executions/${runs[0].id}/stop`, { headers: H });
+		expect(stopped.ok(), await stopped.text()).toBeTruthy();
+		await expect(row(`Holiday request ${at}`)).toContainText('Canceled');
+		await expect(row(`First ${at}`)).toBeVisible();
 	});
 }
 
