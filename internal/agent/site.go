@@ -669,27 +669,30 @@ var guideHeadings = sync.OnceValue(func() map[string][]mdpage.Heading {
 
 // settle gives the links between pages of the guide their addresses in the
 // site: "tables.md#add" becomes "/tabelas#adicionar". A link to a page that is
-// not there yet stays as it is until that page is saved. Pages somebody
-// changed are not touched.
+// not there yet stays as it is until that page is saved, and one to a heading
+// that a page does not have yet ("/tabelas#add") is put right when it has it.
+// Pages somebody changed are not touched.
 func settle(a *domain.App) {
 	type page struct {
 		path  string
 		heads map[string]string // the anchor of a heading in the guide → in the site
+		has   map[string]bool   // the anchors there are
 	}
-	to := map[string]page{}
+	to := map[string]page{} // by the file in the guide and by the address in the site
 	for _, p := range a.Pages {
 		m, ok := readMark(p.Source)
 		if !ok {
 			continue
 		}
-		heads := map[string]string{}
+		t := page{p.Path, map[string]string{}, map[string]bool{}}
 		from, here := guideHeadings()[m.From], mdpage.Read(pageText(p)).Headings
-		for i, h := range from {
+		for i, h := range here {
+			t.has[domain.SlugOf(h.Text)] = true
 			if len(from) == len(here) {
-				heads[domain.SlugOf(h.Text)] = domain.SlugOf(here[i].Text)
+				t.heads[domain.SlugOf(from[i].Text)] = domain.SlugOf(h.Text)
 			}
 		}
-		to[strings.TrimPrefix(m.From, guideMark)+".md"] = page{p.Path, heads}
+		to[strings.TrimPrefix(m.From, guideMark)+".md"], to["/"+p.Path] = t, t
 	}
 	for i := range a.Pages {
 		p := &a.Pages[i]
@@ -708,7 +711,7 @@ func settle(a *domain.App) {
 				if picture || !ok {
 					return l
 				}
-				if h := t.heads[anchor]; h != "" {
+				if h := t.heads[anchor]; h != "" && !(strings.HasPrefix(file, "/") && t.has[anchor]) {
 					anchor = h
 				}
 				if l = "/" + t.path; cut {
