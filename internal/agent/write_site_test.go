@@ -191,7 +191,7 @@ func TestWriteSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	model.turns = []llm.Message{site(nil)}
-	if said := f.ask(t, model, "atualize"); model.pages == pages || model.pages > pages+3 || !strings.Contains(said, `\"written\":1`) {
+	if said := f.ask(t, model, "atualize"); model.pages == pages || model.pages > pages+3 || !strings.Contains(said, `\"written\":1,\"writtenPages\":[\"`+b.Pages[at].Title+`\"]`) {
 		t.Fatalf("%d requests: %s", model.pages-pages, said)
 	}
 }

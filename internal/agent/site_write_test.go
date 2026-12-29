@@ -154,6 +154,28 @@ func TestEnglishWordsLeft(t *testing.T) {
 	}
 }
 
+// The product's name has one gender in each language.
+func TestTheNameOfTheProduct(t *testing.T) {
+	const source = "It is all in capivaraflow."
+	for lang, texts := range map[string]struct{ right, wrong []string }{
+		"pt-BR": {[]string{"O capivaraflow guarda tudo no capivaraflow.", "Dentro do capivaraflow, a tela é clara."},
+			[]string{"A capivaraflow corrige este texto.", "Ninguém da capivaraflow confere.", "Entre na capivaraflow.", "Vá à capivaraflow", "Use esta capivaraflow, a sua."}},
+		"es": {[]string{"capivaraflow guarda la tabla de capivaraflow."}, []string{"La capivaraflow guarda todo.", "Abre la capivaraflow"}},
+	} {
+		w, _ := writer(t, lang, func(s, _ string) string { return s })
+		for _, s := range texts.right {
+			if got := w.wrong(source, s); len(got) != 0 {
+				t.Errorf("%s: %q: %q", lang, s, got)
+			}
+		}
+		for _, s := range texts.wrong {
+			if got := w.wrong(source, s); len(got) != 1 || !strings.Contains(got[0], "capivaraflow") {
+				t.Errorf("%s: %q: %q", lang, s, got)
+			}
+		}
+	}
+}
+
 // The second reading changes only sentences, and only when the page keeps all
 // that its source has.
 func TestProofread(t *testing.T) {
