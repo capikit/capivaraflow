@@ -98,7 +98,8 @@ type GuideWords struct {
 	// screens use, always the same.
 	Terms map[string]map[string]string `json:"terms"`
 	// Examples are the names of the made-up tables, workflows and columns the
-	// examples use ("quotes" → "orcamentos"), in the text and in the code.
+	// examples use ("quotes" → "orcamentos") and the texts they write, in the
+	// text and in the code.
 	Examples map[string]map[string]string `json:"examples"`
 }
 

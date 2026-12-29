@@ -314,6 +314,22 @@ func TestReady(t *testing.T) {
 	}
 }
 
+// What an example says is in the reader's language too, also inside its code.
+func TestReadyExamples(t *testing.T) {
+	pt, _ := readLang("pt-BR")
+	for _, p := range docs.GuidePages() {
+		if p.Name != "data" {
+			continue
+		}
+		got := pt.ready(p.Text, nil, nil)
+		for _, want := range []string{"`Olá, {{ $json.name }}! Recebemos o seu pedido.`", `"Olá, Ana Lima! Recebemos o seu pedido."`, "$json.phone, 'sem telefone')", "| `sem telefone` |", "| Grãos, Filtros, Canecas |", "`[\"Grãos\",\"Filtros\"]`"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("the page has no %s", want)
+			}
+		}
+	}
+}
+
 // answerIndex answers a request for the index of a site as a model does.
 func answerIndex(t *testing.T, text string, f func(*siteIndex)) string {
 	t.Helper()

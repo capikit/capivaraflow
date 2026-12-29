@@ -105,6 +105,11 @@
     "quotes": {"pt-BR": "orcamentos", "es": "presupuestos"},
     "Orders": {"pt-BR": "Pedidos", "es": "Pedidos"},
     "orders": {"pt-BR": "pedidos", "es": "pedidos"},
-    "answered": {"pt-BR": "respondido", "es": "respondido"}
+    "answered": {"pt-BR": "respondido", "es": "respondido"},
+    "Hello {{ $json.name }}, we received your request.": {"pt-BR": "Olá, {{ $json.name }}! Recebemos o seu pedido.", "es": "Hola, {{ $json.name }}: recibimos tu pedido."},
+    "Hello Ana Lima, we received your request.": {"pt-BR": "Olá, Ana Lima! Recebemos o seu pedido.", "es": "Hola, Ana Lima: recibimos tu pedido."},
+    "no phone": {"pt-BR": "sem telefone", "es": "sin teléfono"},
+    "Beans, Filters, Mugs": {"pt-BR": "Grãos, Filtros, Canecas", "es": "Granos, Filtros, Tazas"},
+    "[\"Beans\",\"Filters\"]": {"pt-BR": "[\"Grãos\",\"Filtros\"]", "es": "[\"Granos\",\"Filtros\"]"}
   }
 }
