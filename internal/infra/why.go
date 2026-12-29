@@ -422,19 +422,24 @@ func (m *Manager) copies(ctx context.Context, ws string, o resource.Object, w *W
 	var cs resource.ContainerSpec
 	_ = resource.DecodeSpec(o, &cs)
 	lines, port, listens := m.look(ctx, ws, o.Name, cs, st)
-	if port != 0 && len(listens) == 0 && booting(st, time.Now()) {
-		port = 0 // it opens its port when it is done
-		if o.Status.State == resource.StateReady {
-			w.stop("copies", stopStarting, say("copies", n...))
-			if w.Reason == nil {
-				w.Reason = said("reason.starting")
-			}
-			return
-		}
-	}
 	if o.Status.State == resource.StateReady && port == 0 {
 		w.stop("copies", stopOK, say("copies", n...))
 		return
+	}
+	if port != 0 && len(listens) == 0 && justStarted(st, time.Now()) {
+		switch { // it opens its port when it is done
+		case st.LastError != "":
+			port = 0 // it runs again after it failed, and that is what is wrong
+		case st.Restarts == 0:
+			port = 0
+			if o.Status.State == resource.StateReady {
+				w.stop("copies", stopStarting, say("copies", n...))
+				if w.Reason == nil {
+					w.Reason = said("reason.starting")
+				}
+				return
+			}
+		}
 	}
 	w.stop("copies", stopFailed, say("copies", n...))
 	if w.Cause != nil {
@@ -453,11 +458,8 @@ func (m *Manager) copies(ctx context.Context, ws string, o resource.Object, w *W
 // said to be what is wrong.
 const bootTime = 30 * time.Second
 
-// booting tells whether a copy started a moment ago and nothing failed yet.
-func booting(st domain.ServiceStatus, now time.Time) bool {
-	if st.LastError != "" || st.Restarts > 0 {
-		return false
-	}
+// justStarted tells whether a copy started a moment ago.
+func justStarted(st domain.ServiceStatus, now time.Time) bool {
 	return slices.ContainsFunc(st.Replicas, func(r domain.ServiceReplica) bool {
 		return r.Current && r.State == "running" && r.StartedAt != nil && now.Sub(*r.StartedAt) < bootTime
 	})
