@@ -278,10 +278,10 @@ func (w *siteWriter) page(title, source string) (string, []string, error) {
 // again writes a page whose source changed. The sections that did not change
 // (marks: those of the source now) stay letter by letter, with their headings
 // and so the addresses that lead to them; the others are written beside what
-// they said. kept is how many stayed: none when the page is written whole, as
+// they said. wrote names these, and is nil when the page is written whole, as
 // one of which nothing is known.
-func (w *siteWriter) again(title, source string, marks []string, was earlier) (page string, kept int, wrong []string, err error) {
-	from := mdpage.Sections(titled(source, title))
+func (w *siteWriter) again(title, source string, marks []string, was earlier) (page string, wrote, wrong []string, err error) {
+	from, kept := mdpage.Sections(titled(source, title)), 0
 	at := map[string][]int{} // where a section with this mark is in the page of before
 	for i, m := range was.marks {
 		at[m] = append(at[m], i)
@@ -296,9 +296,10 @@ func (w *siteWriter) again(title, source string, marks []string, was earlier) (p
 	}
 	if kept == 0 || slices.Equal(marks, was.marks) || len(marks) != len(from) {
 		page, wrong, err = w.page(title, source)
-		return page, 0, wrong, err
+		return page, nil, wrong, err
 	}
 	var out []string
+	wrote = []string{}
 	next := 0 // the section of before that would come now
 	for i, s := range from {
 		if j := same[i]; j >= 0 {
@@ -312,14 +313,24 @@ func (w *siteWriter) again(title, source string, marks []string, was earlier) (p
 		}
 		text, left, err := w.piece(fmt.Sprintf("a section of the page %q", title), s, old)
 		if err != nil {
-			return "", 0, nil, err
+			return "", nil, nil, err
 		}
 		if w.readTwice {
 			text = w.proofread(s, text, old)
 		}
-		out, wrong = append(out, text), append(wrong, left...)
+		out, wrote, wrong = append(out, text), append(wrote, sectionName(text)), append(wrong, left...)
 	}
-	return titled(strings.Join(out, "\n\n"), title), kept, wrong, nil
+	return titled(strings.Join(out, "\n\n"), title), wrote, wrong, nil
+}
+
+// sectionName is what people call a section: its heading, or the beginning of
+// the page.
+func sectionName(text string) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	if level := len(first) - len(strings.TrimLeft(first, "#")); level < 2 {
+		return "the beginning"
+	}
+	return strings.TrimSpace(strings.TrimLeft(first, "#"))
 }
 
 var stretch = regexp.MustCompile(`^## ([A-Z]) to [A-Z]\s*$`)

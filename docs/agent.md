@@ -172,7 +172,8 @@ a request of its own that carries nothing but that page (`site_write.go`), three
   a mark of each section of the text the page was written from. A section whose mark is still in the
   guide stays letter by letter, with its heading and the addresses that lead to it. One that is
   not is written beside what it said, to keep the sentences that still hold, and the second reading
-  leaves those alone too. When a heading comes out with another name, the links to it go along,
+  leaves those alone too. The answer names the ones it wrote, by page (`sections`), unless they are
+  of many pages. When a heading comes out with another name, the links to it go along,
   also those in what stayed. A page is written whole when it is named in `rewrite`, when none of its
   sections is known, and when it is a glossary, whose rows change sections in another language.
 - **A call lasts about twenty minutes at most**, because programs that call tools give up on

@@ -218,6 +218,10 @@ func TestWriteSite(t *testing.T) {
 	model.turns = []llm.Message{site(nil)}
 	said = f.ask(t, model, "atualize")
 	d, _ := f.st.App(ctx, f.ws.ID, a.Slug)
+	second, _, _ := strings.Cut(mdpage.Sections(d.Pages[at].AllBlocks()[0].Props["text"].(string))[1], "\n")
+	if named, _ := json.Marshal(map[string]any{"page": d.Pages[at].Title, "written": []string{strings.TrimLeft(second, "# ")}}); !strings.Contains(strings.ReplaceAll(said, `\"`, `"`), `"sections":[`+string(named)+`]`) {
+		t.Errorf("which section was written: %s, not %s", said, named)
+	}
 	if model.pages != pages+1 || !strings.Contains(said, "In 1 of the written pages only the sections that changed in the guide were written") || !strings.Contains(model.last, "from an earlier text of the same section") ||
 		d.Pages[at].Source != whole || d.Pages[at].AllBlocks()[0].Props["text"] != c.Pages[at].AllBlocks()[0].Props["text"] {
 		t.Fatalf("%d requests, the last: %s", model.pages-pages, model.last)
