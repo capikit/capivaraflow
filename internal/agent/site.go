@@ -53,19 +53,21 @@ const (
 // siteMark is what a page keeps of what it was written from: the page of the
 // guide, the language, and marks of that text and of what was written. A page
 // whose source changed is written again; one that somebody changed is not
-// touched.
-type siteMark struct{ From, Lang, Source, Text string }
+// touched. Parts are the marks of the sections of that text, one after the
+// other, so that only the sections that changed are written again: a page
+// written before there were any has none.
+type siteMark struct{ From, Lang, Source, Text, Parts string }
 
 func readMark(v string) (m siteMark, ok bool) {
 	f := strings.Fields(v)
-	if len(f) != 4 || !strings.HasPrefix(f[0], guideMark) {
+	if len(f) != 4 && len(f) != 5 || !strings.HasPrefix(f[0], guideMark) {
 		return m, false
 	}
-	return siteMark{f[0], f[1], f[2], f[3]}, true
+	return siteMark{f[0], f[1], f[2], f[3], strings.Join(f[4:], "")}, true
 }
 
 func (m siteMark) String() string {
-	return strings.Join([]string{m.From, strings.ReplaceAll(m.Lang, " ", "_"), m.Source, m.Text}, " ")
+	return strings.TrimSpace(strings.Join([]string{m.From, strings.ReplaceAll(m.Lang, " ", "_"), m.Source, m.Text, m.Parts}, " "))
 }
 
 func (m siteMark) is(l siteLang) bool { return m.Lang == strings.ReplaceAll(l.Code, " ", "_") }
@@ -100,11 +102,51 @@ func pageMark(p domain.AppPage) string {
 // byHand reports whether somebody changed a page after it was written.
 func byHand(p domain.AppPage, m siteMark) bool { return pageMark(p) != m.Text }
 
+// partMark is how many characters the mark of a section has.
+const partMark = 6
+
+// partMarks are the marks of the sections of a page of the guide. A glossary
+// has none: its rows change places in another language (inOrder), so what a
+// section of the site says is not what that section of its source does.
+func partMarks(text string) (marks []string) {
+	for _, s := range mdpage.Sections(strings.TrimSpace(text)) {
+		if first, _, _ := strings.Cut(s, "\n"); stretch.MatchString(first) {
+			return nil
+		}
+		marks = append(marks, markOf(strings.TrimSpace(s))[:partMark])
+	}
+	return marks
+}
+
 // siteTask is a page of the site still to write.
 type siteTask struct {
 	page  docs.GuidePage
 	was   *domain.AppPage // the page of the site it takes the place of
+	whole bool            // the person asked for it to be written again
 	tries int             // how many times it could not be written
+}
+
+// earlier is what a page of the site says in each section, with the marks of
+// the sections of the source it was written from.
+type earlier struct{ marks, text []string }
+
+// before gives what the page says now, to write only what changed. Nothing
+// when it is written for the first time, in another language or whole, and
+// for a page of when no marks of the sections were kept.
+func (t siteTask) before(l siteLang) (e earlier) {
+	if t.was == nil || t.whole {
+		return e
+	}
+	m, _ := readMark(t.was.Source)
+	text := mdpage.Sections(strings.TrimSpace(pageText(*t.was)))
+	if !m.is(l) || len(m.Parts) != len(text)*partMark {
+		return e
+	}
+	for i := range text {
+		e.marks = append(e.marks, m.Parts[i*partMark:(i+1)*partMark])
+	}
+	e.text = text
+	return e
 }
 
 // siteOwed is a site a turn began and did not finish.
@@ -206,7 +248,6 @@ func (r *run) fillSite(in map[string]any, site *siteAt, app domain.App, w *siteW
 	tasks, kept, gone := siteTasks(app, w.lang, nameList(in["rewrite"]))
 	home := siteHome(app)
 	newHome := home == nil || ours(home) && staleHome(home, w.lang) || replace && !ours(home)
-	res := siteResult{kept: kept}
 	r.siteProgress(in, 0, len(tasks), "")
 
 	// The names first: the menu, the titles, the words of the links.
@@ -233,8 +274,8 @@ func (r *run) fillSite(in map[string]any, site *siteAt, app domain.App, w *siteW
 	}
 	r.did.savedApp(site.id)
 
-	res.written, res.wrong, res.failed = r.sitePages(in, w, site, tasks, names, began)
-	res.left = len(tasks) - res.written
+	res := r.sitePages(in, w, site, tasks, names, began)
+	res.kept, res.left = kept, len(tasks)-res.written
 	if res.left == 0 && (replace || len(gone) > 0) {
 		if err := site.change(func(a *domain.App) {
 			if first := siteHome(*a); replace && first != nil && !ours(first) {
@@ -371,7 +412,7 @@ func (n siteWords) home(was *domain.AppPage) domain.AppPage {
 	if was != nil {
 		p.ID = was.ID
 	}
-	p.Source = siteMark{homeMark, n.lang.Code, markOf(homeSource()), pageMark(p)}.String()
+	p.Source = siteMark{homeMark, n.lang.Code, markOf(homeSource()), pageMark(p), ""}.String()
 	return p
 }
 
@@ -400,7 +441,7 @@ func (n siteWords) page(t siteTask, text string) domain.AppPage {
 		return to
 	})
 	p.Sections = []domain.AppSection{{Blocks: []domain.AppBlock{{Type: "text", W: 12, H: 1, Props: map[string]any{"text": strings.TrimSpace(text) + "\n"}}}}}
-	p.Source = siteMark{guideMark + t.page.Name, n.lang.Code, markOf(t.page.Text), pageMark(p)}.String()
+	p.Source = siteMark{guideMark + t.page.Name, n.lang.Code, markOf(t.page.Text), pageMark(p), strings.Join(partMarks(t.page.Text), "")}.String()
 	return p
 }
 
@@ -409,10 +450,11 @@ var guidePicture = regexp.MustCompile(`static/guide/en/([\w.-]+)$`)
 // sitePages writes the pages, some at a time, and saves each when it is
 // ready. It gives how many those are, what is still wrong in them and why the
 // model stopped answering, if it did.
-func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []siteTask, names siteWords, began time.Time) (written int, wrong []map[string]any, failed error) {
+func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []siteTask, names siteWords, began time.Time) (did siteResult) {
 	var mu sync.Mutex
 	total, inARow := len(tasks), 0
 	wrote := map[string]bool{} // by the name of the page in the guide
+	var moves []move           // of this call; only inside site.change, one at a time
 	queue := slices.Clone(tasks)
 	take := func() (t siteTask, ok bool) {
 		mu.Lock()
@@ -432,16 +474,22 @@ func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []
 					return
 				}
 				title := names.titles[t.page.Name+".md"]
-				text, bad, err := t.page.Text, []string(nil), error(nil)
+				text, same, bad, err := t.page.Text, 0, []string(nil), error(nil)
 				if w.lang.Code != "en" {
-					text, bad, err = w.page(title, w.lang.ready(t.page.Text, names.titles, names.was))
+					text, same, bad, err = w.again(title, w.lang.ready(t.page.Text, names.titles, names.was), partMarks(t.page.Text), t.before(w.lang))
 				}
 				var p domain.AppPage
 				if err == nil {
-					p = names.page(t, text)
 					err = site.change(func(a *domain.App) {
+						// What stayed of the page was read before others moved.
+						for _, m := range moves {
+							text = m.links(text, false)
+						}
+						p = names.page(t, text)
 						if t.was != nil {
-							moved(a, *t.was, p)
+							to := moved(a, *t.was, p)
+							p = names.page(t, to.links(text, true))
+							moves = append(moves, to)
 						}
 						putPage(a, p)
 					})
@@ -449,15 +497,18 @@ func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []
 				mu.Lock()
 				if err != nil {
 					inARow++
-					failed = err
+					did.failed = err
 					if t.tries++; t.tries < 2 {
 						queue = append(queue, t)
 					}
 				} else {
 					r.wroteSite(site.id, p.Path)
 					inARow, wrote[t.page.Name] = 0, true
+					if same > 0 {
+						did.partly++
+					}
 					if len(bad) > 0 {
-						wrong = append(wrong, map[string]any{"page": p.Title, "path": "/" + p.Path, "what": shortened(bad)})
+						did.wrong = append(did.wrong, map[string]any{"page": p.Title, "path": "/" + p.Path, "what": shortened(bad)})
 					}
 				}
 				n := len(wrote)
@@ -467,12 +518,12 @@ func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []
 		})
 	}
 	wg.Wait()
-	if len(wrote) == total {
-		failed = nil
-	} else if failed == nil {
-		failed = r.ctx.Err()
+	if did.written = len(wrote); did.written == total {
+		did.failed = nil
+	} else if did.failed == nil {
+		did.failed = r.ctx.Err()
 	}
-	return len(wrote), wrong, failed
+	return did
 }
 
 // wroteSite remembers a page this turn wrote, and siteWritten names those of a
@@ -550,7 +601,7 @@ func siteTasks(app domain.App, lang siteLang, again []string) (tasks []siteTask,
 		case m.is(lang) && m.Source == markOf(p.Text):
 			continue
 		}
-		tasks = append(tasks, siteTask{page: p, was: q})
+		tasks = append(tasks, siteTask{page: p, was: q, whole: asked(p, q)})
 	}
 	for from, q := range have {
 		if m, _ := readMark(q.Source); !known[from] && !byHand(*q, m) {
@@ -746,13 +797,45 @@ func settle(a *domain.App) {
 	}
 }
 
-// moved takes along the links to a page that is written again: its address and
-// its headings may have other names now.
-func moved(a *domain.App, was, now domain.AppPage) {
-	heads := map[string]string{}
-	if from, here := mdpage.Read(pageText(was)).Headings, mdpage.Read(pageText(now)).Headings; len(from) == len(here) {
-		for i, h := range from {
-			heads[domain.SlugOf(h.Text)] = domain.SlugOf(here[i].Text)
+// move is a page that was written again: its address and its headings may have
+// other names now.
+type move struct {
+	was, now string            // its address
+	heads    map[string]string // the anchors it no longer has → those in their place
+}
+
+// links takes along the links a text has to the page, and to the headings of
+// its own when it is the text of that page (own).
+func (m move) links(text string, own bool) string {
+	return mdpage.Links(text, func(picture bool, _, l string) string {
+		path, anchor, cut := strings.Cut(l, "#")
+		if picture || path != "/"+m.was && (path != "" || !own) {
+			return l
+		}
+		if h := m.heads[anchor]; h != "" {
+			anchor = h
+		}
+		if path != "" {
+			path = "/" + m.now
+		}
+		if cut {
+			path += "#" + anchor
+		}
+		return path
+	})
+}
+
+// moved takes along the links the other pages have to one that is written
+// again, and says how it moved.
+func moved(a *domain.App, was, now domain.AppPage) move {
+	to, has := move{was.Path, now.Path, map[string]string{}}, map[string]bool{}
+	from, here := mdpage.Read(pageText(was)).Headings, mdpage.Read(pageText(now)).Headings
+	for _, h := range here {
+		has[domain.SlugOf(h.Text)] = true
+	}
+	for i, h := range from {
+		if anchor := domain.SlugOf(h.Text); !has[anchor] && len(from) == len(here) {
+			to.heads[anchor] = domain.SlugOf(here[i].Text)
 		}
 	}
 	for i := range a.Pages {
@@ -761,24 +844,11 @@ func moved(a *domain.App, was, now domain.AppPage) {
 		if !ok || byHand(*p, m) || p.ID == was.ID {
 			continue
 		}
-		eachText(*p, func(text string) string {
-			return mdpage.Links(text, func(picture bool, _, l string) string {
-				path, anchor, cut := strings.Cut(l, "#")
-				if picture || path != "/"+was.Path {
-					return l
-				}
-				if h := heads[anchor]; h != "" {
-					anchor = h
-				}
-				if l = "/" + now.Path; cut {
-					l += "#" + anchor
-				}
-				return l
-			})
-		})
+		eachText(*p, func(text string) string { return to.links(text, false) })
 		m.Text = pageMark(*p)
 		p.Source = m.String()
 	}
+	return to
 }
 
 // eachText changes the texts of a page.
@@ -851,6 +921,7 @@ const siteNamed = 12
 // siteResult is what a call of write_site did.
 type siteResult struct {
 	written, left int
+	partly        int              // of the written, those in which some sections stayed as they were
 	wrong         []map[string]any // pages that still differ from their source
 	kept          []string         // pages somebody changed, left as they are
 	failed        error            // why the model stopped answering
@@ -874,6 +945,9 @@ func (r *run) siteAnswer(a domain.App, did siteResult) (any, error) {
 	}
 	if did.written < len(titles) {
 		note += ` "written" counts every call of this turn, also one whose answer did not arrive.`
+	}
+	if did.partly > 0 {
+		note += fmt.Sprintf(" In %d of the written pages only the sections that changed in the guide were written: the others stayed word by word. Say so.", did.partly)
 	}
 	res := map[string]any{"saved": a.Slug, "id": a.ID, "address": r.a.link("/apps/" + a.ID), "editor": r.a.link("/apps/" + a.ID + "/edit"),
 		"access": a.Access, "opensFor": whoOpens(a.Access), "written": len(titles), "pages": len(a.Pages), "left": did.left}

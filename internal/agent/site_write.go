@@ -263,16 +263,63 @@ func (w *siteWriter) page(title, source string) (string, []string, error) {
 		if len(parts) > 1 {
 			about = fmt.Sprintf("part %d of %d of the page %q", i+1, len(parts), title)
 		}
-		text, left, err := w.piece(about, p)
+		text, left, err := w.piece(about, p, "")
 		if err != nil {
 			return "", nil, err
 		}
 		if w.readTwice {
-			text = w.proofread(p, text)
+			text = w.proofread(p, text, "")
 		}
 		out, wrong = append(out, text), append(wrong, left...)
 	}
 	return titled(inOrder(source, strings.Join(out, "\n\n")), title), wrong, nil
+}
+
+// again writes a page whose source changed. The sections that did not change
+// (marks: those of the source now) stay letter by letter, with their headings
+// and so the addresses that lead to them; the others are written beside what
+// they said. kept is how many stayed: none when the page is written whole, as
+// one of which nothing is known.
+func (w *siteWriter) again(title, source string, marks []string, was earlier) (page string, kept int, wrong []string, err error) {
+	from := mdpage.Sections(titled(source, title))
+	at := map[string][]int{} // where a section with this mark is in the page of before
+	for i, m := range was.marks {
+		at[m] = append(at[m], i)
+	}
+	same, used := make([]int, len(marks)), make([]bool, len(was.marks))
+	for i, m := range marks {
+		if same[i] = -1; len(at[m]) > 0 {
+			same[i], at[m] = at[m][0], at[m][1:]
+			used[same[i]] = true
+			kept++
+		}
+	}
+	if kept == 0 || slices.Equal(marks, was.marks) || len(marks) != len(from) {
+		page, wrong, err = w.page(title, source)
+		return page, 0, wrong, err
+	}
+	var out []string
+	next := 0 // the section of before that would come now
+	for i, s := range from {
+		if j := same[i]; j >= 0 {
+			out, next = append(out, strings.TrimSpace(was.text[j])), j+1
+			continue
+		}
+		old := ""
+		if next < len(used) && !used[next] {
+			old, used[next] = strings.TrimSpace(was.text[next]), true
+			next++
+		}
+		text, left, err := w.piece(fmt.Sprintf("a section of the page %q", title), s, old)
+		if err != nil {
+			return "", 0, nil, err
+		}
+		if w.readTwice {
+			text = w.proofread(s, text, old)
+		}
+		out, wrong = append(out, text), append(wrong, left...)
+	}
+	return titled(strings.Join(out, "\n\n"), title), kept, wrong, nil
 }
 
 var stretch = regexp.MustCompile(`^## ([A-Z]) to [A-Z]\s*$`)
@@ -344,8 +391,8 @@ func titled(page, title string) string {
 // writes well swaps a meaning here and there ("signs you out" became "closes
 // your account"). It only names the sentences to change, so nothing that was
 // right gets lost, and a change that takes away something of the source is
-// not made.
-func (w *siteWriter) proofread(source, text string) string {
+// not made, nor one in a sentence that was in the page before (old).
+func (w *siteWriter) proofread(source, text, old string) string {
 	answer, err := w.ask(fmt.Sprintf(`You are a careful %[1]s editor. You get a page of a guide in English and its version in %[1]s, and you look for sentences of the version that are wrong:
 - they say something else than the source, or leave out part of what it says;
 - they have a mistake of grammar, or a word is missing;
@@ -363,7 +410,7 @@ Answer with a JSON list, one entry for each sentence to change: {"is": "the sent
 	was := weight(w.wrong(source, text))
 	for _, c := range list {
 		is, should := strings.TrimSpace(c.Is), strings.TrimSpace(c.Should)
-		if is == "" || should == "" || strings.Count(text, is) != 1 || len(should) > 2*len(is)+80 {
+		if is == "" || should == "" || strings.Count(text, is) != 1 || len(should) > 2*len(is)+80 || strings.Contains(old, is) {
 			continue
 		}
 		now := strings.Replace(text, is, should, 1)
@@ -376,10 +423,16 @@ Answer with a JSON list, one entry for each sentence to change: {"is": "the sent
 
 // piece writes some sections of a page and has mended those that lack
 // something. When the headings do not come out as they are in the source,
-// each section is written by itself.
-func (w *siteWriter) piece(about, source string) (string, []string, error) {
+// each section is written by itself. old is what was written from an earlier
+// text of the same section, if anything: what it says and still holds stays.
+func (w *siteWriter) piece(about, source, old string) (string, []string, error) {
 	sys := w.system()
-	answer, err := w.ask(sys, strings.TrimSpace(fmt.Sprintf("This is %s:\n\n%s\n\nWrite it in %s. %s", about, strings.TrimSpace(source), w.lang.Name, w.terms(source))))
+	ask := strings.TrimSpace(fmt.Sprintf("This is %s:\n\n%s\n\nWrite it in %s. %s", about, strings.TrimSpace(source), w.lang.Name, w.terms(source)))
+	if old != "" {
+		ask += "\n\nThis is how it was written from an earlier text of the same section:\n\n" + old +
+			"\n\nKeep, letter by letter, the heading, the sentences and the rows of it that still say what the section says now. Write anew only what is new or says something else, and leave out what the section no longer has."
+	}
+	answer, err := w.ask(sys, ask)
 	if err != nil {
 		return "", nil, err
 	}
@@ -389,7 +442,7 @@ func (w *siteWriter) piece(about, source string) (string, []string, error) {
 	if whole != "" && len(from) > 1 {
 		var out, wrong []string
 		for _, s := range from {
-			t, left, err := w.piece("a section of "+strings.TrimPrefix(about, "a section of "), s)
+			t, left, err := w.piece("a section of "+strings.TrimPrefix(about, "a section of "), s, "")
 			if err != nil {
 				return "", nil, err
 			}

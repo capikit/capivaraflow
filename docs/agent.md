@@ -168,6 +168,13 @@ a request of its own that carries nothing but that page (`site_write.go`), three
   (`changedByHand`), unless it is named in `rewrite`. When few were written, the answer names
   them (`writtenPages`), so the person hears which changed. It counts every call of the turn: the
   answer of a long one may not have arrived, and the next finds nothing left to write.
+- **Of a page that changed, only the sections that changed are written again.** `source` also has
+  a mark of each section of the text the page was written from. A section whose mark is still in the
+  guide stays letter by letter, with its heading and the addresses that lead to it. One that is
+  not is written beside what it said, to keep the sentences that still hold, and the second reading
+  leaves those alone too. When a heading comes out with another name, the links to it go along,
+  also those in what stayed. A page is written whole when it is named in `rewrite`, when none of its
+  sections is known, and when it is a glossary, whose rows change sections in another language.
 - **A call lasts about twenty minutes at most**, because programs that call tools give up on
   long ones; what is left is said in the answer, and a turn that would end with pages missing is sent back
   to it (`siteLeft`). When the provider stops answering, the turn ends and says how many pages are left.

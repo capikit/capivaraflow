@@ -51,7 +51,7 @@ func TestVisitorsDoNotGetTheSourceOfAPage(t *testing.T) {
 		}
 	}
 	// A mark is short: a long one is refused rather than kept.
-	if status, out := do("POST", apps, token, map[string]any{"name": "Long", "pages": []any{map[string]any{"title": "P", "source": strings.Repeat("x", 201)}}}); status != 422 && status != 400 {
+	if status, out := do("POST", apps, token, map[string]any{"name": "Long", "pages": []any{map[string]any{"title": "P", "source": strings.Repeat("x", 401)}}}); status != 422 && status != 400 {
 		t.Errorf("a long source: %d %s", status, out)
 	}
 }
