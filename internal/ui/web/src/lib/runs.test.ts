@@ -1,3 +1,4 @@
+// @ts-nocheck: run with `bun test`, whose types svelte-check does not load.
 import { describe, expect, test } from 'bun:test';
 import { after, goesOn, soon } from './runs';
 import type { ExecutionSummary } from './types';

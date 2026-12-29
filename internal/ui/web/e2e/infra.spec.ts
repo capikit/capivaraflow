@@ -420,7 +420,6 @@ for (const mode of ['light', 'dark'] as const) {
 			})
 		);
 		await page.goto('/infra/container/shop');
-		await expect(page.getByRole('main').getByText('Updating', { exact: true })).toBeVisible();
 		const copies = page.getByTestId('why').locator('[data-stop=copies]');
 		await expect(copies).toHaveAttribute('data-state', 'ok');
 		await expect(copies).toContainText('the version before answers');
@@ -429,6 +428,8 @@ for (const mode of ['light', 'dark'] as const) {
 		await expect(trouble).toContainText('which it uses, is turned off', { ignoreCase: true });
 		await expect(trouble).toContainText('no answer from db:5432');
 		await expect(trouble.getByRole('button', { name: 'turn db on' })).toBeVisible();
+		// Said once: what is wrong took the place of the state's own message.
+		await expect(page.getByRole('main').getByText('Updating', { exact: true })).toBeVisible();
 		await noSidewaysScroll(page);
 		await shot(page, `new-version-${mode}`);
 	});
