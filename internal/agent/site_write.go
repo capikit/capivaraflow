@@ -116,6 +116,7 @@ You answer with the text in Markdown, from its first line to its last, and with 
 // term is a word of the guide and what a language calls it.
 type term struct {
 	en, here string
+	stem     string         // what a text in lower case has whenever one of these is in it: quick to look for
 	said     *regexp.Regexp // the word in an English text
 	left     *regexp.Regexp // the word where a text of the language left it in English; nil when it has the same word
 }
@@ -139,16 +140,16 @@ func termsOf(code string) []term {
 		}
 		// "to publish" is said "publish", and "copy of a container" "copy".
 		word, _, _ := strings.Cut(strings.TrimPrefix(en, "to "), " of a ")
-		many := word + "s?"
+		stem, many := word, word+"s?"
 		if v, ok := strings.CutSuffix(word, "y"); ok && !strings.HasSuffix(v, "e") {
-			many = v + "(?:y|ies)"
+			stem, many = v, v+"(?:y|ies)"
 		}
 		first, n := utf8.DecodeRuneInString(many)
 		// With a capital in the middle of a sentence, or with a hyphen, it is
 		// part of a name (Server-Sent Events).
 		left := regexp.MustCompile(`(?m)(?:^|[^\p{L}-])` + many + `(?:[^\p{L}-]|$)|(?:^[\s>#*|-]*(?:\d+\. )?|[|.!?:] +)` +
 			string(unicode.ToUpper(first)) + many[n:] + `(?:[^\p{L}-]|$)`)
-		t := term{en: en, here: here, said: regexp.MustCompile(`(?i)(?:^|\PL)` + many + `(?:\PL|$)`)}
+		t := term{en: en, here: here, stem: strings.ToLower(stem), said: regexp.MustCompile(`(?i)(?:^|\PL)` + many + `(?:\PL|$)`)}
 		if !left.MatchString(here) && !slices.Contains(falseFriends[code], en) {
 			t.left = left
 		}
@@ -162,8 +163,9 @@ func termsOf(code string) []term {
 // one thing has one name in all of it.
 func (w *siteWriter) terms(text string) string {
 	var out []string
+	low := strings.ToLower(text)
 	for _, t := range termsOf(w.lang.Code) {
-		if t.said.MatchString(text) {
+		if strings.Contains(low, t.stem) && t.said.MatchString(text) {
 			out = append(out, t.en+" = "+t.here)
 		}
 	}
@@ -415,9 +417,10 @@ var quotedText = regexp.MustCompile(`"[^"\n]*"|“[^”\n]*”|«[^»\n]*»`)
 func (w *siteWriter) wrong(source, text string) []string {
 	out := mdpage.Lacks(source, text, true)
 	prose := quotedText.ReplaceAllString(mdpage.Prose(text), " ")
+	low := strings.ToLower(prose)
 	var left []string
 	for _, t := range termsOf(w.lang.Code) {
-		if t.left != nil && t.left.MatchString(prose) {
+		if t.left != nil && strings.Contains(low, t.stem) && t.left.MatchString(prose) {
 			left = append(left, fmt.Sprintf("%q is %q here", t.en, t.here))
 		}
 	}

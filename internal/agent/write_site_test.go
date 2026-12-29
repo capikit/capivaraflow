@@ -100,7 +100,7 @@ func (f *fixture) ask(t *testing.T, model llm.Provider, message string) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(60 * time.Second):
+	case <-time.After(4 * time.Minute): // the race detector makes a whole site take a while
 		t.Fatal("the turn did not end")
 	}
 	msgs, err := f.st.Messages(ctx, conv.ID)

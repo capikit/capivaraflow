@@ -646,6 +646,15 @@ func sortSite(a *domain.App) {
 	slices.SortStableFunc(a.Pages, func(p, q domain.AppPage) int { return order(p) - order(q) })
 }
 
+// guideHeadings are those of each page of the guide, by its mark.
+var guideHeadings = sync.OnceValue(func() map[string][]mdpage.Heading {
+	out := map[string][]mdpage.Heading{}
+	for _, p := range docs.GuidePages() {
+		out[guideMark+p.Name] = mdpage.Read(p.Text).Headings
+	}
+	return out
+})
+
 // settle gives the links between pages of the guide their addresses in the
 // site: "tables.md#add" becomes "/tabelas#adicionar". A link to a page that is
 // not there yet stays as it is until that page is saved. Pages somebody
@@ -655,10 +664,6 @@ func settle(a *domain.App) {
 		path  string
 		heads map[string]string // the anchor of a heading in the guide → in the site
 	}
-	texts := map[string]string{}
-	for _, p := range docs.GuidePages() {
-		texts[guideMark+p.Name] = p.Text
-	}
 	to := map[string]page{}
 	for _, p := range a.Pages {
 		m, ok := readMark(p.Source)
@@ -666,7 +671,7 @@ func settle(a *domain.App) {
 			continue
 		}
 		heads := map[string]string{}
-		from, here := mdpage.Read(texts[m.From]).Headings, mdpage.Read(pageText(p)).Headings
+		from, here := guideHeadings()[m.From], mdpage.Read(pageText(p)).Headings
 		for i, h := range from {
 			if len(from) == len(here) {
 				heads[domain.SlugOf(h.Text)] = domain.SlugOf(here[i].Text)
