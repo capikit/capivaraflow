@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, expect, createWorkflow } from './fixtures';
+import { test, expect, createWorkflow, openSteps } from './fixtures';
 
 const shots = process.env.SHOTS;
 
@@ -17,10 +17,7 @@ test('a module put in the folder shows up in the open editor', async ({ page, is
 	const wf = await createWorkflow(page, 'Birds', [
 		{ id: 'a', type: 'trigger.manual', name: 'Start', params: {}, position: { x: 0, y: 0 } }
 	]);
-	await page.goto(`/workflow/${wf}`);
-	await page.waitForTimeout(500);
-	await page.keyboard.press('Tab');
-	const dialog = page.getByRole('dialog');
+	const dialog = await openSteps(page, wf);
 	await dialog.getByRole('combobox').fill('birds');
 	await expect(dialog.getByRole('option', { name })).toHaveCount(0);
 	try {

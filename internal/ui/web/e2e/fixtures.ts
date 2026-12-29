@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 
 const H = { 'X-Requested-With': 'capivaraflow' };
 
@@ -22,6 +22,17 @@ export async function createWorkflow(
 	});
 	expect(r.ok(), await r.text()).toBeTruthy();
 	return (await r.json()).id;
+}
+
+/** Opens a workflow and, with the keyboard, its list of steps to add. The key
+ *  is pressed once the canvas is there: before, nothing hears it. */
+export async function openSteps(page: Page, workflow: string): Promise<Locator> {
+	await page.goto(`/workflow/${workflow}`);
+	await expect(page.locator('.svelte-flow__node').first()).toBeVisible();
+	await page.keyboard.press('Tab');
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('combobox')).toBeVisible();
+	return dialog;
 }
 
 /** Installs an official module, as the administrator the tests sign in as. */

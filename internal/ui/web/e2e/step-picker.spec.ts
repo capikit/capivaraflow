@@ -1,4 +1,4 @@
-import { test, expect, createWorkflow, installModule, noSidewaysScroll } from './fixtures';
+import { test, expect, createWorkflow, installModule, noSidewaysScroll, openSteps } from './fixtures';
 
 const shots = process.env.SHOTS;
 
@@ -15,10 +15,7 @@ for (const theme of ['dark', 'light'] as const) {
 		const id = await createWorkflow(page, 'Picker', [
 			{ id: 'a', type: 'trigger.manual', name: 'Start', params: {}, position: { x: 0, y: 0 } }
 		]);
-		await page.goto(`/workflow/${id}`);
-		await page.waitForTimeout(500);
-		await page.keyboard.press('Tab');
-		const dialog = page.getByRole('dialog');
+		const dialog = await openSteps(page, id);
 		await expect(dialog.getByText('Conditions and loops')).toBeVisible();
 		await expect(dialog.getByRole('option', { name: 'Start the workflow' })).toHaveAttribute('data-selected', '');
 		await noSidewaysScroll(page);
@@ -56,9 +53,7 @@ for (const theme of ['dark', 'light'] as const) {
 		// A module speaks the person's language with the texts it brings.
 		await page.evaluate(() => localStorage.setItem('capivaraflow.locale', 'pt-BR'));
 		await page.keyboard.press('Escape');
-		await page.goto(`/workflow/${id}`);
-		await page.waitForTimeout(500);
-		await page.keyboard.press('Tab');
+		await openSteps(page, id);
 		await dialog.getByRole('combobox').fill('notion');
 		await dialog.getByRole('combobox').press('Enter');
 		await expect(dialog.getByRole('heading', { name: 'Notion' })).toBeVisible();

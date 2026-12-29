@@ -1,4 +1,4 @@
-import { test, expect, createWorkflow, noSidewaysScroll } from './fixtures';
+import { test, expect, createWorkflow, noSidewaysScroll, openSteps } from './fixtures';
 
 const shots = process.env.SHOTS;
 const shop = {
@@ -77,10 +77,7 @@ for (const theme of ['dark', 'light'] as const) {
 		const id = await createWorkflow(page, 'Install', [
 			{ id: 'a', type: 'trigger.manual', name: 'Start', params: {}, position: { x: 0, y: 0 } }
 		]);
-		await page.goto(`/workflow/${id}`);
-		await page.waitForTimeout(500);
-		await page.keyboard.press('Tab');
-		const dialog = page.getByRole('dialog');
+		const dialog = await openSteps(page, id);
 		const tool = dialog.getByRole('group', { name: 'More tools to install' }).getByRole('option', { name });
 		await tool.scrollIntoViewIfNeeded();
 		await shot('more');
