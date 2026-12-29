@@ -78,7 +78,7 @@ If the run is red, the message in **Output** tells why:
 
 | The message has | What to do |
 |---|---|
-| `535`, or a text about user name and password | The mail service refused the password. Many ask for an app password, a separate one for programs that you create in your account there |
+| `535`, or a text about user name and password | The mail service refused the password. Many ask for an app password, a separate one for programs: see [Connect your e-mail](connections.md#connect-your-e-mail) |
 | `select an e-mail connection for this step` | The step has no connection. Open it and choose one in **Connection** |
 | `no recipients` | **To** was empty in this run. See which value should fill it |
 | `connection refused` or `i/o timeout` | The address or the port of the connection is wrong, or the company of your server blocks e-mail. Ask them |

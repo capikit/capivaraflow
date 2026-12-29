@@ -1433,7 +1433,9 @@ app|table|infrastructure`,
 					fmt.Fprintf(os.Stderr, "%s: %s\n", f, n)
 				}
 				if err != nil {
-					if res.Kind == "" || res.Kind == "workflow" && len(res.Notes) == 0 && !errors.Is(err, errUnprocessable) {
+					// Without a kind the file cannot be read: a mistake of this
+					// file only, like a wrong step.
+					if res.Kind == "workflow" && len(res.Notes) == 0 && !errors.Is(err, errUnprocessable) {
 						return fmt.Errorf("%s: %w", f, err)
 					}
 					if !res.refused() {

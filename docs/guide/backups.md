@@ -4,7 +4,7 @@ A backup is one file with what your server keeps, made every day by itself. Afte
 
 ## Make one now and save it on your computer
 
-1. Open **Settings** → **Server** → **Backups**. Only administrators of the server see it.
+1. In the menu under your initials, at the top on the right, open **Settings** → **Server** → **Backups**. Only administrators of the server see it.
 2. Press **Back up now**. The new backup appears at the top of the list, with its size.
 3. Press **Download** beside it.
 
@@ -15,6 +15,7 @@ The same in a terminal:
 ```bash
 capi admin backup create
 capi admin backup
+mkdir -p ~/backups
 capi admin backup download capivaraflow-20261228-030000.tar.gz -o ~/backups/
 ```
 

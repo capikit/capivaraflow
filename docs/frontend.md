@@ -194,8 +194,10 @@ A finger needs 40 px. The shared controls see to it on a touch screen, so a scre
 it by using them: fields, selects, tabs, toggles and the items of menus and lists are at
 least that high (`pointer-coarse:min-h-10`), and buttons and menu triggers, which keep
 their size in a toolbar, also answer in the space around them (`touch-area`, a utility in
-`layout.css`). A raw `<button>` or a link in a list takes `touch-area relative`; a link
-inside a sentence needs nothing.
+`layout.css`), as do checkboxes, switches and the links of a breadcrumb. A raw `<button>`
+or a link in a list takes `touch-area relative`; a link inside a sentence needs nothing.
+`e2e/phone-targets.spec.ts` goes through the main screens on a phone and measures every
+control: add a new screen to it.
 
 ### Following the newest message
 
@@ -617,7 +619,10 @@ An app whose theme has `layout: docs` is a site to read (documentation, a handbo
 - a search over everything the pages say (`SiteSearch.svelte`, Ctrl+K or `/`). It runs in the
   browser with `minisearch`, which `search.ts` loads when somebody searches: accents aside, the
   beginning of a word is enough, and each result opens at its heading;
-- the headings of the page that is open, and at its end the page before and the one after;
+- the headings of the page that is open, and at its end the page before and the one after. A
+  link to a heading keeps it in its place while what is above it still changes its height (a
+  phone's list of the headings folds, a picture arrives), until the person does something
+  (`reach.ts`; it holds for every app);
 - the block `pages` (`SiteIndex.svelte`) is the index: every page, or the groups it names, with
   the `summary` of each.
 

@@ -112,7 +112,7 @@ A server that the internet does not reach can have HTTPS too, with a free name f
 
 1. On the server, run `sudo capi local install --public-ports`.
 2. Create an account at `duckdns.org` and choose a name there, such as `harbor-coffee`.
-3. In the panel, open **Settings** → **Server** → **Domain and HTTPS**.
+3. In the panel, press the square with your initials, at the top on the right, and open **Settings** → **Server** → **Domain and HTTPS**.
 4. In **DNS service**, keep **DuckDNS (free name)**. Fill in **Name** and paste the **Token** from your DuckDNS account.
 5. Press **Turn on HTTPS**. In a minute or two the screen shows the address, such as `https://harbor-coffee.duckdns.org`.
 
@@ -184,7 +184,7 @@ sudo capi local uninstall --purge
 | `sudo: command not found` | You are the administrator already. Leave `sudo` out |
 | `cannot check the release's signature` | Install `openssl` version 3 and run the line again |
 | `is not on your PATH` | Close the session and open it again, or type the full path the message gives |
-| `address already in use` | Another program uses port 7731. Choose another with `--port 8000` |
+| `address already in use` | Another program uses port 7731. On a server, change `port` in `/opt/capivaraflow/config.yaml` and run `sudo capi local restart`. While you try it on your own computer, add `--port 8000` to `capi local run` |
 | `listen on :443` … `permission denied` | Run `sudo capi local install --public-ports` |
 | The domain does not open | See [what to check](domains.md#when-it-does-not-open). The certificate is tried again by itself, first after 5 minutes |
 | You lost the password | `sudo capi local user password --email ana@example.com` asks for a new one |

@@ -135,7 +135,7 @@ The next ones declare a resource. It is made or changed when you publish the wor
 
 ## Other servers (SSH)
 
-These act on a machine of yours through SSH, the way administrators enter a server from afar. Most of them describe how something should be, and change it only when it is not so. Running one twice is safe.
+These act on a machine of yours through SSH, the way administrators enter a server from afar. Most of them describe how something should be, and change it only when it is not so: running one of those twice is safe. **SSH: run command** is different, and runs its command every time.
 
 | Step | In files | What it does |
 |---|---|---|

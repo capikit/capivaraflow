@@ -16,7 +16,7 @@ Every workflow begins with a step that starts it: a time of day, a form, a messa
 | When another workflow fails | **When a workflow fails** |
 | Only when you press the button yourself | **Run manually** |
 
-They are all in **Start the workflow**, the first group of the list of steps. If you ask [the assistant](assistant.md), say it in your own words, such as "every weekday at 8". It picks the step and fills it in.
+They are all in **Start the workflow**, the first group of the list of steps. With [the assistant](assistant.md), say it in your own words, such as "every weekday at 8". It picks the step and fills it in.
 
 > [!NOTE]
 > A workflow starts by itself only after you publish it, and only while its switch says **Active**. Until then, tests are the only way to run it: see [Test, publish and follow](runs.md).
@@ -27,7 +27,7 @@ Use **On a schedule** for what repeats: the report of every Monday, a check ever
 
 **Every X minutes** repeats after the time you write in **Every (minutes)**. The first run comes when that time has passed, counted from the moment you publish.
 
-**At set times** is for a day and an hour. In **How often**, choose every day, Monday to Friday, some days of the week, once a week, once a month or every few hours, and then the time. Below, the step says when the next runs are.
+**At set times** repeats on the days you choose, always at the same hour. In **How often**, choose every day, Monday to Friday, some days of the week, once a week, once a month or every few hours, and then the time. Below, the step says when the next runs are.
 
 For anything else, choose **Custom (cron)** in **How often**. It is a line with five parts: minute, hour, day of the month, month and day of the week. An `*` means "any". Copy one of these and change the numbers:
 

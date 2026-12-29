@@ -40,8 +40,8 @@ type siteLang struct {
 
 var siteLangs = []siteLang{
 	{"en", "English", ""},
-	{"pt-BR", "Brazilian Portuguese", `Call the reader "você". Use the words of Brazil ("celular", "senha", "tela", "clique"), never those of Portugal.`},
-	{"es", "Spanish", `Speak to the reader as "tú" ("abre", "elige", "tu servidor"), never "usted" nor "vos".`},
+	{"pt-BR", "Brazilian Portuguese", `Call the reader "você". Use the words of Brazil ("celular", "senha", "tela", "clique"), never those of Portugal. capivaraflow is masculine: "o capivaraflow", "do capivaraflow".`},
+	{"es", "Spanish", `Speak to the reader as "tú" ("abre", "elige", "tu servidor"), never "usted" nor "vos". capivaraflow is masculine and takes no article: "capivaraflow guarda tus datos".`},
 }
 
 var otherLangs = map[string]string{"fr": "French", "de": "German", "it": "Italian", "nl": "Dutch", "pl": "Polish", "ro": "Romanian", "cs": "Czech", "sv": "Swedish",
@@ -124,6 +124,20 @@ type term struct {
 // falseFriends are English words that mean something else in a language
 // ("role a página" is to scroll it).
 var falseFriends = map[string][]string{"pt-BR": {"role"}}
+
+// slips are mistakes a language invites, and what to write in their place: a
+// model gives the name of the product the gender of the capybara in it, and
+// the canvas that of a screen.
+var slips = map[string][]struct {
+	said *regexp.Regexp
+	why  string
+}{
+	"pt-BR": {
+		{regexp.MustCompile(`(?i)(?:^|\PL)(?:a|da|na|à|pela|uma|esta|essa|desta|dessa|nesta|nessa) capivaraflow(?:\PL|$)`), `capivaraflow is masculine: "o capivaraflow", "do capivaraflow"`},
+		{regexp.MustCompile(`(?i)(?:^|\PL)(?:a|da|na|à|pela|uma|esta|essa|desta|dessa|nesta|nessa) canvas(?:\PL|$)`), `canvas is masculine: "o canvas", "no canvas"`},
+	},
+	"es": {{regexp.MustCompile(`(?i)(?:^|\PL)(?:la|una|esta|esa) capivaraflow(?:\PL|$)`), `capivaraflow takes no article: "capivaraflow", "de capivaraflow"`}},
+}
 
 var langTerms sync.Map // the code of a language → []term
 
@@ -412,8 +426,8 @@ func weight(wrong []string) int { return len(strings.Join(wrong, "\n")) }
 
 var quotedText = regexp.MustCompile(`"[^"\n]*"|“[^”\n]*”|«[^»\n]*»`)
 
-// wrong says what a section lacks of its source, and which words of the
-// screens were left in English.
+// wrong says what a section lacks of its source, which words of the screens
+// were left in English, and the slips of the language in it.
 func (w *siteWriter) wrong(source, text string) []string {
 	out := mdpage.Lacks(source, text, true)
 	prose := quotedText.ReplaceAllString(mdpage.Prose(text), " ")
@@ -426,6 +440,11 @@ func (w *siteWriter) wrong(source, text string) []string {
 	}
 	if len(left) > 0 {
 		out = append(out, "words left in English: "+strings.Join(left, ", "))
+	}
+	for _, s := range slips[w.lang.Code] {
+		if s.said.MatchString(prose) {
+			out = append(out, s.why)
+		}
 	}
 	return out
 }

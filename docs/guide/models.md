@@ -11,12 +11,12 @@ The [assistant](assistant.md), the steps whose name begins with "AI:" and the [a
 A provider is the service that runs the model. Most of them ask only for a key, which is a long password made for programs.
 
 1. Make a key on the site of the provider. The table below says where.
-2. In capivaraflow, open **Settings** → **Workspace** → **AI providers** and choose **Add provider**.
+2. In capivaraflow, press the square with your initials, at the top on the right. Open **Settings** → **Workspace** → **AI providers** and choose **Add provider**.
 3. In **Type**, choose the provider. In **Name**, write a short name. Workflows use it to say which provider they want.
 4. Paste the key in **API key**.
 5. In **Default model**, write the name of a model, or leave it empty and capivaraflow picks one from the provider's list.
 6. Press **Save**. capivaraflow saves the provider and asks it for its list of models, which tests the address and the key. When something is wrong, the form stays open with what the provider answered.
-7. Press **Open the assistant**, the round button in the corner, and write "hello". An answer means that everything works.
+7. Press **Open the assistant**, the round button in the corner, and greet it. An answer means that everything works.
 
 | Provider | Where to make the key | What it costs |
 |---|---|---|
@@ -28,7 +28,7 @@ A provider is the service that runs the model. Most of them ask only for a key, 
 | Cerebras | `cloud.cerebras.ai` | See its site |
 | OpenRouter | `openrouter.ai` | Many models, some free |
 
-OpenRouter and NVIDIA show their list of models to anybody. With them the screen says so, and it is the first message that tests the key.
+OpenRouter and NVIDIA show their list of models to anybody, so with these two, saving does not test the key. The screen says so. Write to the assistant to test it.
 
 To change a provider, press the pencil beside it. The key can stay empty: the provider keeps the one it has.
 
@@ -49,13 +49,13 @@ outbound:
   allow: [127.0.0.1]
 ```
 
-Then add a provider of the type "Ollama" and leave **Base URL** empty. When Ollama is on another computer, write that computer's address in both places, as in `http://192.168.1.20:11434`.
+Then add a provider of the type "Ollama" and leave **Base URL** empty. When Ollama is on another computer, such as `192.168.1.20`, write that number in `allow`, and `http://192.168.1.20:11434` in **Base URL**.
 
 Small models do well in AI steps. The assistant asks more of them, because it has to use tools. With a model that takes fewer than 24,576 tokens at a time (a token is a piece of a word), it works with fewer tools.
 
 ### Use a plan you already pay
 
-capivaraflow can also use the monthly plan of ChatGPT, Claude or Google AI, and what you have in OpenCode. It does so through the program that each one offers for the terminal. Install the program on the server for every user, in a folder such as `/usr/local/bin`. Then sign in once, as the user capivaraflow runs as. When you choose the type in **Add provider**, the screen shows the command of your server. On one installed as a service, it is:
+capivaraflow can also use the monthly plan of ChatGPT, Claude or Google AI, and what you have in OpenCode. It does so through the program that each one offers for the terminal. Install the program on the server, in a folder that all its users reach, such as `/usr/local/bin`. Then sign in once, as the user capivaraflow runs as. When you choose the type in **Add provider**, the screen shows the command of your server. On one installed as a service, it is:
 
 | Type | How to sign in |
 |---|---|

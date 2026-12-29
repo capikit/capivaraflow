@@ -2,7 +2,7 @@
 	import Tip from '#lib/components/Tip.svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { ChevronsUpDown, LogOut, Pencil, RefreshCw } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -16,6 +16,7 @@
 	import { standFor } from '#lib/apps/homescreen.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { innerLink, provideLinks, provideSite } from '#lib/apps/links.js';
+	import { reach } from '#lib/apps/reach.js';
 	import { provideChanged } from '#lib/apps/source.js';
 	import ReadingView from '#lib/apps/ReadingView.svelte';
 	import AppSignIn from '#lib/apps/AppSignIn.svelte';
@@ -101,22 +102,12 @@
 	beforeNavigate((n) => {
 		back = n.type === 'popstate';
 	});
+	let root = $state<HTMLElement>();
 	$effect(() => {
-		if (!current) return;
+		if (!current || !root) return;
 		const id = page.url.hash.slice(1);
-		if (id.startsWith('h-') && !back) reach(id);
+		if (id.startsWith('h-') && !back) return reach(id, root);
 	});
-	async function reach(id: string) {
-		await tick();
-		// A window that is closing (the search, a phone's menu) still holds the page.
-		for (let i = 0; i < 30 && getComputedStyle(document.body).overflow === 'hidden'; i++) await new Promise(requestAnimationFrame);
-		// What folds above the heading at the same time (a phone's list of the
-		// headings) gives its room back a moment later: go there again.
-		for (let i = 0; i < 4; i++) {
-			document.getElementById(id)?.scrollIntoView();
-			await new Promise(requestAnimationFrame);
-		}
-	}
 
 	// Data blocks are read again while the page is open: every minute, or as
 	// often as the page says (refresh, in seconds; -1 never).
@@ -137,7 +128,7 @@
 	{#if current?.summary || app?.description}<meta name="description" content={current?.summary || app?.description} />{/if}
 </svelte:head>
 
-<div class="app-root min-h-dvh {themeClass(app?.theme)}" style={themeStyle(app?.theme)}>
+<div bind:this={root} class="app-root min-h-dvh {themeClass(app?.theme)}" style={themeStyle(app?.theme)}>
 	{#if needsSignIn}
 		<AppSignIn onsignedin={() => arrived++} />
 	{:else if missing}

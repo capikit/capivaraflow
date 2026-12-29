@@ -69,8 +69,8 @@ Change the names of the fields to yours.
 | You want | Write | You get |
 |---|---|---|
 | The first name | `{{ $json.name.split(' ')[0] }}` | Ana |
-| Another text when it is empty | `{{ $if($json.phone, $json.phone, 'no phone') }}` | no phone |
-| One text or another | `{{ $if($json.qty > 20, 'Large', 'Small') }}` | Large |
+| Another text when it is empty | `{{ $if($json.phone, $json.phone, 'no phone') }}` | `no phone` |
+| One text or another | `{{ $if($json.qty > 20, 'Large', 'Small') }}` | `Large` |
 | Price times quantity | `{{ ($json.price * $json.qty).toFixed(2) }}` | 375.00 |
 | The same, with a comma | `{{ ($json.price * $json.qty).toFixed(2).replace('.', ',') }}` | 375,00 |
 | An amount of money | `{{ $json.total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) }}` | R$ 1.250,00 |

@@ -350,7 +350,9 @@ func (silentEngine) List(context.Context, map[string]string, bool) ([]container.
 func (e silentEngine) Listening(context.Context, string) ([]int, error) { return e.open, nil }
 
 // A program that started a moment ago has time to open its port; one that
-// had it, failed before or opened another does not work.
+// had it, failed before or opened another does not work. One that runs again
+// after it ended is seen with its port closed too: what ended it is what is
+// wrong, not the port.
 func TestWhyGivesTimeToOpenThePort(t *testing.T) {
 	m, make := whyManager(t)
 	make(objOf("container", "db", map[string]any{"image": "mysql:8", "port": 3306}))
@@ -358,14 +360,18 @@ func TestWhyGivesTimeToOpenThePort(t *testing.T) {
 		what     string
 		ago      time.Duration
 		restarts int
+		failed   string
 		open     []int
 		path     string
 		reason   string
+		cause    string
 	}{
-		{"just started", time.Second, 0, []int{}, "copies=starting", "reason.starting"},
-		{"started long ago", time.Hour, 0, []int{}, "copies=failed", "reason.port"},
-		{"already fell once", time.Second, 1, []int{}, "copies=failed", "reason.port"},
-		{"on another port", time.Second, 0, []int{8080}, "copies=failed", "reason.port"},
+		{"just started", time.Second, 0, "", []int{}, "copies=starting", "reason.starting", ""},
+		{"started long ago", time.Hour, 0, "", []int{}, "copies=failed", "reason.port", "cause.port.none"},
+		{"already fell once", time.Second, 1, "", []int{}, "copies=failed", "reason.port", "cause.port.none"},
+		{"on another port", time.Second, 0, "", []int{8080}, "copies=failed", "reason.port", "cause.port.other"},
+		{"runs again after it ended", time.Second, 1, "copy db-1 stopped (exit code 2) and was restarted; see the logs", []int{}, "copies=failed", "reason.ended.mute", ""},
+		{"long after it ended", time.Hour, 1, "copy db-1 stopped (exit code 2) and was restarted; see the logs", []int{}, "copies=failed", "reason.ended.mute", "cause.port.none"},
 	} {
 		m.Engine = silentEngine{open: c.open}
 		at := time.Now().Add(-c.ago)
@@ -373,12 +379,16 @@ func TestWhyGivesTimeToOpenThePort(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		o.Status = &resource.Status{State: resource.StateReady, Details: domain.ServiceStatus{Desired: 1, Ready: 1, Restarts: c.restarts,
+		o.Status = &resource.Status{State: resource.StateReady, Details: domain.ServiceStatus{Desired: 1, Ready: 1, Restarts: c.restarts, LastError: c.failed,
 			Replicas: []domain.ServiceReplica{{ID: "a", State: "running", Current: true, Ready: true, StartedAt: &at}}}}
 		w := Why{Works: true}
 		m.copies(context.Background(), "ws", o, &w, map[string]bool{})
-		if w.Works || walk(w) != c.path || w.Reason == nil || w.Reason.Code != c.reason {
-			t.Errorf("%s: %s %+v", c.what, walk(w), w.Reason)
+		cause := ""
+		if w.Cause != nil {
+			cause = w.Cause.Code
+		}
+		if w.Works || walk(w) != c.path || w.Reason == nil || w.Reason.Code != c.reason || cause != c.cause {
+			t.Errorf("%s: %s %+v, cause %q", c.what, walk(w), w.Reason, cause)
 		}
 	}
 }

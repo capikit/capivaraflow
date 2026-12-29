@@ -162,7 +162,7 @@
 		{/if}
 
 		<Collapsible.Root class="mt-4">
-			<Collapsible.Trigger class="text-[13px] font-medium text-foreground underline-offset-4 hover:underline">
+			<Collapsible.Trigger class="relative touch-area text-[13px] font-medium text-foreground underline-offset-4 hover:underline">
 				{t('backup.restore.title')}
 			</Collapsible.Trigger>
 			<Collapsible.Content>

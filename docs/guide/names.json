@@ -843,6 +843,10 @@
 		"pt-BR": "Emoldurar com uma nota",
 		"es": "Enmarcar con una nota"
 	},
+	"From address": {
+		"pt-BR": "Endereço do remetente",
+		"es": "Dirección del remitente"
+	},
 	"Gauge": {
 		"pt-BR": "Medidor",
 		"es": "Medidor"
@@ -942,6 +946,10 @@
 	"Horizontal axis (or slices)": {
 		"pt-BR": "Eixo horizontal (ou fatias)",
 		"es": "Eje horizontal (o porciones)"
+	},
+	"Host": {
+		"pt-BR": "Servidor",
+		"es": "Servidor"
 	},
 	"How often": {
 		"pt-BR": "Frequência",
@@ -1467,6 +1475,10 @@
 		"pt-BR": "Planejar",
 		"es": "Planificar"
 	},
+	"Port": {
+		"pt-BR": "Porta",
+		"es": "Puerto"
+	},
 	"PostgreSQL database": {
 		"pt-BR": "Banco de dados PostgreSQL",
 		"es": "Base de datos PostgreSQL"
@@ -1810,6 +1822,10 @@
 	"Secrets the files may use": {
 		"pt-BR": "Secrets que os arquivos podem usar",
 		"es": "Secrets que los archivos pueden usar"
+	},
+	"Security": {
+		"pt-BR": "Segurança",
+		"es": "Seguridad"
 	},
 	"See module": {
 		"pt-BR": "Ver módulo",
@@ -2194,6 +2210,10 @@
 	"Used": {
 		"pt-BR": "Usado",
 		"es": "Usada"
+	},
+	"Username": {
+		"pt-BR": "Usuário",
+		"es": "Usuario"
 	},
 	"Users": {
 		"pt-BR": "Usuários",

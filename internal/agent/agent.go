@@ -190,7 +190,8 @@ type run struct {
 	request    string      // what the person wrote to start the turn
 	guideRead  atomic.Bool // the app guide was given in this turn
 	siteMu     sync.Mutex
-	site       *siteOwed // a site this turn began and did not finish
+	site       *siteOwed                  // a site this turn began and did not finish
+	siteDone   map[string]map[string]bool // by app, the addresses of the pages of a site this turn wrote
 	openMu     sync.Mutex
 	opened     string    // the workflow the workspace assistant has open
 	place      string    // the project this turn made or named last

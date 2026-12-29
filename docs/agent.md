@@ -144,7 +144,8 @@ a request of its own that carries nothing but that page (`site_write.go`), three
   pictures, blocks of code, addresses, code inside sentences, names in bold, sentences left in
   English. What can be put right without a model is (`mdpage.Mend`); for the rest, only the
   section that lacks something is asked for again, told what it lacks, up to twice, and the best
-  attempt stays. What still differs is in the answer (`toCheck`).
+  attempt stays. What still differs is in the answer (`toCheck`). Mistakes a language invites
+  (`slips`: the gender of the product's name) are looked for the same way.
 - **Each page is read a second time** (`proofread`), against the source, by the same model with a
   different task: to say where the text means something else or is not how people write. It answers
   with a list of exact changes, each with its reason. One is made only when its text is there
@@ -157,7 +158,9 @@ a request of its own that carries nothing but that page (`site_write.go`), three
   links to the addresses and headings of the site. An `AppPage` keeps in `source` what it was
   written from and marks of both texts. So the same call goes on from where it stopped, writes
   again only what changed in the guide, and leaves alone a page that somebody changed
-  (`changedByHand`), unless it is named in `rewrite`.
+  (`changedByHand`), unless it is named in `rewrite`. When few were written, the answer names
+  them (`writtenPages`), so the person hears which changed. It counts every call of the turn: the
+  answer of a long one may not have arrived, and the next finds nothing left to write.
 - **A call lasts about twenty minutes at most**, because programs that call tools give up on
   long ones; what is left is said in the answer, and a turn that would end with pages missing is sent back
   to it (`siteLeft`). When the provider stops answering, the turn ends and says how many pages are left.

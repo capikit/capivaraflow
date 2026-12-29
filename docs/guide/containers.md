@@ -58,7 +58,7 @@ Containers of a workspace find each other by name, at `NAME:PORT`. That is why t
 | Field | What it says | When left out |
 |---|---|---|
 | `image` | The program, from a registry or [built here](images.md) | A template gives it |
-| `port` | Where the program listens | Read from the image, if it names one |
+| `port` | Where the program listens | Read from the image, when it says exactly one port |
 | `env` | Variables, typed or read from a secret | None |
 | `volumes` | Folders kept when the container is replaced | Nothing is kept |
 | `copies` | How many run at once | 1 |

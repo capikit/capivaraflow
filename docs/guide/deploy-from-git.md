@@ -109,7 +109,7 @@ Open the run to see what each **Apply files** did. It lists every thing the file
 
 Whoever can push to the repository decides what runs in your workspace. Two limits protect you:
 
-- A file gives a program only the passwords you name. Write them in the step, in **Secrets the files may use**, and an owner or an admin publishes the workflow. The passwords themselves never go in the repository: see [Volumes and secrets](volumes-and-secrets.md).
+- A file gives a program only the passwords you name. Write them in the step, in **Secrets the files may use**, and an owner or an admin publishes the workflow. The passwords themselves never go in the repository: see [Files and secrets](volumes-and-secrets.md).
 - Taking a file out of the repository deletes nothing. To delete a container or a domain, do it on the screen or with `capi`.
 
 Each **Apply files** checks all its files before it changes anything. If one has a mistake, the step touches nothing, and says which file and why. The version that was working goes on working.
@@ -127,6 +127,7 @@ To find such a mistake before the image is made, put one more **Apply files** ri
 | **Apply files** fails and names a file | Correct what it says in that file, and push again |
 | `the step does not let its files use the secret` | Write the name of that secret in **Secrets the files may use** and publish again |
 | **Build image** fails | Its output has the last lines of the build. See [Make an image](images.md#when-a-build-fails) |
+| `execution timed out` | One run may take 30 minutes, and building took longer. Give runs more time with `exec.timeout`, in the [settings of the server](configure.md) |
 | The last step fails | The new version did not start, and the step says why. The one before goes on working |
 
 To go back to an earlier version, undo the change in the code and push again. The workflow treats it as any other push.

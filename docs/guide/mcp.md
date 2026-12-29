@@ -89,7 +89,7 @@ In **History** → **Activity**, what an agent changed appears with your name an
 
 ## Take its access away
 
-1. Open **Settings** → **My account** and find **API keys**.
+1. In the menu under your initials, at the top on the right, open **Settings** → **My account** and find **API keys**.
 2. Look for the agent. One that signed in through the browser has the mark **Agent sign-in**.
 3. Press the button with a bin. The key goes at once, without a question, and the next thing the agent asks for is refused.
 

@@ -108,7 +108,7 @@ function execute(input) {
       headers: { Authorization: 'Bearer ' + input.credential.token },
       query: { month: input.params.month, page: page }
     });
-    if (answer.status >= 400) throw new Error('The service answered ' + answer.status);
+    if (answer.status >= 400) throw new Error('The service gave the error ' + answer.status);
     answer.body.items.forEach(function (i) { points += i.points; cards[i.card] = true; });
     page++;
   } while (answer.body.more);
@@ -171,7 +171,7 @@ Write the texts in English. The translations go in `locales/pt-BR.json` and `loc
 
 `capi module check ./loyalty` finds mistakes without sending anything, and names the line and the step:
 
-```text
+```text output
 Error: module.yaml: line 33, step "givePoints": unknown field "displayNmae"; did you mean "displayName"?
 ```
 

@@ -154,6 +154,43 @@ func TestEnglishWordsLeft(t *testing.T) {
 	}
 }
 
+// The word for the work of making an image is not that for making a workflow.
+func TestBuildOfAProgram(t *testing.T) {
+	pt, _ := readLang("pt-BR")
+	if got := (&siteWriter{lang: pt}).terms("The assistant builds it."); !strings.Contains(got, "build of a program = build") {
+		t.Errorf("%q", got)
+	}
+}
+
+// The product's name has one gender in each language.
+func TestTheNameOfTheProduct(t *testing.T) {
+	const source = "It is all in capivaraflow."
+	for lang, texts := range map[string]struct{ right, wrong []string }{
+		"pt-BR": {[]string{"O capivaraflow guarda tudo no capivaraflow.", "Dentro do capivaraflow, a tela é clara."},
+			[]string{"A capivaraflow corrige este texto.", "Ninguém da capivaraflow confere.", "Entre na capivaraflow.", "Vá à capivaraflow", "Use esta capivaraflow, a sua."}},
+		"es": {[]string{"capivaraflow guarda la tabla de capivaraflow."}, []string{"La capivaraflow guarda todo.", "Abre la capivaraflow"}},
+	} {
+		w, _ := writer(t, lang, func(s, _ string) string { return s })
+		for _, s := range texts.right {
+			if got := w.wrong(source, s); len(got) != 0 {
+				t.Errorf("%s: %q: %q", lang, s, got)
+			}
+		}
+		for _, s := range texts.wrong {
+			if got := w.wrong(source, s); len(got) != 1 || !strings.Contains(got[0], "capivaraflow") {
+				t.Errorf("%s: %q: %q", lang, s, got)
+			}
+		}
+	}
+	w, _ := writer(t, "pt-BR", func(s, _ string) string { return s })
+	if got := w.wrong("The canvas.", "Confira os nomes na canvas."); len(got) != 1 || !strings.Contains(got[0], "no canvas") {
+		t.Errorf("the canvas: %q", got)
+	}
+	if got := w.wrong("The canvas.", "Confira os nomes no canvas."); len(got) != 0 {
+		t.Errorf("the canvas: %q", got)
+	}
+}
+
 // The second reading changes only sentences, and only when the page keeps all
 // that its source has.
 func TestProofread(t *testing.T) {
@@ -274,6 +311,22 @@ func TestReady(t *testing.T) {
 	fr, _ := readLang("fr")
 	if text := "Press **Save** and see `orders`."; fr.ready(text, nil, nil) != text {
 		t.Error("a language the screens do not have keeps their names")
+	}
+}
+
+// What an example says is in the reader's language too, also inside its code.
+func TestReadyExamples(t *testing.T) {
+	pt, _ := readLang("pt-BR")
+	for _, p := range docs.GuidePages() {
+		if p.Name != "data" {
+			continue
+		}
+		got := pt.ready(p.Text, nil, nil)
+		for _, want := range []string{"`Olá, {{ $json.name }}! Recebemos o seu pedido.`", `"Olá, Ana Lima! Recebemos o seu pedido."`, "$json.phone, 'sem telefone')", "| `sem telefone` |", "| Grãos, Filtros, Canecas |", "`[\"Grãos\",\"Filtros\"]`"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("the page has no %s", want)
+			}
+		}
 	}
 }
 

@@ -21,6 +21,16 @@ Four everyday situations:
 - People who look after computers. The same place runs programs, gives them addresses and does tasks at set times.
 - People who work for several clients. Each client can have a separate space, with its own data and its own people.
 
+## What you need
+
+capivaraflow is free. To work, it needs three things:
+
+- A server: a computer with Linux that stays on all the time. It can be a machine you have, or one rented by the month.
+- Somebody to install it there, once. [Install it](install.md) says what to type, step by step. If you would rather not, ask a person who looks after computers.
+- A model of artificial intelligence, for the assistant. There are free ones, and others are paid for as you use them: see [AI models](models.md).
+
+If somebody invited you to a server, all of this is ready. Go to [First steps](first-steps.md).
+
 ## The words you will meet
 
 | Word | What it means |
@@ -31,7 +41,7 @@ Four everyday situations:
 | Table | Rows and columns where information is kept, like a sheet of a spreadsheet |
 | App | A screen made for people, with numbers, lists, charts, forms and buttons |
 | Workspace | The space of a person or a team, with its own workflows, tables and apps, which people outside it do not see |
-| Infrastructure | Programs that run on the server and the addresses that lead to them, which everyday work does not need |
+| Infrastructure | Programs that run on the server, and the addresses that lead to them. You can do everyday work without ever opening it |
 
 Every other term is in [Words](words.md).
 

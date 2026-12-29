@@ -233,8 +233,8 @@ func (r *run) fillSite(in map[string]any, site *siteAt, app domain.App, w *siteW
 	}
 	r.did.savedApp(site.id)
 
-	res.left, res.wrong, res.failed = r.sitePages(in, w, site, tasks, names, began)
-	res.written = len(tasks) - res.left
+	res.written, res.wrong, res.failed = r.sitePages(in, w, site, tasks, names, began)
+	res.left = len(tasks) - res.written
 	if res.left == 0 && (replace || len(gone) > 0) {
 		if err := site.change(func(a *domain.App) {
 			if first := siteHome(*a); replace && first != nil && !ours(first) {
@@ -407,11 +407,12 @@ func (n siteWords) page(t siteTask, text string) domain.AppPage {
 var guidePicture = regexp.MustCompile(`static/guide/en/([\w.-]+)$`)
 
 // sitePages writes the pages, some at a time, and saves each when it is
-// ready. It says how many were not, what is still wrong in the others and why
-// the model stopped answering, if it did.
-func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []siteTask, names siteWords, began time.Time) (left int, wrong []map[string]any, failed error) {
+// ready. It gives how many those are, what is still wrong in them and why the
+// model stopped answering, if it did.
+func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []siteTask, names siteWords, began time.Time) (written int, wrong []map[string]any, failed error) {
 	var mu sync.Mutex
-	total, done, inARow := len(tasks), 0, 0
+	total, inARow := len(tasks), 0
+	wrote := map[string]bool{} // by the name of the page in the guide
 	queue := slices.Clone(tasks)
 	take := func() (t siteTask, ok bool) {
 		mu.Lock()
@@ -453,24 +454,51 @@ func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []
 						queue = append(queue, t)
 					}
 				} else {
-					inARow, done = 0, done+1
+					r.wroteSite(site.id, p.Path)
+					inARow, wrote[t.page.Name] = 0, true
 					if len(bad) > 0 {
 						wrong = append(wrong, map[string]any{"page": p.Title, "path": "/" + p.Path, "what": shortened(bad)})
 					}
 				}
-				n := done
+				n := len(wrote)
 				mu.Unlock()
 				r.siteProgress(in, n, total, title)
 			}
 		})
 	}
 	wg.Wait()
-	if done == total {
+	if len(wrote) == total {
 		failed = nil
 	} else if failed == nil {
 		failed = r.ctx.Err()
 	}
-	return total - done, wrong, failed
+	return len(wrote), wrong, failed
+}
+
+// wroteSite remembers a page this turn wrote, and siteWritten names those of a
+// site in its order: the answer of a long call may not have reached the model,
+// which calls again and finds nothing left to write.
+func (r *run) wroteSite(app, path string) {
+	r.siteMu.Lock()
+	defer r.siteMu.Unlock()
+	if r.siteDone[app] == nil {
+		if r.siteDone == nil {
+			r.siteDone = map[string]map[string]bool{}
+		}
+		r.siteDone[app] = map[string]bool{}
+	}
+	r.siteDone[app][path] = true
+}
+
+func (r *run) siteWritten(a domain.App) (titles []string) {
+	r.siteMu.Lock()
+	defer r.siteMu.Unlock()
+	for _, p := range a.Pages {
+		if r.siteDone[a.ID][p.Path] {
+			titles = append(titles, p.Title)
+		}
+	}
+	return titles
 }
 
 // shortened cuts what is said of a page to what fits a tool's answer.
@@ -662,27 +690,30 @@ var guideHeadings = sync.OnceValue(func() map[string][]mdpage.Heading {
 
 // settle gives the links between pages of the guide their addresses in the
 // site: "tables.md#add" becomes "/tabelas#adicionar". A link to a page that is
-// not there yet stays as it is until that page is saved. Pages somebody
-// changed are not touched.
+// not there yet stays as it is until that page is saved, and one to a heading
+// that a page does not have yet ("/tabelas#add") is put right when it has it.
+// Pages somebody changed are not touched.
 func settle(a *domain.App) {
 	type page struct {
 		path  string
 		heads map[string]string // the anchor of a heading in the guide → in the site
+		has   map[string]bool   // the anchors there are
 	}
-	to := map[string]page{}
+	to := map[string]page{} // by the file in the guide and by the address in the site
 	for _, p := range a.Pages {
 		m, ok := readMark(p.Source)
 		if !ok {
 			continue
 		}
-		heads := map[string]string{}
+		t := page{p.Path, map[string]string{}, map[string]bool{}}
 		from, here := guideHeadings()[m.From], mdpage.Read(pageText(p)).Headings
-		for i, h := range from {
+		for i, h := range here {
+			t.has[domain.SlugOf(h.Text)] = true
 			if len(from) == len(here) {
-				heads[domain.SlugOf(h.Text)] = domain.SlugOf(here[i].Text)
+				t.heads[domain.SlugOf(from[i].Text)] = domain.SlugOf(h.Text)
 			}
 		}
-		to[strings.TrimPrefix(m.From, guideMark)+".md"] = page{p.Path, heads}
+		to[strings.TrimPrefix(m.From, guideMark)+".md"], to["/"+p.Path] = t, t
 	}
 	for i := range a.Pages {
 		p := &a.Pages[i]
@@ -701,7 +732,7 @@ func settle(a *domain.App) {
 				if picture || !ok {
 					return l
 				}
-				if h := t.heads[anchor]; h != "" {
+				if h := t.heads[anchor]; h != "" && !(strings.HasPrefix(file, "/") && t.has[anchor]) {
 					anchor = h
 				}
 				if l = "/" + t.path; cut {
@@ -813,6 +844,10 @@ func (r *run) auditSite(action string, a domain.App) {
 		Action: action, Target: a.ID, TargetName: a.Name, Via: "assistant", Details: map[string]any{"slug": a.Slug, "access": a.Access}})
 }
 
+// siteNamed is how many pages an answer names: after an update the person
+// wants to know which they were, after a whole site they do not.
+const siteNamed = 12
+
 // siteResult is what a call of write_site did.
 type siteResult struct {
 	written, left int
@@ -825,19 +860,26 @@ func (r *run) siteAnswer(a domain.App, did siteResult) (any, error) {
 	if did.failed != nil && did.written == 0 {
 		return nil, fmt.Errorf("no page could be written: %w", did.failed)
 	}
+	titles := r.siteWritten(a)
 	var note string
 	switch {
 	case did.failed != nil:
 		note = fmt.Sprintf("The model stopped answering and %d pages are still to be written: %v. What was written is saved. Tell the person so: the same request goes on from there later, also with another model.", did.left, did.failed)
 	case did.left > 0:
 		note = fmt.Sprintf("%d pages are still to be written: call write_site again now, with app: %q and the same settings, to go on.", did.left, a.Slug)
-	case did.written == 0:
+	case len(titles) == 0:
 		note = "Every page was there and up to date: nothing had to be written."
 	default:
 		note = "The site is whole: every page of the guide is in it."
 	}
+	if did.written < len(titles) {
+		note += ` "written" counts every call of this turn, also one whose answer did not arrive.`
+	}
 	res := map[string]any{"saved": a.Slug, "id": a.ID, "address": r.a.link("/apps/" + a.ID), "editor": r.a.link("/apps/" + a.ID + "/edit"),
-		"access": a.Access, "opensFor": whoOpens(a.Access), "written": did.written, "pages": len(a.Pages), "left": did.left}
+		"access": a.Access, "opensFor": whoOpens(a.Access), "written": len(titles), "pages": len(a.Pages), "left": did.left}
+	if len(titles) > 0 && len(titles) <= siteNamed {
+		res["writtenPages"] = titles
+	}
 	if len(did.wrong) > 0 {
 		res["toCheck"] = did.wrong
 		note += ` Under "toCheck" are the pages in which something still differs from the source after it was asked for again: tell the person which, or have them written once more with rewrite.`

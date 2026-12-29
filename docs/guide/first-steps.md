@@ -50,11 +50,18 @@ Two choices at the top of the page decide what you see:
 
 An invitation gives you a space that only you see. To work in the space of a team, somebody there adds you to it. [Workspaces and projects](workspaces.md) explains both.
 
-## Change the language and the colors
+## Find the settings, the language and the colors
 
-Press the square with your initials, at the top on the right. The menu that opens has:
+Press the square with your initials, at the top on the right. The menu that opens begins with **Settings**, and under this word are its pages:
 
-- **My account**: your name, your password, the language and the colors.
+| Page | What you find there |
+|---|---|
+| **My account** | Your name, your password, the language and the colors |
+| **Workspace** | The people who take part in the workspace, its AI models and its name |
+| **Server** | Accounts, invites, integrations, backups and updates. Only administrators of the server see it |
+
+When this guide says to open **Settings**, it is in this menu. The rest of the menu has:
+
 - **Light mode** or **Dark mode**: the screen starts dark, and here you change it.
 - **Language**: English, Português (Brasil) or Español.
 - **Tour of capivaraflow**: the tour, from the beginning.

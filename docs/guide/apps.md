@@ -122,7 +122,7 @@ To change one block or section, choose it and open **Style**: background, text s
 For a picture, press the button beside its address, then **Upload pictures**. It can be a PNG, JPEG, GIF or WebP file of up to 10 MB, and every app of the workspace can use it.
 
 > [!WARNING]
-> A picture opens for anyone who has its address, even when the app is for members only. **Hide on** is for the size of the screen, not for secrets: a block hidden on the phone still reaches a visitor who has a computer. One hidden on all three stays with you, in the editor.
+> A picture opens for anyone who has its address, even when the app is for members only. **Hide on** fits the page to the size of the screen and protects nothing: a block hidden on the phone still shows to a visitor who opens the page on a computer. One hidden on all three stays with you, in the editor.
 
 ## A site to read
 

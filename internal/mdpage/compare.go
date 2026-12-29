@@ -303,7 +303,8 @@ func bare(info, line string) (code, comment string) {
 }
 
 // prose reports a block that holds sentences and not code: a request to copy,
-// a message to send.
+// a message to send. What a program prints may read as a sentence too, and is
+// marked "text output".
 func prose(f Fence) bool {
 	if f.Info != "" && f.Info != "text" && f.Info != "txt" {
 		return false

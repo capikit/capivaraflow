@@ -33,6 +33,8 @@ It asks only for what it cannot decide by itself. The question appears as a card
 | **The assistant needs a connection** | Fill in the account or the key it needs. The assistant never sees what you write there |
 | **The assistant wants to run a test with real side effects** | The test would really send or change something. Press **Allow run**, or **Reject** and say why |
 
+The last card does not come before every test. In the mode it starts in, **Autonomous**, the assistant sends an e-mail or saves a row in a test without asking. To be asked each time, choose **Ask first** below the box where you write: see [how much it does on its own](assistant.md#choose-how-much-it-does-on-its-own).
+
 ## See what the test did
 
 The assistant tests what it builds, with answers it makes up. After a test, each step that worked has a green dot. On a computer it also says how many items it passed on. Here an item is the answer of one customer.
@@ -62,13 +64,26 @@ Until you publish, the form is a draft, and its address says that there is no fo
 
 Now give the address to your customers: on your site, in a message, on a card at the counter. Whoever has it can send an answer, without an account.
 
+## Get an e-mail for each request
+
+Open the conversation again, and write:
+
+```text
+Send me an e-mail each time a customer asks for a quote, with what they wrote.
+```
+
+1. The card **The assistant needs a connection** appears. Fill in the account that sends the messages: [Connect your e-mail](connections.md#connect-your-e-mail) says what to write for Gmail, Outlook and other mail.
+2. If the assistant asks which address receives them, write yours.
+3. Wait for the test. An e-mail with made-up answers arrives in your mailbox.
+4. Press **Publish changes**. From now on, every form sent saves a row and sends you a message.
+
 ## The buttons at the top
 
 On a phone they show only their icons, and **Undo** is under **More**, the three dots.
 
 | Button | What it does |
 |---|---|
-| **Test run** | Runs the workflow now. Nobody filled in the form, so the row it saves is empty |
+| **Test run** | Tries the workflow as it is on the screen, before you publish it. It offers **Open the form**, and what you send there starts the test |
 | **Publish** | Makes this version the one that works, and switches the workflow on |
 | **Publish changes** | Appears after a change. Until you press it, the version published before goes on working |
 | **Active** | The switch that stops the workflow and starts it again. While it is off, the form does not open |

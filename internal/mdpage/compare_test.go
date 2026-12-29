@@ -120,6 +120,15 @@ func TestMend(t *testing.T) {
 	if got := Mend(two, "Veja [b](b.md) e [a](x.md).\n"); got != "Veja [b](b.md) e [a](a.md).\n" {
 		t.Errorf("in another order: %q", got)
 	}
+	// What a program prints is not a request, even when it reads as a sentence.
+	const said, translated = `line 3: the field "nmae" is unknown; did you mean "name"?`, `linha 3: o campo "nmae" é desconhecido; você quis dizer "name"?`
+	fence := func(info, body string) string { return "Text.\n\n```" + info + "\n" + body + "\n```\n" }
+	if got := Mend(fence("text output", said), fence("text output", translated)); got != fence("text output", said) {
+		t.Errorf("an output that was translated: %q", got)
+	}
+	if got := Mend(fence("text", said), fence("text", translated)); got != fence("text", translated) {
+		t.Errorf("a request that was translated: %q", got)
+	}
 	// Code that shows a fence is one block.
 	nested := "Text\n\n````text\n```yaml\na: 1\n```\n````\n\nEnd\n"
 	if got := Mend(nested, strings.Replace(nested, "a: 1", "a: 2", 1)); got != nested {
