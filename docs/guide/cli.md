@@ -111,7 +111,7 @@ Each thing also has actions of its own, such as `run`, `publish` and `restart`. 
 
 | To | Type |
 |---|---|
-| Add somebody to the workspace | `capi workspace member add bruno@example.com --role editor` |
+| Add to the workspace somebody who already has an account | `capi workspace member add bruno@example.com --role editor` |
 | See who did what | `capi workspace audit` |
 | Make a backup now | `capi admin backup create` |
 | Update the server | `capi admin update` |
@@ -157,7 +157,7 @@ capi diff --strict -f workflows/*.yaml && capi apply --publish -f workflows/*.ya
 
 ## Let the Tab key complete what you type
 
-Run the line of your shell once and open a new terminal:
+There are two lines, one for bash and one for zsh. Run the one for the shell you use, only once, and open a new terminal:
 
 ```bash
 echo 'source <(capi completion bash)' >> ~/.bashrc

@@ -128,6 +128,8 @@ links, pictures, sizes.
   `docs/guide/terms.json`, with the made-up names of the examples.
 - Examples are about a made-up coffee shop (Harbor Coffee, Ana Lima, Bruno Reis, `example.com`)
   and work as they are: a file in a page can be applied.
+- What a program prints is the same in every language. A block of it whose lines end like
+  sentences is marked `text output`, or a translator takes it for a request to the assistant.
 - At most three notes a page (`> [!TIP]`, `> [!NOTE]`, `> [!WARNING]`). A warning is for what
   loses something or opens it to others.
 - Pictures are in `internal/ui/web/static/guide/<language>/`, one of each in every language of

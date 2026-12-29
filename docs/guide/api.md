@@ -164,14 +164,14 @@ An error has a code for programs and a message for people:
 | 401 | The key is missing, mistyped or was deleted |
 | 403 | Your role, or the kind of key, does not allow it |
 | 404 | The address, or an `id` that is not there. A workspace that is not yours answers this too |
-| 409 | It clashes with what exists, such as a name already in use |
+| 409 | It clashes with what exists, such as a secret or a volume with a name already in use |
 | 503 | The server is restarting. Try again in 30 seconds |
 
 ## Limits
 
 | What | Limit |
 |---|---|
-| Body of a request | 10 MB. To start a workflow, 5 MB. To import a CSV file, 20 MB |
+| Body of a request | 10 MB, also to start a workflow. To import a CSV file, 20 MB |
 | Rows in one answer | 100 when you do not say, 1,000 at most |
 | Runs in one answer | 50 when you do not say, 200 at most. For older ones, send `before` with the `createdAt` of the last |
 | Results of a run | Kept for 30 days, unless the [server's settings](configure.md) say otherwise |

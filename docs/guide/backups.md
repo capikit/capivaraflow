@@ -15,6 +15,7 @@ The same in a terminal:
 ```bash
 capi admin backup create
 capi admin backup
+mkdir -p ~/backups
 capi admin backup download capivaraflow-20261228-030000.tar.gz -o ~/backups/
 ```
 

@@ -8,7 +8,7 @@ The server looks for new versions twice a day. When there is one, administrators
 
 1. In the menu under your initials, at the top on the right, open **Settings** → **Server** → **Updates**. It shows the version you have and the latest one.
 2. Read **Release notes**, which say what changed.
-3. Press the button with the name of the new version, such as `Update to v0.1.78`, and then **Update**.
+3. Press the button that names the new version, and then **Update**.
 4. Wait. The page loads again by itself and shows the new version.
 
 capivaraflow makes a [backup](backups.md) before anything else, and installs nothing if the backup fails. If the new version does not start, the one you had comes back by itself and the screen says so.
@@ -46,7 +46,8 @@ You need to be an administrator of the server. A read-only key cannot update it.
 |---|---|
 | Workflows that are running, and answers of the assistant | The server waits for them to finish, for up to 10 minutes |
 | Runs that wait for a person or for a date | They go on waiting, and the links you sent still work |
-| Forms, calls and schedules that come while it waits | They are kept, and run when the server is back |
+| Forms, schedules and calls that come while it waits | They are kept, and run when the server is back |
+| Calls that wait for the result of the workflow | They get the answer `503`, and whoever calls has to try again |
 | New tests, and new messages to the assistant | They are refused until the server is back |
 | Programs in containers | They go on running |
 | People who open a page | They wait for it during the few seconds of the restart |

@@ -49,7 +49,7 @@ outbound:
   allow: [127.0.0.1]
 ```
 
-Then add a provider of the type "Ollama" and leave **Base URL** empty. When Ollama is on another computer, write that computer's address in both places, as in `http://192.168.1.20:11434`.
+Then add a provider of the type "Ollama" and leave **Base URL** empty. When Ollama is on another computer, such as `192.168.1.20`, write that number in `allow`, and `http://192.168.1.20:11434` in **Base URL**.
 
 Small models do well in AI steps. The assistant asks more of them, because it has to use tools. With a model that takes fewer than 24,576 tokens at a time (a token is a piece of a word), it works with fewer tools.
 

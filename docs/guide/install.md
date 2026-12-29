@@ -184,7 +184,7 @@ sudo capi local uninstall --purge
 | `sudo: command not found` | You are the administrator already. Leave `sudo` out |
 | `cannot check the release's signature` | Install `openssl` version 3 and run the line again |
 | `is not on your PATH` | Close the session and open it again, or type the full path the message gives |
-| `address already in use` | Another program uses port 7731. Choose another with `--port 8000` |
+| `address already in use` | Another program uses port 7731. On a server, change `port` in `/opt/capivaraflow/config.yaml` and run `sudo capi local restart`. While you try it on your own computer, add `--port 8000` to `capi local run` |
 | `listen on :443` … `permission denied` | Run `sudo capi local install --public-ports` |
 | The domain does not open | See [what to check](domains.md#when-it-does-not-open). The certificate is tried again by itself, first after 5 minutes |
 | You lost the password | `sudo capi local user password --email ana@example.com` asks for a new one |

@@ -127,6 +127,7 @@ To find such a mistake before the image is made, put one more **Apply files** ri
 | **Apply files** fails and names a file | Correct what it says in that file, and push again |
 | `the step does not let its files use the secret` | Write the name of that secret in **Secrets the files may use** and publish again |
 | **Build image** fails | Its output has the last lines of the build. See [Make an image](images.md#when-a-build-fails) |
+| `execution timed out` | One run may take 30 minutes, and building took longer. Give runs more time with `exec.timeout`, in the [settings of the server](configure.md) |
 | The last step fails | The new version did not start, and the step says why. The one before goes on working |
 
 To go back to an earlier version, undo the change in the code and push again. The workflow treats it as any other push.
