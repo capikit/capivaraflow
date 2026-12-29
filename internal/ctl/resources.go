@@ -672,11 +672,17 @@ func kindDeleteCmd(k resource.Kind) *cobra.Command {
 	return cmd
 }
 
+// takeSeveral are the actions done to as many as are named: capi container
+// stop web worker.
+var takeSeveral = map[string]bool{"start": true, "stop": true, "restart": true}
+
 // actionCmd is one action of a kind: capi container restart api.
 func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 	cmd := &cobra.Command{Use: a.Name + " NAME", Short: strings.ToUpper(a.Help[:1]) + a.Help[1:], Args: cobra.ExactArgs(1)}
 	if a.Scope == resource.ScopeKind {
 		cmd.Use, cmd.Args = a.Name, cobra.NoArgs
+	} else if takeSeveral[a.Name] {
+		cmd.Use, cmd.Args = a.Name+" NAME...", cobra.MinimumNArgs(1)
 	}
 	switch a.Mode {
 	case resource.ModeStream:
@@ -713,19 +719,82 @@ func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if len(args) > 1 {
+				return fmt.Errorf("--%s goes with one %s, not with several", f.FlagName(), k.Name)
+			}
 			in[f.Name] = v
 		}
 		name := ""
 		if len(args) == 1 {
 			name = args[0]
 		}
-		var out any
-		if err := c.Do(cmd.Context(), "POST", c.resourcePath(k.Name, name, "actions", a.Name), map[string]any{"args": in, "dryRun": dryRun}, &out); err != nil {
+		act := func(name string) (out any, err error) {
+			err = c.Do(cmd.Context(), "POST", c.resourcePath(k.Name, name, "actions", a.Name), map[string]any{"args": in, "dryRun": dryRun}, &out)
+			return out, err
+		}
+		if len(args) > 1 {
+			return actOnEach(k.Name, a.Name, args, output, act)
+		}
+		out, err := act(name)
+		if err != nil {
 			return err
 		}
 		return printAction(a.Name, out, output)
 	}
 	return cmd
+}
+
+// actOnEach does an action to each one named. One that fails does not keep
+// the others from being done: what failed is told at the end, as the
+// command's error.
+func actOnEach(kind, action string, names []string, output string, act func(name string) (any, error)) error {
+	var bad []error
+	answers := []any{}
+	for i, name := range names {
+		if slices.Contains(names[:i], name) {
+			continue
+		}
+		who := kind + "/" + name
+		named := func(text string) bool {
+			return strings.Contains(text, who) || strings.Contains(text, strconv.Quote(name))
+		}
+		out, err := act(name)
+		if err != nil {
+			if !named(err.Error()) {
+				err = fmt.Errorf("%s: %w", who, err)
+			}
+			bad = append(bad, err)
+			continue
+		}
+		line := actionLine(action, out)
+		if output != "" || line == "" {
+			answers = append(answers, out)
+			continue
+		}
+		if !named(line) {
+			line = who + ": " + line
+		}
+		fmt.Println(line)
+	}
+	if output != "" || len(answers) > 0 {
+		bad = append(bad, render(output, answers, nil))
+	}
+	return errors.Join(bad...)
+}
+
+// actionLine is an action's answer in one line, "" when it has more to say.
+func actionLine(action string, out any) string {
+	m, _ := out.(map[string]any)
+	if what := map[string]string{"start": "turned on", "stop": "turned off"}[action]; what != "" && m["dryRun"] != true && m["name"] != nil {
+		if m["action"] == "unchanged" {
+			what = "already " + what
+		}
+		return fmt.Sprintf("%v/%v %s", m["kind"], m["name"], what)
+	}
+	if msg, ok := m["message"].(string); ok && len(m) == 1 {
+		return msg
+	}
+	return ""
 }
 
 // printAction shows an action's answer: plain text for output and
@@ -749,15 +818,8 @@ func printAction(action string, out any, output string) error {
 				}
 				return nil
 			}
-			if what := map[string]string{"start": "turned on", "stop": "turned off"}[action]; what != "" && m["dryRun"] != true && m["name"] != nil {
-				if m["action"] == "unchanged" {
-					what = "already " + what
-				}
-				fmt.Printf("%v/%v %s\n", m["kind"], m["name"], what)
-				return nil
-			}
-			if msg, ok := m["message"].(string); ok && len(m) == 1 {
-				fmt.Println(msg)
+			if line := actionLine(action, out); line != "" {
+				fmt.Println(line)
 				return nil
 			}
 			if body, ok := m["body"].(string); ok && (action == "request" || action == "check") {

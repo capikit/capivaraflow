@@ -127,6 +127,8 @@ capi container rollback shop --revision 3
 | Delete it | `capi container delete shop` | **Actions** → **Delete** |
 | Use its port on your computer | `capi container port-forward shop-db 5432` | Only with `capi` |
 
+Restart, stop and start take several names at once: `capi container stop shop shop-db`. If one of them fails, the others are done all the same.
+
 Deleting a container keeps its volumes and secrets.
 
 ## Less common needs
