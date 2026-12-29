@@ -64,7 +64,7 @@ func TestCheckFlowSeesPausesNobodyEnds(t *testing.T) {
 	answer := step("answer", "Answer", "core.respond", map[string]any{"text": "ok"})
 
 	got := said(flow([]domain.Node{hook, ask, answer}, "hook>ask", "ask>answer"))
-	if !strings.Contains(got, "Approval waits for an answer nobody is asked for: a step before it has to send {{ $execution.approvalUrl }}") ||
+	if !strings.Contains(got, "Approval tells nobody that it waits: whoever decides has to look in History, under Waiting, unless a step before it sends them {{ $execution.approvalUrl }}") ||
 		!strings.Contains(got, "Approval holds back the answer to whoever called the webhook") {
 		t.Errorf("said: %s", got)
 	}
@@ -73,6 +73,15 @@ func TestCheckFlowSeesPausesNobodyEnds(t *testing.T) {
 	}
 	late := step("wait", "Wait", "core.wait", map[string]any{"mode": "webhook"})
 	tell := step("tell", "Tell", "core.respond", map[string]any{"text": "{{ $execution.resumeUrl }}"})
+	// An approval is answered in the panel too: it works without a message. A
+	// call from outside comes only from who has its address.
+	for id, works := range map[string]bool{"ask": true, "wait": false} {
+		for _, p := range nodes.CheckFlow(flow([]domain.Node{hook, answer, map[string]domain.Node{"ask": ask, "wait": late}[id]}, "hook>answer", "answer>"+id)) {
+			if p.Works != works {
+				t.Errorf("%s: works %v: %s", p.Step, p.Works, p.Message)
+			}
+		}
+	}
 	if got := said(flow([]domain.Node{hook, late, tell}, "hook>wait", "wait>tell")); !strings.Contains(got, "$execution.resumeUrl") {
 		t.Errorf("an address sent only after the pause: %q", got)
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/nodes/core"
@@ -129,6 +130,54 @@ func (r *run) replaces(table string, dates []string, flows []store.WorkflowSumma
 	return step, key
 }
 
+// dataBlocks are the blocks that show what a table holds.
+var dataBlocks = []string{"stat", "gauge", "chart", "table", "list"}
+
+// opensEmpty finds the pages whose filter starts at a period without a row in
+// the table they show: whoever opens one sees nothing and takes it for broken.
+func (r *run) opensEmpty(a domain.App) []string {
+	st, err := r.tables()
+	if err != nil {
+		return nil
+	}
+	now := time.Now()
+	if loc, ok := r.zone(); ok {
+		now = now.In(loc)
+	}
+	var out []string
+	for _, p := range a.Pages {
+		var looked []string
+		for _, b := range p.AllBlocks() {
+			name, _ := b.Props["table"].(string)
+			if !slices.Contains(dataBlocks, b.Type) || slices.Contains(looked, name) {
+				continue
+			}
+			looked = append(looked, name)
+			t, err := st.GetTable(r.ctx, r.wsID, strings.TrimSpace(name))
+			if err != nil || t.Rows == 0 {
+				continue
+			}
+			for _, f := range p.Filters {
+				from, starts := domain.PeriodStart(f.Default, now)
+				if f.Kind != "period" || !starts {
+					continue
+				}
+				recent := userdata.Filter{Column: f.Column, Op: "gte", Value: from.Format(time.RFC3339)}
+				if _, n, err := st.Select(r.ctx, r.wsID, t.Name, userdata.Query{Where: []userdata.Filter{recent}, Limit: 1}); err != nil || n > 0 {
+					continue // a table without this column is not narrowed by the filter
+				}
+				newest := "none has one"
+				if last, _, err := st.Select(r.ctx, r.wsID, t.Name, userdata.Query{Sort: []userdata.Sort{{Column: f.Column, Desc: true}}, Limit: 1}); err == nil && len(last) == 1 && last[0][f.Column] != nil {
+					newest = "the newest is " + fmt.Sprint(last[0][f.Column])
+				}
+				out = append(out, fmt.Sprintf("page %q shows nothing when it is opened: it starts at the period %q, and no row of the table %s has a %s in it (%d rows; %s). Whoever opens it takes it for broken: let it start at a longer period, with the newest first, unless the person wants to see only that one",
+					p.Title, f.Default, t.Name, f.Column, t.Rows, newest))
+			}
+		}
+	}
+	return out
+}
+
 func blockTrouble(a domain.App, tables []userdata.Table, flows []store.WorkflowSummary) []string {
 	text := func(b domain.AppBlock, k string) string {
 		s, _ := b.Props[k].(string)
@@ -168,7 +217,7 @@ func blockTrouble(a domain.App, tables []userdata.Table, flows []store.WorkflowS
 			}
 			name := text(b, "table")
 			if name == "" {
-				if slices.Contains([]string{"stat", "gauge", "chart", "table", "list"}, b.Type) {
+				if slices.Contains(dataBlocks, b.Type) {
 					say("it names no table, so it shows nothing")
 				}
 				continue

@@ -91,13 +91,18 @@ platform is sure of, next to the person's last message:
   that do not exist, pauses nobody can end, answers to a caller who already has one, steps
   still named after their type, and e-mail or web addresses that are only examples
   (`team@example.com`) and that the person did not write;
+- what works in a way the person may not expect (`unexpected`): an approval that sends
+  nobody its address waits in History until somebody looks. The assistant leaves it so when
+  it was not told who decides, and says it; `apply_patch` gives it as `worksThisWay`;
 - which reads of a table found no row when they ran for real, with their conditions as they
   came out ("0 of 8 rows: date ≥ 2026-12-01 and date < 2026-11-30"): a mistake when no row
   could ever meet them, something to know otherwise;
 - steps without a connection: a mistake, unless the person was asked for it and closed
   the form;
 - who opens each app it saved, blocks that show nothing (a chart over time of a table that
-  keeps only the latest value of each thing is one), and infrastructure that is not ready.
+  keeps only the latest value of each thing is one), pages that open at a period without a
+  row (`opensEmpty`: "today", when the newest row is of yesterday; `save_app` says it too),
+  and infrastructure that is not ready.
 
 The model mends what does not match and writes its final message again, or answers just
 `OK` when all is there. A turn looks once against the request, and once more only when
@@ -202,7 +207,10 @@ there becomes the site, and its other pages go only when the new ones are ready.
 address (`app/address.go`: the same one that the links of approvals begin with). Tools that return an address (`list_apps`,
 `save_app`) return the full link, the hidden context note of each turn states the
 address, and the prompt forbids made-up domains: with a path alone, a model filled in a
-domain of its own.
+domain of its own. Small models also copy an id wrong now and then, and the link opens
+nothing: before a message is kept, `mendAddresses` (`addresses.go`) compares the ids in
+`/apps/…` and `/workflow/…` with those of the workspace and writes the one that was meant,
+when it is nearly the same as only one of them.
 
 **Editing a message.** `POST …/conversation/messages` takes `replaceFrom`, the id of an
 earlier message of the person (`Agent.SendFrom`): that message and everything after it

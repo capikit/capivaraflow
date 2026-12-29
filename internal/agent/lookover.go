@@ -32,6 +32,7 @@ type turnWork struct {
 	apps   []string        // ids of the apps saved
 	infra  []kindName      // resources created or changed
 	made   []kindName      // those created
+	tables []string        // tables created
 	looks  int
 	told   map[string]bool // what an earlier look said is wrong
 }
@@ -196,6 +197,23 @@ func (w *turnWork) madeInfra(kind, name string) bool {
 	return slices.Contains(w.made, kindName{kind, name})
 }
 
+func (w *turnWork) madeTable(name string) {
+	if w != nil {
+		w.mu.Lock()
+		w.tables = append(w.tables, name)
+		w.mu.Unlock()
+	}
+}
+
+func (w *turnWork) ownTable(name string) bool {
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Contains(w.tables, name)
+}
+
 // stepKey is what a test of a step proves something about: its kind, its
 // settings and its connection, not its name nor where it is.
 func stepKey(n domain.Node) string {
@@ -338,6 +356,9 @@ func (r *run) lookAtWorkflow(w *flowWork, f *findings) string {
 		}
 	}
 	f.wrong = append(f.wrong, r.unfinished(g)...)
+	for _, l := range unexpected(g) {
+		f.fact("%s", l)
+	}
 	f.wrong = append(f.wrong, r.nameless(g)...)
 	idle := map[string]bool{} // steps that cannot work before the person gives a connection
 	for _, l := range r.unconnected(g) {
@@ -472,6 +493,9 @@ func (r *run) lookAtApps(apps []string, f *findings) {
 			pages = append(pages, fmt.Sprintf("%q", p.Title))
 		}
 		f.fact("the app %q at %s, with the pages %s: %s", a.Name, r.a.link("/apps/"+a.ID), strings.Join(pages, ", "), whoOpens(a.Access))
+		for _, s := range r.opensEmpty(a) {
+			f.fact("the app %q: %s", a.Name, s)
+		}
 		notes := append(domain.AppNotes(a), r.appTrouble(a)...)
 		if half := r.halfSite(a); half != "" {
 			notes = []string{half}

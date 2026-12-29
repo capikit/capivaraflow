@@ -425,3 +425,23 @@ func TestALookThatFails(t *testing.T) {
 		unsub()
 	}
 }
+
+// An id is 36 letters and figures. A model copies one wrong now and then, and
+// the address it gives the person opens nothing.
+func TestAnAddressCopiedWrongIsPutRight(t *testing.T) {
+	f := setup(t)
+	flow := f.wf.ID
+	app, err := f.st.SaveApp(t.Context(), domain.App{WorkspaceID: f.ws.ID, Name: "News", Slug: "news", Access: domain.AppInternal, Pages: []domain.AppPage{{Title: "Today"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	twice := func(id string) string { return id[:14] + id[9:13] + id[18:] } // the third group is the second again
+	const elsewhere = "https://pages.example.org/apps/01a2bfb4-3e53-776b-81cd-8bf41452511c"
+	model := &scripted{turns: []llm.Message{say("A página: **http://127.0.0.1:7731/apps/" + twice(app.ID) + "**\nO fluxo: [abrir](/workflow/" + twice(flow) + "?tab=runs)\nA sua: " + elsewhere)}}
+	converse(t, f, model, "Onde estão?")
+	seen, _ := kept(t, f)
+	want := "assistant: A página: **http://127.0.0.1:7731/apps/" + app.ID + "**\nO fluxo: [abrir](/workflow/" + flow + "?tab=runs)\nA sua: " + elsewhere
+	if len(seen) != 2 || seen[1] != want {
+		t.Errorf("the person reads\n%q\nwant\n%q", seen, want)
+	}
+}

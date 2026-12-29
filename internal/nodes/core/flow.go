@@ -442,8 +442,8 @@ func approvalNode() nodes.Node {
 			{Name: "timeoutUnit", Advanced: true, Label: "Unit", Type: nodes.TOptions, Default: "hours", NoExpr: true, Options: units},
 		},
 		AgentHints: `Human in the loop. The run pauses until someone answers on the approval page {{ $execution.approvalUrl }} ` +
-			`(send that address in an earlier step: e-mail, Telegram...) or with "capi workflow execution wait". Members also answer via ` +
-			`POST /api/v1/workspaces/{ws}/waits/{id}. Outputs: "approved", "rejected", "timeout". Every item gets ` +
+			`(send that address in an earlier step: e-mail, Telegram...). Members also answer in the panel (History, under Waiting), ` +
+			`with "capi workflow execution wait" or POST /api/v1/workspaces/{ws}/waits/{id}. Outputs: "approved", "rejected", "timeout". Every item gets ` +
 			`"approval": {"decision":"approved|rejected|timeout","comment":"...","answeredAt":ISO}. Expressions use the first item. ` +
 			`Example: {"title":"Refund","message":"Refund {{ $json.amount }} to {{ $json.customer }}?","comment":"optional","timeout":24,"timeoutUnit":"hours"}.`,
 	}, func(c nodes.Context) (nodes.Result, error) {

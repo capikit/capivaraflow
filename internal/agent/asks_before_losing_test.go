@@ -119,6 +119,40 @@ func TestEditTable(t *testing.T) {
 	}
 }
 
+// What the same turn made holds only what its tests put there: a column that
+// turned out not to be good goes without a question. The next turn asks.
+func TestEditTableOfTheSameTurn(t *testing.T) {
+	e, r, a, st := editsTable(t, domain.AgentAuto)
+	r.did = &turnWork{}
+	column := func(name string) map[string]any { return map[string]any{"name": name, "type": "text"} }
+	if _, err := r.createTable(map[string]any{"name": "news", "columns": []any{column("title"), column("summary"), column("link")}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Insert(context.Background(), e.ws, "news", []map[string]any{{"title": "A launch", "summary": "<img>", "link": "a"}}); err != nil {
+		t.Fatal(err)
+	}
+	del := func(r *run, table, column string) map[string]any {
+		_, err, asked := answered(t, a, e.wf, Answer{Approved: true}, func() (any, error) {
+			return r.editTable(map[string]any{"table": table, "delete": []any{column}})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return asked
+	}
+	if asked := del(r, "news", "summary"); asked != nil {
+		t.Errorf("asked about a table it had just made: %v", asked)
+	}
+	if asked := del(r, "quotes", "fone"); asked == nil {
+		t.Error("a table that was there before went without a question")
+	}
+	next, _ := e.run(nil, domain.AgentAuto)
+	next.a, next.did = a, &turnWork{}
+	if asked := del(next, "news", "link"); asked == nil {
+		t.Error("the next turn deleted a column without a question")
+	}
+}
+
 func TestEditTableRefuses(t *testing.T) {
 	e, r, _, st := editsTable(t, domain.AgentAuto)
 	for _, c := range []struct {

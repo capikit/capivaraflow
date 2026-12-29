@@ -373,7 +373,7 @@ func pageFilters(r *http.Request, st *userdata.Store, ws string, page domain.App
 		}
 		switch f.Kind {
 		case "period":
-			if from, ok := periodStart(v, visitorNow(r)); ok && typ == userdata.Date {
+			if from, ok := domain.PeriodStart(v, visitorNow(r)); ok && typ == userdata.Date {
 				out = append(out, userdata.Filter{Column: f.Column, Op: "gte", Value: from.Format(time.RFC3339)})
 			}
 		case "select":
@@ -402,28 +402,6 @@ func visitorNow(r *http.Request) time.Time {
 		}
 	}
 	return now
-}
-
-// periodStart is where a period filter's value begins ("all" has no start).
-func periodStart(v string, now time.Time) (time.Time, bool) {
-	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	switch v {
-	case "today":
-		return day, true
-	case "week": // Monday, as in the steps and the formulas
-		return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7)), true
-	case "month":
-		return day.AddDate(0, 0, 1-day.Day()), true
-	case "7d":
-		return day.AddDate(0, 0, -6), true
-	case "30d":
-		return day.AddDate(0, 0, -29), true
-	case "90d":
-		return day.AddDate(0, 0, -89), true
-	case "year":
-		return time.Date(now.Year(), 1, 1, 0, 0, 0, 0, now.Location()), true
-	}
-	return time.Time{}, false
 }
 
 // filterOptions answers the choices of a select filter.

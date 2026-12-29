@@ -336,13 +336,15 @@ func (r *run) createTable(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	r.did.madeTable(t.Name)
 	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 		Action: "table.create", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID, WorkflowID: r.flow(), Via: "assistant"})
 	return map[string]any{"created": t.Name, "columns": t.Columns}, nil
 }
 
 // editTable changes the columns of a table. A deleted column takes what it
-// holds with it, so a person allows that whatever the mode.
+// holds with it, so a person allows that whatever the mode; a table this turn
+// made holds only what its own tests put there.
 func (r *run) editTable(in map[string]any) (any, error) {
 	if err := r.blockedInPlan(); err != nil {
 		return nil, err
@@ -385,7 +387,7 @@ func (r *run) editTable(in map[string]any) (any, error) {
 			return nil, fmt.Errorf("the table %q has no column %q of its own; it has %s", t.Name, c, strings.Join(names(t.Columns), ", "))
 		}
 	}
-	if len(ch.Drop) > 0 && t.Rows > 0 {
+	if len(ch.Drop) > 0 && t.Rows > 0 && !r.did.ownTable(t.Name) {
 		if err := r.approved("table", map[string]any{"table": t.Name, "columns": ch.Drop, "rows": t.Rows}); err != nil {
 			return nil, err
 		}
@@ -765,6 +767,10 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 		if todo := append(r.unfinished(next), r.nameless(next)...); len(todo) > 0 {
 			out["unfinished"] = todo
 			out["note"] = "The change was saved, but the workflow is not complete yet: fix every line of \"unfinished\" with update_node (params) and connect before you test or finish."
+		}
+		if list := unexpected(next); len(list) > 0 {
+			out["worksThisWay"] = list
+			out["worksThisWayNote"] = "Nothing to ask: change it when the person said it should be otherwise (who decides, and how to reach them); if not, leave it so and tell them at the end."
 		}
 		if list := r.unconnected(next); len(list) > 0 {
 			out["withoutCredential"] = lines(list)
