@@ -32,11 +32,11 @@ func (s snapshots) Workspace(ctx context.Context, ws, dst string) error {
 // jobs use.
 type madeImages struct {
 	engine *container.Native
-	inUse  func(ctx context.Context) (images, workspaces []string, err error)
+	inUse  func(ctx context.Context, ws string) (images, workspaces []string, err error)
 }
 
 func (m madeImages) Made(ctx context.Context) ([]oci.Copy, error) {
-	names, _, err := m.inUse(ctx)
+	names, _, err := m.inUse(ctx, "")
 	if err != nil {
 		return nil, err
 	}

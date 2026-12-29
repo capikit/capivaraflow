@@ -43,10 +43,11 @@ export async function remove(path: string, name: string, done: () => unknown, no
 }
 
 /** What deleting a resource leaves behind, said before it is done: a
- * volume's files go, a container's stay, and the domains that lead to it
- * lead nowhere. */
+ * volume's files go, and the image of a build that nothing uses; a
+ * container's stay, and the domains that lead to it lead nowhere. */
 export async function deleteNote(kind: string, name: string): Promise<string | undefined> {
 	if (kind === 'volume') return t('infra.volume.delete.body');
+	if (kind === 'build') return t('image.delete.body');
 	if (kind !== 'container') return undefined;
 	const plan = await api.del<Outcome>(wsPath(kindPath(kind, name) + '?dryRun=1')).catch(() => null);
 	const domains = plan?.domains ?? [];

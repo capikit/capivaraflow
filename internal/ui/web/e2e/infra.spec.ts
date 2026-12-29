@@ -499,6 +499,29 @@ for (const mode of ['light', 'dark']) {
 	});
 }
 
+for (const mode of ['light', 'dark'] as const) {
+	test(`deleting a build says what happens to its image (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		let deleted = false;
+		await page.route('**/api/**/infra/build/shop', (r) => {
+			if (r.request().method() === 'DELETE') {
+				deleted = true;
+				return r.fulfill({ json: { kind: 'build', name: 'shop', action: 'deleted' } });
+			}
+			return r.fulfill({ json: { kind: 'build', name: 'shop', dockerfile: 'FROM alpine:3', status: { state: 'ready', summary: 'built local/shop:latest' } } });
+		});
+		await page.goto('/infra/build/shop');
+		await page.getByRole('button', { name: 'Actions for shop' }).click();
+		await page.getByRole('menuitem', { name: 'Delete' }).click();
+		const ask = page.getByRole('alertdialog');
+		await expect(ask).toContainText('The image it made goes too, unless a container, a job or another build uses it.');
+		await noSidewaysScroll(page);
+		await shot(page, `delete-build-${mode}`);
+		await ask.getByRole('button', { name: 'Delete' }).click();
+		await expect.poll(() => deleted).toBe(true);
+	});
+}
+
 test('what solves a container can be a field: its button saves it', async ({ page }) => {
 	let sent: unknown;
 	await page.route('**/api/**/infra/container/hog', (r) => {

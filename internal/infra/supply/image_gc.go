@@ -45,7 +45,7 @@ type imageGCState struct {
 // workspace (images are shared by all). It also returns
 // the workspaces with infrastructure, which hear about removals.
 func (d *Desk) referencedImages(ctx context.Context) ([]string, []string, error) {
-	keep, in, err := d.users.ImagesInUse(ctx)
+	keep, in, err := d.users.ImagesInUse(ctx, "")
 	if err != nil {
 		return nil, nil, err
 	}

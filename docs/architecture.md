@@ -1062,7 +1062,9 @@ store keeps `access.json` (mode 0600), one record per image name:
   never sent anywhere). They use it again without a request, even offline.
 - `local`: built on this server; its scope is the workspace that built it
   (`BuildRequest.Scope`), and nobody else may use it, build over it or replace it
-  with a pull (`oci.ErrNotYours`).
+  with a pull (`oci.ErrNotYours`). Deleting the build gives the name up
+  (`supply.Desk.freeName`): the image goes with its last name, unless a container, a
+  job or another build of the workspace names it.
 
 `Store.Ensure` applies it: a workspace that is not on the record is sent to the
 registry with its own login. The registry decides; the layers are already here, so

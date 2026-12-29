@@ -98,11 +98,12 @@ func (m *Desk) UsingNetwork(ctx context.Context, ws, name string) ([]string, err
 	return m.users(ctx, ws, func(n string, _ []domain.ServiceVolume, _ []string) bool { return n == name })
 }
 
-// ImagesInUse is every image an application or job of any workspace names or
-// runs (a version runs the one it began with, by its id, whatever has that
-// name by now), and the workspaces that have some.
-func (m *Desk) ImagesInUse(ctx context.Context) (images, workspaces []string, err error) {
-	svcs, err := m.store.Services(ctx, "", "")
+// ImagesInUse is every image an application or job of a workspace (of any,
+// when ws is empty) names or runs: a version runs the one it began with, by
+// its id, whatever has that name by now. It also returns the workspaces that
+// have some.
+func (m *Desk) ImagesInUse(ctx context.Context, ws string) (images, workspaces []string, err error) {
+	svcs, err := m.store.Services(ctx, ws, "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -119,7 +120,7 @@ func (m *Desk) ImagesInUse(ctx context.Context) (images, workspaces []string, er
 			images = append(images, current)
 		}
 	}
-	jobs, err := m.store.Jobs(ctx, "")
+	jobs, err := m.store.Jobs(ctx, ws)
 	if err != nil {
 		return nil, nil, err
 	}

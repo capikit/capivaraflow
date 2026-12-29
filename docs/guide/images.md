@@ -131,7 +131,7 @@ capi infra image prune --all
 
 The last one removes every image that no container, job or build needs. Without `--all` it only makes room when the disk is too full, and otherwise says why it removed nothing. Only an administrator of the server may delete or prune. On the screen, these are in **Images**.
 
-You rarely need it. When the disk is 85% full, capivaraflow removes unused images by itself, starting with the ones unused for longest, until it is below 80%. An earlier version that you named counts as unused too, so keep its code as well.
+You rarely need it. When you delete a build, its image goes too, unless a container, a job or another build uses it. When the disk is 85% full, capivaraflow removes unused images by itself, starting with the ones unused for longest, until it is below 80%. An earlier version that you named counts as unused too, so keep its code as well.
 
 ## When a build fails
 

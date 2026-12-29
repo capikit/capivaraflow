@@ -1626,7 +1626,7 @@ export const dict: Record<string, [string, string, string]> = {
 	"image.log.body": ["The output of the last build. Steps that did not change come from the cache.", "A saída do último build. Passos que não mudaram vêm do cache.", "La salida del último build. Los pasos que no cambiaron vienen de la caché."],
 	"image.log.empty": ["No build yet.", "Nenhum build ainda.", "Ningún build todavía."],
 	"image.form.body": ["capivaraflow builds the image on this server, without Docker. Saving builds it again when the definition changed.", "O capivaraflow constrói a imagem neste servidor, sem Docker. Salvar constrói de novo quando a definição mudou.", "capivaraflow construye la imagen en este servidor, sin Docker. Guardar la construye de nuevo cuando la definición cambió."],
-	"image.delete.body": ["The definition is deleted; the image itself stays on the server until removed.", "A definição é apagada; a imagem continua no servidor até ser removida.", "La definición se borra; la imagen queda en el servidor hasta que se elimine."],
+	"image.delete.body": ["The image it made goes too, unless a container, a job or another build uses it.", "A imagem que ele fez vai junto, a não ser que um contêiner, um job ou outro build a use.", "La imagen que hizo también se borra, salvo que la use un contenedor, un job u otro build."],
 	"Not used": ["Not used", "Sem uso", "Sin uso"],
 	"Path": ["Path", "Caminho", "Ruta"],
 	"Path in the container": ["Path in the container", "Caminho no contêiner", "Ruta en el contenedor"],

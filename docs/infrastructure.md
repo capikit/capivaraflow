@@ -192,6 +192,8 @@ instruction that builds do not have, is an error there. One changed while it is 
 is built again afterwards. `run` answers at once, and the build goes on while its `state` is
 `progressing` (`startedAt`, in the details of its status, tells one build from the next);
 `capi infra build run NAME --wait` ends when it does, with an error when it failed.
+Deleting a build deletes its image too, unless a container, a job or another build uses
+it, and any workspace can then build an image of that name.
 
 **How it runs.** Containers and jobs take these optional fields too; empty keeps what the
 image says:

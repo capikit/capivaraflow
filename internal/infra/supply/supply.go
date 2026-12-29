@@ -20,7 +20,8 @@ type Store interface {
 	ImageBuild(ctx context.Context, ws, ref string) (domain.ImageBuild, error)
 	ImageBuilds(ctx context.Context, ws string) ([]domain.ImageBuild, error)
 	SaveImageBuild(ctx context.Context, b domain.ImageBuild) (domain.ImageBuild, error)
-	DeleteImageBuild(ctx context.Context, ws, id string) error
+	// DeleteImageBuild returns the definition as it was when it went.
+	DeleteImageBuild(ctx context.Context, ws, id string) (domain.ImageBuild, error)
 	VolumeRef(ctx context.Context, ws, name string) (string, error)
 	ForgetVolume(ctx context.Context, ws, name string) error
 	Audit(ctx context.Context, e domain.AuditEvent) error
@@ -32,8 +33,9 @@ type Users interface {
 	UsingNetwork(ctx context.Context, ws, name string) ([]string, error)
 	// MountingVolumes maps the engine's names of volumes to who mounts them.
 	MountingVolumes(ctx context.Context, ws string) (map[string][]string, error)
-	// ImagesInUse is every image in use in any workspace, and those workspaces.
-	ImagesInUse(ctx context.Context) (images, workspaces []string, err error)
+	// ImagesInUse is every image in use in a workspace (in any, when ws is
+	// empty), and the workspaces that use some.
+	ImagesInUse(ctx context.Context, ws string) (images, workspaces []string, err error)
 	// ImagesToGoBackTo is the image of the version before of everything that
 	// runs: kept for an update that fails.
 	ImagesToGoBackTo(ctx context.Context) ([]string, error)

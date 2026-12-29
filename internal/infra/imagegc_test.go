@@ -88,7 +88,7 @@ func TestPruneKeepsReferencedImages(t *testing.T) {
 		}
 	}
 	// A backup takes the image that runs, not the one before.
-	inUse, _, err := m.Workloads().ImagesInUse(ctx)
+	inUse, _, err := m.Workloads().ImagesInUse(ctx, "")
 	if err != nil || !slices.Contains(inUse, "sha256:image4") || slices.Contains(inUse, "sha256:image3") {
 		t.Errorf("in use: %v %v", inUse, err)
 	}
