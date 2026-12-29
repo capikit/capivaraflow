@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { Copy, Plus, Trash2 } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
+	import { copyText } from '#lib/copy.js';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
@@ -29,8 +30,9 @@
 		if (!label.trim()) return;
 		busy = true;
 		try {
-			const res = await api.post<{ link: AppLink; path: string }>(path(), { label: label.trim() });
-			fresh = { label: res.link.label, url: location.origin + res.path };
+			const res = await api.post<{ link: AppLink; path: string; url?: string }>(path(), { label: label.trim() });
+			// url: at the app's own domain, when one leads to it.
+			fresh = { label: res.link.label, url: res.url ?? location.origin + res.path };
 			label = '';
 			load();
 		} catch (err) {
@@ -40,11 +42,7 @@
 		}
 	}
 
-	async function copy() {
-		if (!fresh) return;
-		await navigator.clipboard.writeText(fresh.url);
-		toast.success(t('Copied'));
-	}
+	const copy = () => fresh && copyText(fresh.url);
 
 	async function remove(l: AppLink) {
 		if (!(await confirmAction({ title: t('app.links.remove', { name: l.label }), action: t('Delete'), destructive: true }))) return;

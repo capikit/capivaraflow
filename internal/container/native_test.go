@@ -466,7 +466,13 @@ func TestPrivateNetworkStaysOutOfTheServer(t *testing.T) {
 	}
 	at := func(ip string) string { return net.JoinHostPort(ip, strconv.Itoa(port)) }
 	gw := near.IP[:strings.LastIndex(near.IP, ".")] + ".1"
-	if out := get("team", near.IP+":8080"); !strings.HasPrefix(out, "hello") {
+	// The program takes a moment to listen.
+	out := get("team", near.IP+":8080")
+	for ctx.Err() == nil && strings.Contains(out, "connection refused") {
+		time.Sleep(200 * time.Millisecond)
+		out = get("team", near.IP+":8080")
+	}
+	if !strings.HasPrefix(out, "hello") {
 		t.Fatalf("its own network: %q", out)
 	}
 	for what, target := range map[string]string{"the gateway": at(gw), "loopback through the gateway": at("127.0.0.1"), "cloud metadata": "169.254.169.254:80"} {

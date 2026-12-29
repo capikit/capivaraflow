@@ -7,6 +7,7 @@
 	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { sends } from '#lib/touch.js';
 	import type { WorkflowSummary, Workflow, ProjectSummary, Project } from '#lib/types.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
@@ -88,11 +89,8 @@
 		}
 	}
 
-	// Enter sends on a keyboard; on a touch screen it starts a new line, and the
-	// button sends (a phone's keyboard has no Shift+Enter).
-	const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 	function onKey(e: KeyboardEvent) {
-		if (e.key === 'Enter' && !e.shiftKey && !touch && prompt.trim()) {
+		if (sends(e) && prompt.trim()) {
 			e.preventDefault();
 			create(prompt.trim());
 		}
@@ -169,13 +167,15 @@
 				{t('scope.empty.title', { project: scopeLabel() })}
 			</p>
 		{:else if inView.length === 0}
-			<Empty.Root class="mx-4 border border-dashed sm:mx-8">
-				<Empty.Header>
-					<Empty.Media variant="icon"><WorkflowIcon /></Empty.Media>
-					<Empty.Title>{t('empty.workflows.title')}</Empty.Title>
-					<Empty.Description>{t('empty.workflows.body')}</Empty.Description>
-				</Empty.Header>
-			</Empty.Root>
+			<div class="px-4 sm:px-8">
+				<Empty.Root class="border border-dashed">
+					<Empty.Header>
+						<Empty.Media variant="icon"><WorkflowIcon /></Empty.Media>
+						<Empty.Title>{t('empty.workflows.title')}</Empty.Title>
+						<Empty.Description>{t('empty.workflows.body')}</Empty.Description>
+					</Empty.Header>
+				</Empty.Root>
+			</div>
 		{:else}
 			<div
 				class="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_11rem_5.5rem] gap-x-6 border-y bg-muted px-8 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase md:grid"
@@ -193,13 +193,13 @@
 		{/if}
 	</section>
 
-	<section class="px-4 pt-10 pb-16 sm:px-8">
+	<section class="px-4 pt-10 pb-24 sm:px-8">
 		<div class="flex items-center gap-2.5">
 			<h2 class="section-title">{t('Projects')}</h2>
 			<span class="text-[14px] text-muted-foreground tabular-nums">{projects ? cards.length : ''}</span>
-			<div class="flex-1"></div>
 			{#if can('edit')}
-				<Button variant="outline" size="sm" onclick={() => (newProject = true)}><Plus data-icon="inline-start" />{t('New project')}</Button>
+				<!-- Beside the title: the assistant's round button is on the right. -->
+				<Button variant="outline" size="sm" class="ml-1.5 max-md:h-10" onclick={() => (newProject = true)}><Plus data-icon="inline-start" />{t('New project')}</Button>
 			{/if}
 		</div>
 		{#if projects === null}

@@ -40,13 +40,8 @@ func (r *run) unfinished(g domain.Graph) []string {
 		}
 		d := node.Descriptor()
 		var missing []string
-		for _, p := range d.Params {
-			if !p.Required || !nodes.Counts(p, d.Params, n.Params) {
-				continue
-			}
-			if v, set := n.Params[p.Name]; !set || v == nil || v == "" {
-				missing = append(missing, p.Name)
-			}
+		for _, p := range nodes.Missing(d, n.Params) {
+			missing = append(missing, p.Name)
 		}
 		if len(missing) > 0 {
 			out = append(out, fmt.Sprintf("%q (%s): required params not set: %s", n.Name, n.Type, strings.Join(missing, ", ")))

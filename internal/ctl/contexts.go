@@ -83,10 +83,17 @@ func Begin(cmd *cobra.Command) {
 // for what is in a workspace, which one: "→ NAME (address), workspace NAME".
 // Reading prints nothing.
 func (c *Client) announce(method, path string) {
-	if method == "GET" || method == "HEAD" {
+	if method == "GET" || method == "HEAD" || onlyAsks(path) {
 		return
 	}
-	c.announceTarget(strings.HasPrefix(path, c.ws("")+"/"))
+	c.announceTarget(strings.HasPrefix(path, c.ws("")))
+}
+
+// onlyAsks reports whether a request only says what would change.
+func onlyAsks(path string) bool {
+	path, query, _ := strings.Cut(path, "?")
+	q, _ := url.ParseQuery(query)
+	return strings.HasSuffix(path, "/infra/diff") || q.Get("dryRun") == "1" || q.Get("dry_run") == "1"
 }
 
 func (c *Client) announceTarget(inWorkspace bool) {
@@ -165,6 +172,21 @@ func (f *ctlFile) find(name string) (savedContext, bool) {
 	}
 	return savedContext{}, false
 }
+
+// of finds the login saved for a server, the current one first.
+func (f *ctlFile) of(server string) (savedContext, bool) {
+	if c, ok := f.find(f.Current); ok && sameServer(c.Server, server) {
+		return c, true
+	}
+	for _, c := range f.Contexts {
+		if sameServer(c.Server, server) {
+			return c, true
+		}
+	}
+	return savedContext{}, false
+}
+
+func sameServer(a, b string) bool { return strings.TrimRight(a, "/") == strings.TrimRight(b, "/") }
 
 func (f *ctlFile) names() []string {
 	var n []string
@@ -307,7 +329,8 @@ func localSettings() (s Settings, denied string, ok bool) {
 // Load returns the settings of the context to use: the one named with
 // --context, else the current one, else this machine's server ("local").
 // CAPIVARAFLOW_SERVER, CAPIVARAFLOW_TOKEN and CAPIVARAFLOW_WORKSPACE override
-// it (for CI and scripts), and --workspace overrides them all. A workspace
+// it (for CI and scripts; the server alone finds the login saved for it), and
+// --workspace overrides them all. A workspace
 // asked for by name is left in Settings.asked: only the server knows its id.
 func Load() (Settings, error) {
 	f, path, err := readCtlFile()
@@ -346,14 +369,19 @@ func Load() (Settings, error) {
 		s, denied, _ = localSettings()
 		s = f.chosen(s)
 	}
-	if v := os.Getenv("CAPIVARAFLOW_SERVER"); v != "" {
-		if v != s.Server {
-			s.Context = contextName(v)
+	token := os.Getenv("CAPIVARAFLOW_TOKEN")
+	if v := os.Getenv("CAPIVARAFLOW_SERVER"); v != "" && !sameServer(v, s.Server) {
+		// A login belongs to its server: another one gets the login saved for
+		// it, or none.
+		s = Settings{Server: v}
+		if c, ok := f.of(v); ok && token == "" {
+			s = c.settings(path)
+		} else if token == "" {
+			return s, fmt.Errorf("no login is saved for %s: run capi login %s, or set CAPIVARAFLOW_TOKEN too", v, v)
 		}
-		s.Server = v
 	}
-	if v := os.Getenv("CAPIVARAFLOW_TOKEN"); v != "" {
-		s.Token = v
+	if token != "" {
+		s.Token = token
 	}
 	if asked := cmp.Or(workspaceFlag, os.Getenv("CAPIVARAFLOW_WORKSPACE")); asked != "" && asked != s.Workspace {
 		s.Workspace, s.WorkspaceName, s.asked = "", "", asked
@@ -434,10 +462,8 @@ func contextFor(server, asked string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, c := range f.Contexts {
-		if strings.TrimRight(c.Server, "/") == strings.TrimRight(server, "/") {
-			return c.Name, nil
-		}
+	if c, ok := f.of(server); ok {
+		return c.Name, nil
 	}
 	return contextName(server), nil
 }
@@ -445,12 +471,19 @@ func contextFor(server, asked string) (string, error) {
 // contextEntry is a context as capi status lists it.
 type contextEntry struct {
 	Settings
-	Current bool
-	Local   bool
+	Current     bool
+	Local       bool
+	Environment bool // the environment names it, whatever is saved
 }
 
-// listContexts returns the saved contexts, by name, and this machine's
-// server as "local" when it can be read.
+// environmentDecides reports whether the environment says where commands act.
+func environmentDecides() bool {
+	return os.Getenv("CAPIVARAFLOW_SERVER") != "" || os.Getenv("CAPIVARAFLOW_TOKEN") != "" || os.Getenv("CAPIVARAFLOW_WORKSPACE") != ""
+}
+
+// listContexts returns the saved contexts, by name, this machine's server
+// as "local" when it can be read, and the server that the environment
+// names, which is the one in use.
 func listContexts() ([]contextEntry, error) {
 	f, path, err := readCtlFile()
 	if err != nil {
@@ -471,7 +504,28 @@ func listContexts() ([]contextEntry, error) {
 			out = append(out, contextEntry{Settings: f.chosen(ls), Current: cur, Local: true})
 		}
 	}
+	if environmentDecides() {
+		if s, err := Load(); err == nil {
+			out = withEnvironment(out, s)
+		}
+	}
 	return out, nil
+}
+
+// withEnvironment marks s, where the environment sends the commands, as the
+// one in use: a login of the list, or one of its own.
+func withEnvironment(list []contextEntry, s Settings) []contextEntry {
+	found := false
+	for i, e := range list {
+		list[i].Current = !found && e.Context == s.Context && e.Server == s.Server
+		if list[i].Current {
+			list[i].Settings, list[i].Environment, found = s, true, true
+		}
+	}
+	if !found {
+		list = append([]contextEntry{{Settings: s, Current: true, Environment: true}}, list...)
+	}
+	return list
 }
 
 // --- questions ---------------------------------------------------------------------

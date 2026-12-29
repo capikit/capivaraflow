@@ -108,8 +108,14 @@ To finish a node:
    expressions and returns an error when one fails, and add to an address with
    `nodes.QueryOf`: what the person wrote in it stays letter by letter, and only what an
    address cannot hold is escaped (a space becomes `%20`).
-3. Return clear errors that tell the user what to fix; the agent reads them too.
-4. Add the icon to `internal/ui/web/src/lib/node-meta.ts` if it is new. An integration
+3. Say what each result was made from, so `$("Another step").item` finds the item it
+   comes from: `perItem` does it. A step that builds its list itself calls
+   `nodes.From(c, out, i)` with the positions of the input items it used, or with none
+   when the result comes from all of them together. Without it, the engine recognizes the
+   items passed on as they were, and pairs the rest by order only when there is one
+   result per item.
+4. Return clear errors that tell the user what to fix; the agent reads them too.
+5. Add the icon to `internal/ui/web/src/lib/node-meta.ts` if it is new. An integration
    also sets `Brand`, the product's logo as a [simple-icons](https://simpleicons.org) slug,
    and imports it in `internal/ui/web/src/lib/brands.ts` (`TestBuiltinBrandsDrawn` fails
    while it is missing there). `BrandBy` picks the logo from a setting instead: the git
@@ -117,8 +123,8 @@ To finish a node:
    capivaraflow's own or a protocol (container.*, ssh.*, email.*, http.request) keep
    their icon. `Brand` only describes the type (REST node types, `capi explain` shows it
    as "Logo"); stored workflows do not hold it.
-5. Add a test for the logic that does not need the external system.
-6. Add pt-BR and es entries for its texts (name, description, labels, help, options, prose placeholders) to `internal/ui/web/src/lib/i18n/nodes.json`; `TestNodeTextsTranslated` in `internal/nodes/i18n_test.go` fails while one is missing.
+6. Add a test for the logic that does not need the external system.
+7. Add pt-BR and es entries for its texts (name, description, labels, help, options, prose placeholders) to `internal/ui/web/src/lib/i18n/nodes.json`; `TestNodeTextsTranslated` in `internal/nodes/i18n_test.go` fails while one is missing.
 
 ## AI steps
 
@@ -198,7 +204,7 @@ attachments, HTTP uploads) should accept the path of such a field, and a node th
 files (downloads, incoming attachments) should output one. Files are kept in memory and in
 execution records, so these nodes cap them at 25 MB (`core.FileMaxBytes`). The HTTP call
 node already produces one with "Save the response as a file" (`asFile`: the name comes from
-`Content-Disposition` or the URL); uploads and e-mail attachments do not read file objects yet.
+`Content-Disposition` or the URL); Send e-mail attaches the ones its `attachments` setting names; uploads do not read file objects yet.
 
 ## Steps that steer the run
 
@@ -225,8 +231,12 @@ later) and `Links` (the run's resume and approval addresses).
 | module triggers | A module's `triggers:` (e.g. `whatsapp.messageReceived`) implement `nodes.HookTrigger`: the scheduler registers active workflows at `/hooks/m/<workflow id>`, and `internal/api/hook_handlers.go` checks size and rate, the handshake, the signature, runs the events script and filters, deduplicates (`trigger_events`) and queues one run per event ([modules.md](modules.md#triggers-triggers)) |
 | module triggers that ask | A trigger with `poll` (`trigger.telegram`, of the `telegram` module) implements `nodes.PollTrigger`: the scheduler asks it for news while the workflow is active (`scheduler.pollModule`) and starts one run per event; what it remembers is kept in `trigger_states`, and what happened before the workflow was active starts nothing ([modules.md](modules.md#triggers-that-ask-for-news-poll)) |
 
-Waits live in memory: a restart ends them (the run fails as interrupted; the server waits for running steps before it stops, not for pauses), and one pause
-lasts at most 30 days.
+A run that waits goes on after the server restarts, with the same links and the same
+deadline ([how](architecture.md#steering-a-run-engineflowgo-nodesflow)). One pause lasts
+at most 30 days. A step that only steers the run sets `Resumes` in its descriptor: it is
+entered again after a restart, so it does everything through the engine (`RunBranch`,
+`CallWorkflow`, `Suspend`), always in the same order, and nothing of its own that would
+happen twice.
 
 ## Connections (credential types)
 
@@ -311,9 +321,16 @@ the workflow runs except read the resource's state and pass on how to reach it: 
 workflow is **published** (`internal/infra/managed.go`). `infra.action` does an action of
 a resource during a run (restart, rollback, run a job…), once per item, and after one that
 makes new copies of a container waits for its outcome (`nodes.Infra.Settle`); attach and
-detach are refused there (they change the workflow itself). Its setting `resource` is YAML in the
-file and a form in the editor, the same one the Infrastructure page has
-(`lib/infra/StepResourceDialog.svelte`).
+detach are refused there (they change the workflow itself). The setting `resource` of an
+`infra.<kind>` step is YAML in the file and a form in the editor, the same one the
+Infrastructure page has (`lib/infra/StepResourceDialog.svelte`).
+
+`infra.apply` changes resources during a run, as the YAML files of a folder say
+([Files of a repository](infrastructure.md#files-of-a-repository)). The files come from
+whoever may push to the repository, so the step has no rights of its own: `c.Files()`
+applies them through the REST API as the person who published the workflow (or who is
+testing the draft), who is looked up at that moment. A step that lets outside content
+change the workspace does the same instead of calling a service directly.
 
 A step that takes a connection of a kind of database also takes a container of the
 workspace that says how it is opened (its `login`, which templates write):

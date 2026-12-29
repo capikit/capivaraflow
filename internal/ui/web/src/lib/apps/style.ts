@@ -1,4 +1,5 @@
 import type { AppDevice, AppStyle, AppTheme } from '#lib/types.js';
+import { ownHref } from './mount.js';
 
 // Turns an app's theme and the style of a section or block into CSS. The
 // server only lets hex colours and plain addresses through, so the values can
@@ -59,7 +60,7 @@ function surface(st: AppStyle): string[] {
 	const css: string[] = [];
 	if (st.image) {
 		const dim = st.overlay ? `linear-gradient(rgb(0 0 0 / ${st.overlay}%), rgb(0 0 0 / ${st.overlay}%)), ` : '';
-		css.push(`background-image: ${dim}url("${st.image}")`, 'background-size: cover', 'background-position: center');
+		css.push(`background-image: ${dim}url("${ownHref(st.image)}")`, 'background-size: cover', 'background-position: center');
 	}
 	if (st.background) css.push(`background-color: ${st.background}`);
 	if (st.color) css.push(`color: ${st.color}`, `--foreground: ${st.color}`, `--card-foreground: ${st.color}`, `--muted-foreground: color-mix(in oklch, ${st.color} 72%, transparent)`);
@@ -107,5 +108,5 @@ export const deviceOf = (width: number): AppDevice => (width < 640 ? 'phone' : w
  * is dropped; the server refuses them too. */
 export function safeHref(v: unknown): string | undefined {
 	const s = typeof v === 'string' ? v.trim() : '';
-	return /^(https?:\/\/|\/|#|mailto:|tel:)/i.test(s) ? s : undefined;
+	return /^(https?:\/\/|\/|#|mailto:|tel:)/i.test(s) ? ownHref(s) : undefined;
 }

@@ -117,13 +117,18 @@ func (r *run) getInfra(in map[string]any) (any, error) {
 	return map[string]any{"yaml": string(y), "status": o.Status, "meta": o.Meta}, nil
 }
 
-// approveInfra asks the user before a change to running infrastructure,
-// unless the conversation is in auto mode.
-func (r *run) approveInfra(summary string, diff []string) error {
-	if r.opts.Mode == domain.AgentAuto {
+// approveInfra asks the user before a change to running infrastructure. In
+// auto mode only what loses something is asked about.
+func (r *run) approveInfra(summary string, diff []string, loses bool) error {
+	if r.opts.Mode == domain.AgentAuto && !loses {
 		return nil
 	}
-	ans, err := r.ask("infra", map[string]any{"summary": summary, "diff": diff})
+	return r.approved("infra", map[string]any{"summary": summary, "diff": diff})
+}
+
+// approved asks the user to allow something and gives the model their no.
+func (r *run) approved(kind string, about map[string]any) error {
+	ans, err := r.ask(kind, about)
 	if err != nil {
 		return err
 	}
@@ -198,12 +203,14 @@ func (r *run) infraWrite(touchesSecret bool, do func(ctx context.Context, opt in
 		return nil, err
 	}
 	var diff, what []string
-	changed := false
+	changed, loses := false, false
 	for _, o := range check {
 		if o.Action == infra.ActUnchanged {
 			continue
 		}
 		changed = true
+		// What this turn made itself, a wrong try, it may take away again.
+		loses = loses || o.Action == infra.ActDeleted && !r.did.madeInfra(o.Kind, o.Name)
 		what = append(what, o.Action+" "+o.Kind+" "+o.Name)
 		diff = append(diff, o.Action+" "+o.Kind+"/"+o.Name)
 		for _, l := range strings.Split(strings.TrimRight(resource.FormatChanges(o.Changes), "\n"), "\n") {
@@ -223,7 +230,7 @@ func (r *run) infraWrite(touchesSecret bool, do func(ctx context.Context, opt in
 		ctx = infra.AllowSecrets(ctx)
 		err = r.approveSecrets(summary, diff, nil)
 	default:
-		err = r.approveInfra(summary, diff)
+		err = r.approveInfra(summary, diff, loses)
 	}
 	if err != nil {
 		return nil, err
@@ -234,7 +241,7 @@ func (r *run) infraWrite(touchesSecret bool, do func(ctx context.Context, opt in
 		// A refused change comes back empty: there is nothing to record.
 		if o.Kind != "" && o.Action != infra.ActUnchanged {
 			if o.Action != infra.ActDeleted {
-				r.did.changedInfra(o.Kind, o.Name)
+				r.did.changedInfra(o.Kind, o.Name, o.Action == infra.ActCreated)
 			}
 			_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 				Action: "infra." + o.Kind + "." + o.Action, Target: o.Name, TargetName: o.Name, Via: "assistant"})
@@ -407,7 +414,7 @@ func (r *run) infraAction(in map[string]any) (any, error) {
 	if name == "" {
 		target = "the " + kind + "s"
 	}
-	if err := r.approveInfra(fmt.Sprintf("%s %s %s", action, target, argsText(args)), nil); err != nil {
+	if err := r.approveInfra(fmt.Sprintf("%s %s %s", action, target, argsText(args)), nil, a.Loses()); err != nil {
 		return nil, err
 	}
 	out, err := i.Act(r.ctx, r.wsID, kind, name, action, args, infra.Opts{UserID: r.user.ID})
@@ -497,5 +504,5 @@ volumes: [/var/lib/app]
 kind: domain
 name: api.example.com
 to: api
-Other containers reach it at NAME:PORT; a domain leads people to it (to: the name of a container or an app, or {/: site, /api: api}); publish: 5432 on the container opens a port of the server for programs that are not a browser. A volume given by path only is made with the container; volumes with a name, secrets, configs and networks are created first (they are never made by mistake). Changing copies or the image is changing that field.
-Infrastructure a workflow owns is a step: infra.<kind> (infra.container, infra.domain, infra.volume…) whose "resource" setting is the YAML above without its kind. Publishing the workflow creates or updates it; what a removed step declared is never deleted: it stays as it is, with no owner, until delete_infra (or infra_action stop turns a container off); edit and delete by hand are refused for it. infra.action does an action during a run (restart a container after image.build). attach hands an existing resource to a workflow, detach takes it back.`
+Other containers reach it at NAME:PORT; a domain leads people to it (to: the name of a container or an app, or {/: site, /api: api}); publish: 30432:5432 on the container opens a port of the server for programs that are not a browser. A volume given by path only is made with the container; volumes with a name, secrets, configs and networks are created first (they are never made by mistake). Changing copies or the image is changing that field.
+Infrastructure a workflow owns is a step, infra.<kind> (infra.container, infra.domain…), whose "resource" setting is that YAML without its kind. Publishing the workflow creates or updates it; editing or deleting it by hand is refused. What a removed step declared stays, with no owner, until delete_infra (infra_action stop turns a container off). While a workflow runs, infra.action acts on a resource (restart a container after image.build) and infra.apply applies the YAML files of a volume (after git.fetch). attach hands an existing resource to a workflow, detach takes it back.`

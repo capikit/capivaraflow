@@ -1,10 +1,18 @@
 package ctl
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"capivaraflow/internal/infra/resource"
 )
 
 func TestCommandTree(t *testing.T) {
@@ -86,4 +94,111 @@ func TestCommandTree(t *testing.T) {
 	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), `unknown command "insert"`) || !strings.Contains(err.Error(), "create") {
 		t.Errorf("an unknown command with flags: %v", err)
 	}
+}
+
+// "list" says what it lists in every group, each in its own words, and names
+// the command that does the same.
+func TestListSaysWhat(t *testing.T) {
+	said := map[string]string{}
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			if sub.Name() == "list" {
+				if other, ok := said[sub.Short]; ok || len(sub.Short) < 12 || strings.HasPrefix(sub.Short, " (") {
+					t.Errorf("%s list says %q, like %q", c.CommandPath(), sub.Short, other)
+				}
+				said[sub.Short] = c.CommandPath()
+			}
+			walk(sub)
+		}
+	}
+	root := &cobra.Command{Use: "capi"}
+	root.AddCommand(Commands(nil)...)
+	walk(root)
+	if len(said) < 30 {
+		t.Errorf("only %d lists were looked at", len(said))
+	}
+}
+
+// A backup lands in the folder given, written with its slash or without.
+func TestBackupDownloadInAFolder(t *testing.T) {
+	scratch(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("made up")) }))
+	t.Cleanup(srv.Close)
+	if _, err := Save(Settings{Server: srv.URL, Token: "lf_ok", Workspace: "w", Context: "prod"}); err != nil {
+		t.Fatal(err)
+	}
+	const name = "capivaraflow-20261228-030000.tar.gz"
+	for _, slash := range []string{"", "/"} {
+		dir := t.TempDir()
+		_, said, err := run(t, "admin", "backup", "download", name, "-o", dir+slash)
+		if err != nil || !strings.Contains(said, "Wrote "+dir+"/"+name+" ") {
+			t.Errorf("-o DIR%s: %v, said %q", slash, err, said)
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(b) != "made up" {
+			t.Errorf("-o DIR%s: %v %q", slash, err, b)
+		}
+	}
+}
+
+// explain alone says what there is to explain, and every word it names is
+// explained.
+func TestExplainAlone(t *testing.T) {
+	scratch(t)
+	out, _, err := run(t, "explain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, topic := range []string{"workflow", "app", "table", "infrastructure", "container"} {
+		if !strings.Contains(out, "capi explain "+topic+" ") {
+			t.Errorf("explain alone does not name %s:\n%s", topic, out)
+		}
+		if text, _, err := run(t, "explain", topic); err != nil || len(text) < 200 {
+			t.Errorf("capi explain %s: %v %q", topic, err, text)
+		}
+	}
+	if !strings.Contains(out, "capi explain types") {
+		t.Errorf("explain alone does not name the step types:\n%s", out)
+	}
+	if _, _, err := run(t, "explain", "app", "table"); err == nil {
+		t.Error("two topics at once were accepted")
+	}
+}
+
+// What a command says of a field is about its own kind, in the words the
+// product uses today.
+func TestTextsOfKinds(t *testing.T) {
+	for _, c := range KindCommands() {
+		k := resource.KindOf(c.Name())
+		for _, verb := range c.Commands() {
+			f := verb.Flags().Lookup("set")
+			if f == nil || len(k.Fields) == 0 {
+				continue
+			}
+			example, _, _ := strings.Cut(strings.TrimPrefix(f.Usage, "set any field by its path, `PATH=value`: "), " (")
+			spec := map[string]any{}
+			if err := resource.SetPath(spec, example); err != nil {
+				t.Errorf("capi %s %s --set %s: %v", k.Name, verb.Name(), example, err)
+			}
+			for name := range spec {
+				if !slices.ContainsFunc(k.Fields, func(f resource.Field) bool { return f.Name == name }) {
+					t.Errorf("capi %s %s: the example of --set names %q, which a %s does not have", k.Name, verb.Name(), name, k.Name)
+				}
+			}
+		}
+	}
+	root := &cobra.Command{Use: "capi"}
+	root.AddCommand(Commands(nil)...)
+	old := regexp.MustCompile(`(?i)\bapplications?\b|\binstance administrators?\b|docs/[a-z]+\.md field`)
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		text := c.Short + "\n" + c.Long + "\n" + c.LocalFlags().FlagUsages()
+		if w := old.FindString(text); w != "" {
+			t.Errorf("capi %s says %q", c.CommandPath(), w)
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(root)
 }

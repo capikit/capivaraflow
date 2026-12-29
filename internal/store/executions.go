@@ -96,6 +96,39 @@ func (s *Store) Execution(ctx context.Context, workspaceID, id string) (domain.E
 	return e, nil
 }
 
+// LastOutputs is what each of these steps gave, by output, the last time it
+// worked in one of the latest runs of the workflow. Check runs do not count:
+// their steps say what they would do.
+func (s *Store) LastOutputs(ctx context.Context, workflowID string, nodeIDs []string) (map[string]map[string][]domain.Item, error) {
+	out := map[string]map[string][]domain.Item{}
+	if len(nodeIDs) == 0 {
+		return out, nil
+	}
+	var recent []string
+	if err := s.rd.NewSelect().Model((*executionRow)(nil)).Column("id").Where("workflow_id = ?", workflowID).Where("check_run = ?", false).
+		Order("created_at DESC").Limit(50).Scan(ctx, &recent); err != nil || len(recent) == 0 {
+		return out, err
+	}
+	var seen []nodeRunRow
+	if err := s.rd.NewSelect().Model(&seen).Column("id", "node_id").Where("execution_id IN (?)", bun.In(recent)).Where("node_id IN (?)", bun.In(nodeIDs)).
+		Where("status = ?", string(domain.StatusSuccess)).Order("started_at DESC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	for _, r := range seen {
+		if out[r.NodeID] != nil {
+			continue
+		}
+		var full nodeRunRow
+		if err := s.rd.NewSelect().Model(&full).Column("output").Where("id = ?", r.ID).Scan(ctx); err != nil {
+			return nil, err
+		}
+		if out[r.NodeID] = full.Output; full.Output == nil {
+			out[r.NodeID] = map[string][]domain.Item{}
+		}
+	}
+	return out, nil
+}
+
 // ExecutionFilter narrows ListExecutions.
 type ExecutionFilter struct {
 	WorkspaceID string
@@ -156,25 +189,31 @@ func (s *Store) QueuedExecutionIDs(ctx context.Context) ([]string, error) {
 	return ids, err
 }
 
-// FailInterruptedExecutions marks executions left running by a crash.
-func (s *Store) FailInterruptedExecutions(ctx context.Context) (int64, error) {
-	res, err := s.db.NewUpdate().Model((*executionRow)(nil)).Set("status = ?", string(domain.StatusError)).
+// FailInterruptedExecutions marks executions left running by a crash, except
+// the ones that go on (see PausedSteps).
+func (s *Store) FailInterruptedExecutions(ctx context.Context, except []string) (int64, error) {
+	q := s.db.NewUpdate().Model((*executionRow)(nil)).Set("status = ?", string(domain.StatusError)).
 		Set("error = ?", "interrupted: the server stopped while this execution was running").
-		Set("finished_at = ?", now()).Where("status IN (?)", bun.In([]string{string(domain.StatusRunning), string(domain.StatusWaiting)})).Exec(ctx)
+		Set("finished_at = ?", now()).Where("status IN (?)", bun.In([]string{string(domain.StatusRunning), string(domain.StatusWaiting)}))
+	if len(except) > 0 {
+		q = q.Where("id NOT IN (?)", bun.In(except))
+	}
+	res, err := q.Exec(ctx)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
 }
 
-// PurgeExecutions deletes executions older than the cutoff.
+// PurgeExecutions deletes executions older than the cutoff. One that has not
+// ended (it may wait for weeks) stays.
 func (s *Store) PurgeExecutions(ctx context.Context, before time.Time) error {
 	return s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		sub := tx.NewSelect().Model((*executionRow)(nil)).Column("id").Where("created_at < ?", before.UTC())
+		sub := tx.NewSelect().Model((*executionRow)(nil)).Column("id").Where("created_at < ?", before.UTC()).Where("finished_at IS NOT NULL")
 		if _, err := tx.NewDelete().Model((*nodeRunRow)(nil)).Where("execution_id IN (?)", sub).Exec(ctx); err != nil {
 			return err
 		}
-		_, err := tx.NewDelete().Model((*executionRow)(nil)).Where("created_at < ?", before.UTC()).Exec(ctx)
+		_, err := tx.NewDelete().Model((*executionRow)(nil)).Where("created_at < ?", before.UTC()).Where("finished_at IS NOT NULL").Exec(ctx)
 		return err
 	})
 }

@@ -6,10 +6,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"capivaraflow/internal/domain"
 )
 
 const (
@@ -23,6 +26,7 @@ type officeServer struct {
 	*httptest.Server
 	mu    sync.Mutex
 	asked []string
+	only  func(ids ...string) // leaves the login these workspaces
 }
 
 func (s *officeServer) take() []string {
@@ -40,6 +44,9 @@ func newOffice(t *testing.T, names ...string) *officeServer {
 		list[i].Name = n
 	}
 	s := &officeServer{}
+	s.only = func(ids ...string) {
+		list = slices.DeleteFunc(list, func(w workspace) bool { return !slices.Contains(ids, w.ID) })
+	}
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		s.asked = append(s.asked, r.Method+" "+strings.TrimPrefix(r.URL.Path, "/api/v1"))
@@ -202,8 +209,95 @@ func TestWorkspaceForOneCommand(t *testing.T) {
 	if _, _, err := run(t, "use", "Marketing"); err == nil || !strings.Contains(err.Error(), `set CAPIVARAFLOW_WORKSPACE="Marketing"`) {
 		t.Errorf("without a saved login: %v", err)
 	}
-	if _, _, err := run(t, "container", "list"); err == nil || !strings.Contains(err.Error(), "capi use NAME") {
-		t.Errorf("no workspace chosen: %v", err)
+}
+
+// A login that is only in the environment works at once when it reaches one
+// workspace. With several, the command says which and how to choose, and
+// takes nothing from a login saved for another server.
+func TestLoginOfTheEnvironment(t *testing.T) {
+	scratch(t)
+	srv := newOffice(t)
+	other := newOffice(t)
+	Save(Settings{Server: other.URL, Token: "lf_ok", Workspace: "ws-of-another-server", WorkspaceName: "Elsewhere", Context: "other"})
+	t.Setenv("CAPIVARAFLOW_SERVER", srv.URL)
+	t.Setenv("CAPIVARAFLOW_TOKEN", "lf_ok")
+
+	_, _, err := run(t, "container", "list")
+	if err == nil {
+		t.Fatal("several workspaces: the command chose one by itself")
+	}
+	for _, want := range []string{"no workspace chosen", "Main, Marketing, System", "--workspace NAME", "CAPIVARAFLOW_WORKSPACE"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("several workspaces: %q is not in: %v", want, err)
+		}
+	}
+	if out, _, err := run(t, "container", "list", "--workspace", "Marketing"); err != nil || !strings.Contains(out, "site") {
+		t.Errorf("chosen by the flag: %q %v", out, err)
+	}
+	if _, errOut, err := run(t, "container", "list", "--workspace", "Main"); err != nil || !strings.Contains(errOut, "Look there with: --workspace Marketing") {
+		t.Errorf("an empty list: %q %v", errOut, err)
+	}
+	workspaceFlag = ""
+
+	// status shows that server as the one in use, and the saved one after it.
+	name := strings.TrimPrefix(srv.URL, "http://")
+	out, _, err := run(t, "status")
+	if err != nil || !strings.Contains(out, "*  "+name) || strings.Contains(out, "*  other") || !strings.Contains(out, "CAPIVARAFLOW_WORKSPACE=NAME") {
+		t.Errorf("status:\n%s%v", out, err)
+	}
+	t.Setenv("CAPIVARAFLOW_WORKSPACE", "Marketing")
+	if out, _, _ := run(t, "status"); !regexp.MustCompile(`(?m)^\*\s+Marketing\s+` + regexp.QuoteMeta(name)).MatchString(out) {
+		t.Errorf("status with the workspace in the environment:\n%s", out)
+	}
+	os.Unsetenv("CAPIVARAFLOW_WORKSPACE")
+
+	// One workspace: nothing to choose.
+	srv.only(wsMarketing)
+	if out, _, err := run(t, "container", "list"); err != nil || !strings.Contains(out, "site") {
+		t.Errorf("one workspace: %q %v", out, err)
+	}
+	if out, _, _ := run(t, "status"); !regexp.MustCompile(`(?m)^\*\s+Marketing\s+` + regexp.QuoteMeta(name)).MatchString(out) {
+		t.Errorf("status with one workspace:\n%s", out)
+	}
+	srv.only()
+	if _, _, err := run(t, "container", "list"); err == nil || !strings.Contains(err.Error(), "no workspace in") {
+		t.Errorf("no workspace at all: %v", err)
+	}
+	// The same server, with another key: the saved login stays one entry.
+	scratch(t)
+	Save(Settings{Server: srv.URL, Token: "lf_old", Workspace: wsMain, Context: "prod"})
+	t.Setenv("CAPIVARAFLOW_SERVER", "")
+	t.Setenv("CAPIVARAFLOW_TOKEN", "lf_ok")
+	list, err := listContexts()
+	if err != nil || len(list) != 1 || !list[0].Current || list[0].Token != "lf_ok" || list[0].Workspace != wsMain {
+		t.Errorf("only the key from the environment: %+v %v", list, err)
+	}
+}
+
+// A login goes to its own server only: with just the address in the
+// environment, the login is the one saved for that address, or none.
+func TestLoginStaysWithItsServer(t *testing.T) {
+	scratch(t)
+	main, other := newOffice(t), newOffice(t)
+	Save(Settings{Server: other.URL, Token: "lf_other", Workspace: wsMarketing, Context: "other"})
+	Save(Settings{Server: main.URL, Token: "lf_ok", Workspace: wsMain, Context: "prod"})
+
+	t.Setenv("CAPIVARAFLOW_SERVER", other.URL+"/")
+	if s, err := Load(); err != nil || s.Token != "lf_other" || s.Workspace != wsMarketing || s.Context != "other" {
+		t.Errorf("a server with a login saved: %+v %v", s, err)
+	}
+	t.Setenv("CAPIVARAFLOW_SERVER", main.URL)
+	if s, err := Load(); err != nil || s.Token != "lf_ok" || s.Context != "prod" {
+		t.Errorf("the server in use: %+v %v", s, err)
+	}
+	t.Setenv("CAPIVARAFLOW_SERVER", "https://new.example.com")
+	s, err := Load()
+	if err == nil || s.Token != "" || !strings.Contains(err.Error(), "capi login https://new.example.com") {
+		t.Errorf("a server without a login: %+v %v", s, err)
+	}
+	t.Setenv("CAPIVARAFLOW_TOKEN", "lf_new")
+	if s, err := Load(); err != nil || s.Token != "lf_new" || s.Workspace != "" || s.Context != "new.example.com" {
+		t.Errorf("a server and its key: %+v %v", s, err)
 	}
 }
 
@@ -323,4 +417,109 @@ func TestQuotedNames(t *testing.T) {
 			t.Errorf("%q has %d items, want %d", body, got, want)
 		}
 	}
+}
+
+// Every kind lists its resources when its command is called alone, as the
+// other groups do, with the flags of its list.
+func TestKindAloneLists(t *testing.T) {
+	scratch(t)
+	srv := newOffice(t)
+	Save(Settings{Server: srv.URL, Token: "lf_ok", Workspace: wsMarketing, Context: "prod"})
+	for _, args := range [][]string{{"container"}, {"container", "-o", "json"}} {
+		alone, _, err := run(t, args...)
+		if err != nil {
+			t.Fatalf("capi %v: %v", args, err)
+		}
+		listed, _, err := run(t, append([]string{"container", "list"}, args[1:]...)...)
+		if err != nil || alone != listed || !strings.Contains(alone, "site") {
+			t.Errorf("capi %v:\n%s\nlist:\n%s%v", args, alone, listed, err)
+		}
+	}
+	for _, k := range KindCommands() {
+		if k.RunE == nil || k.Flags().Lookup("project") == nil || k.Flags().Lookup("output") == nil {
+			t.Errorf("capi %s alone does not list", k.Name())
+		}
+		if k.HasSubCommands() && strings.Contains(k.Flags().FlagUsages(), "ss of this project") {
+			t.Errorf("capi %s: %s", k.Name(), k.Flags().FlagUsages())
+		}
+	}
+	if _, _, err := run(t, "container", "restar"); err == nil || !strings.Contains(err.Error(), `unknown command "restar"`) {
+		t.Errorf("a word that is not a command: %v", err)
+	}
+}
+
+// Asking what would change names no target: the line announces a change.
+func TestAskingWhatWouldChangeIsQuiet(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "site.yaml")
+	if err := os.WriteFile(file, []byte("kind: container\nname: site\nspec:\n  image: nginx\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args      []string
+		announces bool
+	}{
+		{[]string{"diff", "-f", file}, false},
+		{[]string{"apply", "-f", file, "--dry-run"}, false},
+		{[]string{"container", "edit", "site", "--set", "image=nginx", "--dry-run"}, false},
+		{[]string{"apply", "-f", file}, true},
+	} {
+		scratch(t)
+		srv := newOffice(t)
+		Save(Settings{Server: srv.URL, Token: "lf_ok", Workspace: wsMarketing, WorkspaceName: "Marketing", Context: "prod"})
+		announced = false
+		_, errOut, err := run(t, c.args...)
+		if err != nil {
+			t.Errorf("capi %v: %v", c.args, err)
+		}
+		if got := strings.Contains(errOut, "→ prod"); got != c.announces {
+			t.Errorf("capi %v says where it goes: %v\n%s", c.args, got, errOut)
+		}
+	}
+}
+
+// Before a workspace is deleted the command says what goes with it, and with
+// something still running it does not get as far as asking.
+func TestDeleteWorkspaceSaysWhatGoes(t *testing.T) {
+	scratch(t)
+	holding := domain.WorkspaceContents{Projects: 1, Workflows: 2, Active: 1, Tables: 1, Rows: 40, Apps: 1, Connections: 3, Providers: 1, Rooms: 1, Pictures: 5, Members: 2}
+	var deleted []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path := strings.TrimPrefix(r.URL.Path, "/api/v1/workspaces"); {
+		case r.Method == "DELETE":
+			deleted = append(deleted, r.URL.Query().Get("name"))
+			w.WriteHeader(http.StatusNoContent)
+		case path == "":
+			json.NewEncoder(w).Encode([]workspace{{wsMain, "Main", "owner"}, {wsMarketing, "Marketing", "owner"}})
+		default:
+			json.NewEncoder(w).Encode(map[string]any{"id": wsMarketing, "name": "Marketing", "role": "owner", "contents": holding})
+		}
+	}))
+	t.Cleanup(srv.Close)
+	if err := useSaved(srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	_, errOut, err := run(t, "workspace", "delete", "Marketing", "--yes")
+	want := "The workspace Marketing holds: 2 workflows (1 on), 1 table (40 rows), 1 app, 3 connections, 1 AI provider, 1 room, 5 pictures. Members: 2."
+	if err != nil || !strings.Contains(errOut, want) || !strings.Contains(errOut, ", workspace Marketing") {
+		t.Errorf("it said %q (%v)", errOut, err)
+	}
+	if !slices.Equal(deleted, []string{"Marketing"}) {
+		t.Errorf("it sent the names %q", deleted)
+	}
+	holding.Infra = map[string]int{"container": 2, "domain": 1}
+	if _, _, err := run(t, "workspace", "delete", "Marketing", "--yes"); err == nil || !strings.Contains(err.Error(), "delete its infrastructure (2 containers, 1 domain)") || len(deleted) > 1 {
+		t.Errorf("with containers: %v, deleted %q", err, deleted)
+	}
+	if out, _, err := run(t, "workspace", "show", "Marketing"); err != nil || !strings.Contains(out, "2 containers, 1 domain") {
+		t.Errorf("show: %q %v", out, err)
+	}
+	if holds(domain.WorkspaceContents{Projects: 1}) != "nothing yet" {
+		t.Error("an empty workspace holds nothing yet")
+	}
+}
+
+// useSaved saves a login to a server, in its workspace Main.
+func useSaved(server string) error {
+	_, err := writeCtlFile(ctlFile{Current: "prod", Contexts: []savedContext{{Name: "prod", Server: server, Token: "lf_ok", Workspace: wsMain, WorkspaceName: "Main"}}})
+	return err
 }

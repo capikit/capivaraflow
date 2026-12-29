@@ -444,6 +444,49 @@ pages:
 	}
 }
 
+// A site to read keeps its layout, and each page its group, what it is about
+// and what it was written from.
+func TestAppFileOfASiteToRead(t *testing.T) {
+	src := `app: Handbook
+theme:
+  layout: docs
+pages:
+  - title: Home
+    blocks:
+      - type: pages
+        x: 0
+        y: 0
+        w: 12
+        h: 1
+        with:
+          groups:
+            - name: Every day
+              text: What happens each morning.
+  - title: Opening
+    path: opening
+    group: Every day
+    summary: From the door to the first coffee.
+    source: guide/opening
+    blocks:
+      - {type: text, x: 0, y: 0, w: 12, h: 1, with: {text: Hello}}
+`
+	a, err := ParseApp([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := ExportApp(a, asIs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ParseApp(out)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if p := b.Pages[1]; b.Theme.Layout != "docs" || p.Group != "Every day" || p.Summary != "From the door to the first coffee." || p.Source != "guide/opening" || b.Pages[0].AllBlocks()[0].Props["groups"] == nil {
+		t.Errorf("lost on the way:\n%s", out)
+	}
+}
+
 func asIs(id string) string { return id }
 
 // A file names the workflow a step or a button runs: ids are of one server.
@@ -503,6 +546,7 @@ func TestTableFile(t *testing.T) {
 // key that does not exist is reported.
 func TestAppFileSectionsRoundTrip(t *testing.T) {
 	src := []byte(`app: Shop
+icon: /api/v1/media/1f0c2d3e4a5b6c7d8e9f1f0c2d3e4a5b
 theme: { accent: "#0a84c6", mode: dark, headingFont: serif, radius: 4 }
 pages:
   - title: Home
@@ -533,7 +577,7 @@ pages:
 	p := b.Pages[0]
 	if len(p.Sections) != 2 || p.Sections[0].Style.Width != "full" || *p.Sections[0].Style.Padding != 64 ||
 		p.Sections[0].Blocks[0].Style.Size != "xl" || p.Sections[0].Blocks[0].Style.VAlign != "middle" || *p.Sections[0].Style.MinHeight != 420 || b.Theme.HeadingFont != "serif" || *b.Theme.Radius != 4 ||
-		p.Refresh != 30 || len(p.Filters) != 2 || p.Filters[1].Table != "orders" {
+		p.Refresh != 30 || len(p.Filters) != 2 || p.Filters[1].Table != "orders" || b.Icon != "/api/v1/media/1f0c2d3e4a5b6c7d8e9f1f0c2d3e4a5b" {
 		t.Fatalf("round trip lost data:\n%s", out)
 	}
 	if _, err := ParseApp([]byte("app: X\npages: [{title: A, sections: [{style: {colour: red}, blocks: []}]}]")); err == nil {
@@ -592,5 +636,36 @@ func TestStrictTurnsWarningsIntoErrors(t *testing.T) {
 	}
 	if len(Errors(Strict(probs))) != 1 {
 		t.Fatal("strict must make it an error")
+	}
+}
+
+// The reference of app files is for whoever writes one: every way of opening
+// an app is in it, and nothing of what only a model is told.
+func TestAppReferenceIsForPeople(t *testing.T) {
+	for _, want := range []string{"internal (signed-in members), restricted (also the", "public (anyone)", "- heading {"} {
+		if !strings.Contains(AppReference, want) {
+			t.Errorf("no %q in the reference", want)
+		}
+	}
+	for _, order := range []string{"ever write HTML", "the user asked", "the user gives", "list_media"} {
+		if strings.Contains(AppReference, order) {
+			t.Errorf("the reference tells a person %q", order)
+		}
+	}
+	if !strings.HasPrefix(domain.AppGuide, domain.AppRules) || !strings.HasSuffix(domain.AppGuide, domain.AppFormat) {
+		t.Error("a model reads the rules and the same format")
+	}
+}
+
+// A workflow of one step is built the way it is stored, so applying its file
+// again changes nothing.
+func TestOneStepIsBuiltAsItIsStored(t *testing.T) {
+	m, probs := Parse([]byte("workflow: Alone\nsteps:\n  - name: Start\n    type: trigger.manual\n"))
+	if len(probs) > 0 {
+		t.Fatal(probs)
+	}
+	g, probs := Build(m, catalog(t), nil)
+	if len(probs) > 0 || g.Edges == nil || len(g.Edges) != 0 {
+		t.Fatalf("problems %v, edges %#v", probs, g.Edges)
 	}
 }

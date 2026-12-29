@@ -11,7 +11,7 @@ import (
 // file did (administrators: the folder is on the server's disk).
 func (s *Server) listManifests(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators see the manifests folder")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server see the manifests folder")
 		return
 	}
 	if s.Manifests == nil {

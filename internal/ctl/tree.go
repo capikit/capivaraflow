@@ -48,7 +48,7 @@ func Commands(annotations map[string]string) []*cobra.Command {
 	table := rename(cur["tables"], "table", "tables")
 	table.Short = "Data tables: list and create them; their columns, rows, CSV import and export"
 	app := rename(cur["apps"], "app")
-	app.Short = "Low-code apps: list them, print one as YAML, who can open it, its pictures"
+	app.Short = "Low-code apps: list them, print one as YAML, who can open it, its versions, its pictures"
 	app.AddCommand(cur["media"])
 	infra := cur["infra"]
 	infra.Short = "The overview of it all, events, CPU and memory, and the finer kinds (network, firewall, image...)"
@@ -126,10 +126,10 @@ func topLevel() map[string]*cobra.Command {
 	ws.Use = "workspace"
 	ws.Aliases = []string{"workspaces", "ws"}
 	ws.Short = "Your workspaces, and the connections, AI providers, members, projects, folders and activity log of the one in use"
-	ws.AddCommand(membersCmd(), projectsCmd(), foldersCmd(), auditCmd())
+	ws.AddCommand(membersCmd(), projectsCmd(), foldersCmd(), auditCmd(false))
 
 	admin := &cobra.Command{Use: "admin", Short: "Administer the server through its API: accounts, invites, backups, HTTPS, manifests"}
-	admin.AddCommand(usersCmd(), invitesCmd(), backupsCmd(), httpsCmd(), manifestsCmd())
+	admin.AddCommand(usersCmd(), invitesCmd(), auditCmd(true), backupsCmd(), httpsCmd(), manifestsCmd())
 
 	all := []*cobra.Command{loginCmd(), logoutCmd(), useCmd(), statusCmd(), updateCmd(),
 		workflows, executions, assistant, roomsCmd(), tablesCmd(), lowCodeAppsCmd(), mediaCmd(),
@@ -217,7 +217,7 @@ func normalize(c *cobra.Command) {
 		list := &cobra.Command{
 			Use:     "list",
 			Aliases: []string{"ls"},
-			Short:   "List them (the same as " + c.CommandPath() + " alone)",
+			Short:   listSays[c.CommandPath()] + " (the same as capi " + c.CommandPath() + " alone)",
 			Args:    c.Args,
 			RunE:    c.RunE,
 		}
@@ -241,6 +241,32 @@ func normalize(c *cobra.Command) {
 			return err
 		})
 	}
+}
+
+// listSays is what "list" shows in each group that lists when called alone.
+var listSays = map[string]string{
+	"workflow":                        "List the workspace's workflows",
+	"workflow assistant":              "Show the conversation of a workflow",
+	"workflow assistant interactions": "List what the assistant waits for you to answer or approve",
+	"workflow execution":              "List the runs of the workspace, the newest first",
+	"workflow execution wait":         "List the runs that wait for an approval, a call or a date",
+	"table":                           "List the workspace's tables",
+	"app":                             "List the workspace's apps",
+	"app media":                       "List the pictures of the workspace's apps",
+	"app link":                        "List the personal links of an app",
+	"room":                            "List the workspace's agent rooms",
+	"infra":                           "Show each kind counted by state, and what does not work",
+	"infra running":                   "List what runs now, whatever started it",
+	"workspace":                       "List your workspaces",
+	"workspace member":                "List the workspace's members and their roles",
+	"workspace project":               "List the workspace's projects",
+	"workspace folder":                "List the folders of a project",
+	"workspace connection":            "List the workspace's connections",
+	"workspace provider":              "List the AI providers the workspace can use",
+	"admin user":                      "List the server's accounts",
+	"admin invite":                    "List the invites nobody has used yet",
+	"admin backup":                    "List the backups, where they are and when the next one is made",
+	"admin https":                     "Show the name, the state of its certificate and the addresses that open the panel",
 }
 
 func hasChild(c *cobra.Command, name string) bool {

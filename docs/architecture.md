@@ -185,8 +185,10 @@ A restart (an update, a changed setting) loses nothing that can finish:
   callers; without a session an unknown route answers 401 like a protected one). A second
   signal, an administrator's `POST /restart/now` (the panel's "Restart now", `capi admin update
   --now`; `Engine.StopWaiting`), or the limit cuts what is still running (failed as
-  interrupted on the next start). An execution paused in a wait step is not waited for:
-  waits live in memory and still end with the process. Nor is an assistant answer waiting
+  interrupted on the next start). An execution that only waits (for a date, a call or a
+  person) is not waited for: it goes on when the server is back (see "Runs that wait
+  survive a restart"). One that waited and is at work again starts no more steps, and goes
+  on from there too. Nor is an assistant answer waiting
   for a person (an approval, a question, a connection; `Agent.Answering` leaves it out):
   the person may be away for hours.
 - **Ports that stay open.** As a service, the ports belong to `capivaraflow.socket`,
@@ -236,19 +238,54 @@ Steps that steer the run itself reach the engine through the optional interface
   returned to the loop, which sends everything on `done`. Loops nest. This was chosen
   over cycles in the graph (no change to validation, readiness or the canvas model) and
   over "batch to a sub-workflow" (the body stays on the same canvas).
-- **Pauses.** `Flow.Suspend` (Wait, Ask for approval) registers a wait in memory and
-  blocks the step until `Engine.Resume`, its timeout or the run's end. The run's time
+- **Pauses.** `Flow.Suspend` (Wait, Ask for approval) registers a wait and
+  blocks the step until `Engine.Resume`, its timeout or the run's end. A wait for a date
+  up to a minute away just holds the step. The run's time
   limit is a *budget* that stops counting while any of its steps is paused, so a run may
   wait for days (a step caps a pause at 30 days); the execution shows `waiting` meanwhile.
-  A paused run holds no execution slot: it takes one again when it goes on. A slot is
+  A paused run holds no execution slot (nor does one whose called workflow is paused): it
+  takes one again when it goes on. A slot is
   taken when there is a run for it, so even a single worker is never held by one that
   has not come.
   Waits are answered through the API (`/waits`), the run's resume address
   (`/webhook-resume/<execution>/<token>`) or its approval page
-  (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a
-  per-process key: links and waits both end with the process, and a restart fails
-  waiting runs like running ones. `$execution.resumeUrl` and `$execution.approvalUrl`
-  give the links (absolute with `public_host`, else the listen address).
+  (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a key
+  the server makes once and keeps sealed by the vault (the setting `engine.link_key`), so
+  a link that was sent still works after a restart. `$execution.resumeUrl` and
+  `$execution.approvalUrl` give the links, whole (`internal/app/address.go`, asked for each
+  one, so a change needs no restart): the panel's own domain, else the name of *Domain and
+  HTTPS* once its certificate is there, else the address an administrator opens the panel at
+  in a browser (the setting `server.reached_at`), else the listen address. Whoever may answer
+  (edit, and not a read-only key) reads them whole in a run's data, in `/waits` and in the
+  assistant's test runs; the others read the same data with the token left out (`asReader`,
+  `internal/api/flow_handlers.go`).
+- **Testing a part** (`POST …/run`): `upTo` keeps only the steps that lead to one, whole
+  loops among them (`Engine.UpTo`); `startNode` begins with one in the middle, which gets
+  what the steps before it gave the last time they worked in one of the latest 50 runs, or
+  their pinned data (`engine/fromhere.go`; expressions read those steps by name too).
+- **Runs that wait survive a restart** (`engine/kept.go`, table `paused_steps`). From its
+  first pause on, a run is written down as it goes: one row per step, when it starts and
+  when it ends, with everything it gave (the run's own record keeps only the first items of
+  each step). A place in the run is a path: the ids of the steps from the outside in, with
+  the number of the turn or call between a loop or a call and the steps it runs
+  (`loop/2/ask`); what is over takes the place of what happened inside it. At the next start
+  `Engine.Start` reads those runs before it fails the interrupted ones, puts their waits
+  where they can be answered (same id, same deadline; a date that passed meanwhile ends at
+  once) and runs them again **over what was kept**:
+  - a step that ended gives what it gave, without running;
+  - a step that only steers the run (`Descriptor.Resumes`: `core.loop`, `flow.call`,
+    `core.wait`, `core.approval`) is entered again, and what it asks of the engine
+    (`RunBranch`, `CallWorkflow`, `Suspend`) is answered from what was kept, up to the
+    point it was at. Such a step must do all its work through the engine and always in the
+    same order;
+  - a step the server cut in the middle runs again when it only reads. When it changes
+    something it fails instead, because nobody knows whether it did. An AI agent that had
+    called a workflow which waits is one of these.
+
+  An answer is written before it is acknowledged. A run that holds more than 64 MB, or a
+  value with no JSON form, is not kept: its log says so, and it ends with the server like
+  any other. A check run and a test whose pauses were answered beforehand are not kept
+  either.
 - **What a run did so far** (`engine/live.go`). The stored run gets its steps when it
   ends; until then `Engine.Execution` adds the ones it finished and the ones it is at
   (`running` or `waiting`), so a run that waits days for somebody shows what it did
@@ -311,9 +348,10 @@ Expressions use JavaScript in `{{ … }}`, evaluated with
 runtime of its own, so nothing an expression leaves on a global or a prototype reaches
 another workflow or workspace. Available helpers:
 - `$json`, the current item, and `$itemIndex`;
-- `$node["Name"].json`, the output of another node;
+- `$node["Name"].json`, the output of another step (its first item), and `$("Name").item`, the
+  item of that step the current one came from (below);
 - `$input`;
-- `$workflow`, `$execution` and `$vars`;
+- `$workflow` and `$execution`;
 - `$now` and `$today`;
 - `$env`, limited to allow-listed variables;
 - `$if` and the `$h` utility helpers: `uuid`, `sha256`, `sha1`, `md5`, `base64`, `base64url` (and
@@ -323,6 +361,16 @@ another workflow or workspace. Available helpers:
   as a last argument (`"America/Sao_Paulo"`); without one they use the server's. A date
   with no time (`2026-12-10`, or its midnight in UTC, as tables keep it) is that day in
   every time zone; asked for its hour, it is a moment like any other.
+
+**Where an item came from.** `$("Name").item` follows the items of a run from step to step
+(`internal/engine/origin.go`), so it is right also after steps that leave items out, change
+their order or make several of one. A step says what it made an item from with `nodes.From`
+(`nodes.PerItem` does it for the steps built on it); the engine tells the rest by itself: an
+item passed on as it is, and one item given for each one received, in the same order. Turns of
+a loop, called workflows, the worker process and runs that go on after a restart carry it too.
+When an item came from several, or nobody can tell from which, the expression fails and says
+to use `.all()` or `.first()`, instead of answering with another item's data. Items are followed only
+in workflows that have such an expression.
 
 ## Container engine
 
@@ -510,17 +558,18 @@ file system holding `<data_dir>/containers` is at least `containers.image_gc_hig
 `containers.image_gc_low` (default 80%). It is checked every
 `containers.image_gc_interval` (5 min) and before each download (at most every 30 s);
 `image_gc_high: 0` turns it off. Never removed: images a container uses (running or
-not), images named by a container, job or build of any workspace
+not), images named by a container, job, helper or build of any workspace
 (its `local/NAME` tag, built image id and `FROM` images), and images used or stored in
 the last 10 minutes (a pull whose container has not started yet). No collection runs
 while an image is being built. When an image was last used is the time of an empty
 `images/<id>/used` file, touched when a container is created from it (no database
 row: images live in the store's files); without it, when it was stored. Each removal
 is an event (kind `image`, reason `ImageRemoved`) in every workspace with
-infrastructure, and an audit entry `image.gc` by the system. Administrators can remove
-every unused image at once (the image kind's `prune` action: `POST /infra/image/actions/prune`,
-the button on the Images tab, `capi infra image prune`), audited as `infra.image.prune`. Docker keeps
-its own images (`docker image prune`).
+infrastructure, and an audit entry `image.gc` by the system. Administrators can collect at
+once too (the image kind's `prune` action: `POST /infra/image/actions/prune`, the button on
+the Images tab, `capi infra image prune`), audited as `infra.image.prune`: with `all` it
+removes every unused image, and without it does what the collection would, which below
+`image_gc_high` is nothing, and says so. Docker keeps its own images (`docker image prune`).
 
 Containers and jobs choose a `network`: `default` (the workspace's network,
 `container.WorkspaceNetwork`, so they reach the internet and each other by name, a
@@ -556,8 +605,9 @@ Builds reach the product two ways:
 - **Builds** (`kind: build`; `domain.ImageBuild`, table `image_builds`; the *Builds* tab,
   `capi infra build`):
   a recipe or Dockerfile, an optional build context (a folder of one of the workspace's
-  volumes) and args. Saving one builds it in the background when the
-  definition's hash changed, one build at a time, keeping a live log; the outcome
+  volumes) and args. Saving one reads it first (what cannot be read is refused) and builds
+  it in the background when the definition's hash changed, one build at a time, keeping a
+  live log; one changed during its build is built again when that ends. The outcome
   (status, image ID, the log's end, steps and cached steps) is stored on the definition.
   The image is `local/<name>:latest`; names are unique on the server since images are
   shared. Builds cut short by a restart are marked failed on start.
@@ -740,9 +790,12 @@ containers need no port of the server), everything else goes on to capivaraflow.
 - an address of capivaraflow itself (an IP, the machine's hostname, `public_host`, the DNS
   certificate's name) is never handed to a workspace;
 - `stripPath` removes the prefix before proxying; `X-Forwarded-*` headers are set;
+- a domain with `redirect` answers 308 to the other one (`Router.sendOn`); one that leads
+  nowhere is a route with `Nowhere`, kept by the router only so that nothing (the panel, a
+  wildcard) answers at its name;
 - a domain that leads to an app shows it at that address, with nothing redirected: the
-  app's data API (`/api/v1/apps/<id>/…`) and the build's assets go to capivaraflow as they
-  are, and so do signing in and out (`/api/v1/auth/login`, `/api/v1/auth/logout`: an app
+  app's data API (`/api/v1/apps/<id>/…`) and the build's assets go to capivaraflow, and so
+  do signing in and out (`/api/v1/auth/login`, `/api/v1/auth/logout`: an app
   for members shows its own sign-in form there, `lib/apps/AppSignIn.svelte`, because the
   panel's cookie belongs to another address, and once a member is in, its header has
   *Sign out*; the *Edit* button stays in the panel's `/apps/<id>` only, and `/apps/<id>/edit` there
@@ -751,7 +804,10 @@ containers need no port of the server), everything else goes on to capivaraflow.
   (`ui.SPA.ServeApp`, wired as `Router.AppPage`). The frontend's `reroute` hook
   (`src/hooks.ts`, `lib/apps/mount.ts`) then renders the app page for those addresses
   and the app's own links stay under it (`/prices` on a domain, `/shop/prices`
-  on a path);
+  on a path). On a path everything of the app is under it, `/shop/api/v1/…` and
+  `/shop/_app/…` included, since the rest of the domain may be somebody else's: the router
+  takes the path away before it hands the request on, `ServeApp` writes the page's
+  addresses with it, and the frontend asks through `ownHref()`;
 - each domain has `tls`: `auto` (default), `manual` or `off` (below).
 
 The router reloads after each change through the API. A domain's `check` action
@@ -779,8 +835,8 @@ and :443 in front of its Ingress rules:
   (`Router.GetCertificate`): capivaraflow's own certificate when it covers the name (it is
   preferred, so nothing is requested), else the ACME certificate of a domain with
   `tls: auto`, else capivaraflow's certificate for `manual`. A name that no domain has gets
-  no certificate. Requests are served only for those domains (their paths, plus
-  the app page and assets where one leads to an app) and for `public_host`, capivaraflow's own domain;
+  no certificate. Requests are served only for those domains (their paths)
+  and for `public_host`, capivaraflow's own domain;
   anything else is a 404, so capivaraflow's login page is not reachable under a workspace's
   domain. The protocol list includes `acme-tls/1`, so TLS-ALPN-01 validation works with
   port 443 alone.
@@ -879,11 +935,21 @@ one shape for every host (`event`, `repository`, `branch`, `tag`, `commit`, `mes
 `author`, pull request fields, and the host's own `payload`); the trigger chooses events
 and branches, and anything else is answered 200 without a run. *Get the code*
 (`git.fetch`) downloads the repository at that commit as an archive over the host's API
-(no git program, no SSH) into a folder of a volume; *Build image* (`image.build`) builds
+(no git program, no SSH) into a folder of a volume; *Apply files* (`infra.apply`) makes
+the workspace as the YAML files of that folder say; *Build image* (`image.build`) builds
 an image definition whose context is that folder and waits; `job.run` runs tests in a
 container that mounts the volume; `infra.action` restarts the container that runs the
 new tag and waits until the new version works or is refused (`infra.Manager.Settle`),
 which fails the step. The GitHub module's *Mark a commit* reports the result on the commit.
+
+*Apply files* takes the way of `capi apply`. The step reads the files and hands them to
+`nodes.Files`; the engine finds who answers for the run (`internal/engine/files.go`: who
+published the version, or who is testing the draft); `internal/app/files.go` loads that
+person and calls `ctl.ApplyFiles` with a client that reaches the API in the process
+(`api.Server.InProcessRun`). So roles, validation and the activity are the API's own, and
+what is particular to a run is in one place, `api.Run` (`internal/api/internal.go`): the
+secrets its files may use, the workflows they leave alone, and the activity signed as the
+workflow's, on behalf of the person.
 
 A **job** (`domain.Job`, tables `jobs` and `job_runs`) is a container that runs until
 it finishes: by hand, on a cron `schedule`, or from the *Run job* step (`job.run`,
@@ -998,7 +1064,7 @@ the record. A pull with a login that moves the name to another image clears the
 record. An image asked for by id is allowed when one of its names is. Names with no
 record (imported archives, images stored before records existed, images built by the
 server itself) are open. `container.VisibleImages` filters lists the same way:
-`GET /images` shows a member what the workspace may use and instance administrators,
+`GET /images` shows a member what the workspace may use and administrators of the server,
 who manage the store, everything; the *Container image* node lists and removes only
 the workspace's. The Docker engine keeps no such record: its daemon shares every
 image, as Docker does.
@@ -1093,14 +1159,17 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
   an interval ("every N minutes", and the checks of feeds and mailboxes) counts from
   when it was first seen (`every.go`), not from the last reload, and a schedule's start
   is kept in `trigger_states`, so publishing another workflow or restarting the server
-  does not push the next run back;
+  does not push the next run back. Everything on a schedule (these, jobs, backups) runs
+  through [`internal/wallcron`](../internal/wallcron), which looks at the clock again every
+  minute: timers stand still while a machine is suspended, and what came due meanwhile
+  runs once when it wakes up;
 - **module triggers**: `/hooks/m/<workflow id>` takes a service's signed calls for an
   active workflow whose trigger comes from a module (handshake, signature, events script,
   filters, deduplication in `trigger_events`, one queued run per event);
 - **webhooks**: `/webhook/<path>` runs the published version, and `/webhook-test/<path>`
   runs the draft while the editor listens;
 - **hosted forms** (`trigger.form`): the SPA page `/form/<path>` (`/form-test/<path>` for
-  the draft) reads `GET /api/v1/forms/<path>` and posts the answers to it; the server
+  the draft, which opens only for people who are signed in and may edit the workflow) reads `GET /api/v1/forms/<path>` and posts the answers to it; the server
   checks them (`core.Form.Check`: required, e-mail, number as people write it, date,
   choices) and starts
   the run with one item of answers (mode `form`). Submissions are rate limited per
@@ -1113,6 +1182,11 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
 - **feeds** (`trigger.feed`): checked every N minutes (`scheduler/poll.go`); the ids
   seen are kept per workflow and step in `trigger_states`, so each new entry starts at
   most one run, also across restarts.
+
+**Publishing** is refused, with the reason, when a step misses a setting it needs or a
+connection (`nodes.Missing`), or when another published workflow already answers at the
+address of a form or webhook (`api/refusal.go`; the other one is named only to people of
+its workspace). What was published before these checks goes on working.
 
 **Workflows calling workflows**:
 - A workflow that starts with `trigger.called` is a reusable unit.
@@ -1214,7 +1288,8 @@ files, several documents per file with `---`, in dependency order: tables, then 
 infrastructure document (`kind:`) in one apply (which orders the kinds itself), then
 workflows and apps; a file that failed is tried again once a
 minute. Files at the top go to the oldest workspace, files in a subfolder to the
-workspace with that name or id.
+workspace with that name or id: a folder that carries the name is renamed with the
+workspace. A workspace is not deleted while files here are applied to it.
 
 It does not apply anything itself: each document goes through `ctl.Apply`, the code
 behind `capi apply --publish`, with a client whose transport is the server's own
@@ -1265,11 +1340,23 @@ and the retention (newest N, at most D days; the newest backup always stays) are
 `backup.Settings`: an administrator changes them while the server runs (Settings >
 Backups, `PUT /backups/settings`, `capi admin backup settings`), they are kept as an
 instance setting, and `backup.schedule` / `backup.keep` in the configuration are only
-what a new server starts with. Restoring is offline
+what a new server starts with. The list also says how full the disk of the data is, and
+that of the backups when it is another one (`backup.Manager.Disks`). Restoring is offline
 (`capi local restore FILE`, as the server's user): it refuses while the server answers,
-reads the whole file first (a damaged one changes nothing), moves what it
+reads the whole file first (a damaged one changes nothing), stops the containers that use a
+volume of the backup, moves what it
 replaces to `data_dir/before-restore-<time>` and extracts, refusing paths that leave the
-data directory and never following symlinks.
+data directory and never following symlinks. Containers outlive the server, and one that
+goes on running keeps the folders it opened, which are then the ones set aside: so the
+restore ends them first (`container.StopUsing`, by their stop signal and time, helpers'
+volumes counted), and the next start of the server finds them ended and starts them again.
+
+A copy of a server is opened with `paused` (`capi local run --paused`): nothing starts by
+itself. The scheduler registers only what waits to be called (webhooks, forms), the engine
+leaves the queue of the last stop alone, there is no container engine, and scheduled backups,
+automatic updates, the manifests folder and the DNS name of Domain and HTTPS stay off. What a
+person or a call starts runs. `GET /auth/me` says `paused`, which the panel shows on every
+screen and `capi status` beside the version.
 
 ## User data
 
@@ -1285,6 +1372,8 @@ database capivaraflow itself uses. The file holds its own table definitions
   the same rule: "from the 1st" finds what is dated the 1st wherever the person is.
   Physical tables are `t_<name>`; names are
   checked (`^[a-z][a-z0-9_]{0,62}$`) and every value is a bound parameter.
+- A yes/no column nobody filled in counts as *no* wherever rows are chosen (`= false`, `≠
+  true`) or counted by it, as its switch shows it; *is empty* still tells it apart.
 - Values are converted to the column type (`"5,41"` becomes 5.41); unknown columns are
   an error, so a typo does not vanish. Writing steps can create the table and add the
   columns new fields need (`EnsureTable`). Any field of an item can be kept: a name no
@@ -1302,7 +1391,11 @@ database capivaraflow itself uses. The file holds its own table definitions
   unique per workspace: steps, app blocks and MCP find a table by name wherever it is.
   A table the assistant creates, or that a `table.insert`/`table.upsert` step creates,
   goes into the project of the workflow it belongs to.
-- One writer per workspace file; queries return at most 1000 rows.
+- One writer per workspace file; queries return at most 1000 rows. A search finds words in
+  any column whatever the accents and the case: `plain()`, a function the package gives to
+  its SQLite connections.
+- Nothing adjusts a step or a block when a table or a column goes: `/tables/{t}/uses` says
+  which ones name it, and the Data page shows them before asking for the confirmation.
 - Reached by the `table.*` steps (`Context.Tables()`), the REST API
   (`/workspaces/{ws}/tables…`, rows, query, CSV import and export), the Data page, the
   assistant (`list_tables`, `create_table`, `query_table`), MCP and `ctl`.
@@ -1360,6 +1453,9 @@ address), served by the embedded UI.
   author's choice; a change reaches only the block's table, its columns and the rows its
   conditions show; and a signed-out visitor of a public app always gets the table
   read-only. The data answer carries `can` for the caller.
+- The `columns` of a table block are names (`item, amount`, or a list) or `{column, label}`,
+  with the title people read above the column; without one the page shows the name in plain
+  words, in the visitor's language.
 - A **video** block (`api/app_video.go`) plays a file from a named volume of the app's
   workspace: its `file`, or the file in `column` of the newest `table` row that matches
   its `where`. `GET …/blocks/{block}/file` streams it with range requests. With `list`
@@ -1369,6 +1465,18 @@ address), served by the embedded UI.
   Download button and `?download=1` answers with `Content-Disposition: attachment` and
   a plain file name.
 
+- **Versions** (`domain/app_version.go`, table `app_versions`, `store/app_versions.go`):
+  what an app was after each change, kept in the transaction that saves it. A version is
+  a change as people count them: saves of the same person, the same way in (the editor,
+  the assistant, `capi`, the API, an external agent), less than ten minutes apart go on
+  with the same version, for an hour at most, and the one before the first of them stays.
+  So an assistant that builds a site page by page makes one. The last 30 are kept, fewer
+  when together they pass 8 MB, always the one before; they go with the app. A version
+  holds the whole `domain.App` except what tells which app it is and who opens it
+  (`App.Shape`), so a new field is kept without more code. `GET …/apps/{app}/versions`
+  lists them with who, when, from where and which pages changed, `…/versions/{n}` answers
+  one, `POST …/versions/{n}/restore` makes the app that again, as a new version; its
+  address, short name, project and access stay (`capi app versions`, `capi app restore`).
 - Access is the author's choice: `internal` (signed-in members of the workspace),
   `restricted` (members, and the holders of the app's personal links) or `public`
   (anyone).
@@ -1380,18 +1488,44 @@ address), served by the embedded UI.
   lets the cookie's holder in as a visitor (never as a member, whoever they are signed
   in as). Only the key's hash is stored, and the key of one app opens no other. A
   restricted app without a link answers `403 app_link`, which the page shows as
-  "opens with a personal link" instead of the sign-in form. On a domain's own address
-  the same link works with that address in place of the panel's.
+  "opens with a personal link" instead of the sign-in form.
+- **Where an app is** (`api/app_address.go`): at `/apps/<id>` of capivaraflow, always, and
+  at the domain that leads to it when there is one and people can open it
+  (`routing.Router.AppURL`: a domain whose certificate is still to come does not count
+  yet). `GET /workspaces/{ws}/apps/{app}` says it as `url`, and a new personal link is
+  made for it (`url` beside `path` in the answer); a link made before keeps working at
+  the panel's address, and on the domain with that address in place of the panel's.
+- **What a visitor receives** (`api/app_visitor.go`) is what the pages are drawn from:
+  each block goes with the settings its picture is made of (`drawnFrom`) and whether it
+  has all it needs (`ready`). The table, the conditions and the workflow behind a block
+  stay on the server, which uses them when the page asks for the block by its id; what
+  its author hid on every screen is not sent and does not answer. Whoever may edit the
+  app gets its pages as they were saved. A new setting of a block stays on the server
+  until it is named in `drawnFrom` (a test asks for the choice). A block whose data
+  cannot be read tells a member why, and a visitor only that it could not be shown.
+- **On a home screen** an app is itself. While a page shows an app, its head names the
+  app (`lib/apps/homescreen.ts`): `GET /apps/{app}/manifest.webmanifest` gives the
+  phone its name, the address it opens (the one it was put there from) and its `icon`, a
+  picture its author chose. Phones only take a square PNG or WebP of 192 px or more, so
+  the editor makes one from another picture, and capivaraflow's own icon comes along when
+  the app's does not serve. The manifest answers who may open the app and carries no key:
+  the personal link's cookie goes with the page.
 - The page reads data through `/api/v1/apps/{app}/blocks/{block}/data`. The server
   answers from the block's saved settings only, so a block shows just the table and
-  columns its author chose (`api/app_handlers.go`).
+  columns its author chose (`api/app_handlers.go`). The editor, whose page may not be
+  saved yet, asks `POST /workspaces/{ws}/apps/{app}/preview` with the block as it is on
+  the screen (`{block, filters}`, or `{filter}` for the choices of a filter): members of
+  the workspace only, and nothing is stored.
 - A form (`…/submit`) keeps only the fields it declares, writes them as a row (the
   table and columns are created when missing, in the app's project) and/or runs its
   workflow. A `select` field offers its `options` and takes no other answer. A button
   (`…/press`) runs its workflow. Both name the workflow by name or id (the id is what is
-  stored), and call `Engine.CallFromApp`, which runs the
-  published version from its `trigger.called` step; a `message` field in the
-  output is shown to the visitor.
+  stored), and call `Engine.RunFromApp`, which queues a run of the published version
+  from its `trigger.called` step. It is a run like any other: it goes on when the page
+  is closed, it can be stopped, a restart waits for it, and one that fails calls the
+  workflow's error workflow. The page waits two minutes at most, and not at all for a
+  run whose rest waits for somebody: then the answer is `202` with `running: true`.
+  When the run ended, a `message` field in the output is shown to the visitor.
 - Forms and buttons are limited to 20 requests a minute per app and address.
 
 ## Other packages

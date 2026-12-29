@@ -187,7 +187,7 @@
 								bind:value={d.name}
 								maxlength={40}
 								disabled={readonly}
-								placeholder="Astrinha"
+								placeholder={t('room.agent.example')}
 							/>
 							<Field.Description>{t('room.agent.name.d')}</Field.Description>
 						</Field.Field>

@@ -3,8 +3,11 @@ package domain
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // An App is a set of pages built from blocks (text, numbers, tables, charts,
@@ -12,18 +15,22 @@ import (
 // is low-code: no HTML is written, and its pages adapt to phones by
 // construction. Who may open it is the author's choice (Access).
 type App struct {
-	ID          string    `json:"id"`
-	WorkspaceID string    `json:"workspaceId"`
-	ProjectID   string    `json:"projectId,omitempty"`
-	Name        string    `json:"name"`
-	Slug        string    `json:"slug"`
-	Description string    `json:"description,omitempty"`
-	Access      string    `json:"access"` // internal: signed-in members | public: anyone
-	Theme       AppTheme  `json:"theme"`
-	Pages       []AppPage `json:"pages"`
-	CreatedBy   string    `json:"createdBy,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	ProjectID   string `json:"projectId,omitempty"`
+	Name        string `json:"name"`
+	Slug        string `json:"slug"`
+	Description string `json:"description,omitempty"`
+	// Icon is a picture (its address) that stands for the app on the home
+	// screen of a phone, in the browser's tab and beside the name of a site to
+	// read; capivaraflow's own on the first two without one.
+	Icon      string    `json:"icon,omitempty"`
+	Access    string    `json:"access"` // internal: signed-in members | public: anyone
+	Theme     AppTheme  `json:"theme"`
+	Pages     []AppPage `json:"pages"`
+	CreatedBy string    `json:"createdBy,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // AppTheme is the look shared by every page of an app. Colours are hex
@@ -37,6 +44,11 @@ type AppTheme struct {
 	Font        string `json:"font,omitempty"`        // body: "" | sans | serif | rounded | mono
 	HeadingFont string `json:"headingFont,omitempty"` // headings: the same choices
 	Radius      *int   `json:"radius,omitempty"`      // corners of cards and buttons, px (0–24)
+	// Layout is how visitors go around the pages: "" (a menu at the top, or at
+	// the side when they are many) | docs (a site to read: the pages in groups
+	// at the side, a search over all of them, the headings of the page, the
+	// previous and the next one).
+	Layout string `json:"layout,omitempty"`
 }
 
 // AppStyle is the styling one section or one block takes on top of the theme.
@@ -63,10 +75,19 @@ type AppStyle struct {
 
 // AppPage is one page: sections one under the other, each a grid of blocks.
 type AppPage struct {
-	ID       string       `json:"id"`
-	Title    string       `json:"title"`
-	Path     string       `json:"path"` // "" is the home page
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Path  string `json:"path"` // "" is the home page
+	// Group is the heading the page is under in a menu of many pages, and
+	// Summary what it is about in a line: the index of pages, the search and
+	// link previews show it.
+	Group    string       `json:"group,omitempty"`
+	Summary  string       `json:"summary,omitempty"`
 	Sections []AppSection `json:"sections"`
+	// Source is what the assistant wrote the page from, with marks of that
+	// text and of the page, so that a page whose source changed can be written
+	// again and one that somebody changed is left alone.
+	Source string `json:"source,omitempty"`
 	// Filters are controls at the top of the page that narrow what its data
 	// blocks show (a period, a choice, a search).
 	Filters []AppFilter `json:"filters,omitempty"`
@@ -100,7 +121,44 @@ type AppFilter struct {
 }
 
 // AppPeriods are the values a period filter takes.
-var AppPeriods = []string{"today", "7d", "30d", "90d", "year", "all"}
+var AppPeriods = []string{"today", "week", "7d", "month", "30d", "90d", "year", "all"}
+
+// AppColumn is a column a table block shows and the title it gets there
+// (empty: its name in plain words).
+type AppColumn struct {
+	Column string `json:"column"`
+	Label  string `json:"label,omitempty"`
+}
+
+// ShownColumns are the columns a table block was told to show, in their
+// order: "a, b", or a list whose items are a name or {column, label}. None
+// means every column of the table.
+func (b AppBlock) ShownColumns() []AppColumn {
+	var out []AppColumn
+	add := func(column, label string) {
+		if column = strings.TrimSpace(column); column != "" {
+			out = append(out, AppColumn{column, strings.TrimSpace(label)})
+		}
+	}
+	switch v := b.Props["columns"].(type) {
+	case string:
+		for name := range strings.SplitSeq(v, ",") {
+			add(name, "")
+		}
+	case []any:
+		for _, x := range v {
+			switch x := x.(type) {
+			case string:
+				add(x, "")
+			case map[string]any:
+				column, _ := x["column"].(string)
+				label, _ := x["label"].(string)
+				add(column, label)
+			}
+		}
+	}
+	return out
+}
 
 // AppBlock is a piece of a section placed on its grid (X 0–11, W 1–12, rows
 // of 40 px). Props depend on the type; see AppBlockTypes.
@@ -124,14 +182,18 @@ const (
 	AppRestricted = "restricted"
 )
 
+// AppLayoutDocs is the layout of a site to read (AppTheme.Layout).
+const AppLayoutDocs = "docs"
+
 // AppBlockTypes are the blocks a page can hold.
-var AppBlockTypes = []string{"heading", "text", "stat", "gauge", "table", "chart", "list", "form", "button", "card", "image", "video", "divider", "spacer"}
+var AppBlockTypes = []string{"heading", "text", "pages", "stat", "gauge", "table", "chart", "list", "form", "button", "card", "image", "video", "divider", "spacer"}
 
 // AppBlockProps are the settings each block reads (AppGuide explains them).
 // Any other is kept and shown to nobody.
 var AppBlockProps = map[string][]string{
 	"heading": {"text", "subtitle"},
 	"text":    {"text"},
+	"pages":   {"groups"},
 	"stat":    {"label", "table", "op", "column", "prefix", "suffix", "decimals", "spark", "thresholds", "where"},
 	"gauge":   {"label", "table", "op", "column", "min", "max", "prefix", "suffix", "decimals", "thresholds", "where"},
 	"table":   {"title", "table", "columns", "sort", "desc", "limit", "where", "edit", "add", "remove"},
@@ -189,6 +251,9 @@ func (t *AppTheme) normalize() error {
 		}
 	}
 	if err := oneOf("theme", t.Mode, "light", "dark"); err != nil {
+		return err
+	}
+	if err := oneOf("theme", t.Layout, AppLayoutDocs); err != nil {
 		return err
 	}
 	for _, f := range []string{t.Font, t.HeadingFont} {
@@ -260,6 +325,10 @@ func (a *App) Normalize() error {
 	default:
 		return Invalid("access", "access is internal, restricted or public")
 	}
+	a.Icon = strings.TrimSpace(a.Icon)
+	if a.Icon != "" && (len(a.Icon) > 2000 || !imageRE.MatchString(a.Icon)) {
+		return Invalid("icon", "the icon is the address of a picture, starting with https:// or /")
+	}
 	if err := a.Theme.normalize(); err != nil {
 		return err
 	}
@@ -287,6 +356,13 @@ func (a *App) Normalize() error {
 			return Invalid("pages", fmt.Sprintf("two pages have the path %q", "/"+p.Path))
 		}
 		paths[p.Path] = true
+		p.Group, p.Summary = strings.TrimSpace(p.Group), strings.Join(strings.Fields(p.Summary), " ")
+		if p.Source = strings.TrimSpace(p.Source); len(p.Source) > 200 {
+			return Invalid("pages", fmt.Sprintf("page %q: source has at most 200 characters", p.Title))
+		}
+		if len([]rune(p.Group)) > 60 || len([]rune(p.Summary)) > 300 {
+			return Invalid("pages", fmt.Sprintf("page %q: a group has at most 60 characters and a summary 300", p.Title))
+		}
 		// A page written without sections is one section.
 		if len(p.Blocks) > 0 {
 			p.Sections = append(p.Sections, AppSection{Blocks: p.Blocks})
@@ -387,10 +463,41 @@ func (a *App) Normalize() error {
 				if err := safeLinks(b.Props); err != nil {
 					return err
 				}
+				a.ownLinks(b.Props)
 			}
 		}
 	}
 	return nil
+}
+
+// ownLinks writes the links of a block to a page of its own app as the app
+// reads them wherever it is served: "/apps/<this app>/setup" would lead
+// nowhere at an address of its own, "/setup" works everywhere.
+func (a *App) ownLinks(props map[string]any) {
+	for _, own := range []string{a.Slug, a.ID} {
+		if own == "" {
+			continue
+		}
+		prefix := "/apps/" + own
+		for k, v := range props {
+			s, ok := v.(string)
+			switch {
+			case !ok || !strings.Contains(s, prefix):
+			case slices.Contains(linkProps, k):
+				if rest, is := strings.CutPrefix(s, prefix); is && rest != "/edit" && (rest == "" || rest[0] == '/' || rest[0] == '#') {
+					props[k] = "/" + strings.TrimPrefix(rest, "/")
+				}
+			default:
+				props[k] = regexp.MustCompile(`\]\(`+regexp.QuoteMeta(prefix)+`(?:/([^)\s]*)|(#[^)\s]*))?\)`).ReplaceAllStringFunc(s, func(m string) string {
+					rest := strings.TrimPrefix(strings.TrimSuffix(strings.TrimPrefix(m, "]("+prefix), ")"), "/")
+					if rest == "edit" {
+						return m
+					}
+					return "](/" + rest + ")"
+				})
+			}
+		}
+	}
 }
 
 // linkRE is what a block may link to or load: a web address, a path or an
@@ -439,6 +546,17 @@ func (p AppPage) AllBlocks() []AppBlock {
 	return out
 }
 
+// PlainName is the name of a table or a column as a title people read:
+// "due_date" is "Due date".
+func PlainName(name string) string {
+	name = strings.Join(strings.Fields(strings.ReplaceAll(name, "_", " ")), " ")
+	first, size := utf8.DecodeRuneInString(name)
+	if size == 0 {
+		return ""
+	}
+	return string(unicode.ToUpper(first)) + name[size:]
+}
+
 // SlugOf turns a name into a slug ("Painel de Vendas" → "painel-de-vendas").
 func SlugOf(name string) string {
 	repl := strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c", "ñ", "n")
@@ -464,29 +582,39 @@ func SlugOf(name string) string {
 	return out
 }
 
-// AppGuide explains apps and their blocks to a model or a person writing
-// one by hand (assistant, MCP, `capi explain app`).
-const AppGuide = `Apps are screens built from blocks; never write HTML in a Code step and never serve pages from a container for this: keep data in tables (table.* steps) and show it with an app.
-An app: {name, slug (lowercase-with-dashes: its name in files and domains, unique in the workspace; the app opens at /apps/<id>, and a domain gives it a public address), access ("internal": signed-in members, the default; "restricted": members and the people the user gives a personal link to, made in the app's settings (Who can open it), for an app only some people outside the workspace may see; "public": anyone — only when the user asked for it), description, pages: [{title, path ("" for the home page), blocks: [...]}]}.
-A page: {title, path, sections: [{name, style, blocks}], filters, refresh}. Sections are bands one under the other, each with its own background and width and its own grid of blocks; "blocks" straight on the page is accepted and becomes one section. Use sections to build real pages: an opening band with a dark background and a large centred heading, a band of numbers, a band of charts.
-theme (whole app): {accent, background, surface (cards), text: hex colours; mode: light|dark ("" follows the visitor); font and headingFont: sans|serif|rounded|mono; radius: 0–24}.
+// AppGuide explains apps to a model (the assistant, MCP): the rules it keeps
+// to, then the format.
+const AppGuide = AppRules + AppFormat
+
+// AppRules are for a model that writes an app on somebody's behalf.
+const AppRules = `Never write HTML in a Code step and never serve pages from a container when an app can show it. Make an app "public" only when the user asked for it. list_media has the addresses of the pictures already uploaded.
+`
+
+// AppFormat explains apps and their blocks to whoever writes one: a person
+// by hand (`capi explain app`) or a model.
+const AppFormat = `Apps are screens built from blocks. What they show is kept in tables, which steps (table.*) or the app's own forms fill.
+An app: {name, slug (lowercase-with-dashes: its name in files and domains, unique in the workspace; the app opens at /apps/<id>, and a domain gives it a public address), access ("internal": signed-in members, the default; "restricted": members and the people with a personal link, made in the app's settings (Who can open it), for an app only some people outside the workspace may see; "public": anyone), description, icon (optional: the address of a square picture that stands for the app on a phone's home screen, in the browser's tab and, with layout docs, beside its name), pages: [{title, path ("" for the home page), blocks: [...]}]}.
+A page: {title, path, group, summary, sections: [{name, style, blocks}], filters, refresh}. group is the heading the page is listed under when the menu is long, summary one line about what the page is for (shown in the index of pages, in the search and when the address is shared): give both to every page of a site of many pages. Sections are bands one under the other, each with its own background and width and its own grid of blocks; "blocks" straight on the page is accepted and becomes one section. Use sections to build real pages: an opening band with a dark background and a large centred heading, a band of numbers, a band of charts.
+theme (whole app): {accent, background, surface (cards), text: hex colours; mode: light|dark ("" follows the visitor); font and headingFont: sans|serif|rounded|mono; radius: 0–24; layout: "" (the menu is a line at the top, or at the side when the pages are more than six) or docs (a site to read, such as documentation or a manual: the menu at the side with the pages under their groups, a search over everything the pages say, the headings of the open page, the previous and the next page, a switch between light and dark)}.
 style (on a section or a block, all optional): {background, color, border: hex; image (https://… or /path) with overlay 0–90 (darkens it); padding (px: above and below a section, inside a block); radius; shadow: sm|md|lg; align: left|center|right (horizontal); valign: top|middle|bottom (vertical: where the content sits inside the block's box, or inside a section with minHeight); weight: normal|medium|bold (text); hide: [phone|tablet|desktop]}, plus on sections width: narrow|wide|full and minHeight (px, up to 1200), and on blocks size: sm|lg|xl (text) and frame: card|plain. To centre a title both ways: style {align: center, valign: middle}.
-filters (controls at the top of a page; each narrows every data block whose table has the column): [{label, kind: period (column defaults to created_at; default: today|7d|30d|90d|year|all), select (column; options: [..] or table to take the values from), search (column)}]. refresh: seconds between data reads (10, 30, 60, 300, 900; -1 never; 0 = every minute).
+filters (controls at the top of a page; each narrows every data block whose table has the column): [{label, kind: period (column defaults to created_at; default: today|week|7d|month|30d|90d|year|all; week and month are the ones that run now, from Monday and from the 1st), select (column; options: [..] or table to take the values from), search (column)}]. refresh: seconds between data reads (10, 30, 60, 300, 900; -1 never; 0 = every minute).
 Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 px; place blocks so they do not overlap (on phones they stack in reading order). A text, a heading or a card without a picture grows taller than its h when its content needs more room (what is below moves down), so a long text is never cut, and a box taller than its words is a hole in the page: give a text h 1 and let it grow. Blocks and their props:
 - heading {text, subtitle}
-- text {text} (Markdown: ## headings, **bold**, *italic*, [link](https://…), lists, tables, > quotes and fenced code blocks with a copy button; good for long content such as a guide or documentation: several pages for a large site, which the app shows as a menu, at the side when they are more than six). Links inside the app: [Title](/path) to a page, [Title](#the-heading) to a heading of the same page, [Title](/path#the-heading)
+- text {text} (Markdown: ## headings, **bold**, *italic*, [link](https://…), lists, numbered steps, tables, ![what it shows](/picture.webp) pictures, > quotes, notes set apart (a quote whose first line is [!NOTE], [!TIP] or [!WARNING]) and fenced code blocks, coloured when they name their language, with a copy button; good for long content such as a guide or documentation: several pages for a large site). Links inside the app: [Title](/path) to a page, [Title](#the-heading) to a heading of the same page, [Title](/path#the-heading)
+- pages {groups} the index of the app's own pages, by group, each a link with its summary; it follows the pages, so never write that list by hand. groups (optional) says which ones, in which order and with what words: [{name, text}]; without it, all of them
 - stat {label, table, op: count|sum|avg|min|max|latest, column (not for count), prefix, suffix, decimals, spark (true: a small line with the latest values of column), thresholds: [{from, color: good|warn|bad|accent}] (the number takes the colour of the highest "from" it reached), where}
 - gauge {label, table, op, column, min, max, prefix, suffix, decimals, thresholds, where} a half circle filled from min to max
 - chart {title, table, kind: line|area|bar|pie, x (column for the horizontal axis or the slices), y (value column), op: ""|count|sum|avg|min|max (combine rows grouped by x; "" draws one point per row; rows with an empty x show as "—" on a text axis and are left out on a date or number axis), series (a column: one line or bar colour per value, up to 8; needs op), stacked (bar and area), limit, where}
-- table {title, table, columns ("a, b, c"; empty = all), sort, desc, limit, where, edit (true: workspace members change a value by clicking its cell; a true/false column is a switch there, the way to mark a row as done: have the step that adds the row store false in it, such as done: false), add (true: they add rows), remove (true: they delete rows); signed-out visitors of a public app always get it read-only}
+- table {title, table, columns ("a, b, c", or a list whose items may be {column, label} to give a title; empty = all; without a title a column shows its name in plain words, due_date as "Due date"), sort, desc, limit, where, edit (true: workspace members change a value by clicking its cell; a true/false column is a switch there, the way to mark a row as done: have the step that adds the row store false in it, such as done: false), add (true: they add rows), remove (true: they delete rows); signed-out visitors of a public app always get it read-only}
 - list {title, table, titleColumn, subtitle, meta, sort, desc, limit, where}
 - form {title, fields: [{label, column (lower_snake_case), type: text|long|email|number|date|boolean|select, options: ["…", "…"] (the answers of a select: use one whenever the answers are known), required}], table (each answer becomes a row; table and columns are created when missing), workflow (a published workflow, by name, that starts with trigger.called; it receives the answers as the item; a "message" field in its output is shown), submit, success}
 - button {label, link (an address: the button is then a link) or workflow (by name; published, starts with trigger.called), variant: default|outline|secondary|ghost, big, confirm, success}
 - card {eyebrow, title, text (Markdown), image, link, linkLabel}
 - spacer {} empty room
-- image {url (https://… or the url of an uploaded picture, see list_media), alt, fit: cover|contain}
+- image {url (https://… or the address of an uploaded picture), alt, fit: cover|contain}
 - video {title, volume, file} plays a file a job wrote to a named volume (an MP4 or WebM); file is its path inside the volume. Or {title, volume, table, column, titleColumn, where, list} plays the newest row's file: column holds that path (as the job wrote it, e.g. "/out/x.mp4" when the volume is mounted at /out also works); list (1–50, 0 = off) also shows the newest N rows (titleColumn as their names) so visitors pick which one plays (only rows that match where). download (true) adds a Download button.
 - divider {}
 where is a list of {column, op: eq|ne|gt|gte|lt|lte|contains|notEmpty, value}.
+A site to read (documentation, a manual, a handbook): theme {layout: docs}, every page with its group and summary, and a home page with a heading (the name of the site, and as subtitle what it is about) and a pages block.
 A page to read (documentation, an article): one section with style {width: narrow} and blocks one under the other, all x0 w12: a heading with the page's title, then a text block per part with its own ## headings. Heights do not matter there: write h 1.
 Sizes that read well: heading w12 h1 at the top of a page and h2 further down (its words sit at the bottom of its box); stat w3–4 h3 (h4 with spark); gauge w3–4 h5; card w4 h3, or h5–6 with a picture; chart w6–8 h7; table w12 h8; list w4–6 h8; form w5–6 h8; button w3 h2; video w4–6 h10 (a vertical video) or w8 h8.`

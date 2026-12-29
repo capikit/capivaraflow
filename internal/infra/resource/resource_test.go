@@ -184,6 +184,11 @@ func TestDecodeSpecErrors(t *testing.T) {
 			t.Errorf("%v: no error", bad)
 		}
 	}
+	// A line that reads itself names its field, which is said once.
+	err = DecodeSpec(Object{Kind: "container", Spec: map[string]any{"image": "a:1", "volumes": []any{"data"}}}, &spec)
+	if !errors.As(err, &ve) || ve.Field != "volumes" || strings.Count(err.Error(), "volumes:") != 1 {
+		t.Fatalf("a badly written volume: %v", err)
+	}
 	var p ContainerSpec
 	if err := DecodeSpec(Object{Kind: "container", Spec: map[string]any{"port": []any{"80"}, "env": map[string]any{"B": true, "F": 1.5, "N": nil},
 		"volumes": []any{"/srv:/srv:rw", map[string]any{"volume": "v", "path": "/v"}}}}, &p); err != nil {
@@ -247,6 +252,7 @@ func TestFlags(t *testing.T) {
 		{"port", []string{""}, []any{}},
 		{"env", []string{"A=1", "DB=secret:db/password", "C=config:web/mode", "X=secret:bad"}, map[string]any{"A": "1", "DB": map[string]any{"secret": "db", "key": "password"}, "C": map[string]any{"config": "web", "key": "mode"}, "X": "secret:bad"}},
 		{"health", []string{`{"readiness":{"path":"/"}}`}, map[string]any{"readiness": map[string]any{"path": "/"}}},
+		{"health", []string{"/health"}, "/health"},
 		{"strategy", []string{"recreate"}, "recreate"},
 	}
 	for _, c := range cases {

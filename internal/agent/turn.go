@@ -137,7 +137,7 @@ func (l *local) Call(c llm.Part, cutOff bool) llm.Part {
 }
 
 func (l *local) Left() (owed, error) {
-	if next := l.r.docsNext(); next != "" {
+	if next := l.r.siteLeft(); next != "" {
 		return owed{Ask: next}, nil
 	}
 	return l.r.lookOver(l.small), nil

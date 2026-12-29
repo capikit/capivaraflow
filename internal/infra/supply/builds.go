@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"capivaraflow/internal/domain"
@@ -36,9 +37,10 @@ type builds struct {
 }
 
 type liveBuild struct {
-	mu     sync.Mutex
-	log    []byte
-	cancel context.CancelFunc
+	mu      sync.Mutex
+	log     []byte
+	cancel  context.CancelFunc
+	stopped atomic.Bool // by somebody, not by the time limit
 }
 
 func (l *liveBuild) write(line string) {
@@ -162,8 +164,25 @@ func (d *Desk) StartBuild(ctx context.Context, ws, name string, noCache bool) (d
 		cancel()
 		return b, err
 	}
-	go d.runBuild(bctx, cancel, live, b, noCache)
+	go func() {
+		d.runBuild(bctx, cancel, live, b, noCache)
+		if !live.stopped.Load() {
+			d.buildChanged(b)
+		}
+	}()
 	return b, nil
+}
+
+// buildChanged builds an image again when its definition changed while it
+// was being built: saving it then started no build of its own.
+func (d *Desk) buildChanged(was domain.ImageBuild) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cur, err := d.store.ImageBuild(ctx, was.WorkspaceID, was.Name)
+	if err != nil || cur.FromContext() || cur.DefinitionHash() == was.DefinitionHash() {
+		return
+	}
+	_, _ = d.StartBuild(ctx, cur.WorkspaceID, cur.Name, false)
 }
 
 func (d *Desk) runBuild(ctx context.Context, cancel context.CancelFunc, live *liveBuild, b domain.ImageBuild, noCache bool) {
@@ -238,6 +257,7 @@ func (d *Desk) StopBuild(ctx context.Context, ws, name string) error {
 	if l == nil {
 		return fmt.Errorf("%s is not being built", b.Name)
 	}
+	l.stopped.Store(true)
 	l.cancel()
 	return nil
 }

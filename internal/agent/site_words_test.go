@@ -2,18 +2,6 @@ package agent
 
 import "testing"
 
-// A page is known by its subject, whatever word goes before it.
-func TestAboutDoc(t *testing.T) {
-	for path, want := range map[string]bool{"agent": true, "docs-agent": true, "docs/agent": true, "agent-modes": true, "guide-cli": false, "docs": false, "": false} {
-		if got := aboutDoc(path, "agent"); got != want {
-			t.Errorf("/%s about agent: %v", path, got)
-		}
-	}
-	if !aboutDoc("docs-infra", "infrastructure") || aboutDoc("node-modules", "nodes") {
-		t.Error("the beginning of a subject")
-	}
-}
-
 func TestBreaksInTables(t *testing.T) {
 	for in, want := range map[string]string{
 		`a\nb`:                          "a\nb",

@@ -1,0 +1,2350 @@
+{
+	"A domain or container it names is gone": {
+		"pt-BR": "Um domínio ou contêiner que ele cita não existe mais",
+		"es": "Un dominio o contenedor que nombra ya no existe"
+	},
+	"A message without @ is answered by": {
+		"pt-BR": "Uma mensagem sem @ é respondida por",
+		"es": "Un mensaje sin @ lo responden"
+	},
+	"A secret or config is missing": {
+		"pt-BR": "Falta um secret ou config",
+		"es": "Falta un secret o una config"
+	},
+	"A volume is full": {
+		"pt-BR": "Um volume está cheio",
+		"es": "Un volumen está lleno"
+	},
+	"AI agents (MCP)": {
+		"pt-BR": "Agentes de IA (MCP)",
+		"es": "Agentes de IA (MCP)"
+	},
+	"AI providers": {
+		"pt-BR": "Provedores de IA",
+		"es": "Proveedores de IA"
+	},
+	"AI: agent with tools": {
+		"pt-BR": "IA: agente com ferramentas",
+		"es": "IA: agente con herramientas"
+	},
+	"AI: detect sentiment": {
+		"pt-BR": "IA: detectar sentimento",
+		"es": "IA: detectar sentimiento"
+	},
+	"AI: prompt a model": {
+		"pt-BR": "IA: perguntar a um modelo",
+		"es": "IA: consultar un modelo"
+	},
+	"AI: pull out information": {
+		"pt-BR": "IA: extrair informações",
+		"es": "IA: extraer información"
+	},
+	"AI: sort into categories": {
+		"pt-BR": "IA: classificar em categorias",
+		"es": "IA: clasificar en categorías"
+	},
+	"AI: summarize": {
+		"pt-BR": "IA: resumir",
+		"es": "IA: resumir"
+	},
+	"AI: translate": {
+		"pt-BR": "IA: traduzir",
+		"es": "IA: traducir"
+	},
+	"API key": {
+		"pt-BR": "Chave de API",
+		"es": "Clave de API"
+	},
+	"API keys": {
+		"pt-BR": "Chaves de API",
+		"es": "Claves de API"
+	},
+	"Accent colour": {
+		"pt-BR": "Cor de destaque",
+		"es": "Color de acento"
+	},
+	"Access": {
+		"pt-BR": "Acessos",
+		"es": "Accesos"
+	},
+	"Account": {
+		"pt-BR": "Conta",
+		"es": "Cuenta"
+	},
+	"Account connected": {
+		"pt-BR": "Conta conectada",
+		"es": "Cuenta conectada"
+	},
+	"Actions": {
+		"pt-BR": "Ações",
+		"es": "Acciones"
+	},
+	"Active": {
+		"pt-BR": "Ativo",
+		"es": "Activo"
+	},
+	"Activity": {
+		"pt-BR": "Atividade",
+		"es": "Actividad"
+	},
+	"Add": {
+		"pt-BR": "Adicionar",
+		"es": "Añadir"
+	},
+	"Add a path": {
+		"pt-BR": "Adicionar um caminho",
+		"es": "Añadir una ruta"
+	},
+	"Add agent": {
+		"pt-BR": "Adicionar agente",
+		"es": "Añadir agente"
+	},
+	"Add column": {
+		"pt-BR": "Adicionar coluna",
+		"es": "Añadir columna"
+	},
+	"Add filter": {
+		"pt-BR": "Adicionar filtro",
+		"es": "Añadir filtro"
+	},
+	"Add item": {
+		"pt-BR": "Adicionar item",
+		"es": "Añadir elemento"
+	},
+	"Add member": {
+		"pt-BR": "Adicionar membro",
+		"es": "Añadir miembro"
+	},
+	"Add or update rows": {
+		"pt-BR": "Adicionar ou atualizar linhas",
+		"es": "Añadir o actualizar filas"
+	},
+	"Add provider": {
+		"pt-BR": "Adicionar provedor",
+		"es": "Añadir proveedor"
+	},
+	"Add row": {
+		"pt-BR": "Adicionar linha",
+		"es": "Añadir fila"
+	},
+	"Add rows": {
+		"pt-BR": "Adicionar linhas",
+		"es": "Añadir filas"
+	},
+	"Add section": {
+		"pt-BR": "Adicionar seção",
+		"es": "Añadir sección"
+	},
+	"Add step": {
+		"pt-BR": "Adicionar passo",
+		"es": "Añadir paso"
+	},
+	"Address": {
+		"pt-BR": "Endereço",
+		"es": "Dirección"
+	},
+	"Address for the webhook at the git host": {
+		"pt-BR": "Endereço para o webhook no servidor git",
+		"es": "Dirección para el webhook en el servidor git"
+	},
+	"Address of the form": {
+		"pt-BR": "Endereço do formulário",
+		"es": "Dirección del formulario"
+	},
+	"Address to call": {
+		"pt-BR": "Endereço para chamar",
+		"es": "Dirección a la que llamar"
+	},
+	"Addresses": {
+		"pt-BR": "Endereços",
+		"es": "Direcciones"
+	},
+	"Admin": {
+		"pt-BR": "Administrador",
+		"es": "Administrador"
+	},
+	"Advanced": {
+		"pt-BR": "Avançado",
+		"es": "Avanzado"
+	},
+	"After sending": {
+		"pt-BR": "Depois de enviar",
+		"es": "Después de enviar"
+	},
+	"Agent connected": {
+		"pt-BR": "Agente conectado",
+		"es": "Agente conectado"
+	},
+	"Agent sign-in": {
+		"pt-BR": "Conexão de agente",
+		"es": "Conexión de agente"
+	},
+	"Agents": {
+		"pt-BR": "Agentes",
+		"es": "Agentes"
+	},
+	"All projects": {
+		"pt-BR": "Todos os projetos",
+		"es": "Todos los proyectos"
+	},
+	"All time": {
+		"pt-BR": "Todo o período",
+		"es": "Todo el período"
+	},
+	"All workflows": {
+		"pt-BR": "Todos os fluxos",
+		"es": "Todos los flujos"
+	},
+	"Allow": {
+		"pt-BR": "Permitir",
+		"es": "Permitir"
+	},
+	"Allow run": {
+		"pt-BR": "Permitir execução",
+		"es": "Permitir ejecución"
+	},
+	"Allowed visitors": {
+		"pt-BR": "Visitantes permitidos",
+		"es": "Visitantes permitidos"
+	},
+	"Answer": {
+		"pt-BR": "Responder",
+		"es": "Responder"
+	},
+	"Answer the request": {
+		"pt-BR": "Responder à requisição",
+		"es": "Responder a la solicitud"
+	},
+	"Anyone with the link": {
+		"pt-BR": "Qualquer pessoa com o link",
+		"es": "Cualquiera con el enlace"
+	},
+	"App not found": {
+		"pt-BR": "App não encontrado",
+		"es": "App no encontrada"
+	},
+	"App settings": {
+		"pt-BR": "Configurações do app",
+		"es": "Ajustes de la app"
+	},
+	"Apply files": {
+		"pt-BR": "Aplicar arquivos",
+		"es": "Aplicar archivos"
+	},
+	"Approve": {
+		"pt-BR": "Aprovar",
+		"es": "Aprobar"
+	},
+	"Apps": {
+		"pt-BR": "Apps",
+		"es": "Apps"
+	},
+	"Arrange": {
+		"pt-BR": "Organizar",
+		"es": "Ordenar"
+	},
+	"As the visitor": {
+		"pt-BR": "Como o visitante",
+		"es": "Como el visitante"
+	},
+	"Ask before running": {
+		"pt-BR": "Perguntar antes de executar",
+		"es": "Preguntar antes de ejecutar"
+	},
+	"Ask first": {
+		"pt-BR": "Perguntar",
+		"es": "Preguntar"
+	},
+	"Ask for approval": {
+		"pt-BR": "Pedir aprovação",
+		"es": "Pedir aprobación"
+	},
+	"Assign task": {
+		"pt-BR": "Atribuir tarefa",
+		"es": "Asignar tarea"
+	},
+	"Assignee": {
+		"pt-BR": "Responsável",
+		"es": "Responsable"
+	},
+	"At most": {
+		"pt-BR": "No máximo",
+		"es": "Como máximo"
+	},
+	"At set times": {
+		"pt-BR": "Em horários marcados",
+		"es": "A horas fijas"
+	},
+	"Authorize": {
+		"pt-BR": "Autorizar",
+		"es": "Autorizar"
+	},
+	"Automatic updates": {
+		"pt-BR": "Atualizações automáticas",
+		"es": "Actualizaciones automáticas"
+	},
+	"Automations": {
+		"pt-BR": "Automações",
+		"es": "Automatizaciones"
+	},
+	"Autonomous": {
+		"pt-BR": "Autônomo",
+		"es": "Autónomo"
+	},
+	"Back": {
+		"pt-BR": "Voltar",
+		"es": "Volver"
+	},
+	"Back up now": {
+		"pt-BR": "Fazer backup agora",
+		"es": "Hacer copia ahora"
+	},
+	"Backups": {
+		"pt-BR": "Backups",
+		"es": "Copias de seguridad"
+	},
+	"Base URL": {
+		"pt-BR": "URL base",
+		"es": "URL base"
+	},
+	"Basic auth": {
+		"pt-BR": "Usuário e senha (Basic auth)",
+		"es": "Usuario y contraseña (Basic auth)"
+	},
+	"Bearer token": {
+		"pt-BR": "Token (Bearer)",
+		"es": "Token (Bearer)"
+	},
+	"Between the values": {
+		"pt-BR": "Entre os valores",
+		"es": "Entre los valores"
+	},
+	"Build image": {
+		"pt-BR": "Construir imagem",
+		"es": "Construir imagen"
+	},
+	"Build it": {
+		"pt-BR": "Montar",
+		"es": "Montar"
+	},
+	"Builds": {
+		"pt-BR": "Builds",
+		"es": "Builds"
+	},
+	"Button": {
+		"pt-BR": "Botão",
+		"es": "Botón"
+	},
+	"Button text": {
+		"pt-BR": "Texto do botão",
+		"es": "Texto del botón"
+	},
+	"CSV": {
+		"pt-BR": "CSV",
+		"es": "CSV"
+	},
+	"Call workflow": {
+		"pt-BR": "Chamar fluxo",
+		"es": "Llamar flujo"
+	},
+	"Canceled": {
+		"pt-BR": "Cancelado",
+		"es": "Cancelado"
+	},
+	"Canvas": {
+		"pt-BR": "Canvas",
+		"es": "Lienzo"
+	},
+	"Card": {
+		"pt-BR": "Cartão",
+		"es": "Tarjeta"
+	},
+	"Change": {
+		"pt-BR": "Alterar",
+		"es": "Cambiar"
+	},
+	"Change data": {
+		"pt-BR": "Transformar dados",
+		"es": "Transformar datos"
+	},
+	"Change rows": {
+		"pt-BR": "Alterar linhas",
+		"es": "Cambiar filas"
+	},
+	"Change text": {
+		"pt-BR": "Alterar texto",
+		"es": "Cambiar texto"
+	},
+	"Chart": {
+		"pt-BR": "Gráfico",
+		"es": "Gráfico"
+	},
+	"Check": {
+		"pt-BR": "Verificar",
+		"es": "Verificar"
+	},
+	"Check every (minutes)": {
+		"pt-BR": "Verificar a cada (minutos)",
+		"es": "Comprobar cada (minutos)"
+	},
+	"Check the address": {
+		"pt-BR": "Testar o endereço",
+		"es": "Probar la dirección"
+	},
+	"Checkbox": {
+		"pt-BR": "Caixa de seleção",
+		"es": "Casilla"
+	},
+	"Choice": {
+		"pt-BR": "Escolha",
+		"es": "Elección"
+	},
+	"Choice from a list": {
+		"pt-BR": "Escolha em uma lista",
+		"es": "Elección de una lista"
+	},
+	"Choose a table in the block settings": {
+		"pt-BR": "Escolha uma tabela nas configurações do bloco",
+		"es": "Elige una tabla en los ajustes del bloque"
+	},
+	"Clear conversation": {
+		"pt-BR": "Limpar conversa",
+		"es": "Borrar conversación"
+	},
+	"Code": {
+		"pt-BR": "Código",
+		"es": "Código"
+	},
+	"Color mode": {
+		"pt-BR": "Modo de cor",
+		"es": "Modo de color"
+	},
+	"Column": {
+		"pt-BR": "Coluna",
+		"es": "Columna"
+	},
+	"Columns": {
+		"pt-BR": "Colunas",
+		"es": "Columnas"
+	},
+	"Combine rows": {
+		"pt-BR": "Combinar linhas",
+		"es": "Combinar filas"
+	},
+	"Comment on proposals": {
+		"pt-BR": "Comentar propostas",
+		"es": "Comentar propuestas"
+	},
+	"Community": {
+		"pt-BR": "Comunidade",
+		"es": "Comunidad"
+	},
+	"Community modules": {
+		"pt-BR": "Módulos da comunidade",
+		"es": "Módulos de la comunidad"
+	},
+	"Compare a value": {
+		"pt-BR": "Comparar um valor",
+		"es": "Comparar un valor"
+	},
+	"Compare lists": {
+		"pt-BR": "Comparar listas",
+		"es": "Comparar listas"
+	},
+	"Compare to": {
+		"pt-BR": "Comparar com",
+		"es": "Comparar con"
+	},
+	"Computer": {
+		"pt-BR": "Computador",
+		"es": "Ordenador"
+	},
+	"Condition": {
+		"pt-BR": "Condição",
+		"es": "Condición"
+	},
+	"Conditions and loops": {
+		"pt-BR": "Condições e repetições",
+		"es": "Condiciones y repeticiones"
+	},
+	"Config": {
+		"pt-BR": "Config",
+		"es": "Config"
+	},
+	"Configs": {
+		"pt-BR": "Configs",
+		"es": "Configs"
+	},
+	"Confirm task": {
+		"pt-BR": "Confirmar tarefa",
+		"es": "Confirmar tarea"
+	},
+	"Connect account": {
+		"pt-BR": "Conectar conta",
+		"es": "Conectar cuenta"
+	},
+	"Connect again": {
+		"pt-BR": "Conectar de novo",
+		"es": "Conectar de nuevo"
+	},
+	"Connect an AI agent": {
+		"pt-BR": "Conectar um agente de IA",
+		"es": "Conectar un agente de IA"
+	},
+	"Connect an AI provider": {
+		"pt-BR": "Conectar um provedor de IA",
+		"es": "Conectar un proveedor de IA"
+	},
+	"Connect an AI to talk to the assistant": {
+		"pt-BR": "Conecte uma IA para conversar com o assistente",
+		"es": "Conecta una IA para hablar con el asistente"
+	},
+	"Connection": {
+		"pt-BR": "Conexão",
+		"es": "Conexión"
+	},
+	"Connections": {
+		"pt-BR": "Conexões",
+		"es": "Conexiones"
+	},
+	"Contact form": {
+		"pt-BR": "Formulário de contato",
+		"es": "Formulario de contacto"
+	},
+	"Container": {
+		"pt-BR": "Contêiner",
+		"es": "Contenedor"
+	},
+	"Container image": {
+		"pt-BR": "Imagem do contêiner",
+		"es": "Imagen del contenedor"
+	},
+	"Containers": {
+		"pt-BR": "Contêineres",
+		"es": "Contenedores"
+	},
+	"Containers are unavailable on this server": {
+		"pt-BR": "Contêineres indisponíveis neste servidor",
+		"es": "Contenedores no disponibles en este servidor"
+	},
+	"Copy link": {
+		"pt-BR": "Copiar link",
+		"es": "Copiar enlace"
+	},
+	"Create": {
+		"pt-BR": "Criar",
+		"es": "Crear"
+	},
+	"Create account": {
+		"pt-BR": "Criar conta",
+		"es": "Crear cuenta"
+	},
+	"Create app": {
+		"pt-BR": "Criar app",
+		"es": "Crear app"
+	},
+	"Create invite link": {
+		"pt-BR": "Criar link de convite",
+		"es": "Crear enlace de invitación"
+	},
+	"Create link": {
+		"pt-BR": "Criar link",
+		"es": "Crear enlace"
+	},
+	"Create table": {
+		"pt-BR": "Criar tabela",
+		"es": "Crear tabla"
+	},
+	"Create your account": {
+		"pt-BR": "Crie sua conta",
+		"es": "Crea tu cuenta"
+	},
+	"Current password": {
+		"pt-BR": "Senha atual",
+		"es": "Contraseña actual"
+	},
+	"Custom (cron)": {
+		"pt-BR": "Personalizado (cron)",
+		"es": "Personalizado (cron)"
+	},
+	"DNS service": {
+		"pt-BR": "Serviço de DNS",
+		"es": "Servicio de DNS"
+	},
+	"Dark mode": {
+		"pt-BR": "Modo escuro",
+		"es": "Modo oscuro"
+	},
+	"Data": {
+		"pt-BR": "Dados",
+		"es": "Datos"
+	},
+	"Date": {
+		"pt-BR": "Data",
+		"es": "Fecha"
+	},
+	"Date and time": {
+		"pt-BR": "Data e hora",
+		"es": "Fecha y hora"
+	},
+	"Decisions": {
+		"pt-BR": "Decisões",
+		"es": "Decisiones"
+	},
+	"Default": {
+		"pt-BR": "Padrão",
+		"es": "Predeterminado"
+	},
+	"Default model": {
+		"pt-BR": "Modelo padrão",
+		"es": "Modelo predeterminado"
+	},
+	"Delete": {
+		"pt-BR": "Excluir",
+		"es": "Eliminar"
+	},
+	"Delete anyway": {
+		"pt-BR": "Excluir mesmo assim",
+		"es": "Eliminar de todos modos"
+	},
+	"Delete folder": {
+		"pt-BR": "Excluir pasta",
+		"es": "Eliminar carpeta"
+	},
+	"Delete project": {
+		"pt-BR": "Excluir projeto",
+		"es": "Eliminar proyecto"
+	},
+	"Delete room": {
+		"pt-BR": "Excluir sala",
+		"es": "Eliminar sala"
+	},
+	"Delete row": {
+		"pt-BR": "Excluir linha",
+		"es": "Eliminar fila"
+	},
+	"Delete rows": {
+		"pt-BR": "Excluir linhas",
+		"es": "Eliminar filas"
+	},
+	"Delete table": {
+		"pt-BR": "Excluir tabela",
+		"es": "Eliminar tabla"
+	},
+	"Delete workspace": {
+		"pt-BR": "Excluir workspace",
+		"es": "Eliminar espacio de trabajo"
+	},
+	"Description": {
+		"pt-BR": "Descrição",
+		"es": "Descripción"
+	},
+	"Disable account": {
+		"pt-BR": "Desativar conta",
+		"es": "Desactivar cuenta"
+	},
+	"Divider": {
+		"pt-BR": "Divisória",
+		"es": "Separador"
+	},
+	"Docker host: command": {
+		"pt-BR": "Docker host: comando",
+		"es": "Docker host: comando"
+	},
+	"Docker host: container": {
+		"pt-BR": "Docker host: contêiner",
+		"es": "Docker host: contenedor"
+	},
+	"Docker host: image": {
+		"pt-BR": "Docker host: imagem",
+		"es": "Docker host: imagen"
+	},
+	"Docker host: network": {
+		"pt-BR": "Docker host: rede",
+		"es": "Docker host: red"
+	},
+	"Docker host: volume": {
+		"pt-BR": "Docker host: volume",
+		"es": "Docker host: volumen"
+	},
+	"Dockerfile": {
+		"pt-BR": "Dockerfile",
+		"es": "Dockerfile"
+	},
+	"Domain": {
+		"pt-BR": "Domínio",
+		"es": "Dominio"
+	},
+	"Domain and HTTPS": {
+		"pt-BR": "Domínio e HTTPS",
+		"es": "Dominio y HTTPS"
+	},
+	"Domains": {
+		"pt-BR": "Domínios",
+		"es": "Dominios"
+	},
+	"Download": {
+		"pt-BR": "Baixar",
+		"es": "Descargar"
+	},
+	"DuckDNS (free name)": {
+		"pt-BR": "DuckDNS (nome gratuito)",
+		"es": "DuckDNS (nombre gratuito)"
+	},
+	"Duplicate": {
+		"pt-BR": "Duplicar",
+		"es": "Duplicar"
+	},
+	"E-mail": {
+		"pt-BR": "E-mail",
+		"es": "Correo"
+	},
+	"Edit": {
+		"pt-BR": "Editar",
+		"es": "Editar"
+	},
+	"Edit message": {
+		"pt-BR": "Editar mensagem",
+		"es": "Editar mensaje"
+	},
+	"Edit name and e-mail": {
+		"pt-BR": "Editar nome e e-mail",
+		"es": "Editar nombre y correo"
+	},
+	"Edit project": {
+		"pt-BR": "Editar projeto",
+		"es": "Editar proyecto"
+	},
+	"Edit row": {
+		"pt-BR": "Editar linha",
+		"es": "Editar fila"
+	},
+	"Editor": {
+		"pt-BR": "Editor",
+		"es": "Editor"
+	},
+	"Enable account": {
+		"pt-BR": "Reativar conta",
+		"es": "Reactivar cuenta"
+	},
+	"Encode and hash": {
+		"pt-BR": "Codificar e gerar hash",
+		"es": "Codificar y generar hash"
+	},
+	"End of the scale": {
+		"pt-BR": "Fim da escala",
+		"es": "Fin de la escala"
+	},
+	"Error workflow": {
+		"pt-BR": "Fluxo de erro",
+		"es": "Flujo de error"
+	},
+	"Events": {
+		"pt-BR": "Eventos",
+		"es": "Eventos"
+	},
+	"Every (minutes)": {
+		"pt-BR": "A cada (minutos)",
+		"es": "Cada (minutos)"
+	},
+	"Every X minutes": {
+		"pt-BR": "A cada X minutos",
+		"es": "Cada X minutos"
+	},
+	"Expand list": {
+		"pt-BR": "Expandir lista",
+		"es": "Expandir lista"
+	},
+	"Expired": {
+		"pt-BR": "Expirado",
+		"es": "Caducada"
+	},
+	"Export CSV": {
+		"pt-BR": "Exportar CSV",
+		"es": "Exportar CSV"
+	},
+	"Extra environment variables": {
+		"pt-BR": "Variáveis de ambiente extras",
+		"es": "Variables de entorno adicionales"
+	},
+	"Failed": {
+		"pt-BR": "Falhou",
+		"es": "Falló"
+	},
+	"Feed address": {
+		"pt-BR": "Endereço do feed",
+		"es": "Dirección del feed"
+	},
+	"Feedback (optional)": {
+		"pt-BR": "Comentário (opcional)",
+		"es": "Comentario (opcional)"
+	},
+	"Field name": {
+		"pt-BR": "Nome do campo",
+		"es": "Nombre del campo"
+	},
+	"Fields": {
+		"pt-BR": "Campos",
+		"es": "Campos"
+	},
+	"File": {
+		"pt-BR": "Arquivo",
+		"es": "Archivo"
+	},
+	"Files": {
+		"pt-BR": "Arquivos",
+		"es": "Archivos"
+	},
+	"Filter": {
+		"pt-BR": "Filtrar",
+		"es": "Filtrar"
+	},
+	"Filters of the page": {
+		"pt-BR": "Filtros da página",
+		"es": "Filtros de la página"
+	},
+	"Find in the rows": {
+		"pt-BR": "Buscar nas linhas",
+		"es": "Buscar en las filas"
+	},
+	"Firewalls": {
+		"pt-BR": "Firewalls",
+		"es": "Firewalls"
+	},
+	"Fit": {
+		"pt-BR": "Ajuste",
+		"es": "Ajuste"
+	},
+	"Fit to screen": {
+		"pt-BR": "Enquadrar",
+		"es": "Ajustar a la pantalla"
+	},
+	"Folder": {
+		"pt-BR": "Pasta",
+		"es": "Carpeta"
+	},
+	"For a spreadsheet program": {
+		"pt-BR": "Para um programa de planilhas",
+		"es": "Para un programa de hojas de cálculo"
+	},
+	"For another program": {
+		"pt-BR": "Para outro programa",
+		"es": "Para otro programa"
+	},
+	"Form": {
+		"pt-BR": "Formulário",
+		"es": "Formulario"
+	},
+	"Form not found": {
+		"pt-BR": "Formulário não encontrado",
+		"es": "Formulario no encontrado"
+	},
+	"Frame with a note": {
+		"pt-BR": "Emoldurar com uma nota",
+		"es": "Enmarcar con una nota"
+	},
+	"Gauge": {
+		"pt-BR": "Medidor",
+		"es": "Medidor"
+	},
+	"General": {
+		"pt-BR": "Geral",
+		"es": "General"
+	},
+	"Get the code": {
+		"pt-BR": "Baixar o código",
+		"es": "Obtener el código"
+	},
+	"Git host": {
+		"pt-BR": "Servidor git",
+		"es": "Servidor git"
+	},
+	"Give up after": {
+		"pt-BR": "Desistir depois de",
+		"es": "Abandonar después de"
+	},
+	"Go back to this one": {
+		"pt-BR": "Voltar para esta",
+		"es": "Volver a esta"
+	},
+	"Go back to this version": {
+		"pt-BR": "Voltar para esta versão",
+		"es": "Volver a esta versión"
+	},
+	"Go on if it still fails": {
+		"pt-BR": "Continuar se ainda falhar",
+		"es": "Continuar si aún falla"
+	},
+	"Go to an address": {
+		"pt-BR": "Ir para um endereço",
+		"es": "Ir a una dirección"
+	},
+	"Goes to": {
+		"pt-BR": "Leva a",
+		"es": "Lleva a"
+	},
+	"Group and summarize": {
+		"pt-BR": "Agrupar e resumir",
+		"es": "Agrupar y resumir"
+	},
+	"Group in the menu": {
+		"pt-BR": "Grupo no menu",
+		"es": "Grupo en el menú"
+	},
+	"Group into one": {
+		"pt-BR": "Agrupar em um",
+		"es": "Agrupar en uno"
+	},
+	"Groups": {
+		"pt-BR": "Grupos",
+		"es": "Grupos"
+	},
+	"HTTP call": {
+		"pt-BR": "Chamada HTTP",
+		"es": "Llamada HTTP"
+	},
+	"HTTP method": {
+		"pt-BR": "Método HTTP",
+		"es": "Método HTTP"
+	},
+	"HTTPS": {
+		"pt-BR": "HTTPS",
+		"es": "HTTPS"
+	},
+	"Header auth": {
+		"pt-BR": "Chave em um cabeçalho (Header auth)",
+		"es": "Clave en un encabezado (Header auth)"
+	},
+	"Heading": {
+		"pt-BR": "Título",
+		"es": "Título"
+	},
+	"Height": {
+		"pt-BR": "Altura",
+		"es": "Alto"
+	},
+	"Helpers": {
+		"pt-BR": "Ajudantes",
+		"es": "Ayudantes"
+	},
+	"Hide on": {
+		"pt-BR": "Esconder em",
+		"es": "Ocultar en"
+	},
+	"High": {
+		"pt-BR": "Alto",
+		"es": "Alto"
+	},
+	"History": {
+		"pt-BR": "Histórico",
+		"es": "Historial"
+	},
+	"Horizontal axis (or slices)": {
+		"pt-BR": "Eixo horizontal (ou fatias)",
+		"es": "Eje horizontal (o porciones)"
+	},
+	"How often": {
+		"pt-BR": "Frequência",
+		"es": "Frecuencia"
+	},
+	"I agree, continue": {
+		"pt-BR": "Concordo, continuar",
+		"es": "De acuerdo, continuar"
+	},
+	"Icon": {
+		"pt-BR": "Ícone",
+		"es": "Icono"
+	},
+	"If it fails, try again": {
+		"pt-BR": "Se falhar, tentar de novo",
+		"es": "Si falla, volver a intentar"
+	},
+	"Image": {
+		"pt-BR": "Imagem",
+		"es": "Imagen"
+	},
+	"Image address": {
+		"pt-BR": "Endereço da imagem",
+		"es": "Dirección de la imagen"
+	},
+	"Images": {
+		"pt-BR": "Imagens",
+		"es": "Imágenes"
+	},
+	"Import CSV": {
+		"pt-BR": "Importar CSV",
+		"es": "Importar CSV"
+	},
+	"Inactive": {
+		"pt-BR": "Inativo",
+		"es": "Inactivo"
+	},
+	"Index of pages": {
+		"pt-BR": "Índice de páginas",
+		"es": "Índice de páginas"
+	},
+	"Infra": {
+		"pt-BR": "Infra",
+		"es": "Infra"
+	},
+	"Infrastructure": {
+		"pt-BR": "Infraestrutura",
+		"es": "Infraestructura"
+	},
+	"Infrastructure action": {
+		"pt-BR": "Ação de infraestrutura",
+		"es": "Acción de infraestructura"
+	},
+	"Input": {
+		"pt-BR": "Entrada",
+		"es": "Entrada"
+	},
+	"Insert a step here": {
+		"pt-BR": "Inserir um passo aqui",
+		"es": "Insertar un paso aquí"
+	},
+	"Install": {
+		"pt-BR": "Instalar",
+		"es": "Instalar"
+	},
+	"Install automatically": {
+		"pt-BR": "Instalar automaticamente",
+		"es": "Instalar automáticamente"
+	},
+	"Instruction": {
+		"pt-BR": "Instrução",
+		"es": "Instrucción"
+	},
+	"Invites": {
+		"pt-BR": "Convites",
+		"es": "Invitaciones"
+	},
+	"Is greater than": {
+		"pt-BR": "É maior que",
+		"es": "Es mayor que"
+	},
+	"It needs more memory than its limit": {
+		"pt-BR": "Precisa de mais memória que o limite dele",
+		"es": "Necesita más memoria que su límite"
+	},
+	"JSON": {
+		"pt-BR": "JSON",
+		"es": "JSON"
+	},
+	"JSON text": {
+		"pt-BR": "Texto JSON",
+		"es": "Texto JSON"
+	},
+	"Job": {
+		"pt-BR": "Job",
+		"es": "Job"
+	},
+	"Jobs": {
+		"pt-BR": "Jobs",
+		"es": "Jobs"
+	},
+	"Join branches": {
+		"pt-BR": "Juntar ramos",
+		"es": "Unir ramas"
+	},
+	"Keep at most how many": {
+		"pt-BR": "Manter no máximo quantos",
+		"es": "Conservar como máximo cuántos"
+	},
+	"Keep for how many days": {
+		"pt-BR": "Manter por quantos dias",
+		"es": "Conservar cuántos días"
+	},
+	"Key columns": {
+		"pt-BR": "Colunas-chave",
+		"es": "Columnas clave"
+	},
+	"Kind": {
+		"pt-BR": "Tipo",
+		"es": "Tipo"
+	},
+	"Label": {
+		"pt-BR": "Rótulo",
+		"es": "Etiqueta"
+	},
+	"Language": {
+		"pt-BR": "Idioma",
+		"es": "Idioma"
+	},
+	"Layers": {
+		"pt-BR": "Camadas",
+		"es": "Capas"
+	},
+	"Leave": {
+		"pt-BR": "Sair",
+		"es": "Salir"
+	},
+	"Light mode": {
+		"pt-BR": "Modo claro",
+		"es": "Modo claro"
+	},
+	"Limit": {
+		"pt-BR": "Limite",
+		"es": "Límite"
+	},
+	"List": {
+		"pt-BR": "Lista",
+		"es": "Lista"
+	},
+	"Logs": {
+		"pt-BR": "Logs",
+		"es": "Registros"
+	},
+	"Long text": {
+		"pt-BR": "Texto longo",
+		"es": "Texto largo"
+	},
+	"Loop in batches": {
+		"pt-BR": "Repetir em lotes",
+		"es": "Repetir en lotes"
+	},
+	"Mailbox (IMAP)": {
+		"pt-BR": "Caixa de e-mail (IMAP)",
+		"es": "Buzón (IMAP)"
+	},
+	"Main text column": {
+		"pt-BR": "Coluna do texto principal",
+		"es": "Columna del texto principal"
+	},
+	"Make a file": {
+		"pt-BR": "Criar um arquivo",
+		"es": "Crear un archivo"
+	},
+	"Make administrator": {
+		"pt-BR": "Tornar administrador",
+		"es": "Hacer administrador"
+	},
+	"Manifests folder": {
+		"pt-BR": "Pasta de manifestos",
+		"es": "Carpeta de manifiestos"
+	},
+	"Mark as decision": {
+		"pt-BR": "Marcar como decisão",
+		"es": "Marcar como decisión"
+	},
+	"Markdown": {
+		"pt-BR": "Markdown",
+		"es": "Markdown"
+	},
+	"Maximum": {
+		"pt-BR": "Máximo",
+		"es": "Máximo"
+	},
+	"Members": {
+		"pt-BR": "Membros",
+		"es": "Miembros"
+	},
+	"Members only": {
+		"pt-BR": "Só membros",
+		"es": "Solo miembros"
+	},
+	"Menu of the pages": {
+		"pt-BR": "Menu das páginas",
+		"es": "Menú de las páginas"
+	},
+	"Message": {
+		"pt-BR": "Mensagem",
+		"es": "Mensaje"
+	},
+	"Message after sending": {
+		"pt-BR": "Mensagem depois do envio",
+		"es": "Mensaje después de enviar"
+	},
+	"Mode": {
+		"pt-BR": "Modo",
+		"es": "Modo"
+	},
+	"Model": {
+		"pt-BR": "Modelo",
+		"es": "Modelo"
+	},
+	"Modules": {
+		"pt-BR": "Módulos",
+		"es": "Módulos"
+	},
+	"MongoDB: read or write": {
+		"pt-BR": "MongoDB: ler ou gravar",
+		"es": "MongoDB: leer o escribir"
+	},
+	"More": {
+		"pt-BR": "Mais",
+		"es": "Más"
+	},
+	"More tools to install": {
+		"pt-BR": "Mais ferramentas para instalar",
+		"es": "Más herramientas para instalar"
+	},
+	"Move": {
+		"pt-BR": "Mover",
+		"es": "Mover"
+	},
+	"Move down": {
+		"pt-BR": "Mover para baixo",
+		"es": "Mover abajo"
+	},
+	"Move to…": {
+		"pt-BR": "Mover para…",
+		"es": "Mover a…"
+	},
+	"Move up": {
+		"pt-BR": "Mover para cima",
+		"es": "Mover arriba"
+	},
+	"My account": {
+		"pt-BR": "Minha conta",
+		"es": "Mi cuenta"
+	},
+	"MySQL / MariaDB database": {
+		"pt-BR": "Banco de dados MySQL / MariaDB",
+		"es": "Base de datos MySQL / MariaDB"
+	},
+	"MySQL: run SQL": {
+		"pt-BR": "MySQL: executar SQL",
+		"es": "MySQL: ejecutar SQL"
+	},
+	"Name": {
+		"pt-BR": "Nome",
+		"es": "Nombre"
+	},
+	"Network": {
+		"pt-BR": "Rede",
+		"es": "Red"
+	},
+	"New app": {
+		"pt-BR": "Novo app",
+		"es": "Nueva app"
+	},
+	"New build": {
+		"pt-BR": "Novo build",
+		"es": "Nuevo build"
+	},
+	"New connection": {
+		"pt-BR": "Nova conexão",
+		"es": "Nueva conexión"
+	},
+	"New container": {
+		"pt-BR": "Novo contêiner",
+		"es": "Nuevo contenedor"
+	},
+	"New domain": {
+		"pt-BR": "Novo domínio",
+		"es": "Nuevo dominio"
+	},
+	"New folder": {
+		"pt-BR": "Nova pasta",
+		"es": "Nueva carpeta"
+	},
+	"New job": {
+		"pt-BR": "Novo job",
+		"es": "Nuevo job"
+	},
+	"New key": {
+		"pt-BR": "Nova chave",
+		"es": "Nueva clave"
+	},
+	"New password": {
+		"pt-BR": "Nova senha",
+		"es": "Nueva contraseña"
+	},
+	"New project": {
+		"pt-BR": "Novo projeto",
+		"es": "Nuevo proyecto"
+	},
+	"New room": {
+		"pt-BR": "Nova sala",
+		"es": "Nueva sala"
+	},
+	"New user": {
+		"pt-BR": "Novo usuário",
+		"es": "Nuevo usuario"
+	},
+	"New workflow": {
+		"pt-BR": "Novo fluxo",
+		"es": "Nuevo flujo"
+	},
+	"New workspace": {
+		"pt-BR": "Novo workspace",
+		"es": "Nuevo espacio de trabajo"
+	},
+	"Next": {
+		"pt-BR": "Próxima",
+		"es": "Siguiente"
+	},
+	"No project": {
+		"pt-BR": "Sem projeto",
+		"es": "Sin proyecto"
+	},
+	"No rows yet": {
+		"pt-BR": "Nenhuma linha ainda",
+		"es": "Aún no hay filas"
+	},
+	"No user with this e-mail; ask an administrator to create the account first": {
+		"pt-BR": "Ninguém neste servidor tem este e-mail. Peça antes a um administrador para criar a conta",
+		"es": "Nadie en este servidor tiene este correo. Pide antes a un administrador que cree la cuenta"
+	},
+	"Nobody": {
+		"pt-BR": "Ninguém",
+		"es": "Nadie"
+	},
+	"Nobody is asked for this answer": {
+		"pt-BR": "Ninguém recebe este pedido",
+		"es": "Nadie recibe esta petición"
+	},
+	"Not connected": {
+		"pt-BR": "Não conectada",
+		"es": "Sin conectar"
+	},
+	"Not installed": {
+		"pt-BR": "Não instalado",
+		"es": "No instalado"
+	},
+	"Not opened yet": {
+		"pt-BR": "Ainda não foi aberto",
+		"es": "Aún no se ha abierto"
+	},
+	"Note": {
+		"pt-BR": "Anotação",
+		"es": "Nota"
+	},
+	"Number": {
+		"pt-BR": "Número",
+		"es": "Número"
+	},
+	"Off": {
+		"pt-BR": "Desligado",
+		"es": "Apagado"
+	},
+	"On a schedule": {
+		"pt-BR": "Por agendamento",
+		"es": "Programado"
+	},
+	"On form sent": {
+		"pt-BR": "Ao receber um formulário",
+		"es": "Al recibir un formulario"
+	},
+	"On new feed entries": {
+		"pt-BR": "Ao surgir novas entradas no feed",
+		"es": "Al haber nuevas entradas en el feed"
+	},
+	"On the first check": {
+		"pt-BR": "Na primeira verificação",
+		"es": "En la primera comprobación"
+	},
+	"On webhook": {
+		"pt-BR": "Ao receber um webhook",
+		"es": "Al recibir un webhook"
+	},
+	"Only rows where": {
+		"pt-BR": "Só as linhas em que",
+		"es": "Solo las filas donde"
+	},
+	"Only say what would change": {
+		"pt-BR": "Só dizer o que mudaria",
+		"es": "Solo decir qué cambiaría"
+	},
+	"Only these branches": {
+		"pt-BR": "Somente estes branches",
+		"es": "Solo estas ramas"
+	},
+	"Only watching: it refuses nothing": {
+		"pt-BR": "Só observando: não recusa nada",
+		"es": "Solo observa: no rechaza nada"
+	},
+	"Only when I click Save": {
+		"pt-BR": "Só quando eu clicar em Salvar",
+		"es": "Solo cuando pulse Guardar"
+	},
+	"Open app": {
+		"pt-BR": "Abrir app",
+		"es": "Abrir app"
+	},
+	"Open the assistant": {
+		"pt-BR": "Abrir o assistente",
+		"es": "Abrir el asistente"
+	},
+	"Open the form": {
+		"pt-BR": "Abrir o formulário",
+		"es": "Abrir el formulario"
+	},
+	"Open the room": {
+		"pt-BR": "Abrir a sala",
+		"es": "Abrir la sala"
+	},
+	"Opens the address": {
+		"pt-BR": "Abre o endereço",
+		"es": "Abre la dirección"
+	},
+	"Operator": {
+		"pt-BR": "Operador",
+		"es": "Operador"
+	},
+	"Output": {
+		"pt-BR": "Saída",
+		"es": "Salida"
+	},
+	"Owner": {
+		"pt-BR": "Dono",
+		"es": "Propietario"
+	},
+	"Page": {
+		"pt-BR": "Página",
+		"es": "Página"
+	},
+	"Page background": {
+		"pt-BR": "Fundo da página",
+		"es": "Fondo de la página"
+	},
+	"Page options": {
+		"pt-BR": "Opções da página",
+		"es": "Opciones de la página"
+	},
+	"Page settings": {
+		"pt-BR": "Configurações da página",
+		"es": "Ajustes de la página"
+	},
+	"Parameters": {
+		"pt-BR": "Parâmetros",
+		"es": "Parámetros"
+	},
+	"Pass it on": {
+		"pt-BR": "Passar",
+		"es": "Ceder"
+	},
+	"Pass through": {
+		"pt-BR": "Repassar",
+		"es": "Dejar pasar"
+	},
+	"Password": {
+		"pt-BR": "Senha",
+		"es": "Contraseña"
+	},
+	"Path": {
+		"pt-BR": "Caminho",
+		"es": "Ruta"
+	},
+	"Paused": {
+		"pt-BR": "Pausado",
+		"es": "Pausado"
+	},
+	"People can add rows": {
+		"pt-BR": "As pessoas podem adicionar linhas",
+		"es": "Las personas pueden agregar filas"
+	},
+	"People can change the values": {
+		"pt-BR": "As pessoas podem alterar os valores",
+		"es": "Las personas pueden cambiar los valores"
+	},
+	"People can delete rows": {
+		"pt-BR": "As pessoas podem excluir linhas",
+		"es": "Las personas pueden eliminar filas"
+	},
+	"Period": {
+		"pt-BR": "Período",
+		"es": "Período"
+	},
+	"Personal links": {
+		"pt-BR": "Links pessoais",
+		"es": "Enlaces personales"
+	},
+	"Phone": {
+		"pt-BR": "Celular",
+		"es": "Móvil"
+	},
+	"Picture address": {
+		"pt-BR": "Endereço da imagem",
+		"es": "Dirección de la imagen"
+	},
+	"Pin output": {
+		"pt-BR": "Fixar saída",
+		"es": "Fijar salida"
+	},
+	"Plan": {
+		"pt-BR": "Planejar",
+		"es": "Planificar"
+	},
+	"PostgreSQL database": {
+		"pt-BR": "Banco de dados PostgreSQL",
+		"es": "Base de datos PostgreSQL"
+	},
+	"PostgreSQL: run SQL": {
+		"pt-BR": "PostgreSQL: executar SQL",
+		"es": "PostgreSQL: ejecutar SQL"
+	},
+	"Profile": {
+		"pt-BR": "Perfil",
+		"es": "Perfil"
+	},
+	"Project": {
+		"pt-BR": "Projeto",
+		"es": "Proyecto"
+	},
+	"Projects": {
+		"pt-BR": "Projetos",
+		"es": "Proyectos"
+	},
+	"Propose task": {
+		"pt-BR": "Propor tarefa",
+		"es": "Proponer tarea"
+	},
+	"Provider": {
+		"pt-BR": "Provedor",
+		"es": "Proveedor"
+	},
+	"Publish": {
+		"pt-BR": "Publicar",
+		"es": "Publicar"
+	},
+	"Publish changes": {
+		"pt-BR": "Publicar alterações",
+		"es": "Publicar cambios"
+	},
+	"Published but switched off: nothing starts it.": {
+		"pt-BR": "Publicado, mas desligado: nada o inicia.",
+		"es": "Publicado pero apagado: nada lo inicia."
+	},
+	"Published port": {
+		"pt-BR": "Porta publicada",
+		"es": "Puerto publicado"
+	},
+	"Query auth": {
+		"pt-BR": "Chave no endereço (Query auth)",
+		"es": "Clave en la dirección (Query auth)"
+	},
+	"Queued": {
+		"pt-BR": "Na fila",
+		"es": "En cola"
+	},
+	"Reaches": {
+		"pt-BR": "Acessa",
+		"es": "Accede a"
+	},
+	"Read HTML": {
+		"pt-BR": "Ler HTML",
+		"es": "Leer HTML"
+	},
+	"Read a date from text": {
+		"pt-BR": "Ler uma data de um texto",
+		"es": "Leer una fecha de un texto"
+	},
+	"Read a file": {
+		"pt-BR": "Ler um arquivo",
+		"es": "Leer un archivo"
+	},
+	"Read a news feed": {
+		"pt-BR": "Ler um feed de notícias",
+		"es": "Leer un feed de noticias"
+	},
+	"Read again now": {
+		"pt-BR": "Ler de novo agora",
+		"es": "Leer de nuevo ahora"
+	},
+	"Read e-mails": {
+		"pt-BR": "Ler e-mails",
+		"es": "Leer correos"
+	},
+	"Read rows": {
+		"pt-BR": "Ler linhas",
+		"es": "Leer filas"
+	},
+	"Read the data again": {
+		"pt-BR": "Ler os dados de novo",
+		"es": "Leer los datos de nuevo"
+	},
+	"Read-only": {
+		"pt-BR": "Somente leitura",
+		"es": "Solo lectura"
+	},
+	"Read-only: can look, cannot change or run": {
+		"pt-BR": "Somente leitura: pode ver, não pode mudar nem executar",
+		"es": "Solo lectura: puede ver, no puede cambiar ni ejecutar"
+	},
+	"Reasoning": {
+		"pt-BR": "Raciocínio",
+		"es": "Razonamiento"
+	},
+	"Recipe": {
+		"pt-BR": "Receita",
+		"es": "Receta"
+	},
+	"Redirect to": {
+		"pt-BR": "Redirecionar para",
+		"es": "Redirigir a"
+	},
+	"Redis: read or write": {
+		"pt-BR": "Redis: ler ou gravar",
+		"es": "Redis: leer o escribir"
+	},
+	"Redo": {
+		"pt-BR": "Refazer",
+		"es": "Rehacer"
+	},
+	"Refresh": {
+		"pt-BR": "Atualizar",
+		"es": "Actualizar"
+	},
+	"Registry login": {
+		"pt-BR": "Login do registry",
+		"es": "Login del registry"
+	},
+	"Reject": {
+		"pt-BR": "Rejeitar",
+		"es": "Rechazar"
+	},
+	"Release notes": {
+		"pt-BR": "Notas da versão",
+		"es": "Notas de la versión"
+	},
+	"Reload modules": {
+		"pt-BR": "Recarregar módulos",
+		"es": "Recargar módulos"
+	},
+	"Remove": {
+		"pt-BR": "Remover",
+		"es": "Quitar"
+	},
+	"Remove connection": {
+		"pt-BR": "Remover conexão",
+		"es": "Quitar conexión"
+	},
+	"Remove duplicates": {
+		"pt-BR": "Remover duplicados",
+		"es": "Eliminar duplicados"
+	},
+	"Remove rows": {
+		"pt-BR": "Remover linhas",
+		"es": "Eliminar filas"
+	},
+	"Rename fields": {
+		"pt-BR": "Renomear campos",
+		"es": "Renombrar campos"
+	},
+	"Rename folder": {
+		"pt-BR": "Renomear pasta",
+		"es": "Renombrar carpeta"
+	},
+	"Rename or delete columns": {
+		"pt-BR": "Renomear ou excluir colunas",
+		"es": "Renombrar o eliminar columnas"
+	},
+	"Repeat the last answers": {
+		"pt-BR": "Repetir as últimas respostas",
+		"es": "Repetir las últimas respuestas"
+	},
+	"Repeat the password": {
+		"pt-BR": "Repita a senha",
+		"es": "Repite la contraseña"
+	},
+	"Reply to": {
+		"pt-BR": "Responder a",
+		"es": "Responder a"
+	},
+	"Required": {
+		"pt-BR": "Obrigatório",
+		"es": "Obligatorio"
+	},
+	"Respond": {
+		"pt-BR": "Responder",
+		"es": "Responder"
+	},
+	"Restart": {
+		"pt-BR": "Reiniciar",
+		"es": "Reiniciar"
+	},
+	"Restart now": {
+		"pt-BR": "Reiniciar agora",
+		"es": "Reiniciar ahora"
+	},
+	"Retry": {
+		"pt-BR": "Tentar de novo",
+		"es": "Reintentar"
+	},
+	"Review": {
+		"pt-BR": "Ver",
+		"es": "Ver"
+	},
+	"Review changes": {
+		"pt-BR": "Conferir mudanças",
+		"es": "Revisar cambios"
+	},
+	"Room": {
+		"pt-BR": "Sala",
+		"es": "Sala"
+	},
+	"Rooms": {
+		"pt-BR": "Salas",
+		"es": "Salas"
+	},
+	"Route by rules": {
+		"pt-BR": "Direcionar por regras",
+		"es": "Enrutar por reglas"
+	},
+	"Row of numbers": {
+		"pt-BR": "Linha de números",
+		"es": "Fila de números"
+	},
+	"Run": {
+		"pt-BR": "Execução",
+		"es": "Ejecución"
+	},
+	"Run for real": {
+		"pt-BR": "Rodar de verdade",
+		"es": "Ejecutar de verdad"
+	},
+	"Run from here": {
+		"pt-BR": "Executar a partir daqui",
+		"es": "Ejecutar desde aquí"
+	},
+	"Run job": {
+		"pt-BR": "Executar job",
+		"es": "Ejecutar job"
+	},
+	"Run manually": {
+		"pt-BR": "Executar manualmente",
+		"es": "Ejecutar manualmente"
+	},
+	"Run now": {
+		"pt-BR": "Rodar agora",
+		"es": "Ejecutar ahora"
+	},
+	"Running": {
+		"pt-BR": "Executando",
+		"es": "Ejecutando"
+	},
+	"Running now": {
+		"pt-BR": "Rodando agora",
+		"es": "En marcha ahora"
+	},
+	"Runs": {
+		"pt-BR": "Execuções",
+		"es": "Ejecuciones"
+	},
+	"SSH: file": {
+		"pt-BR": "SSH: arquivo",
+		"es": "SSH: archivo"
+	},
+	"SSH: firewall rule": {
+		"pt-BR": "SSH: regra de firewall",
+		"es": "SSH: regla de firewall"
+	},
+	"SSH: line in a file": {
+		"pt-BR": "SSH: linha em um arquivo",
+		"es": "SSH: línea en un archivo"
+	},
+	"SSH: packages": {
+		"pt-BR": "SSH: pacotes",
+		"es": "SSH: paquetes"
+	},
+	"SSH: run command": {
+		"pt-BR": "SSH: executar comando",
+		"es": "SSH: ejecutar comando"
+	},
+	"SSH: scheduled command": {
+		"pt-BR": "SSH: comando agendado",
+		"es": "SSH: comando programado"
+	},
+	"SSH: system service": {
+		"pt-BR": "SSH: serviço do sistema",
+		"es": "SSH: servicio del sistema"
+	},
+	"SSH: user account": {
+		"pt-BR": "SSH: conta de usuário",
+		"es": "SSH: cuenta de usuario"
+	},
+	"Save": {
+		"pt-BR": "Salvar",
+		"es": "Guardar"
+	},
+	"Save and connect account": {
+		"pt-BR": "Salvar e conectar conta",
+		"es": "Guardar y conectar cuenta"
+	},
+	"Saved": {
+		"pt-BR": "Salvo",
+		"es": "Guardado"
+	},
+	"Saved. This list only shows rows that meet its conditions, so the row is not listed here.": {
+		"pt-BR": "Salvo. Esta lista só mostra linhas que atendem às condições dela, então a linha não aparece aqui.",
+		"es": "Guardado. Esta lista solo muestra filas que cumplen sus condiciones, así que la fila no aparece aquí."
+	},
+	"Saving options": {
+		"pt-BR": "Opções de salvamento",
+		"es": "Opciones de guardado"
+	},
+	"Scope": {
+		"pt-BR": "Escopo",
+		"es": "Alcance"
+	},
+	"Search": {
+		"pt-BR": "Busca",
+		"es": "Búsqueda"
+	},
+	"Search models": {
+		"pt-BR": "Buscar modelos",
+		"es": "Buscar modelos"
+	},
+	"Search steps and tools…": {
+		"pt-BR": "Buscar passos e ferramentas…",
+		"es": "Buscar pasos y herramientas…"
+	},
+	"Second line column": {
+		"pt-BR": "Coluna da segunda linha",
+		"es": "Columna de la segunda línea"
+	},
+	"Secret": {
+		"pt-BR": "Segredo",
+		"es": "Secreto"
+	},
+	"Secret header value": {
+		"pt-BR": "Valor do cabeçalho secreto",
+		"es": "Valor de la cabecera secreta"
+	},
+	"Secrets": {
+		"pt-BR": "Secrets",
+		"es": "Secrets"
+	},
+	"Secrets the files may use": {
+		"pt-BR": "Secrets que os arquivos podem usar",
+		"es": "Secrets que los archivos pueden usar"
+	},
+	"See module": {
+		"pt-BR": "Ver módulo",
+		"es": "Ver módulo"
+	},
+	"Send e-mail": {
+		"pt-BR": "Enviar e-mail",
+		"es": "Enviar correo"
+	},
+	"Server": {
+		"pt-BR": "Servidor",
+		"es": "Servidor"
+	},
+	"Service": {
+		"pt-BR": "Serviço",
+		"es": "Servicio"
+	},
+	"Set a new password": {
+		"pt-BR": "Definir nova senha",
+		"es": "Definir nueva contraseña"
+	},
+	"Set fields": {
+		"pt-BR": "Definir campos",
+		"es": "Establecer campos"
+	},
+	"Set up capivaraflow": {
+		"pt-BR": "Configurar o capivaraflow",
+		"es": "Configurar capivaraflow"
+	},
+	"Settings": {
+		"pt-BR": "Configurações",
+		"es": "Configuración"
+	},
+	"Short text": {
+		"pt-BR": "Texto curto",
+		"es": "Texto corto"
+	},
+	"Show": {
+		"pt-BR": "Mostrar",
+		"es": "Mostrar"
+	},
+	"Show a message": {
+		"pt-BR": "Mostrar uma mensagem",
+		"es": "Mostrar un mensaje"
+	},
+	"Show the item's data": {
+		"pt-BR": "Mostrar os dados do item",
+		"es": "Mostrar los datos del elemento"
+	},
+	"Sign in": {
+		"pt-BR": "Entrar",
+		"es": "Iniciar sesión"
+	},
+	"Sign out": {
+		"pt-BR": "Sair",
+		"es": "Cerrar sesión"
+	},
+	"Sign out everywhere": {
+		"pt-BR": "Desconectar de todos os lugares",
+		"es": "Cerrar sesión en todas partes"
+	},
+	"Signed token (JWT)": {
+		"pt-BR": "Token assinado (JWT)",
+		"es": "Token firmado (JWT)"
+	},
+	"Simulate": {
+		"pt-BR": "Simular",
+		"es": "Simular"
+	},
+	"Site to read": {
+		"pt-BR": "Site de leitura",
+		"es": "Sitio de lectura"
+	},
+	"Skip": {
+		"pt-BR": "Pular",
+		"es": "Omitir"
+	},
+	"Skip the tour": {
+		"pt-BR": "Pular o passeio",
+		"es": "Saltar el recorrido"
+	},
+	"Sleep when idle (min)": {
+		"pt-BR": "Dormir sem uso (min)",
+		"es": "Dormir sin uso (min)"
+	},
+	"Sort": {
+		"pt-BR": "Ordenar",
+		"es": "Ordenar"
+	},
+	"Space": {
+		"pt-BR": "Espaço",
+		"es": "Espacio"
+	},
+	"Start from": {
+		"pt-BR": "Começar de",
+		"es": "Empezar desde"
+	},
+	"Start of the scale": {
+		"pt-BR": "Início da escala",
+		"es": "Inicio de la escala"
+	},
+	"Start the workflow": {
+		"pt-BR": "Iniciar o fluxo",
+		"es": "Iniciar el flujo"
+	},
+	"Starts the workflow": {
+		"pt-BR": "Inicia o fluxo",
+		"es": "Inicia el flujo"
+	},
+	"Step": {
+		"pt-BR": "Passo",
+		"es": "Paso"
+	},
+	"Steps": {
+		"pt-BR": "Passos",
+		"es": "Pasos"
+	},
+	"Stop": {
+		"pt-BR": "Parar",
+		"es": "Detener"
+	},
+	"Stop the run": {
+		"pt-BR": "Parar a execução",
+		"es": "Detener la ejecución"
+	},
+	"Stop with error": {
+		"pt-BR": "Parar com erro",
+		"es": "Detener con error"
+	},
+	"Storage": {
+		"pt-BR": "Armazenamento",
+		"es": "Almacenamiento"
+	},
+	"Style": {
+		"pt-BR": "Estilo",
+		"es": "Estilo"
+	},
+	"Subtitle": {
+		"pt-BR": "Subtítulo",
+		"es": "Subtítulo"
+	},
+	"Succeeded": {
+		"pt-BR": "Sucesso",
+		"es": "Correcto"
+	},
+	"Summarize conversation": {
+		"pt-BR": "Resumir conversa",
+		"es": "Resumir conversación"
+	},
+	"Switch on": {
+		"pt-BR": "Ativar",
+		"es": "Activar"
+	},
+	"System": {
+		"pt-BR": "Sistema",
+		"es": "Sistema"
+	},
+	"Table": {
+		"pt-BR": "Tabela",
+		"es": "Tabla"
+	},
+	"Tables": {
+		"pt-BR": "Tabelas",
+		"es": "Tablas"
+	},
+	"Tablet": {
+		"pt-BR": "Tablet",
+		"es": "Tableta"
+	},
+	"Take them from a CSV file": {
+		"pt-BR": "Pegar de um arquivo CSV",
+		"es": "Tomarlas de un archivo CSV"
+	},
+	"Task result": {
+		"pt-BR": "Resultado da tarefa",
+		"es": "Resultado de la tarea"
+	},
+	"Tasks": {
+		"pt-BR": "Tarefas",
+		"es": "Tareas"
+	},
+	"Terminal": {
+		"pt-BR": "Terminal",
+		"es": "Terminal"
+	},
+	"Terminal and REST API": {
+		"pt-BR": "Terminal e API REST",
+		"es": "Terminal y API REST"
+	},
+	"Test": {
+		"pt-BR": "Testar",
+		"es": "Probar"
+	},
+	"Test run": {
+		"pt-BR": "Testar",
+		"es": "Probar"
+	},
+	"Text": {
+		"pt-BR": "Texto",
+		"es": "Texto"
+	},
+	"Text font": {
+		"pt-BR": "Fonte do texto",
+		"es": "Fuente del texto"
+	},
+	"Thank you! Your answer was sent.": {
+		"pt-BR": "Obrigado! Sua resposta foi enviada.",
+		"es": "¡Gracias! Tu respuesta fue enviada."
+	},
+	"The assistant has questions": {
+		"pt-BR": "O assistente tem perguntas",
+		"es": "El asistente tiene preguntas"
+	},
+	"The assistant needs a connection": {
+		"pt-BR": "O assistente precisa de uma conexão",
+		"es": "El asistente necesita una conexión"
+	},
+	"The assistant wants to run a test with real side effects": {
+		"pt-BR": "O assistente quer rodar um teste com efeitos reais",
+		"es": "El asistente quiere ejecutar una prueba con efectos reales"
+	},
+	"The build failed": {
+		"pt-BR": "O build falhou",
+		"es": "La compilación falló"
+	},
+	"The image could not be used": {
+		"pt-BR": "A imagem não pôde ser usada",
+		"es": "No se pudo usar la imagen"
+	},
+	"The last lines it wrote": {
+		"pt-BR": "As últimas linhas que ele escreveu",
+		"es": "Las últimas líneas que escribió"
+	},
+	"The last run failed": {
+		"pt-BR": "A última execução falhou",
+		"es": "La última ejecución falló"
+	},
+	"The latest refusals": {
+		"pt-BR": "As últimas recusas",
+		"es": "Los últimos rechazos"
+	},
+	"The panel (capivaraflow's own pages)": {
+		"pt-BR": "O painel (as páginas do próprio capivaraflow)",
+		"es": "El panel (las páginas del propio capivaraflow)"
+	},
+	"The path to it": {
+		"pt-BR": "O caminho até ele",
+		"es": "El camino hasta él"
+	},
+	"The program keeps ending": {
+		"pt-BR": "O programa termina logo que começa",
+		"es": "El programa termina nada más empezar"
+	},
+	"The provider refused the API key. Check the key in Settings > Workspace > AI providers.": {
+		"pt-BR": "O provedor recusou a chave de API. Confira a chave em Configurações > Workspace > Provedores de IA.",
+		"es": "El proveedor rechazó la clave de API. Revisa la clave en Configuración > Espacio de trabajo > Proveedores de IA."
+	},
+	"The provider's rate limit was reached and waiting did not help. Try again in a few minutes.": {
+		"pt-BR": "O limite de uso do provedor foi atingido e esperar não resolveu. Tente de novo em alguns minutos.",
+		"es": "Se alcanzó el límite de uso del proveedor y esperar no bastó. Inténtalo de nuevo en unos minutos."
+	},
+	"The server did not answer. Check your connection and try again.": {
+		"pt-BR": "O servidor não respondeu. Verifique sua conexão e tente de novo.",
+		"es": "El servidor no respondió. Revisa tu conexión e inténtalo de nuevo."
+	},
+	"Theme": {
+		"pt-BR": "Tema",
+		"es": "Tema"
+	},
+	"This account was disabled; ask an administrator of this server": {
+		"pt-BR": "Esta conta foi desativada. Fale com um administrador deste servidor",
+		"es": "Esta cuenta fue desactivada. Habla con un administrador de este servidor"
+	},
+	"This app opens with a personal link": {
+		"pt-BR": "Este app abre com um link pessoal",
+		"es": "Esta app se abre con un enlace personal"
+	},
+	"This invite is no longer valid": {
+		"pt-BR": "Este convite não vale mais",
+		"es": "Esta invitación ya no es válida"
+	},
+	"This page could not load": {
+		"pt-BR": "Esta página não carregou",
+		"es": "Esta página no se pudo cargar"
+	},
+	"This week": {
+		"pt-BR": "Esta semana",
+		"es": "Esta semana"
+	},
+	"This workflow only runs on its own once published. Until then, only test runs happen.": {
+		"pt-BR": "Este fluxo só roda sozinho depois de publicado. Até lá, só rodam os testes.",
+		"es": "Este flujo solo se ejecuta por su cuenta cuando está publicado. Hasta entonces, solo se ejecutan las pruebas."
+	},
+	"Time (server clock)": {
+		"pt-BR": "Horário (relógio do servidor)",
+		"es": "Hora (reloj del servidor)"
+	},
+	"Timeout (seconds)": {
+		"pt-BR": "Tempo limite (segundos)",
+		"es": "Tiempo límite (segundos)"
+	},
+	"Timezone": {
+		"pt-BR": "Fuso horário",
+		"es": "Zona horaria"
+	},
+	"Title": {
+		"pt-BR": "Título",
+		"es": "Título"
+	},
+	"To": {
+		"pt-BR": "Para",
+		"es": "Para"
+	},
+	"To test this draft": {
+		"pt-BR": "Para testar este rascunho",
+		"es": "Para probar este borrador"
+	},
+	"Token": {
+		"pt-BR": "Token",
+		"es": "Token"
+	},
+	"Too many sign-in attempts; wait a minute and try again": {
+		"pt-BR": "Muitas tentativas de entrar. Espere um minuto e tente de novo",
+		"es": "Demasiados intentos de iniciar sesión. Espera un minuto e inténtalo de nuevo"
+	},
+	"Tour of capivaraflow": {
+		"pt-BR": "Conhecer o capivaraflow",
+		"es": "Conocer capivaraflow"
+	},
+	"Try again": {
+		"pt-BR": "Tentar de novo",
+		"es": "Intentar de nuevo"
+	},
+	"Turn off": {
+		"pt-BR": "Desligar",
+		"es": "Apagar"
+	},
+	"Turn on": {
+		"pt-BR": "Ligar",
+		"es": "Encender"
+	},
+	"Turn on HTTPS": {
+		"pt-BR": "Ligar o HTTPS",
+		"es": "Activar HTTPS"
+	},
+	"Type": {
+		"pt-BR": "Tipo",
+		"es": "Tipo"
+	},
+	"Undo": {
+		"pt-BR": "Desfazer",
+		"es": "Deshacer"
+	},
+	"Unmark decision": {
+		"pt-BR": "Desmarcar decisão",
+		"es": "Desmarcar decisión"
+	},
+	"Unpin": {
+		"pt-BR": "Desafixar",
+		"es": "Desfijar"
+	},
+	"Untitled workflow": {
+		"pt-BR": "Fluxo sem nome",
+		"es": "Flujo sin nombre"
+	},
+	"Update": {
+		"pt-BR": "Atualizar",
+		"es": "Actualizar"
+	},
+	"Updates": {
+		"pt-BR": "Atualizações",
+		"es": "Actualizaciones"
+	},
+	"Upload": {
+		"pt-BR": "Enviar",
+		"es": "Subir"
+	},
+	"Upload pictures": {
+		"pt-BR": "Enviar imagens",
+		"es": "Subir imágenes"
+	},
+	"Used": {
+		"pt-BR": "Usado",
+		"es": "Usada"
+	},
+	"Users": {
+		"pt-BR": "Usuários",
+		"es": "Usuarios"
+	},
+	"Value": {
+		"pt-BR": "Valor",
+		"es": "Valor"
+	},
+	"Versions": {
+		"pt-BR": "Versões",
+		"es": "Versiones"
+	},
+	"Video": {
+		"pt-BR": "Vídeo",
+		"es": "Video"
+	},
+	"Viewer": {
+		"pt-BR": "Leitor",
+		"es": "Lector"
+	},
+	"Volume": {
+		"pt-BR": "Volume",
+		"es": "Volumen"
+	},
+	"Volumes": {
+		"pt-BR": "Volumes",
+		"es": "Volúmenes"
+	},
+	"Wait": {
+		"pt-BR": "Esperar",
+		"es": "Esperar"
+	},
+	"Waiting": {
+		"pt-BR": "Aguardando",
+		"es": "Esperando"
+	},
+	"Went back to an earlier version": {
+		"pt-BR": "Voltou para uma versão anterior",
+		"es": "Volvió a una versión anterior"
+	},
+	"What it adds": {
+		"pt-BR": "O que ele acrescenta",
+		"es": "Lo que añade"
+	},
+	"What the page is about": {
+		"pt-BR": "Do que a página trata",
+		"es": "De qué trata la página"
+	},
+	"When a new version comes out": {
+		"pt-BR": "Quando sair uma nova versão",
+		"es": "Cuando salga una nueva versión"
+	},
+	"When a workflow fails": {
+		"pt-BR": "Quando um fluxo falhar",
+		"es": "Cuando un flujo falla"
+	},
+	"When an e-mail arrives": {
+		"pt-BR": "Quando chegar um e-mail",
+		"es": "Cuando llega un correo"
+	},
+	"When called by another workflow": {
+		"pt-BR": "Ao ser chamado por outro fluxo",
+		"es": "Al ser llamado por otro flujo"
+	},
+	"When the code changes": {
+		"pt-BR": "Quando o código muda",
+		"es": "Cuando el código cambia"
+	},
+	"Who can open it": {
+		"pt-BR": "Quem pode abrir",
+		"es": "Quién puede abrirla"
+	},
+	"Width": {
+		"pt-BR": "Largura",
+		"es": "Ancho"
+	},
+	"Workflow": {
+		"pt-BR": "Fluxo",
+		"es": "Flujo"
+	},
+	"Workflow settings": {
+		"pt-BR": "Configurações do fluxo",
+		"es": "Configuración del flujo"
+	},
+	"Workflow to run": {
+		"pt-BR": "Fluxo a executar",
+		"es": "Flujo a ejecutar"
+	},
+	"Workspace": {
+		"pt-BR": "Workspace",
+		"es": "Espacio de trabajo"
+	},
+	"Workspace name": {
+		"pt-BR": "Nome do workspace",
+		"es": "Nombre del espacio"
+	},
+	"Written answer": {
+		"pt-BR": "Resposta escrita",
+		"es": "Respuesta escrita"
+	},
+	"Wrong e-mail or password": {
+		"pt-BR": "E-mail ou senha incorretos",
+		"es": "Correo o contraseña incorrectos"
+	},
+	"XML": {
+		"pt-BR": "XML",
+		"es": "XML"
+	},
+	"Yes/no": {
+		"pt-BR": "Sim/não",
+		"es": "Sí/no"
+	},
+	"approved": {
+		"pt-BR": "aprovado",
+		"es": "aprobado"
+	},
+	"batch": {
+		"pt-BR": "lote",
+		"es": "lote"
+	},
+	"done": {
+		"pt-BR": "concluído",
+		"es": "listo"
+	},
+	"false": {
+		"pt-BR": "não",
+		"es": "no"
+	},
+	"none of them": {
+		"pt-BR": "nenhum deles",
+		"es": "ninguno"
+	},
+	"or add the first step yourself": {
+		"pt-BR": "ou adicione você mesmo o primeiro passo",
+		"es": "o añade el primer paso tú mismo"
+	},
+	"rejected": {
+		"pt-BR": "rejeitado",
+		"es": "rechazado"
+	},
+	"timed out": {
+		"pt-BR": "sem resposta",
+		"es": "sin respuesta"
+	},
+	"true": {
+		"pt-BR": "sim",
+		"es": "sí"
+	},
+	"via an AI agent (MCP)": {
+		"pt-BR": "via agente de IA (MCP)",
+		"es": "vía agente de IA (MCP)"
+	}
+}

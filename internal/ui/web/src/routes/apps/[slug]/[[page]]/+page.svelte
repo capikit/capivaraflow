@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
+	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
 	import { ChevronsUpDown, LogOut, Pencil, RefreshCw } from '@lucide/svelte';
@@ -11,9 +12,12 @@
 	import { cn } from '#lib/utils.js';
 	import AppPageView from '#lib/apps/AppPageView.svelte';
 	import { themeClass, themeStyle } from '#lib/apps/style.js';
-	import { appHref, mounted } from '#lib/apps/mount.js';
+	import { alone, appHref } from '#lib/apps/mount.js';
+	import { standFor } from '#lib/apps/homescreen.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import { innerLink, provideLinks } from '#lib/apps/links.js';
+	import { innerLink, provideLinks, provideSite } from '#lib/apps/links.js';
+	import { provideChanged } from '#lib/apps/source.js';
+	import ReadingView from '#lib/apps/ReadingView.svelte';
 	import AppSignIn from '#lib/apps/AppSignIn.svelte';
 	import AskDialogs from '#lib/ask/AskDialogs.svelte';
 	import { allowZoom } from '#lib/zoom.js';
@@ -68,8 +72,11 @@
 				missing = needsLink ? t('app.links.needed') : e instanceof ApiError ? e.message : t('error.generic');
 			});
 	});
-	// At an address of its own the app is only the app: editing belongs to the
-	// panel (/apps/<id> there keeps the button), and the page itself signs out.
+	// A phone that puts the page on its home screen gets this app.
+	$effect(() => (app ? standFor(app) : undefined));
+	// Where the app has the window to itself (alone), editing belongs to the
+	// panel (/apps/<id> in a browser keeps the button), and the page itself
+	// signs in and out.
 	async function signOut() {
 		await api.post('/auth/logout').catch(() => {});
 		app = null;
@@ -85,13 +92,31 @@
 	provideLinks((href) =>
 		app ? innerLink(href, app.pages.map((p) => p.path), (path) => appHref(app!.id, path)) : undefined
 	);
+	provideSite(() => (app ? { pages: app.pages, address: (path) => appHref(app!.id, path) } : undefined));
+	provideChanged(() => version++);
 	// The page's content arrives after the address was opened, so a link to a
-	// heading is followed once the heading is there.
+	// heading is followed once the heading is there. Going back, the browser puts
+	// the page where it was.
+	let back = false;
+	beforeNavigate((n) => {
+		back = n.type === 'popstate';
+	});
 	$effect(() => {
 		if (!current) return;
 		const id = page.url.hash.slice(1);
-		if (id.startsWith('h-')) tick().then(() => document.getElementById(id)?.scrollIntoView());
+		if (id.startsWith('h-') && !back) reach(id);
 	});
+	async function reach(id: string) {
+		await tick();
+		// A window that is closing (the search, a phone's menu) still holds the page.
+		for (let i = 0; i < 30 && getComputedStyle(document.body).overflow === 'hidden'; i++) await new Promise(requestAnimationFrame);
+		// What folds above the heading at the same time (a phone's list of the
+		// headings) gives its room back a moment later: go there again.
+		for (let i = 0; i < 4; i++) {
+			document.getElementById(id)?.scrollIntoView();
+			await new Promise(requestAnimationFrame);
+		}
+	}
 
 	// Data blocks are read again while the page is open: every minute, or as
 	// often as the page says (refresh, in seconds; -1 never).
@@ -109,7 +134,7 @@
 			? `${current.title} · ${app.name}`
 			: (app?.name ?? 'capivaraflow')}</title
 	>
-	{#if app?.description}<meta name="description" content={app.description} />{/if}
+	{#if current?.summary || app?.description}<meta name="description" content={current?.summary || app?.description} />{/if}
 </svelte:head>
 
 <div class="app-root min-h-dvh {themeClass(app?.theme)}" style={themeStyle(app?.theme)}>
@@ -126,10 +151,12 @@
 		<div class="mx-auto flex max-w-6xl flex-col gap-4 p-6">
 			<Skeleton class="h-10 w-64" /><Skeleton class="h-64 w-full" />
 		</div>
+	{:else if app.theme.layout === 'docs'}
+		<ReadingView {app} {current} {version} onsignout={signOut} />
 	{:else}
 		<header class="border-b">
 			<div class={cn('mx-auto flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6', many ? 'max-w-7xl' : 'max-w-6xl')}>
-				<a href={appHref(app.id)} class="font-display text-lg font-semibold tracking-tight">
+				<a href={appHref(app.id)} class="touch-area relative font-display text-lg font-semibold tracking-tight">
 					{app.name}
 				</a>
 				{#if app.pages.length > 1 && !many}
@@ -161,10 +188,10 @@
 								<RefreshCw />
 							</Button>{/snippet}
 					</Tip>
-					{#if app.canEdit && !mounted}<a href="/apps/{app.id}/edit" class={buttonVariants({ variant: 'outline', size: 'sm' })}>
+					{#if app.canEdit && !alone}<a href="/apps/{app.id}/edit" class={buttonVariants({ variant: 'outline', size: 'sm' })}>
 							<Pencil data-icon="inline-start" />{t('Edit')}
 						</a>{/if}
-					{#if mounted && app.signedIn}
+					{#if alone && app.signedIn}
 						<Tip text={t('Sign out')}>
 							{#snippet trigger(tip)}<Button variant="ghost" size="icon-sm" onclick={signOut} aria-label={t('Sign out')} {...tip}>
 									<LogOut />

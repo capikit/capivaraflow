@@ -380,7 +380,7 @@ func (a *Antigravity) Turn(ctx context.Context, t ExternalTurn, onEvent func(Ext
 	res := ExternalResult{SessionID: t.SessionID}
 	if _, err := exec.LookPath(a.bin); err != nil {
 		return res, &CLIError{Provider: "antigravity",
-			Msg: "Antigravity CLI (agy) not found: install it on the server and run `agy login` once"}
+			Msg: notInstalled("Antigravity CLI (agy)", "antigravity")}
 	}
 	state, err := a.stateDir()
 	if err != nil {
@@ -423,7 +423,7 @@ func (a *Antigravity) Turn(ctx context.Context, t ExternalTurn, onEvent func(Ext
 	if err := cmd.Start(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
 			return res, &CLIError{Provider: "antigravity",
-				Msg: "Antigravity CLI (agy) not found: install it on the server and run `agy login` once"}
+				Msg: notInstalled("Antigravity CLI (agy)", "antigravity")}
 		}
 		return res, fmt.Errorf("antigravity: %w", err)
 	}
@@ -581,7 +581,7 @@ func agyFailure(msg, out string) error {
 		strings.Contains(low, "not signed in") || strings.Contains(low, "agy login") ||
 		strings.Contains(low, "unauthenticated"):
 		e.Problem = ProblemAuth
-		e.Msg = "not signed in: run `agy login` once on the server, as the user capivaraflow runs as (" + msg + ")"
+		e.Msg = "not signed in: do it on the server with `" + SignIn("antigravity") + "` (" + msg + ")"
 	case strings.Contains(low, "quota") || strings.Contains(low, "resource_exhausted") ||
 		strings.Contains(low, "resource exhausted") || strings.Contains(low, "usage limit") ||
 		strings.Contains(low, "credits"):

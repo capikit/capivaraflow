@@ -41,13 +41,13 @@
 			{#each PRESETS as p (p.name)}
 				<button
 					class="flex flex-col gap-1.5 rounded-md border p-2 text-left text-xs hover:border-ring"
-					onclick={() => onchange({ ...p.theme })}
+					onclick={() => onchange({ ...p.theme, ...(theme.layout ? { layout: theme.layout } : {}) })}
 				>
 					<span class="flex h-6 overflow-hidden rounded-sm border" style="background: {p.theme.background ?? 'var(--background)'}">
 						<span class="m-1 flex-1 rounded-[2px]" style="background: {p.theme.surface ?? 'var(--card)'}"></span>
 						<span class="w-3" style="background: {p.theme.accent ?? 'var(--ring)'}"></span>
 					</span>
-					{p.name}
+					{t(p.name)}
 				</button>
 			{/each}
 		</div>
@@ -59,6 +59,14 @@
 			<ToggleGroup.Item value="light" class="flex-1 text-xs">{t('Light')}</ToggleGroup.Item>
 			<ToggleGroup.Item value="dark" class="flex-1 text-xs">{t('Dark')}</ToggleGroup.Item>
 		</ToggleGroup.Root>
+	</Field.Field>
+	<Field.Field>
+		<Field.FieldLabel>{t('Menu of the pages')}</Field.FieldLabel>
+		<ToggleGroup.Root type="single" variant="outline" size="sm" class="w-full" value={theme.layout ?? ''} onValueChange={(v) => set('layout', v ?? '')}>
+			<ToggleGroup.Item value="" class="flex-1 text-xs">{t('layout.usual')}</ToggleGroup.Item>
+			<ToggleGroup.Item value="docs" class="flex-1 text-xs">{t('layout.docs')}</ToggleGroup.Item>
+		</ToggleGroup.Root>
+		<Field.FieldDescription>{t('layout.help')}</Field.FieldDescription>
 	</Field.Field>
 	<Field.Field>
 		<Field.FieldLabel for="th-accent">{t('Accent colour')}</Field.FieldLabel>

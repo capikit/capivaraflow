@@ -70,7 +70,7 @@
      the screen usable: people watch what the assistant changes. -->
 {#if dock.open && dock.chat}
 	<div
-		class="fixed inset-y-0 right-0 z-40 flex max-w-full flex-col border-l bg-card shadow-2xl max-md:inset-x-0 max-md:border-l-0 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]"
+		class="fixed inset-y-0 right-0 z-40 flex max-w-full flex-col border-l bg-card shadow-2xl outline-none max-md:inset-x-0 max-md:border-l-0 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]"
 		style:width={mobile.current ? undefined : `${dock.width}px`}
 		role="dialog"
 		aria-modal="false"
@@ -108,12 +108,13 @@
 	</div>
 {/if}
 
-{#if !dock.open && session.loaded}
+{#if !dock.open && session.loaded && session.wsId}
 	<div
 		class="fixed right-4 md:right-6 md:bottom-6 {dock.spotlight
 			? 'dock-spotlight pointer-events-none z-[60]'
 			: 'z-30'}"
-		style:bottom={mobile.current ? `calc(${lift} + env(safe-area-inset-bottom))` : undefined}
+		style:--lift={lift}
+		style:bottom={mobile.current ? `calc(${dock.above || 'var(--lift)'} + env(safe-area-inset-bottom))` : undefined}
 		data-tour="dock"
 	>
 		<Tip text={t(dock.waiting ? 'dock.waiting' : 'dock.open')} side="left">

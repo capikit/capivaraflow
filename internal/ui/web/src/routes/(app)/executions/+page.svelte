@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { copyText } from '#lib/copy.js';
+	import OptionSelect from '#lib/components/OptionSelect.svelte';
+	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.js';
@@ -29,6 +32,20 @@
 	let list = $state<ExecutionSummary[] | null>(null);
 	let status = $state('');
 	let more = $state(true);
+	const states = ['all', 'success', 'error', 'waiting', 'running'].map((s) => ({ value: s, label: s === 'all' ? t('All') : t('status.' + s) }));
+
+	// The runs of one workflow; it is in the address too, for a link to them.
+	const flow = $derived(route.url.searchParams.get('workflow') ?? '');
+	let flows = $state<{ id: string; name: string }[]>([]);
+
+	function show(s: string) {
+		status = s === 'all' ? '' : s;
+		load();
+	}
+	async function showFlow(id: string) {
+		await goto(id ? `?workflow=${id}` : '?', { replaceState: true, reset: false });
+		load();
+	}
 
 	async function load(reset = true) {
 		const before =
@@ -36,12 +53,15 @@
 				? `&before=${encodeURIComponent(list[list.length - 1].createdAt)}`
 				: '';
 		const page = await api.get<ExecutionSummary[]>(
-			wsPath(`/executions?limit=50&status=${status}${before}`)
+			wsPath(`/executions?limit=50&status=${status}&workflowId=${flow}${before}`)
 		);
 		list = reset ? page : [...(list ?? []), ...page];
 		more = page.length === 50;
 	}
-	onMount(() => load());
+	onMount(async () => {
+		load();
+		flows = await api.get(wsPath('/workflows'));
+	});
 	// Older pages someone asked for stay on the screen.
 	onAssistantChange(() => {
 		if ((list?.length ?? 0) <= 50) load();
@@ -50,6 +70,7 @@
 		e.startedAt && e.finishedAt
 			? duration(new Date(e.finishedAt).getTime() - new Date(e.startedAt).getTime())
 			: '';
+	const began = (e: ExecutionSummary) => t(e.check ? 'mode.check' : 'mode.' + e.mode);
 </script>
 
 <svelte:head><title>{t('History')} · capivaraflow</title></svelte:head>
@@ -73,17 +94,22 @@
 						type="single"
 						variant="outline"
 						value={status || 'all'}
-						onValueChange={(v) => {
-							if (!v) return;
-							status = v === 'all' ? '' : v;
-							load();
-						}}
+						onValueChange={(v) => v && show(v)}
 						aria-label={t('Status')}
+						class="max-sm:hidden"
 					>
-						{#each ['all', 'success', 'error', 'running'] as s}
-							<ToggleGroup.Item value={s} class="h-10 px-4">{s === 'all' ? t('All') : t('status.' + s)}</ToggleGroup.Item>
+						{#each states as s (s.value)}
+							<ToggleGroup.Item value={s.value} class="h-10 px-4">{s.label}</ToggleGroup.Item>
 						{/each}
 					</ToggleGroup.Root>
+					<div class="w-full sm:hidden">
+						<OptionSelect value={status || 'all'} options={states} onValueChange={show} aria-label={t('Status')} class="data-[size=default]:h-10" />
+					</div>
+					{#if flows.length > 1 || flow}
+						<div class="w-full sm:w-64">
+							<SearchSelect value={flow} options={[{ value: '', label: t('All workflows') }, ...flows.map((f) => ({ value: f.id, label: f.name }))]} onValueChange={showFlow} aria-label={t('Workflow')} class="h-10" />
+						</div>
+					{/if}
 				{/if}
 			{/snippet}
 		</PageHeader>
@@ -97,7 +123,7 @@
 			<Empty.Root class="mt-8 border border-dashed">
 				<Empty.Header>
 					<Empty.Media variant="icon"><History /></Empty.Media>
-					<Empty.Description>{t('empty.executions')}</Empty.Description>
+					<Empty.Description>{t(status || flow ? 'history.none' : 'empty.executions')}</Empty.Description>
 				</Empty.Header>
 			</Empty.Root>
 		{:else}
@@ -112,12 +138,12 @@
 							>
 								{e.workflowName || '—'}
 							</a>
-							<StatusDot status={e.status} label />
+							<span class="text-xs text-muted-foreground"><StatusDot status={e.status} label /></span>
 						</div>
 						<div class="mt-0.5 flex gap-2 text-xs text-muted-foreground">
 							<span>{relTime(e.createdAt)}</span>
 							{#if took(e)}<span class="tabular-nums">{took(e)}</span>{/if}
-							<span class="truncate">{t('mode.' + e.mode)}</span>
+							<span class="truncate">{began(e)}</span>
 						</div>
 						{#if e.error}<div class="mt-1 line-clamp-2 text-xs break-words text-destructive">
 								{e.error}
@@ -129,7 +155,7 @@
 				<Table.Root class="text-[14px]">
 					<Table.Header class="list-head">
 						<Table.Row>
-							<Table.Head class="px-4">{t('Workflow')}</Table.Head>
+							<Table.Head class="min-w-48 px-4">{t('Workflow')}</Table.Head>
 							<Table.Head>{t('Status')}</Table.Head>
 							<Table.Head class="hidden sm:table-cell">{t('Trigger')}</Table.Head>
 							<Table.Head>{t('Started')}</Table.Head>
@@ -140,16 +166,18 @@
 						{#each list as e (e.id)}
 							<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
 							<Table.Row {...props} class="relative">
-								<Table.Cell class="px-4 py-3.5 font-medium">
+								<!-- It takes the room the others leave, and no more: a long
+								     error does not push them out of the window. -->
+								<Table.Cell class="w-full max-w-0 px-4 py-3.5 font-medium">
 									<a
 										href="/workflow/{e.workflowId}?execution={e.id}"
-										class="after:absolute after:inset-0"
+										class="block truncate after:absolute after:inset-0"
 									>
 										{e.workflowName || '—'}
 									</a>
 									{#if e.error}<Tip text={e.error}>
 											{#snippet trigger(tip)}<div
-													class="max-w-md truncate text-xs font-normal text-destructive"
+													class="truncate text-xs font-normal text-destructive"
 													{...tip}
 												>
 													{e.error}
@@ -158,7 +186,7 @@
 								</Table.Cell>
 								<Table.Cell><StatusDot status={e.status} label /></Table.Cell>
 								<Table.Cell class="hidden text-muted-foreground sm:table-cell">
-									{t('mode.' + e.mode)}
+									{began(e)}
 								</Table.Cell>
 								<Tip text={new Date(e.createdAt).toLocaleString()}>
 									{#snippet trigger(tip)}<Table.Cell class="text-muted-foreground" {...tip}>
@@ -177,7 +205,7 @@
 								<ContextMenu.Item onSelect={() => goto(`/workflow/${e.workflowId}`)}><Workflow />{t('Open the workflow')}</ContextMenu.Item>
 								{#if e.error}
 									<ContextMenu.Separator />
-									<ContextMenu.Item onSelect={() => navigator.clipboard.writeText(e.error ?? '')}><Copy />{t('Copy the error')}</ContextMenu.Item>
+									<ContextMenu.Item onSelect={() => copyText(e.error ?? '')}><Copy />{t('Copy the error')}</ContextMenu.Item>
 								{/if}
 							</ContextMenu.Content>
 							</ContextMenu.Root>

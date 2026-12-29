@@ -128,3 +128,16 @@ func TestSignInRefused(t *testing.T) {
 		t.Fatal("a missing folder passed")
 	}
 }
+
+// The port left empty is the usual one for the security chosen.
+func TestThePortLeftEmpty(t *testing.T) {
+	for _, c := range []struct {
+		security string
+		port     int
+		want     int
+	}{{"", 0, 993}, {"TLS", 0, 993}, {"starttls", 0, 143}, {"none", 0, 143}, {"starttls", 1143, 1143}} {
+		if got := (Account{Security: c.security, Port: c.port}).port(); got != c.want {
+			t.Errorf("%q with port %d: %d, want %d", c.security, c.port, got, c.want)
+		}
+	}
+}

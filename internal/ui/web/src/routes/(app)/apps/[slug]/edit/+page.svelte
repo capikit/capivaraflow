@@ -1,13 +1,16 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
 	import { onMount, onDestroy } from 'svelte';
-	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
+	import { dock, onAssistantChange } from '#lib/assistant/dock.svelte.js';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import {
 		ArrowLeft,
+		ArrowUp,
+		ArrowDown,
+		Ellipsis,
 		Plus,
 		Settings2,
 		ExternalLink,
@@ -27,6 +30,8 @@
 		ChevronUp,
 		ChevronDown,
 		Rows3,
+		History as HistoryIcon,
+		SlidersHorizontal,
 		X
 	} from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
@@ -45,23 +50,35 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import SaveControl from '#lib/components/SaveControl.svelte';
 	import { autosave, guardUnsaved } from '#lib/autosave.svelte.js';
+	import AccessChoice from '#lib/apps/AccessChoice.svelte';
 	import AppPageView from '#lib/apps/AppPageView.svelte';
 	import BlockSettings from '#lib/apps/BlockSettings.svelte';
+	import BlockSize from '#lib/apps/BlockSize.svelte';
 	import StylePanel from '#lib/apps/StylePanel.svelte';
 	import ThemePanel from '#lib/apps/ThemePanel.svelte';
 	import PageSettings from '#lib/apps/PageSettings.svelte';
 	import Layers from '#lib/apps/Layers.svelte';
 	import AppLinks from '#lib/apps/AppLinks.svelte';
+	import AppVersions from '#lib/apps/AppVersions.svelte';
+	import MediaPicker from '#lib/media/MediaPicker.svelte';
+	import { squareIcon } from '#lib/media/upload.js';
 	import { Link2 } from '@lucide/svelte';
 	import { BLOCKS, BLOCK_GROUPS, blockKind } from '#lib/apps/blocks.js';
+	import { provideSite } from '#lib/apps/links.js';
+	import { preview } from '#lib/apps/preview.js';
+	import { provideSource } from '#lib/apps/source.js';
+	import { groupsOf } from '#lib/apps/reading.js';
 	import { TEMPLATES, fromTemplate, type SectionTemplate } from '#lib/apps/templates.js';
 	import { History } from '#lib/apps/history.svelte.js';
+	import { cn } from '#lib/utils.js';
 	import { clip, copyBlock } from '#lib/apps/clipboard.svelte.js';
 	import { themeClass, themeStyle } from '#lib/apps/style.js';
-	import { bottom, settle } from '#lib/apps/layout.js';
-	import type { App, AppBlock, AppPage, AppSection, AppStyle } from '#lib/types.js';
+	import { bottom, reading, resize, settle, shift, toSide } from '#lib/apps/layout.js';
+	import { columnsOf, provideColumns } from '#lib/data/columns.js';
+	import type { App, AppBlock, AppPage, AppSection, AppStyle, DataTable } from '#lib/types.js';
 
 	// Edits an app: its pages, their sections, the blocks in them, how each
 	// looks and the theme they share. The canvas draws the page exactly as
@@ -75,12 +92,17 @@
 	let settingsOpen = $state(false);
 	let settingsTab = $state('general');
 	let layersOpen = $state(false);
+	let versionsOpen = $state(false);
+	// When the app on the screen was saved, by the server's clock.
+	let savedAt = '';
 	let panelTab = $state('content');
 	let device = $state<'desktop' | 'tablet' | 'phone'>('desktop');
 	// From this width on the inspector sits beside the canvas; below it, it is
 	// docked under the canvas. Either way the element being edited stays in view.
 	const wide = new MediaQuery('min-width: 768px');
 	let tall = $state(false);
+	/** The settings of the page, asked for where they have no place of their own. */
+	let pageOpen = $state(false);
 	const roomy = new MediaQuery('min-width: 1280px');
 	const history = new History();
 	const rid = () => Math.random().toString(36).slice(2, 10);
@@ -98,6 +120,7 @@
 		try {
 			app = await api.get<App>(wsPath(`/apps/${page.params.slug}`));
 			pageId = app.pages[0]?.id ?? '';
+			savedAt = app.updatedAt;
 			history.reset(app);
 		} catch (e) {
 			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
@@ -105,42 +128,62 @@
 		}
 	});
 
+	/** Shows the app as something else saved it, as one step of Undo. */
+	function show(next: App, by: string) {
+		clearTimeout(timer);
+		app = next;
+		savedAt = next.updatedAt;
+		if (!next.pages.some((p) => p.id === pageId)) pageId = next.pages[0]?.id ?? '';
+		history.push($state.snapshot(app), by);
+		status = 'saved';
+		version++;
+	}
+
+	// What the settings that ask for a column choose from: the columns of the
+	// block's table or, for the filters, those of every table on the page.
+	let tables = $state<DataTable[]>([]);
+	const loadTables = async () => (tables = await api.get<DataTable[]>(wsPath('/tables')).catch(() => tables));
+	onMount(loadTables);
+
 	// The assistant saved this app (from the dock): show its version, unless
 	// changes made here wait to be saved; then say so and keep them.
 	onAssistantChange(async () => {
+		loadTables();
 		if (!app) return;
-		if (unsavedNow() || status === 'saving') {
-			toast.info(t('apps.assistant.changed'));
-			return;
-		}
 		try {
 			const next = await api.get<App>(wsPath(`/apps/${app.id}`));
-			if (!next.pages.some((p) => p.id === pageId)) pageId = next.pages[0]?.id ?? '';
-			app = next;
-			history.reset(next);
+			if (next.updatedAt === savedAt) return; // it changed something else
+			if (status === 'saved') show(next, `assistant ${dock.turns}`);
+			else toast.info(t('apps.assistant.changed'));
 		} catch {
 			/* deleted or out of reach: the page stays as it is */
 		}
 	});
 
 	const current = $derived(app?.pages.find((p) => p.id === pageId) ?? app?.pages[0]);
+	// The index of pages is drawn here too; its links lead nowhere while editing.
+	provideSite(() => (app ? { pages: app.pages, address: () => '#' } : undefined));
+	// The canvas shows what the page on the screen would, saved or not.
+	provideSource(preview(() => app?.id ?? '', () => current?.filters ?? []));
 	const section = $derived(current?.sections.find((s) => s.id === sectionId));
 	const block = $derived(current?.sections.flatMap((s) => s.blocks).find((b) => b.id === selected));
+	const columns = $derived(columnsOf(tables, block ? [block.props.table] : (current?.sections ?? []).flatMap((s) => s.blocks.map((b) => b.props.table))));
+	provideColumns(() => columns);
 	const editable = $derived(can('edit'));
 	/** What the side panel is about. */
 	const focus = $derived(block ? 'block' : section ? 'section' : 'page');
+	const panelName = $derived(t(focus === 'page' ? 'Page settings' : focus === 'section' ? 'Section settings' : 'Block settings'));
 
 	// Selecting something (in the layers, or when the docked panel opens and
 	// the canvas shrinks) brings it into view.
 	$effect(() => {
-		const id = selected;
-		const sec = sectionId;
-		if (!id && !sec) return;
+		if (selected || sectionId) reveal(selected, sectionId);
+	});
+	const reveal = (id: string, sec = '') =>
 		requestAnimationFrame(() => {
 			const el = document.querySelector(id ? `[data-block="${id}"]` : `[data-section="${sec}"]`);
 			el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 		});
-	});
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function changed(record = true) {
@@ -158,8 +201,12 @@
 		clearTimeout(timer);
 		status = 'saving';
 		try {
-			const out = await api.put<App>(wsPath(`/apps/${app.id}`), $state.snapshot(app));
+			const now = $state.snapshot(app) as App;
+			// A filter is saved once it says which column it looks at.
+			for (const p of now.pages) p.filters = p.filters?.filter((f) => f.column);
+			const out = await api.put<App>(wsPath(`/apps/${app.id}`), now);
 			app.slug = out.slug;
+			savedAt = out.updatedAt;
 			status = 'saved';
 			version++;
 		} catch (e) {
@@ -261,6 +308,16 @@
 		changed();
 	}
 	const home = (id: string) => current?.sections.find((s) => s.blocks.some((b) => b.id === id));
+	/** The blocks beside the selected one, as they are read. */
+	const order = $derived(reading(home(selected)?.blocks ?? []));
+	/** Moves the selected block, or gives it another size, in its section. */
+	function arrange(by: (blocks: AppBlock[], id: string) => AppBlock[]) {
+		const sec = home(selected);
+		if (!sec) return;
+		sec.blocks = by($state.snapshot(sec.blocks) as AppBlock[], selected);
+		reveal(selected);
+		changed();
+	}
 	function duplicate() {
 		const sec = home(selected);
 		if (!sec || !block) return;
@@ -320,6 +377,10 @@
 		selected = sectionId = '';
 		changed();
 	}
+	function openPage(id: string) {
+		pageId = id;
+		selected = sectionId = '';
+	}
 	async function renamePage(id: string) {
 		const p = app?.pages.find((x) => x.id === id);
 		if (!p) return;
@@ -339,6 +400,62 @@
 		changed();
 	}
 
+	/** The picture that stands for the app. Phones only take a square one, so
+	 *  another is made from a picture of the library that is not. */
+	async function setIcon(address: string) {
+		if (!app) return;
+		app.icon = address || undefined;
+		changed();
+		try {
+			const square = await squareIcon(address);
+			if (square && app?.icon === address) {
+				app.icon = square;
+				changed();
+			}
+		} catch {
+			/* not a picture this browser reads: it stays as it was chosen */
+		}
+	}
+
+	/** The page beside this one in the menu, which shows each group apart. */
+	function neighbour(id: string, by: 1 | -1): number {
+		const pages = app?.pages ?? [];
+		const i = pages.findIndex((p) => p.id === id);
+		const group = pages[i]?.group ?? '';
+		for (let j = i + by; j >= 0 && j < pages.length; j += by) if ((pages[j].group ?? '') === group) return j;
+		return -1;
+	}
+	function movePage(id: string, by: 1 | -1) {
+		const j = neighbour(id, by);
+		if (!app || j < 0) return;
+		const pages = [...app.pages];
+		const [p] = pages.splice(pages.findIndex((x) => x.id === id), 1);
+		pages.splice(j, 0, p);
+		app.pages = pages;
+		changed();
+	}
+	function openSettings(tab: 'general' | 'theme') {
+		settingsTab = tab;
+		settingsOpen = true;
+	}
+	/** More tabs than fit: the pages are chosen from a list instead. */
+	const listed = $derived((app?.pages.length ?? 0) > 6);
+
+	/** On a small screen: what is being edited is in a panel under the page. */
+	const docked = $derived(!wide.current && editable && !!(block || section || pageOpen));
+	$effect(() => {
+		dock.above = docked ? `calc(${tall ? 70 : 42}dvh + 1rem)` : '';
+		return () => (dock.above = '');
+	});
+	function openPageSettings() {
+		selected = sectionId = '';
+		pageOpen = tall = true;
+	}
+	function closePanel() {
+		selected = sectionId = '';
+		pageOpen = tall = false;
+	}
+
 	const frame = $derived(device === 'phone' ? 'max-w-[390px]' : device === 'tablet' ? 'max-w-[820px]' : 'max-w-none');
 </script>
 
@@ -347,8 +464,17 @@
 
 {#snippet iconButton(label: string, Icon: any, onclick: () => void, disabled = false)}
 	<Tip text={label}>
-		{#snippet trigger(tip)}<Button variant="ghost" size="icon-sm" {onclick} {disabled} aria-label={label} {...tip}><Icon /></Button>{/snippet}
+		{#snippet trigger(tip)}<Button variant="ghost" size="icon-sm" class="max-md:size-10" {onclick} {disabled} aria-label={label} {...tip}><Icon /></Button>{/snippet}
 	</Tip>
+{/snippet}
+
+{#snippet pageActions(Menu: typeof ContextMenu | typeof DropdownMenu, p: AppPage)}
+	<Menu.Group>
+		<Menu.Item onSelect={() => renamePage(p.id)}><Pencil />{t('Rename')}</Menu.Item>
+		<Menu.Item disabled={neighbour(p.id, -1) < 0} onSelect={() => movePage(p.id, -1)}><ArrowUp />{t('Move up')}</Menu.Item>
+		<Menu.Item disabled={neighbour(p.id, 1) < 0} onSelect={() => movePage(p.id, 1)}><ArrowDown />{t('Move down')}</Menu.Item>
+		<Menu.Item variant="destructive" disabled={(app?.pages.length ?? 0) < 2} onSelect={() => removePage(p.id)}><Trash2 />{t('Delete')}</Menu.Item>
+	</Menu.Group>
 {/snippet}
 
 {#snippet layers()}
@@ -366,9 +492,18 @@
 					<Tabs.Trigger value="style" class="flex-1">{t('Style')}</Tabs.Trigger>
 				</Tabs.List>
 				<Tabs.Content value="content">
-					<BlockSettings {block} onchange={setProps} onduplicate={duplicate} onremove={removeBlock} />
+					<BlockSettings
+						{block}
+						first={order[0]?.id === block.id}
+						last={order.at(-1)?.id === block.id}
+						onchange={setProps}
+						onmove={(by) => arrange((blocks, id) => shift(blocks, id, by))}
+						onduplicate={duplicate}
+						onremove={removeBlock}
+					/>
 				</Tabs.Content>
 				<Tabs.Content value="style">
+					<BlockSize {block} onresize={(size) => arrange((blocks, id) => resize(blocks, id, size))} onside={(side) => arrange((blocks, id) => toSide(blocks, id, side))} />
 					<StylePanel style={block.style ?? {}} kind="block" onchange={setBlockStyle} />
 				</Tabs.Content>
 			</Tabs.Root>
@@ -386,9 +521,9 @@
 				</div>
 				<Field.Field>
 					<Field.FieldLabel for="sec-name">{t('Name')}</Field.FieldLabel>
-					<Input id="sec-name" class="h-8" value={section.name ?? ''} placeholder={`${t('Section')} ${at + 1}`} onchange={(e) => patchSection({ name: e.currentTarget.value.trim() })} />
+					<Input id="sec-name" class="h-8 pointer-coarse:h-10" value={section.name ?? ''} placeholder={`${t('Section')} ${at + 1}`} onchange={(e) => patchSection({ name: e.currentTarget.value.trim() })} />
 				</Field.Field>
-				<div class="flex flex-wrap gap-1.5">
+				<div class="flex flex-wrap gap-1.5 [&>button]:pointer-coarse:h-10">
 					<Button variant="outline" size="sm" disabled={at === 0} onclick={() => moveSection(section.id, -1)}><ChevronUp data-icon="inline-start" />{t('Move up')}</Button>
 					<Button variant="outline" size="sm" disabled={at === current.sections.length - 1} onclick={() => moveSection(section.id, 1)}><ChevronDown data-icon="inline-start" />{t('Move down')}</Button>
 					<Button variant="outline" size="sm" onclick={() => duplicateSection(section.id)}><Copy data-icon="inline-start" />{t('Duplicate')}</Button>
@@ -411,22 +546,25 @@
 {/snippet}
 
 <div class="flex h-dvh flex-col bg-background">
-	<header class="flex h-14 shrink-0 items-center gap-1.5 border-b px-2 sm:px-3">
+	<header class="flex h-14 shrink-0 items-center gap-1.5 border-b px-2 max-md:gap-0.5 max-md:px-1 sm:px-3">
 		<Tip text={t('Back to apps')}>
-			{#snippet trigger(tip)}<a href="/apps" class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} aria-label={t('Back to apps')} {...tip}>
+			{#snippet trigger(tip)}<a href="/apps" class={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'max-md:size-10')} aria-label={t('Back to apps')} {...tip}>
 					<ArrowLeft />
 				</a>{/snippet}
 		</Tip>
 		{#if app}
-			<h1 class="min-w-0 truncate font-medium">{app.name}</h1>
+			<h1 class="min-w-0 truncate font-medium max-md:flex-1">{app.name}</h1>
 			<Badge variant="secondary" class="hidden md:inline-flex">
-				{#if app.access === 'public'}<Globe />{t('Public')}{:else if app.access === 'restricted'}<Link2 />{t('Restricted')}{:else}<Lock />{t('Members only')}{/if}
+				{#if app.access === 'public'}<Globe />{t('Anyone with the link')}{:else if app.access === 'restricted'}<Link2 />{t('Personal links')}{:else}<Lock />{t('Members only')}{/if}
 			</Badge>
 			{#if editable}
 				<SaveControl unsaved={status === 'unsaved' || status === 'error'} saving={status === 'saving'} failed={status === 'error'} onsave={save} />
 				<div class="flex items-center">
 					{@render iconButton(t('Undo'), Undo2, () => travel(history.undo<App>()), !history.canUndo)}
-					{@render iconButton(t('Redo'), Redo2, () => travel(history.redo<App>()), !history.canRedo)}
+					{#if wide.current}
+						{@render iconButton(t('Redo'), Redo2, () => travel(history.redo<App>()), !history.canRedo)}
+						{@render iconButton(t('Versions'), HistoryIcon, () => (versionsOpen = true))}
+					{/if}
 				</div>
 			{/if}
 			<ToggleGroup.Root type="single" variant="outline" size="sm" class="mx-auto hidden md:flex" value={device} onValueChange={(v) => v && (device = v as typeof device)}>
@@ -436,11 +574,11 @@
 					</Tip>
 				{/each}
 			</ToggleGroup.Root>
-			<div class="ml-auto flex items-center gap-1.5 md:ml-0">
+			<div class="flex shrink-0 items-center gap-1.5 max-md:gap-0.5">
 				{#if editable}
 					<DropdownMenu.Root>
-						<DropdownMenu.Trigger class={buttonVariants({ size: 'sm' })}>
-							<Plus data-icon="inline-start" />{t('Add')}
+						<DropdownMenu.Trigger class={cn(buttonVariants({ size: 'sm' }), 'max-md:size-10 max-md:p-0!')} aria-label={t('Add')}>
+							<Plus data-icon="inline-start" /><span class="max-md:hidden">{t('Add')}</span>
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content align="end" class="max-h-[75dvh] w-72 overflow-y-auto">
 							{#each BLOCK_GROUPS as g (g.id)}
@@ -472,19 +610,38 @@
 							</DropdownMenu.Group>
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
-					{#if !roomy.current}{@render iconButton(t('Layers'), LayersIcon, () => (layersOpen = true))}{/if}
-					{#if wide.current}{@render iconButton(t('Theme'), Palette, () => {
-						settingsTab = 'theme';
-						settingsOpen = true;
-					})}{/if}
-					{@render iconButton(t('App settings'), Settings2, () => {
-						settingsTab = 'general';
-						settingsOpen = true;
-					})}
 				{/if}
-				<a href="/apps/{app.id}" target="_blank" rel="noopener" class={buttonVariants({ variant: 'outline', size: 'sm' })}>
-					<ExternalLink data-icon="inline-start" /><span class="hidden lg:inline">{t('Open app')}</span>
-				</a>
+				{#if editable && wide.current}
+					{#if !roomy.current}{@render iconButton(t('Layers'), LayersIcon, () => (layersOpen = true))}{/if}
+					{@render iconButton(t('Theme'), Palette, () => openSettings('theme'))}
+					{@render iconButton(t('App settings'), Settings2, () => openSettings('general'))}
+				{/if}
+				{#if editable && !wide.current}
+					<!-- A phone has room for what is used at every moment; the rest is here, by name. -->
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger class={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-10')} aria-label={t('More')}><Ellipsis /></DropdownMenu.Trigger>
+						<DropdownMenu.Content align="end" class="w-60 [&_[role=menuitem]]:min-h-10">
+							<DropdownMenu.Group>
+								<DropdownMenu.Item disabled={!history.canRedo} onSelect={() => travel(history.redo<App>())}><Redo2 />{t('Redo')}</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => (versionsOpen = true)}><HistoryIcon />{t('Versions')}</DropdownMenu.Item>
+							</DropdownMenu.Group>
+							<DropdownMenu.Separator />
+							<DropdownMenu.Group>
+								<DropdownMenu.Item onSelect={() => (layersOpen = true)}><LayersIcon />{t('Layers')}</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => openSettings('theme')}><Palette />{t('Theme')}</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => openSettings('general')}><Settings2 />{t('App settings')}</DropdownMenu.Item>
+							</DropdownMenu.Group>
+							<DropdownMenu.Separator />
+							<DropdownMenu.Group>
+								<DropdownMenu.Item onSelect={() => window.open(`/apps/${app?.id}`, '_blank', 'noopener')}><ExternalLink />{t('Open app')}</DropdownMenu.Item>
+							</DropdownMenu.Group>
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
+				{:else}
+					<a href="/apps/{app.id}" target="_blank" rel="noopener" class={buttonVariants({ variant: 'outline', size: 'sm' })}>
+						<ExternalLink data-icon="inline-start" /><span class="hidden lg:inline">{t('Open app')}</span>
+					</a>
+				{/if}
 			</div>
 		{/if}
 	</header>
@@ -494,41 +651,53 @@
 	{:else}
 		<div class="flex min-h-0 flex-1">
 			{#if roomy.current && editable}
-				<aside class="flex w-64 shrink-0 flex-col gap-2 overflow-y-auto border-r p-3">
+				<aside class="flex w-64 shrink-0 flex-col gap-2 overflow-y-auto border-r p-3" aria-label={t('Layers')}>
 					<h2 class="px-2 text-xs font-medium text-muted-foreground">{t('Layers')}</h2>
 					{@render layers()}
 				</aside>
 			{/if}
 			<main class="flex min-w-0 flex-1 flex-col bg-canvas">
-				<div class="flex shrink-0 items-center gap-2 overflow-x-auto overflow-y-hidden border-b bg-background px-3 py-1.5">
-					<Tabs.Root
-						value={current?.id}
-						onValueChange={(v) => {
-							pageId = v;
-							selected = sectionId = '';
-						}}
-					>
-						<Tabs.List>
-							{#each app.pages as p (p.id)}
-								<ContextMenu.Root>
-									<ContextMenu.Trigger>
-										{#snippet child({ props })}<Tabs.Trigger {...props} value={p.id}>{p.title}</Tabs.Trigger>{/snippet}
-									</ContextMenu.Trigger>
-									<ContextMenu.Content class="w-48">
-										<ContextMenu.Group>
-											<ContextMenu.Item onSelect={() => renamePage(p.id)}><Pencil />{t('Rename')}</ContextMenu.Item>
-											<ContextMenu.Item variant="destructive" disabled={app.pages.length < 2} onSelect={() => removePage(p.id)}>
-												<Trash2 />{t('Delete')}
-											</ContextMenu.Item>
-										</ContextMenu.Group>
-									</ContextMenu.Content>
-								</ContextMenu.Root>
-							{/each}
-						</Tabs.List>
-					</Tabs.Root>
+				<div class="flex shrink-0 items-center gap-2 border-b bg-background px-3 py-1.5 max-md:gap-0.5 max-md:px-2">
+					<div class="min-w-0 overflow-x-auto overflow-y-hidden max-md:flex-1">
+					{#if listed}
+						<OptionSelect
+							size="sm"
+							class="w-64 max-md:h-10! max-md:w-full"
+							value={current?.id}
+							onValueChange={openPage}
+							options={groupsOf(app.pages).flatMap((g) => g.pages.map((p) => ({ value: p.id, label: p.title, group: g.title })))}
+							aria-label={t('Page')}
+						/>
+					{:else}
+						<Tabs.Root value={current?.id} onValueChange={openPage}>
+							<Tabs.List class="max-md:h-10!">
+								{#each app.pages as p (p.id)}
+									<ContextMenu.Root>
+										<ContextMenu.Trigger>
+											{#snippet child({ props })}<Tabs.Trigger {...props} value={p.id}>{p.title}</Tabs.Trigger>{/snippet}
+										</ContextMenu.Trigger>
+										<ContextMenu.Content class="w-48">{@render pageActions(ContextMenu, p)}</ContextMenu.Content>
+									</ContextMenu.Root>
+								{/each}
+							</Tabs.List>
+						</Tabs.Root>
+					{/if}
+					</div>
+					{#if editable && current}
+						<DropdownMenu.Root>
+							<DropdownMenu.Trigger class={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'max-md:size-10')} aria-label={t('Page options')}>
+								<Ellipsis />
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Content class="w-48 max-md:[&_[role=menuitem]]:min-h-10">{@render pageActions(DropdownMenu, current)}</DropdownMenu.Content>
+						</DropdownMenu.Root>
+					{/if}
 					{#if editable}
-						<Button variant="ghost" size="sm" onclick={addPage}><FilePlus2 data-icon="inline-start" />{t('Page')}</Button>
-						{#if selected || sectionId}
+						<Button variant="ghost" size="sm" class="max-md:size-10 max-md:p-0!" onclick={addPage} aria-label={t('Page')}>
+							<FilePlus2 data-icon="inline-start" /><span class="max-md:hidden">{t('Page')}</span>
+						</Button>
+						{#if !wide.current}
+							{@render iconButton(t('Page settings'), SlidersHorizontal, openPageSettings)}
+						{:else if selected || sectionId}
 							<Button variant="ghost" size="sm" class="ml-auto" onclick={() => (selected = sectionId = '')}>{t('Page settings')}</Button>
 						{/if}
 					{/if}
@@ -582,15 +751,16 @@
 				</div>
 			</main>
 			{#if wide.current && editable}
-				<aside class="w-72 shrink-0 overflow-y-auto border-l p-4 lg:w-80">{@render inspector()}</aside>
+				<!-- The room at the end is for the assistant's round button. -->
+				<aside class="w-72 shrink-0 overflow-y-auto border-l p-4 pb-24 lg:w-80" aria-label={panelName}>{@render inspector()}</aside>
 			{/if}
 		</div>
-		{#if !wide.current && editable && (block || section)}
+		{#if docked}
 			<!-- Small screens: docked under the canvas, which stays visible and usable. -->
-			<aside class="flex shrink-0 flex-col border-t bg-background {tall ? 'h-[70dvh]' : 'h-[42dvh]'}" aria-label={t('Block settings')}>
+			<aside class="flex shrink-0 flex-col border-t bg-background {tall ? 'h-[70dvh]' : 'h-[42dvh]'}" aria-label={panelName}>
 				<div class="flex shrink-0 items-center justify-end gap-1 border-b px-2 py-1">
 					{@render iconButton(tall ? t('Smaller panel') : t('Larger panel'), tall ? ChevronDown : ChevronUp, () => (tall = !tall))}
-					{@render iconButton(t('Close'), X, () => (selected = sectionId = ''))}
+					{@render iconButton(t('Close'), X, closePanel)}
 				</div>
 				<div class="min-h-0 flex-1 overflow-y-auto p-4">{@render inspector()}</div>
 			</aside>
@@ -605,6 +775,17 @@
 			<div class="px-3 pb-6">{@render layers()}</div>
 		</Sheet.Content>
 	</Sheet.Root>
+{/if}
+
+{#if app && editable}
+	<AppVersions
+		bind:open={versionsOpen}
+		appId={app.id}
+		before={async () => {
+			if (status === 'saving') await save();
+		}}
+		onback={(next) => show(next, `version ${next.updatedAt}`)}
+	/>
 {/if}
 
 {#if app}
@@ -632,42 +813,27 @@
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel>{t('Address')}</Field.FieldLabel>
-							<p class="rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-xs break-all">{location.origin}/apps/{app.id}</p>
-							<Field.FieldDescription>{t('app.address.help')}</Field.FieldDescription>
+							{#each [app.url, `${location.origin}/apps/${app.id}`] as at (at)}
+								{#if at}<p class="rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-xs break-all">{at}</p>{/if}
+							{/each}
+							<Field.FieldDescription>{t(app.url ? 'app.address.both' : 'app.address.help')}</Field.FieldDescription>
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="a-desc">{t('Description')}</Field.FieldLabel>
 							<Textarea id="a-desc" bind:value={app.description} oninput={() => changed()} />
 						</Field.Field>
 						<Field.Field>
-							<Field.FieldLabel>{t('Who can open it')}</Field.FieldLabel>
-							<ToggleGroup.Root
-								type="single"
-								variant="outline"
-								orientation="vertical"
-								value={app.access}
-								onValueChange={(v) => {
-									if (v && app) {
-										app.access = v as App['access'];
-										changed();
-									}
-								}}
-								class="w-full"
-							>
-								<ToggleGroup.Item value="internal" class="w-full justify-start">
-									<Lock />{t('Members only')}
-								</ToggleGroup.Item>
-								<ToggleGroup.Item value="restricted" class="w-full justify-start">
-									<Link2 />{t('Personal links')}
-								</ToggleGroup.Item>
-								<ToggleGroup.Item value="public" class="w-full justify-start">
-									<Globe />{t('Anyone with the link')}
-								</ToggleGroup.Item>
-							</ToggleGroup.Root>
-							<Field.FieldDescription>
-								{t('app.access.' + app.access)}
-							</Field.FieldDescription>
+							<Field.FieldLabel for="a-icon">{t('app.icon')}</Field.FieldLabel>
+							<MediaPicker id="a-icon" value={app.icon ?? ''} onchange={setIcon} />
+							<Field.FieldDescription>{t('app.icon.help')}</Field.FieldDescription>
 						</Field.Field>
+						<AccessChoice
+							value={app.access}
+							onchange={(v) => {
+								app!.access = v;
+								changed();
+							}}
+						/>
 						{#if app.access === 'restricted'}
 							<Field.Field>
 								<Field.FieldLabel>{t('Personal links')}</Field.FieldLabel>

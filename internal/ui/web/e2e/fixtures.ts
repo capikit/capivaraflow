@@ -30,6 +30,39 @@ export async function installModule(page: Page, module: string) {
 	expect(r.ok(), await r.text()).toBeTruthy();
 }
 
+/** Somebody else at work: a new account with the role given in a workspace
+ *  (the test person's first one, or ws), signed in on a page of its own with
+ *  that workspace open. Close its context when done. */
+export async function member(
+	page: Page,
+	name: string,
+	role: 'admin' | 'editor' | 'viewer',
+	ws?: string
+): Promise<Page> {
+	const id = ws ?? (await workspace(page));
+	const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+	const email = `${name.toLowerCase().replaceAll(' ', '.')}-${unique}@example.com`;
+	const password = `e2e-${unique}-password`;
+	const post = async (path: string, data: object) => {
+		const r = await page.request.post(`/api/v1${path}`, { headers: H, data });
+		expect(r.ok(), await r.text()).toBeTruthy();
+	};
+	await post('/users', { name, email, password });
+	await post(`/workspaces/${id}/members`, { email, role });
+	// The browser is a clean one, but for what the test person already closed
+	// for good (the cookie notice).
+	const { origins } = await page.context().storageState();
+	const context = await page.context().browser()!.newContext({ storageState: { cookies: [], origins } });
+	// From an address of their own, as people at work: many sign-ins of one
+	// address in a minute are refused.
+	const from = `203.0.113.${1 + Math.floor(Math.random() * 250)}`;
+	const r = await context.request.post('/api/v1/auth/login', { headers: { ...H, 'X-Forwarded-For': from }, data: { email, password } });
+	expect(r.ok(), await r.text()).toBeTruthy();
+	await context.request.patch('/api/v1/auth/me', { headers: H, data: { welcomed: true } });
+	await context.addInitScript((open) => localStorage.setItem('capivaraflow.ws', open), id);
+	return context.newPage();
+}
+
 /** Chooses the light or dark theme before the page loads. */
 export async function theme(page: Page, mode: 'light' | 'dark') {
 	await page.addInitScript((m) => localStorage.setItem('mode-watcher-mode', m), mode);
@@ -42,6 +75,15 @@ export async function noSidewaysScroll(page: Page) {
 		document.documentElement.clientWidth
 	]);
 	expect(scroll, 'the page scrolls sideways').toBeLessThanOrEqual(client + 1);
+}
+
+/** Takes a picture of the screen for whoever reviews it, when SHOTS names a
+ *  folder: NAME-desktop-dark.png. */
+export async function shot(page: Page, name: string) {
+	if (!process.env.SHOTS) return;
+	const at = page.viewportSize()!.width < 768 ? 'phone' : 'desktop';
+	const mode = await page.evaluate(() => (document.documentElement.classList.contains('dark') ? 'dark' : 'light'));
+	await page.screenshot({ path: `${process.env.SHOTS}/${name}-${at}-${mode}.png`, animations: 'disabled' });
 }
 
 export const test = base;

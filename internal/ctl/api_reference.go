@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -24,7 +25,13 @@ type apiReference struct {
 	Base      string     `json:"base"`
 	Intro     string     `json:"intro"`
 	Endpoints []apiRoute `json:"endpoints"`
+	// Outside are the server's addresses that are not under Base: webhooks,
+	// MCP and its sign-in.
+	Outside []apiRoute `json:"outside,omitempty"`
 }
+
+// outsideGroup is the section those are listed in.
+const outsideGroup = "Outside /api/v1"
 
 // apiDetails is up to how many routes are shown with their whole description.
 const apiDetails = 5
@@ -43,6 +50,7 @@ full, more than that get a line each.
 		Example: `  capi api                          # the sections
   capi api infra                    # the routes of one
   capi api backup                   # the routes about something
+  capi api webhook                  # the addresses that start workflows, too
   capi api "POST /update"           # one route in full
   capi api -o markdown > api.md`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -64,13 +72,21 @@ full, more than that get a line each.
 			if err := c.Do(cmd.Context(), "GET", "/reference", nil, &ref); err != nil {
 				return err
 			}
-			all := ref.Endpoints
+			for i := range ref.Outside {
+				ref.Outside[i].Group = outsideGroup
+			}
+			all := append(ref.Endpoints, ref.Outside...)
+			found := all
 			if want != "" {
-				if ref.Endpoints = findRoutes(all, want); len(ref.Endpoints) == 0 {
+				if found = findRoutes(all, want); len(found) == 0 {
 					return fmt.Errorf("no route of the API is about %q; capi api lists the sections", want)
 				}
 			}
 			if output != "table" {
+				// Their paths are not under base: they stay a list of their own.
+				outside := func(r apiRoute) bool { return r.Group == outsideGroup }
+				ref.Outside = slices.DeleteFunc(slices.Clone(found), func(r apiRoute) bool { return !outside(r) })
+				ref.Endpoints = slices.DeleteFunc(slices.Clone(found), outside)
 				return render(output, ref, nil)
 			}
 			page := apiPage{w: os.Stdout, width: 80}
@@ -83,7 +99,7 @@ full, more than that get a line each.
 			if want == "" {
 				page.sections(strings.TrimRight(c.Server, "/")+ref.Base, all)
 			} else {
-				page.routes(ref.Endpoints)
+				page.routes(found)
 			}
 			return nil
 		},
@@ -179,7 +195,9 @@ func (p apiPage) routes(list []apiRoute) {
 		for _, line := range wrap(r.Summary, p.width-9) {
 			fmt.Fprintf(p.w, "         %s\n", line)
 		}
-		fmt.Fprintf(p.w, "         Who: %s\n", whoMay(r.Access))
+		if r.Access != "" {
+			fmt.Fprintf(p.w, "         Who: %s\n", whoMay(r.Access))
+		}
 	}
 	if !full {
 		fmt.Fprintf(p.w, "\n%d routes. One in full: capi api \"%s %s\"\n", len(list), list[0].Method, list[0].Path)
@@ -232,6 +250,7 @@ func whoMay(access string) string {
 		"manageConnections": "administrators and owners of the workspace",
 		"manageMembers":     "administrators and owners of the workspace",
 		"manageWorkspace":   "owners of the workspace",
+		"administrator":     "administrators of the server",
 	}
 	if w := words[access]; w != "" {
 		return w

@@ -186,7 +186,11 @@ func (s *Store) DefaultProject(ctx context.Context, workspaceID string) (domain.
 	var r projectRow
 	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ?", workspaceID).Order("created_at ASC").Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
-		p := domain.Project{WorkspaceID: workspaceID, Name: domain.DefaultProjectName}
+		locale, err := ownerLocale(ctx, s.rd, workspaceID)
+		if err != nil {
+			return domain.Project{}, err
+		}
+		p := domain.Project{WorkspaceID: workspaceID, Name: domain.FirstProjectName(locale)}
 		return p, s.CreateProject(ctx, &p)
 	}
 	return r.toDomain(), err

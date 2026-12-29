@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -57,13 +58,30 @@ func TestServeAppMarksThePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
-	s.ServeApp(w, httptest.NewRequest("GET", "/shop/prices", nil), `a"b`, "/shop")
+	s.ServeApp(w, httptest.NewRequest("GET", "/prices", nil), `a"b`, "/shop & más")
 	body := w.Body.String()
 	if !strings.Contains(body, "<html") {
 		t.Skip("the frontend is not built")
 	}
-	if !strings.Contains(body, `<meta name="capivaraflow-app" content="a&#34;b" data-base="/shop">`) {
+	if !strings.Contains(body, `<meta name="capivaraflow-app" content="a&#34;b" data-base="/shop%20%26%20m%C3%A1s">`) {
 		t.Fatalf("no note for the frontend in the page: %.300s", body)
+	}
+	// Beside others on a domain, the page asks for nothing outside its path,
+	// and its own script is still the one its policy lets run.
+	for _, m := range regexp.MustCompile(`(?:"|url\()(/[^"]*)`).FindAllStringSubmatch(body, -1) {
+		if !strings.HasPrefix(m[1], "/shop%20%26%20m%C3%A1s") {
+			t.Errorf("the page of an app on a path asks for %s", m[1])
+		}
+	}
+	if !strings.Contains(body, `assets: "/shop%20%26%20m%C3%A1s"`) || !strings.Contains(body, `href="/shop%20%26%20m%C3%A1s/api/v1/apps/a&#34;b/manifest.webmanifest"`) {
+		t.Errorf("the page of an app on a path: %.3000s", body)
+	}
+	if got := w.Header().Get("Content-Security-Policy"); got != pagePolicy(w.Body.Bytes()) || got == s.csp {
+		t.Errorf("the policy is not the page's own: %s", got)
+	}
+	w = httptest.NewRecorder()
+	if s.ServeApp(w, httptest.NewRequest("GET", "/", nil), "a", "/"); !strings.Contains(w.Body.String(), `"/_app/`) || !strings.Contains(w.Body.String(), `href="/api/v1/apps/a/manifest.webmanifest"`) || w.Header().Get("Content-Security-Policy") != s.csp {
+		t.Errorf("an app with a domain of its own: %.300s", w.Body.String())
 	}
 	w = httptest.NewRecorder()
 	s.ServeApp(w, httptest.NewRequest("GET", "/favicon.svg", nil), "a", "/")
@@ -79,16 +97,24 @@ func TestServeAppSaysWhatItIs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.About = func(_ context.Context, id string) (string, string) {
+	asked := ""
+	s.About = func(_ context.Context, id, path string) (string, string) {
+		asked = path
 		if id != "open" {
 			return "", ""
 		}
 		return "Shop <1>", `The "best" $1`
 	}
-	page := func(id string) string {
+	at := func(id, base, address string) string {
 		w := httptest.NewRecorder()
-		s.ServeApp(w, httptest.NewRequest("GET", "/", nil), id, "/")
+		s.ServeApp(w, httptest.NewRequest("GET", address, nil), id, base)
 		return w.Body.String()
+	}
+	page := func(id string) string { return at(id, "/", "/") }
+	for address, base := range map[string]string{"/prices": "/", "/prices/": "/shop"} {
+		if at("open", base, address); asked != "prices" {
+			t.Errorf("%s under %s is the page %q", address, base, asked)
+		}
 	}
 	got := page("open")
 	for _, want := range []string{"<title>Shop &lt;1&gt;</title>", `name="description" content="The &#34;best&#34; $1"`, `og:title`} {

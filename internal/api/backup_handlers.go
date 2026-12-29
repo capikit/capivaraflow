@@ -16,7 +16,7 @@ import (
 // holds every workspace (secrets stay sealed by the master key).
 func (s *Server) adminOnly(w http.ResponseWriter, r *http.Request) bool {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage backups")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage backups")
 		return false
 	}
 	if s.Backups == nil {
@@ -35,6 +35,7 @@ type backupList struct {
 	KeepDays int           `json:"keepDays"`
 	Volumes  bool          `json:"volumes"`
 	Database string        `json:"database"` // included | external
+	Disks    []backup.Disk `json:"disks"`    // how full the server's disks are
 	backup.Status
 }
 
@@ -49,7 +50,7 @@ func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {
 	}
 	set := s.Backups.Settings()
 	out := backupList{Backups: list, Dir: s.Backups.Dir, Schedule: set.Schedule, Keep: set.Keep, KeepDays: set.KeepDays,
-		Volumes: s.Backups.Volumes && s.Backups.VolumesDir != "", Database: "external", Status: s.Backups.Status()}
+		Volumes: s.Backups.Volumes && s.Backups.VolumesDir != "", Database: "external", Disks: s.Backups.Disks(), Status: s.Backups.Status()}
 	if s.Backups.Driver == "sqlite" {
 		out.Database = "included"
 	}

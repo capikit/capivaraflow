@@ -18,7 +18,7 @@
 </script>
 
 <Popover.Root bind:open>
-	<Popover.Trigger class="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground">
+	<Popover.Trigger class="touch-area relative flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground">
 		<History class="size-4" /><span class="hidden xl:inline">{t('Executions')}</span>
 	</Popover.Trigger>
 	<Popover.Content align="end" class="w-80 p-1">

@@ -120,15 +120,17 @@ func TestDocsAndProjectsTools(t *testing.T) {
 	}
 	app := map[string]any{"name": "Guide", "slug": "guide", "access": "public", "pages": []any{map[string]any{"title": "Home", "path": "",
 		"blocks": []any{map[string]any{"type": "text", "x": 0, "y": 0, "w": 12, "h": 3, "props": map[string]any{"text": "hello"}}}}}}
+	f.u.Locale = "pt-BR" // the guide says the names on their screen
 	model := &scripted{turns: []llm.Message{
 		{Role: "assistant", Parts: []llm.Part{
 			call("d1", "product_docs", map[string]any{}),
-			call("d2", "product_docs", map[string]any{"page": "cli.md", "part": 2}),
+			call("d2", "product_docs", map[string]any{"page": "reference/cli.md", "part": 2}),
 			call("d3", "product_docs", map[string]any{"page": "nope"}),
 			call("d4", "product_docs", map[string]any{"page": "vision", "part": 99}),
-			call("d5", "product_docs", map[string]any{"page": "cli"}),
+			call("d5", "product_docs", map[string]any{"page": "reference/cli"}),
 			call("d6", "product_docs", map[string]any{"page": "cli", "section": "no such heading"}),
 			call("d7", "product_docs", map[string]any{"page": "security-review", "section": "what ci checks"}),
+			call("d8", "product_docs", map[string]any{"page": "guide/first-steps"}),
 		}},
 		{Role: "assistant", Parts: []llm.Part{call("p1", "create_project", map[string]any{"name": "Docs", "description": "the guide"})}},
 		{Role: "assistant", Parts: []llm.Part{
@@ -166,8 +168,8 @@ func TestDocsAndProjectsTools(t *testing.T) {
 		all.WriteString(string(m.Parts) + "\n")
 	}
 	got := all.String()
-	for _, want := range []string{`infrastructure`, `\"parts\":`, `There is no page \\\"nope\\\"`, `has `, `\"sections\":[`, `has no section`, `check-private`, `\"created\":true`, `\"existed\":true`,
-		`Pages not read: `, `Read in part: cli (`, `no project \"Nowhere\"`, `nothing was saved yet`, `leads nowhere: no page has the path /nowhere`, `save_app creates it with its first page`, `has no blocks`, `give it a title`, `block without text`, `\"saved\":\"guide\"`, `\"apps\":1`} {
+	for _, want := range []string{`reference/infrastructure: `, `\"parts\":`, `There is no page \\\"nope\\\"`, `has `, `\"sections\":[`, `has no section`, `check-private`, `first-steps: First steps. `, `press **Entrar**`, `\"created\":true`, `\"existed\":true`,
+		`no project \"Nowhere\"`, `nothing was saved yet`, `leads nowhere: no page has the path /nowhere`, `save_app creates it with its first page`, `has no blocks`, `give it a title`, `block without text`, `\"saved\":\"guide\"`, `\"apps\":1`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the conversation lacks %s", want)
 		}
@@ -192,5 +194,10 @@ func TestDocsAndProjectsTools(t *testing.T) {
 	}
 	if err != nil || docs == "" || saved.ProjectID != docs {
 		t.Fatalf("app in project %q, want Docs %q (%v)", saved.ProjectID, docs, err)
+	}
+	// Every page was saved apart; for whoever asked, it was one change.
+	versions, err := f.st.AppVersions(ctx, saved.ID)
+	if err != nil || len(versions) != 1 || versions[0].Source != domain.RevisionAssistant || versions[0].Actor != f.u.ID || len(versions[0].Changes.Added) != 3 {
+		t.Fatalf("versions of what the assistant built in one go: %+v (%v)", versions, err)
 	}
 }

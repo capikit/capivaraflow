@@ -77,7 +77,7 @@ func TestRolesAreEnforcedOnEveryRoute(t *testing.T) {
 	}
 	asViewer := map[string]string{"Authorization": "Bearer " + f.key(t, viewer.ID, "viewer")}
 	asOutsider := map[string]string{"Authorization": "Bearer " + f.key(t, outsider.ID, "outsider")}
-	changes := map[string]bool{"edit": true, "manageMembers": true, "manageWorkspace": true, "manageConnections": true, "instance administrator": true}
+	changes := map[string]bool{"edit": true, "manageMembers": true, "manageWorkspace": true, "manageConnections": true, "administrator": true}
 	for _, e := range reference {
 		if strings.Contains(e.Path, "{action:") {
 			continue // a pattern, not a path: the routes it stands for share the group's check

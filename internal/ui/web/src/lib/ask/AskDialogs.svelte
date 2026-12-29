@@ -26,9 +26,9 @@
 	<AlertDialog.Content class="z-[60]">
 		<AlertDialog.Header>
 			<AlertDialog.Title>{c?.title}</AlertDialog.Title>
-			{#if c?.body}<AlertDialog.Description>{c.body}</AlertDialog.Description>{/if}
+			{#if c?.body}<AlertDialog.Description class="break-words whitespace-pre-line">{c.body}</AlertDialog.Description>{/if}
 		</AlertDialog.Header>
-		<AlertDialog.Footer>
+		<AlertDialog.Footer class="max-sm:*:h-10">
 			<AlertDialog.Cancel onclick={() => done(false)}>{t('Cancel')}</AlertDialog.Cancel>
 			{#if c?.alt}<Button variant="outline" onclick={() => done('alt')}>{c.alt}</Button>{/if}
 			<AlertDialog.Action variant={c?.destructive ? 'destructive' : 'default'} onclick={() => done(true)}>{c?.action}</AlertDialog.Action>
@@ -40,6 +40,7 @@
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{p?.title}</Dialog.Title>
+			{#if p?.body}<Dialog.Description class="break-words whitespace-pre-line">{p.body}</Dialog.Description>{/if}
 		</Dialog.Header>
 		<form
 			onsubmit={(e) => {
@@ -50,9 +51,9 @@
 			<Field.FieldGroup>
 				<Field.Field>
 					<Field.FieldLabel for="ask-text">{p?.label}</Field.FieldLabel>
-					<Input id="ask-text" bind:value={text} autocomplete="off" />
+					<Input id="ask-text" class="max-sm:h-10" bind:value={text} autocomplete="off" maxlength={p?.max} />
 				</Field.Field>
-				<Dialog.Footer>
+				<Dialog.Footer class="max-sm:*:h-10">
 					<Button variant="outline" type="button" onclick={() => done(null)}>{t('Cancel')}</Button>
 					<Button type="submit" disabled={!p?.optional && !text.trim()}>{p?.action}</Button>
 				</Dialog.Footer>

@@ -5,6 +5,7 @@ import {
 	Table2,
 	ChartLine,
 	List,
+	ListTree,
 	ClipboardList,
 	MousePointerClick,
 	Image,
@@ -34,7 +35,7 @@ export interface BlockKind {
 
 const table: ParamSpec = { name: 'table', label: 'Table', type: 'table', required: true };
 const sortBy: ParamSpec[] = [
-	{ name: 'sort', label: 'Sort by column', type: 'string', placeholder: 'id' },
+	{ name: 'sort', label: 'Sort by column', type: 'column', placeholder: 'id' },
 	{ name: 'desc', label: 'Newest or largest first', type: 'boolean', default: true }
 ];
 const limit = (d: number): ParamSpec => ({
@@ -48,7 +49,7 @@ const where: ParamSpec = {
 	label: 'Only rows where',
 	type: 'collection',
 	fields: [
-		{ name: 'column', label: 'Column', type: 'string' },
+		{ name: 'column', label: 'Column', type: 'column' },
 		{
 			name: 'op',
 			label: 'Condition',
@@ -130,6 +131,27 @@ export const BLOCKS: BlockKind[] = [
 		]
 	},
 	{
+		type: 'pages',
+		label: 'Index of pages',
+		description: 'block.pages',
+		icon: ListTree,
+		group: 'basic',
+		size: { w: 12, h: 4 },
+		props: {},
+		settings: [
+			{
+				name: 'groups',
+				label: 'Groups',
+				type: 'collection',
+				description: 'block.pages.groups',
+				fields: [
+					{ name: 'name', label: 'Group', type: 'string' },
+					{ name: 'text', label: 'Text', type: 'string' }
+				]
+			}
+		]
+	},
+	{
 		type: 'stat',
 		label: 'Number',
 		description: 'block.stat',
@@ -150,7 +172,7 @@ export const BLOCKS: BlockKind[] = [
 			{
 				name: 'column',
 				label: 'Column',
-				type: 'string',
+				type: 'column',
 				showIf: { op: ['latest', 'sum', 'avg', 'min', 'max'] }
 			},
 			{ name: 'prefix', label: 'Before the number', type: 'string', placeholder: 'R$ ' },
@@ -182,7 +204,7 @@ export const BLOCKS: BlockKind[] = [
 			{
 				name: 'column',
 				label: 'Column',
-				type: 'string',
+				type: 'column',
 				showIf: { op: ['latest', 'sum', 'avg', 'min', 'max'] }
 			},
 			{ name: 'min', label: 'Start of the scale', type: 'number', default: 0 },
@@ -220,7 +242,7 @@ export const BLOCKS: BlockKind[] = [
 			{
 				name: 'x',
 				label: 'Horizontal axis (or slices)',
-				type: 'string',
+				type: 'column',
 				required: true,
 				placeholder: 'created_at'
 			},
@@ -231,11 +253,11 @@ export const BLOCKS: BlockKind[] = [
 				default: '',
 				options: [{ value: '', label: 'Each row is a point' }, ...ops]
 			},
-			{ name: 'y', label: 'Value column', type: 'string', placeholder: 'price' },
+			{ name: 'y', label: 'Value column', type: 'column', placeholder: 'price' },
 			{
 				name: 'series',
 				label: 'One colour per value of',
-				type: 'string',
+				type: 'column',
 				placeholder: 'category',
 				description: 'block.series.help',
 				showIf: { kind: ['line', 'area', 'bar'] }
@@ -259,9 +281,12 @@ export const BLOCKS: BlockKind[] = [
 			{
 				name: 'columns',
 				label: 'Columns',
-				type: 'string',
-				placeholder: 'name, price',
-				description: 'block.columns.help'
+				type: 'collection',
+				description: 'block.columns.help',
+				fields: [
+					{ name: 'column', label: 'Column', type: 'column' },
+					{ name: 'label', label: 'Title', type: 'string' }
+				]
 			},
 			...sortBy,
 			limit(50),
@@ -282,9 +307,9 @@ export const BLOCKS: BlockKind[] = [
 		settings: [
 			{ name: 'title', label: 'Title', type: 'string' },
 			table,
-			{ name: 'titleColumn', label: 'Main text column', type: 'string', required: true },
-			{ name: 'subtitle', label: 'Second line column', type: 'string' },
-			{ name: 'meta', label: 'Side column', type: 'string' },
+			{ name: 'titleColumn', label: 'Main text column', type: 'column', required: true },
+			{ name: 'subtitle', label: 'Second line column', type: 'column' },
+			{ name: 'meta', label: 'Side column', type: 'column' },
 			...sortBy,
 			limit(20),
 			where
@@ -309,7 +334,7 @@ export const BLOCKS: BlockKind[] = [
 				type: 'collection',
 				fields: [
 					{ name: 'label', label: 'Label', type: 'string' },
-					{ name: 'column', label: 'Column', type: 'string' },
+					{ name: 'column', label: 'Column', type: 'column' },
 					{
 						name: 'type',
 						label: 'Kind',
@@ -434,8 +459,8 @@ export const BLOCKS: BlockKind[] = [
 				description: 'block.video.file'
 			},
 			{ ...table, required: false, description: 'block.video.table' },
-			{ name: 'column', label: 'Column with the file', type: 'string' },
-			{ name: 'titleColumn', label: 'Caption column', type: 'string' },
+			{ name: 'column', label: 'Column with the file', type: 'column' },
+			{ name: 'titleColumn', label: 'Caption column', type: 'column' },
 			where,
 			{ name: 'list', label: 'Videos to pick from', type: 'number', default: 0, description: 'block.video.list' },
 			{ name: 'download', label: 'Download button', type: 'boolean' }
@@ -487,3 +512,12 @@ export const BLOCK_GROUPS: { id: BlockKind['group']; label: string }[] = [
 ];
 
 export const blockKind = (type: string) => BLOCKS.find((b) => b.type === type);
+
+/** The columns a table block shows as the list its settings edit: they may be
+ *  written "item, amount", or as names and {column, label}. */
+export function columnList(columns: unknown): { column: string; label?: string }[] {
+	const list = typeof columns === 'string' ? columns.split(',') : Array.isArray(columns) ? columns : [];
+	return list
+		.map((c) => (typeof c === 'string' ? { column: c.trim() } : (c as { column: string; label?: string })))
+		.filter((c) => c && typeof c === 'object' && (typeof columns !== 'string' || c.column));
+}

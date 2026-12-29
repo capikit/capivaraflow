@@ -77,7 +77,7 @@ func (w *tableWork) add(result llm.Part, input json.RawMessage) {
 		if !out.Skipped {
 			w.asked = append(w.asked, string(input))
 		}
-	case "save_app", "save_app_page":
+	case "save_app", "save_app_page", "write_site":
 		w.apps[out.ID] = true
 		var in any
 		_ = json.Unmarshal(input, &in)

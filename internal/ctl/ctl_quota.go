@@ -32,21 +32,21 @@ func quotaCmd() *cobra.Command {
 	var output string
 	var cpus float64
 	var memory int64
-	var replicas int
+	var copies int
 	var clear bool
 	cmd := &cobra.Command{
 		Use:   "quota",
-		Short: "The workspace's quota and what its applications use (instance administrators set it)",
-		Long: `Shows the workspace's quota: the CPUs, memory and replicas its applications
-and running jobs may use in all (an application counts its limits times its
-replicas; a job run counts its limits while it runs). With a memory or CPU cap,
-every application and job needs that limit.
+		Short: "The workspace's quota and what its containers and jobs use (administrators of the server set it)",
+		Long: `Shows the workspace's quota: the CPUs, memory and copies its containers
+and running jobs may use in all (a container counts its limits times its
+copies; a job run counts its limits while it runs). With a memory or CPU cap,
+every container and job needs that limit.
 
-Instance administrators set it with the flags; 0 removes a cap and --clear
+Administrators of the server set it with the flags; 0 removes a cap and --clear
 removes them all. Lowering a quota below what is in use stops nothing: changes
 that would use more are refused until the workspace is back under it.`,
 		Example: `  capi workspace quota
-  capi workspace quota --memory 4096 --cpus 4 --replicas 10
+  capi workspace quota --memory 4096 --cpus 4 --copies 10
   capi workspace quota --clear`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -56,7 +56,8 @@ that would use more are refused until the workspace is back under it.`,
 			}
 			var v quotaView
 			f := cmd.Flags()
-			if clear || f.Changed("cpus") || f.Changed("memory") || f.Changed("replicas") {
+			copiesSet := f.Changed("copies") || f.Changed("replicas")
+			if clear || f.Changed("cpus") || f.Changed("memory") || copiesSet {
 				if err := c.Do(cmd.Context(), "GET", c.ws("/quota"), nil, &v); err != nil {
 					return err
 				}
@@ -70,9 +71,10 @@ that would use more are refused until the workspace is back under it.`,
 				if f.Changed("memory") {
 					q["memoryMb"] = memory
 				}
-				if f.Changed("replicas") {
-					q["replicas"] = replicas
+				if copiesSet {
+					q["replicas"] = copies
 				}
+				v = quotaView{} // a cap that is gone is left out of the answer
 				if err := c.Do(cmd.Context(), "PUT", c.ws("/quota"), q, &v); err != nil {
 					return err
 				}
@@ -83,7 +85,7 @@ that would use more are refused until the workspace is back under it.`,
 				t.head("RESOURCE", "IN USE")
 				t.row("CPUs", capText(v.Used.CPUs, v.Quota.CPUs, ""))
 				t.row("memory", capText(v.Used.MemoryMB, v.Quota.MemoryMB, " MB"))
-				t.row("replicas", capText(v.Used.Replicas, v.Quota.Replicas, ""))
+				t.row("copies", capText(v.Used.Replicas, v.Quota.Replicas, ""))
 				t.flush()
 				if len(v.Unlimited) > 0 {
 					fmt.Printf("\nNot counted until they get a limit: %s\n", strings.Join(v.Unlimited, ", "))
@@ -94,7 +96,9 @@ that would use more are refused until the workspace is back under it.`,
 	outputFlag(cmd, &output)
 	cmd.Flags().Float64Var(&cpus, "cpus", 0, "CPUs in all (0: no cap)")
 	cmd.Flags().Int64Var(&memory, "memory", 0, "memory in MB in all (0: no cap)")
-	cmd.Flags().IntVar(&replicas, "replicas", 0, "replicas in all (0: no cap)")
+	cmd.Flags().IntVar(&copies, "copies", 0, "copies of containers in all (0: no cap)")
+	cmd.Flags().IntVar(&copies, "replicas", 0, "the older name of --copies")
+	_ = cmd.Flags().MarkHidden("replicas")
 	cmd.Flags().BoolVar(&clear, "clear", false, "remove the quota")
 	return cmd
 }

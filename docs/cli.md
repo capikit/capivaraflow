@@ -15,7 +15,7 @@ controls servers. **Every command says what it acts on**:
 | Work (the sections of the panel) | `workflow` (with `execution` and `assistant`), `table`, `app` (with `links` and `media`), `infra` (one group per kind, plus `status`, `events`, `top`, `orphans`, `containers`), `room` | the current context's server, with its API key |
 | Your keys, the workspace and the server | `key`: your API keys; `workspace`: what belongs to one workspace (`connection`, `provider`, `member`, `project`, `folder`, `quota`, `audit`), `admin`: the whole server (`update`, `user`, `invite`, `backup`, `https`, `module`, `manifest`) | the current context's server |
 | Files and reference | `apply`, `diff`, `export`, `explain`, `api`; `module` (`new`, `check`): write a module | the current context's server; `module` only files of this machine |
-| This machine | `local`: `update`, the service (`install`, `uninstall`, `start`, `stop`, `restart`, `enable`, `disable`, `status`, `logs`), `run` (in the foreground), `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `recover`, `restore` | this machine: its config file and database |
+| This machine | `local`: `update`, the service (`install`, `uninstall`, `start`, `stop`, `restart`, `enable`, `disable`, `status`, `logs`), `run` (in the foreground), `allow-containers`, `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `recover`, `restore` | this machine: its config file and database |
 
 `capi version` prints this capi's version and the server's.
 
@@ -139,13 +139,15 @@ A file in the older single-server form (`server`, `token`, `workspace` at the to
 one context named after its host, and written in the new form at the next change (`login`,
 `logout`, `use`), keeping its key. In CI, `CAPIVARAFLOW_SERVER`, `CAPIVARAFLOW_TOKEN` and
 `CAPIVARAFLOW_WORKSPACE` (a name or an id) win over the file, and `--context` and
-`--workspace` over them all. `--insecure` skips
+`--workspace` over them all; `capi status` then marks the server they name as the one in
+use. The workspace may be left out when the key reaches only one: with several, the
+command says which there are and changes nothing. `--insecure` skips
 certificate checks for self-signed test servers, and `login` warns about plain `http://` to
 a remote host. The client never follows a redirect to another host with the token.
 
 ### On the server itself: the context `local`
 
-On the machine where a server runs, nothing is needed, like `kubectl` on a k3s node: the
+On the machine where a server runs, nothing is needed: the
 server writes `data_dir/ctl.yaml` (`0600`, setting `ctl_file`), with its address and an API
 key of its first administrator, and `capi` offers it as the context **`local`**, without any
 login. It is used when there is no current context (root on the server, with no
@@ -195,13 +197,13 @@ backs up, installs the release (SHA-256 checked) and restarts, and the command w
 the new version answers (`--timeout`, 5 minutes by default, plus however long the server
 lets running work finish); if it does not come up, the
 server puts the previous binary back and the command says so. Only newer published releases
-are accepted. It needs an instance administrator's API key that is not read-only, and a
+are accepted. It needs a server administrator's API key that is not read-only, and a
 server installed as a service. Afterwards, when this machine's capi is older and this
 machine is not a server, it suggests `capi local update`.
 
 Before it restarts, the server lets running executions and assistant answers finish (up
 to `exec.drain_timeout`, 10 minutes; one waiting for a person's answer is not waited
-for). The command prints what it waits for (`Note: the server is restarting; it lets 1
+for, and goes on when the server is back). The command prints what it waits for (`Note: the server is restarting; it lets 1
 assistant answer finish first (until 22:25 at the latest)`) and waits as long. **`capi admin
 update --now`** restarts at once and cuts them; on a server that is already restarting
 (an update asked for in the panel) it only stops that wait (`POST /restart/now`). On the
@@ -235,14 +237,15 @@ or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
 | `capi local update [VERSION]`, `capi local update list [--all]` | this machine's capi, or its server when it runs one (above) |
 | `sudo capi local install` | turns this machine into a server: a systemd service under `/opt/capivaraflow` (what `deploy/install.sh --server` runs); run it again after replacing the binary. `--address` and `--port` (first install), `--public-ports`, `--docker`, `--no-start` |
 | `sudo capi local uninstall` | removes the service and the binary and keeps the data; `--purge` deletes everything (`--yes`) |
-| `sudo capi local start\|stop\|restart`, `capi local enable\|disable` | the service; `restart --now` does not wait for running work, also when a restart is already waiting |
+| `sudo ~/.capivaraflow/bin/capi local allow-containers` | for a capi installed for one person, to try `capi local run`: puts it on the list of the programs that Ubuntu 23.10 and later let run containers (an AppArmor profile for this program alone); `--remove` takes it off. A server does not need it |
+| `sudo capi local start\|stop\|restart`, `capi local enable\|disable` | the service. `restart` (and `start`) applies what changed in `config.yaml` and `capivaraflow.env`, addresses and ports included, and refuses a file the server would not start with; `restart --now` does not wait for running work, also when a restart is already waiting |
 | `capi local status`, `capi local logs` | the service and whether the API answers; its log (`-f`, `-n N`) |
-| `capi local run` | the server in the foreground, without a service (`--port`, `--address`, `--data-dir`, `--master-key-file`, `--http-addr`, `--https-addr`, `--workers`, `--container-engine`) |
+| `capi local run` | the server in the foreground, without a service (`--port`, `--address`, `--data-dir`, `--master-key-file`, `--http-addr`, `--https-addr`, `--workers`, `--container-engine`; `--paused` to look at a copy of a server, with nothing starting by itself) |
 | `capi local config init\|validate\|show\|example` | the config file: write one, check it, what is in effect, the defaults (see [development.md](development.md#configuration)) |
 | `capi local migrate`, `capi local migrate status` | apply the pending database migrations; list them |
-| `capi local user create\|invite\|password\|list\|disable\|enable\|admin` | accounts, straight in the database (the way back in when nobody can sign in) |
-| `capi local keygen`, `capi local rotate-master-key` | print a new master key; wrap every workspace's data key again under a new one (with the server stopped) |
-| `capi local restore FILE` | put a backup back, with the server stopped: database, tables, volumes, certificates, modules and the images built on that server |
+| `capi local user create\|invite\|password\|list\|disable\|enable\|admin` | accounts, straight in the database (the way back in when nobody can sign in); `create --language pt-BR` names the workspace it starts with in that language |
+| `capi local keygen`, `capi local rotate-master-key` | print a new master key; wrap every workspace's data key again under a new one, in the database of the server's settings (with the server stopped) |
+| `capi local restore FILE` | put a backup back, with the server stopped: database, tables, volumes, certificates, modules and the images built on that server. Containers that use a volume of the backup are stopped, and start again with the server |
 | `capi local recover` | the recovery path: prints the installed and the latest release; `sudo capi local recover --install v0.1.29` installs one over this machine's binary while the server is down |
 
 ## Commands
@@ -258,7 +261,7 @@ leave out the leading `capi`.
 | `login URL` | sign in through the browser and save a context (`--name`, `--workspace`, `--with-token`, `--insecure`); it becomes the current one, for all your workspaces | `POST /cli-auth`, `GET /auth/me` |
 | `logout [NAME]` | forget a context (default: the current one); the key itself is revoked in the panel | none |
 | `use NAME` | switch the workspace, the server (`local`: this machine's) or both (`SERVER/WORKSPACE`), without a new login; alone, the same as `status` | `GET /workspaces` |
-| `status` | your servers (current, name, address, account, version, update available; unreachable ones too) and the workspaces of each; then this capi's version; `-o json\|yaml` | `GET /auth/me`, `GET /update` (administrators) |
+| `status` | your servers (current, name, address, account, version, whether it is paused, update available; unreachable ones too) and the workspaces of each; then this capi's version; `-o json\|yaml` | `GET /auth/me`, `GET /update` (administrators) |
 | `admin update [VERSION]` | update the current context's server to the latest or a newer release, after a question naming the target (`--yes`, `--timeout`, `--now`); `--auto` (with `--days`) sets or shows the schedule of automatic updates | `GET /update`, `GET /update/releases`, `POST /update` |
 | `admin update list` | the releases that server can install, newest first (installed and newer marked): the newer ones, the installed one and the 3 before it; `--all` lists every one; `-o json\|yaml` always lists every one | `GET /update/releases` |
 | `version` | this capi's version, and the current context's server's | `GET /auth/me` |
@@ -270,7 +273,7 @@ leave out the leading `capi`.
 |---|---|---|
 | `workflow` | list (`--project`), each `active`, `inactive` (published, switched off) or `draft` | `GET /workflows` |
 | `workflow show NAME` | steps, versions and state; `-o json\|yaml` | `GET /workflows/{id}` |
-| `workflow run NAME` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. A step that waits for a person, a call or a date says so, with the command that answers it. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout`; `--check` changes nothing and prints what the run would change (the plan) | `POST /workflows/{id}/run` |
+| `workflow run NAME` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. A step that waits for a person, a call or a date says so, with the command that answers it. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout`; `--up-to STEP` stops after that step and `--from STEP` begins with it, going on from what the steps before it gave last; `--check` changes nothing and prints what the run would change (the plan); a step that would have changed something is marked `plan`, not `ok` | `POST /workflows/{id}/run` |
 | `workflow export NAME` | the workflow as a YAML file (`-o file`) | `GET /workflows/{id}/export` |
 | `workflow create NAME` | an empty workflow; `--project`, `--folder`, `--description` | `POST /workflows` |
 | `workflow edit NAME` | `--name`, `--description`, `--error-workflow NAME` (`""` clears) | `PATCH /workflows/{id}` |
@@ -308,15 +311,17 @@ leave out the leading `capi`.
 | `table move NAME` | `--project`, `--folder`, `--root`, `--no-project`; the name, columns and rows stay, so steps and apps keep finding it | `PATCH /tables/{t}` (`projectId`, `folderId`) |
 | `table edit NAME` | `--add NAME[:TYPE]`, `--rename OLD=NEW`, `--drop COL` | `PATCH /tables/{t}` |
 | `table delete NAME` | drop the table and its rows | `DELETE /tables/{t}` |
-| `table row list TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
+| `table row list TABLE` | `--search WORDS` (in any column, whatever the accents), `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
 | `table row create TABLE` | `--set COL=VALUE` (JSON values), or an object or list with `--data`/`-f FILE` (`-` stdin) | `POST /tables/{t}/rows` |
 | `table row edit TABLE ID`, `table row delete TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
-| `table import TABLE FILE.csv` | add CSV rows, read as the country that wrote them does ([spreadsheets](#spreadsheets-csv)); `--create`, `--column NAME:TYPE`; `-` stdin | `POST /tables/{t}/import` |
-| `table export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
+| `table import TABLE FILE.csv` | add CSV rows, read as the country that wrote them does ([spreadsheets](#spreadsheets-csv)); `--create` (`--project`, `--folder`), `--column NAME:TYPE`; `-` stdin | `POST /tables/{t}/import` |
+| `table export TABLE` | every row as CSV; `-o FILE`; for a spreadsheet program `--separator semicolon\|comma\|tab`, `--bom`, `--tz ZONE` | `GET /tables/{t}/export.csv` |
+| `table uses TABLE` | the workflows, with their steps, and the apps that name the table; `--column NAME` only those that mention the column | `GET /tables/{t}/uses` |
 | `app`, `app show APP`, `app access APP internal\|restricted\|public`, `app delete APP` | low-code apps, by name, slug or id: list with each app's project (`--project NAME`, `--project none`); the `app:` file; who can open it; delete | `GET /apps[?project=]`, `GET`/`PUT`/`DELETE /apps/{id}` |
 | `app move APP` | `--project NAME` or `--no-project`; the slug, address and links stay | `POST /apps/{id}/move` (`projectId`) |
-| `app link APP`, `app link create APP --for NAME`, `app link delete APP ID` | personal links to a restricted app: list; make one (printed once); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
-| `app media`, `app media upload FILE`, `app media delete ID` | the pictures the workspace's apps use | `GET`/`POST /media`, `DELETE /media/{id}` |
+| `app link APP`, `app link create APP --for NAME`, `app link delete APP ID` | personal links to a restricted app: list; make one (printed once; at the app's own domain when it has one); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
+| `app versions APP`, `app restore APP VERSION` | the versions kept of an app: who changed it, when, from where and what; make it again what it was in one (as a new version: its address, short name and who can open it stay) | `GET /apps/{id}/versions[/{n}]`, `POST /apps/{id}/versions/{n}/restore` |
+| `app media`, `app media upload FILE`, `app media delete ID [--yes]` | the pictures the workspace's apps use; deleting asks first | `GET`/`POST /media`, `DELETE /media/{id}` |
 
 ### Integrations
 
@@ -325,7 +330,8 @@ leave out the leading `capi`.
 | `workspace connection`, `workspace connection types [TYPE]` | list; connection types and their fields (`*` secret, `!` required) | `GET /credentials`, `GET /credential-types` |
 | `workspace connection show NAME` | type and non-secret fields; secrets show only as set | `GET /credentials/{id}` |
 | `workspace connection create TYPE`, `workspace connection edit NAME` | `--name`, `--set F=V`, `--from-file FILE` (`-` stdin), `--stdin-field F`, `--ask F`; required fields left out are asked on a terminal (secrets without echo) | `POST`/`PATCH /credentials` |
-| `workspace connection delete NAME` | delete | `DELETE /credentials/{id}` |
+| `workspace connection test NAME` | the server signs in with it and leaves: e-mail, mailboxes, SSH, PostgreSQL, MySQL, MongoDB, Redis | `POST /credentials/{id}/test` |
+| `workspace connection delete NAME` | says which steps use it, asks and deletes (`--yes` does not ask) | `DELETE /credentials/{id}` |
 | `workspace connection connect NAME`, `workspace connection disconnect NAME` | for connections that sign in to an account: prints the callback address and the address to open in a browser, then waits (`--wait 10m`, `0` only prints); `disconnect` forgets the account | `POST /credentials/{id}/oauth/start`, `DELETE /credentials/{id}/oauth` |
 | `workspace provider`, `workspace provider kinds` | AI providers; the kinds and what each needs | `GET /providers`, `GET /provider-kinds` |
 | `workspace provider create KIND`, `workspace provider edit NAME` | `--name`, `--base-url`, `--model`, `--api-key-file FILE` (`-` stdin) or `--ask-key`; a required key is asked for | `POST`/`PATCH /providers` |
@@ -337,19 +343,24 @@ leave out the leading `capi`.
 | Command | Does | REST |
 |---|---|---|
 | `workspace`, `workspace use NAME`, `workspace create NAME` | yours (`*` in use); switch, as `capi use NAME`; create one | `GET`/`POST /workspaces` |
-| `workspace quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it, in any workspace, with a key that is not read-only (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
-| `workspace member`, `workspace member add EMAIL --role R`, `workspace member edit MEMBER --role R`, `workspace member delete MEMBER` | members and roles (admin, editor, viewer) | `/members` |
+| `workspace show [NAME]` | your role in it, how many members, and what it holds (`-o json`: also what is running in it) | `GET /workspaces/{ws}` |
+| `workspace edit NAME --name NEW` | rename it (its owner); the saved logins follow | `PATCH /workspaces/{ws}` |
+| `workspace leave NAME` | leave it (not its owner) | `POST /workspaces/{ws}/leave` |
+| `workspace delete NAME [--yes]` | delete it with everything in it (its owner): says what it holds and asks for its name; with infrastructure, executions that have not ended, the assistant answering or files of the manifests folder applied to it, says what to do first and deletes nothing | `DELETE /workspaces/{ws}?name=` |
+| `workspace quota [--cpus N] [--memory MB] [--copies N] [--clear]` | the workspace's quota and what is in use; administrators of the server set it, in any workspace, with a key that is not read-only (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
+| `workspace member`, `workspace member add EMAIL --role R`, `workspace member edit MEMBER --role R`, `workspace member delete MEMBER` | members and roles (admin, editor, viewer); `edit MEMBER --role owner` passes the workspace on to an admin and asks first (`--yes`) | `/members`, `POST /workspaces/{ws}/owner` |
 | `key` | your API keys (start, scopes, last use) | `GET /api-keys` |
 | `workspace project`, `workspace project show NAME` | list with how many workflows, tables, apps and infrastructure resources each holds; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` (`counts`) |
 | `workspace project create NAME`, `workspace project edit NAME`, `workspace project delete NAME` | `--description`; a workspace keeps at least one project; one that holds workflows, tables, apps or infrastructure is not deleted (move them first) | `POST`/`PATCH`/`DELETE /projects` |
 | `workspace folder` (`--project`) | folders by path, with workflow counts | `GET /projects/{id}` |
 | `workspace folder create NAME`, `workspace folder edit FOLDER --name NEW`, `workspace folder move FOLDER`, `workspace folder delete FOLDER` | `--parent`, `--root`; only empty folders (no subfolders, workflows or tables) are deleted | `POST`/`PATCH`/`DELETE /projects/{id}/folders` |
-| `workspace audit` | activity log; `--project`, `--workflow`, `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
-| `admin user` | the server's accounts, with who is an administrator, who is disabled and the last sign-in (instance administrators) | `GET /users` |
+| `workspace audit` | activity log; `--project`, `--workflow`, `--action PREFIX` (several with commas), `--actor`, `--limit`, `-o csv` | `GET /workspaces/{ws}/audit` |
+| `admin audit` | what happened to the server itself: sign-ins, accounts, invites, modules, backups, updates (administrators of the server); `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
+| `admin user` | the server's accounts, with who is an administrator, who is disabled and the last sign-in (administrators of the server) | `GET /users` |
 | `admin user show EMAIL`, `admin user edit EMAIL [--name N] [--email E]` | an account and its workspaces; change its name or e-mail | `GET`/`PATCH /users/{id}` |
 | `admin user disable\|enable EMAIL`, `admin user signout EMAIL` | switch an account off (no sign-in; its sessions and API keys stop; nothing is deleted) and back on; end every session and revoke its API keys | `PATCH /users/{id}`, `POST /users/{id}/signout` |
 | `admin invite`, `admin invite delete ID` | invites to create an account: list, cancel | `GET`/`DELETE /invites` |
-| `admin backup`, `admin backup create\|download NAME\|delete NAME`, `admin backup settings [--schedule CRON\|--off] [--keep N] [--keep-days D]` | the server's backups (administrators), when they are made and how long they are kept; `create` waits until it is done (`--no-wait`). Restoring runs on the server with capivaraflow stopped: `capi local restore FILE` | `/backups` |
+| `admin backup`, `admin backup create\|download NAME\|delete NAME`, `admin backup settings [--schedule CRON\|--off] [--keep N] [--keep-days D]` | the server's backups (administrators), when they are made, how long they are kept and how much room the disk has left; `create` waits until it is done (`--no-wait`). Restoring runs on the server with capivaraflow stopped: `capi local restore FILE` | `/backups` |
 | `admin https`, `admin https set --provider duckdns\|desec --domain NAME [--ip A] [--token-file F]`, `admin https renew`, `admin https off` | HTTPS on a private network (administrators): a name at a DNS service pointed at the server, with a certificate proved through DNS. The token is asked without echo or read from a file, never passed as an argument | `/https` |
 | `admin manifest` | the server's manifests folder and what each file did (administrators); files there are applied like `apply --publish` when they change | `GET /manifests` |
 
@@ -357,11 +368,11 @@ leave out the leading `capi`.
 
 | Command | Does |
 |---|---|
-| `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`) and infrastructure (documents with `kind:`) from YAML; `--dry-run`, `--publish`, `--strict` (warnings are errors); several `-f`, or `-f -` |
+| `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`) and infrastructure (documents with `kind:`) from YAML; `--dry-run`, `--publish`, `--strict` (warnings are errors); several `-f`, or `-f -`; every file is read before the first one is applied |
 | `diff -f FILE` | what `apply` would change, field by field, changing nothing: workflows (their draft), apps, tables and infrastructure; it also checks the files (`--strict`: warnings are errors), `-o json` |
 | `export WORKFLOW`, `export --app APP`, `export --kind table\|KIND [NAME]`, `export --kind infra` | the workflow, app, table or infrastructure resources as a YAML file (`-o file`); secrets without values, connections and called workflows by name |
-| `explain workflow\|app\|table\|infrastructure\|KIND\|types\|TYPE` | the file format, one infrastructure kind's fields (`explain firewall`), the step types, one type's settings with an example |
-| `api [SECTION \| WORD \| PATH]` | the REST API: alone, its sections; a section's routes, or those about a word, a line each; up to 5 in full, with who may call them (`-o json`, `-o markdown` for the whole reference) |
+| `explain [workflow\|app\|table\|infrastructure\|KIND\|types\|TYPE]` | alone, what it can explain; the file format, one infrastructure kind's fields (`explain firewall`), the step types, one type's settings with an example |
+| `api [SECTION \| WORD \| PATH]` | the REST API: alone, its sections; a section's routes, or those about a word, a line each; up to 5 in full, with who may call them; the addresses outside `/api/v1` (webhooks, MCP) are a section too (`-o json`, `-o markdown` for the whole reference) |
 
 Secrets: the client never prints a secret value back (connections, provider keys). Give
 them in a file, on standard input or at the prompt; `--set` with a secret field works
@@ -385,8 +396,8 @@ Invites follow the same rule: making one needs a person (Settings in the panel, 
 `capi local user invite --for NAME --days 7` on the server, which prints the link's path);
 `capi admin invite` lists them and `capi admin invite delete ID` cancels one.
 
-`GET /api/v1/routes` lists the routes of every workspace, capivaraflow's own (the
-system workspace, which holds the panel's domain) included; instance administrators only.
+`GET /api/v1/domains` lists the domains of every workspace, capivaraflow's own (the
+system workspace, which holds the panel's domain) included; administrators of the server only.
 
 ## Parity: panel action, REST endpoint, command
 
@@ -404,10 +415,10 @@ same verbs over `/infra/{kind}`.
 | restart now (a restart waiting for running work) | `POST /restart/now`, `GET /health` | `capi admin update --now`, `sudo capi local restart --now` on the server |
 | updates | `GET`/`POST /update`, `GET /update/releases` | `capi admin update [VERSION]`, `capi admin update list`, `capi admin update --auto HH:MM [--days mon-fri]|"CRON"|off|show` (the current context's server; `GET`/`PUT /update/auto`), `capi local update` (this machine's capi), `capi local recover` (recovery on the server's machine) |
 | modules | `GET`/`POST /modules`, `POST /modules/preview`, `POST /modules/refresh`, `POST /modules/{m}/rollback`, `GET`/`PUT /modules/options`, `PUT`/`DELETE /modules/{m}` | `capi admin module`; the rest: panel only |
-| workspaces | `GET`/`POST /workspaces` | `capi workspace [create]` |
-| members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `capi workspace member [add\|edit\|delete]` |
+| workspaces | `GET`/`POST /workspaces`, `GET`/`PATCH`/`DELETE /workspaces/{ws}`, `POST /workspaces/{ws}/leave` | `capi workspace [create\|show\|edit\|leave\|delete]` |
+| members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}`, `POST /owner` | `capi workspace member [add\|edit\|delete]` |
 | AI providers | `GET`/`POST /providers`, `PATCH`/`DELETE /providers/{id}`, `GET /provider-kinds`, `/providers/{id}/models` | `capi workspace provider [kinds\|create\|edit\|models\|delete]` |
-| connections | `GET`/`POST /credentials`, `GET`/`PATCH`/`DELETE /credentials/{id}`, `GET /credential-types` | `capi workspace connection [types\|show\|create\|edit\|delete]` |
+| connections | `GET`/`POST /credentials`, `GET`/`PATCH`/`DELETE /credentials/{id}`, `POST /credentials/{id}/test`, `GET /credential-types` | `capi workspace connection [types\|show\|create\|edit\|test\|delete]` |
 | projects | `GET`/`POST /projects`, `GET`/`PATCH`/`DELETE /projects/{id}` | `capi workspace project [show\|create\|edit\|delete]` |
 | folders | `POST /projects/{id}/folders`, `PATCH`/`DELETE /folders/{f}` | `capi workspace folder [create\|edit\|move\|delete]` |
 | workflows: list, create, duplicate | `GET`/`POST /workflows` | `capi workflow [create]`; duplicate: `capi export` + edit + `capi apply` |
@@ -433,21 +444,24 @@ same verbs over `/infra/{kind}`.
 | apps and infrastructure: "Move to…" (another project) | `POST /apps/{id}/move`, `PATCH /infra/{kind}/{name}` (`project`) | `capi app move`, `capi <kind> edit NAME --project NAME`, `project:` in a file |
 | the project selector (what the panel shows) | `?projectId=ID` on `GET /workflows`; `?project=ID\|NAME\|none` on `GET /tables`, `/apps`, `/infra/{kind}` | `--project` on the matching list command |
 | apps: personal links (restricted access) | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` | `capi app link [create\|delete]` |
+| apps: versions, look at one, go back to it | `GET /apps/{id}/versions[/{n}]`, `POST /apps/{id}/versions/{n}/restore` | `capi app versions`, `capi app restore` |
 | apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `capi app media [upload\|delete]` |
 | apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `capi table row create\|edit\|delete` (the table itself) |
-| activity log, CSV | `GET /audit[?format=csv]` | `capi workspace audit [-o csv]` |
+| activity log, CSV | `GET /workspaces/{ws}/audit[?format=csv]` | `capi workspace audit [-o csv]` |
+| activity of the server | `GET /audit[?format=csv]` | `capi admin audit [-o csv]` |
 | live editor events | `GET /workflows/{id}/events` (SSE) | `capi workflow execution logs -f`, `capi workflow assistant ask` (polling) |
 
 ## App and table files
 
 A file that starts with `app:` describes an app; applying it replaces the app with
-the same slug. One that starts with `table:` creates the table or adds the columns it
-lacks, never removing anything; its optional `project:` (by name) and `folder:` (a path
-in that project) place a new table and move an existing one there, while a file without
-them leaves the table where it is. An `app:` file's `project:` works the same way for
-the app. The `workflow:` of a form or a button is the workflow's name, like everywhere in
-these files (its id works too); the server keeps the id, so renaming the workflow breaks
-nothing. `capi export --kind table NAME` writes one back. `capi explain app` and `explain table` print
+the same slug, or leaves it alone when it is already as the file says. One that starts
+with `table:` creates the table or adds the columns it lacks, never removing anything;
+its optional `project:` (by name) and `folder:` (a path in that project) place a new
+table and move an existing one there, while a file without them leaves the table where
+it is. An `app:` file's `project:` works the same way for the app. `icon:` is the address of a picture (`capi app media` lists the workspace's) that
+stands for the app on a phone's home screen. The `workflow:` of a
+form or a button is the workflow's name, like everywhere in these files (its id works
+too); the server keeps the id, so renaming the workflow breaks nothing. `capi export --kind table NAME` writes one back. `capi explain app` and `explain table` print
 the formats and every block (`internal/manifest/resources.go`).
 
 ## Spreadsheets (CSV)
@@ -464,7 +478,7 @@ that saved it writes in its country (`internal/sheet`):
   |---|---|
   | number | `1234.50`, `1,234.50`, `1.234,50`, `R$ 10,00`; the column is read together, since `1.234` alone could be either |
   | date | `2026-03-01`, `01/03/2026`, `2026-03-01 14:30`. Whether the day or the month comes first is told by the other dates of the column, or by a file that writes decimals with a comma; when nothing tells, it stays text (`--column when:date` reads the day first) |
-  | boolean | `true` and `false` |
+  | boolean | `yes` and `no`, `sim` and `não`, `sí` and `no`, `true` and `false`. A letter or a digit alone (`S`, `1`) stays what it is |
   | text | everything else, and codes: `007`, a phone number |
 
 - `--column code:text` says the type of a new column when its values would tell another.
@@ -622,6 +636,7 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi container revisions\|rollback NAME` | its versions; go back to one (`--revision N`, default the one before) |
 | `capi container visits NAME` | who came in through its published ports |
 | `capi domain create NAME --to TARGET` | an address that leads to a container or app; a path for each with `--to /=site --to /api=api`; with no `--to` it is kept for later; `--allow`, `--deny`, `--tls` |
+| `capi domain create www.example.com --redirect example.com` | an address that sends its visitors to another one, with the path they asked for |
 | `capi domain check NAME` | a request through it as a visitor would (`--path`) |
 | `capi domain logs NAME` | the requests that came in through it, newest first (`--since 1h`, `--status 5xx`, `--path /api`, `--limit`) |
 | `capi domain usage` | requests, errors, bytes and time of each domain (`--since`, default 24h) |
@@ -629,14 +644,15 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi infra orphans` | what workflows let go (kept with no owner) |
 | `capi infra firewall create staff --domains admin.example.com --allow office --mode observe` | who may come in, for many domains (`--domains`) or published ports (`--containers`) at once (neither: all of them): `--allow`, `--deny`, `--through` (the proxy the connection must come from); `observe` refuses nothing and records what it would refuse, `enforce` refuses |
 | `capi infra addresses create office --cidrs 203.0.113.7 --hostnames home.example.org` | a named list of addresses for domains and firewalls: typed in (`--cidrs`), from host names (`--hostnames`) or from an address that publishes a list (`--urls`), read again every `--refresh-min` minutes (60); `capi infra addresses refresh NAME` reads it now |
-| `capi job run\|runs\|stop\|logs NAME` | start a run; its runs; stop runs (`--run`); a run's output |
+| `capi job run\|runs\|stop NAME` | start a run; its runs; stop runs (`--run`) |
+| `capi job logs NAME` | what its last run wrote, or the one of `--run`; `-f` follows one that goes on, `--tail`, `-o yaml\|json` for the run with its status |
 | `capi volume file list VOLUME [FOLDER]`, `capi volume file show\|write\|delete VOLUME PATH` | list a folder; show, write (`--content`) or delete a file (a folder with `--recursive`; asks first unless `--yes`) |
-| `capi volume cp SRC DST` | copy files into a volume or out of it (`VOLUME:PATH`); up to `containers.volume_upload_max_mb` |
-| `capi infra image tag NAME --as NEW`, `capi infra image prune` | another name for an image; remove images nothing uses (`--all`) |
+| `capi volume cp SRC DST` | copy files into a volume, which is made when it is missing, or out of it (`VOLUME:PATH`); up to `containers.volume_upload_max_mb` |
+| `capi infra image tag NAME --as NEW`, `capi infra image prune` | another name for an image; remove the images nothing uses, only when the disk is fuller than the server allows (`--all`: now) |
 | `capi infra image build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine (`Dockerfile`, `-f`, `--recipe`, `--build-arg`, `--no-cache`); up to `containers.build_context_max_mb` |
 | `capi infra build run\|stop\|logs NAME` | build a `build` resource now, stop it, its last output |
 | `capi <kind> events NAME`, `capi infra events` | what happened to one resource; the workspace's events (`-w` keeps watching) |
-| `capi infra`, `capi infra status` | the overview: each kind counted by state, and what does not work and why (`GET /infra/summary`; `-o json`) |
+| `capi infra`, `capi infra status` | the overview: each kind counted by state, and what does not work and why (`GET /infra/summary`; `--project NAME`; `-o json`) |
 | `capi infra top` | CPU and memory of each running container (`GET /infra/usage`) |
 | `capi infra running` | what runs now: the copies of containers, job runs and steps of workflows; `logs`, `exec`, `stop`, `start`, `delete` |
 
@@ -686,6 +702,11 @@ Rules:
   referred to by name; an id works too. The server keeps the id, and export writes the
   name back when only one workflow has it. A name nobody has is a warning, since the next
   file may bring it: the step fails until there is one.
+- `project:` and `folder:` (the path of a folder in that project, such as
+  `Reports/Daily`) are where the workflow is; both have to exist. A new workflow
+  without them goes to the first project, outside of folders; one that exists is looked
+  up by name in the project, moves to the `folder:` the file gives and stays in its own
+  when the file gives none. Export writes both.
 - A setting makes the choice it is for: `cron:` alone is a schedule by cron (no `mode:`
   needed), `json:` alone a JSON body. Export leaves out a setting that does nothing under
   the choices made.
@@ -693,7 +714,11 @@ Rules:
   unknown settings, a setting that does nothing under the choice written beside it, a
   choice that does not exist, a step that needs a connection and names none, an expression
   that reads a step that is not there or does not run before it, a pause nobody is asked to
-  end, and an answer to a webhook held back by one.
+  end, an answer to a webhook held back by one, and a table that is not there. A table of
+  another file of the same command counts as there, and so does one that a step or a form
+  in those files makes.
+- An app file has warnings too, from `diff` and `apply`: a setting its block does not have,
+  a link that leads nowhere, a page with nothing on it, a table that is not there.
 - A secret setting (a webhook's `secret`, for
   example) is exported as `••••••••` when it is set, never as its value. On apply, that
   mark (or the setting left out) keeps the saved value, a new value replaces it and `""`
@@ -703,6 +728,9 @@ Rules:
   `fields`, headers, environment variables) take a map, `values: { day: "{{ $json.day }}" }`,
   or the list of `{name, value}` they are stored as. A map is stored as that list, ordered
   by name, so export writes the list.
+- Any other setting is in the file as it was typed. `capi export` names the steps whose
+  headers, query or address have what looks like a key, on standard error, so the file
+  itself stays clean: keep keys in connections.
 - `notes:` adds canvas notes; `around:` frames steps.
 - `settings:` holds the workflow's options. `error_workflow` names the workflow (in any
   project of the workspace; a name must be unique, else use the id) that runs when a
@@ -723,7 +751,10 @@ successor when possible, otherwise the canvas order (left to right, then top to 
 
 API: `GET /api/v1/workspaces/{ws}/workflows/{id}/export` returns the YAML;
 `POST /api/v1/workspaces/{ws}/workflows/apply` takes it as the body
-(`?dry_run=1`, `?publish=1`, `?strict=1`) and answers `{workflow, created, changed, changes, published,
-problems}` (`changes`: what differs, field by field, with `dry_run`), with status 422 when the file has errors. The workflow is matched by name
+(`?dry_run=1`, `?publish=1`, `?strict=1`, `?tables=a,b` for tables that come with the
+same change) and answers `{workflow, created, changed, changes, publishes, published,
+problems}` (`changes`: what differs, field by field, with `dry_run`; `publishes`: with
+`publish`, what runs is not what the file says, also when the draft is), with status 422
+when the file has errors. The workflow is matched by name
 inside its project (`project:`, default the first project). Applying is recorded in
 the audit log as `workflow.apply`.

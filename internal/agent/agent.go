@@ -139,8 +139,8 @@ type Agent struct {
 	appMu  sync.Mutex             // one change of an app at a time: a page is read, changed and written back
 	mcp    map[string]*mcpBinding // MCP token -> run, for external agents
 	mcpURL string
-	// publicURL is where people reach this server; links are built on it.
-	publicURL string
+	// publicURL says where people reach this server now; links are built on it.
+	publicURL func() string
 	data      *userdata.Store // the workspaces' tables; nil: none
 	media     MediaLister
 	infra     Infra // containers, domains and jobs; nil: none
@@ -185,14 +185,12 @@ type run struct {
 	// they got from their type), and which operations of the last patch did.
 	unnamed    map[string]string
 	unnamedOps map[int]bool
-	pausedTest string    // a test run of this turn that waits for somebody
-	did        *turnWork // what the turn did, for the look over it before it ends
-	request    string    // what the person wrote to start the turn
-	docsMu     sync.Mutex
-	docsRead   map[string]map[string]bool // product_docs pages read in this turn -> their sections
-	docsSite   *domain.App                // the app saved last in this turn
-	docsAsked  map[string]bool            // documentation pages the turn was sent back for
-	guideRead  atomic.Bool                // the app guide was given in this turn
+	pausedTest string      // a test run of this turn that waits for somebody
+	did        *turnWork   // what the turn did, for the look over it before it ends
+	request    string      // what the person wrote to start the turn
+	guideRead  atomic.Bool // the app guide was given in this turn
+	siteMu     sync.Mutex
+	site       *siteOwed // a site this turn began and did not finish
 	openMu     sync.Mutex
 	opened     string    // the workflow the workspace assistant has open
 	place      string    // the project this turn made or named last
@@ -359,7 +357,7 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 		topic: topic, inspected: map[string]bool{}, did: &turnWork{}}
 	if prepare != nil {
 		if err := prepare(r); err != nil {
-			a.finishRun(conv.ID)
+			a.finishRun(conv.ID, nil)
 			cancel()
 			return err
 		}
@@ -373,7 +371,6 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 	}
 	go func() {
 		defer cancel()
-		defer a.finishRun(conv.ID)
 		a.bus.Publish(r.topic, "agent.started", map[string]any{"conversationId": conv.ID})
 		err := work(r)
 		if err == nil && len(r.asked) > 0 && r.wfID != "" {
@@ -392,10 +389,10 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 			payload["stopped"] = true
 		}
 		a.endTurn(turn.ID, err)
-		a.bus.Publish(r.topic, "agent.finished", payload)
 		if opts.OnDone != nil {
 			opts.OnDone(err)
 		}
+		a.finishRun(conv.ID, func() { a.bus.Publish(r.topic, "agent.finished", payload) })
 	}()
 	return nil
 }
@@ -438,10 +435,16 @@ func (a *Agent) Answering() int {
 	return n
 }
 
-func (a *Agent) finishRun(convID string) {
+// finishRun frees a conversation and says that its turn ended, in one go:
+// whoever hears it may send the next message, and the next turn cannot begin
+// before the end of this one was said.
+func (a *Agent) finishRun(convID string, say func()) {
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	delete(a.runs, convID)
-	a.mu.Unlock()
+	if say != nil {
+		say()
+	}
 }
 
 // Resolve answers a pending interaction (approval, question, credential).
@@ -583,8 +586,8 @@ func (r *run) contextNote() string {
 		}
 	}
 	server := ""
-	if r.a.publicURL != "" {
-		server = "; this server's address: " + r.a.publicURL
+	if at := r.a.address(); at != "" {
+		server = "; this server's address: " + at
 	}
 	return fmt.Sprintf("[context: mode=%s; workflow %q, revision %d, %s; nodes: %s; user: %s; now: %s%s]",
 		r.opts.Mode, wf.Name, wf.Revision, published, nodesTxt, r.user.Name, r.clock(time.Now()), server)
@@ -658,7 +661,7 @@ func (r *run) call(c llm.Part) (string, bool) {
 	if !ok {
 		return "unknown tool " + c.Name, true
 	}
-	if c.Name == "delegate_task" {
+	if c.Name == "delegate_task" || c.Name == "write_site" { // they tell how they are going
 		input["_callId"] = c.ID
 	}
 	out, err := h(input)

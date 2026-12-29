@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"capivaraflow/internal/container"
@@ -31,6 +32,12 @@ type nodeContext struct {
 	outputs map[string][]domain.Item
 	logs    *logBuffer
 	branch  *[]domain.NodeRun // runs of the loop body this step ran
+	// kept and path are where the run remembers what this step does; calls
+	// counts what it asked of the engine (see nextCall).
+	kept  *keeper
+	path  string
+	calls atomic.Int64
+	trail *trail // where the items came from (origin.go)
 	// remote is set in the worker process: what comes from the server.
 	remote *remoteContext
 }
@@ -49,8 +56,8 @@ func (c *nodeContext) Input() []domain.Item {
 		return items
 	}
 	var all []domain.Item
-	for _, items := range c.in {
-		all = append(all, items...)
+	for _, port := range sortedPorts(c.in) {
+		all = append(all, c.in[port]...)
 	}
 	return all
 }
@@ -69,6 +76,7 @@ func (c *nodeContext) env(item int) *script.Env {
 		JSON: cur, Items: in, ItemIndex: item, Nodes: nodesOut, EnvVars: c.eng.opts.EnvVars,
 		Execution: c.executionVars(),
 		Workflow:  map[string]any{"id": c.ex.WorkflowID},
+		Origin:    func(step string) (map[string]any, error) { return c.itemOf(step, item) },
 	}
 }
 
@@ -189,6 +197,9 @@ func (c *nodeContext) RunCode(code string, item int, all bool) (any, error) {
 	// In "all" mode $json is the first item, as people and models expect
 	// when a step gets one item; the whole input is in items.
 	env := c.env(item)
+	if in := env.Items; all && c.trail != nil {
+		env.Same = func(out map[string]any, item int) { c.From(out, in[item]) }
+	}
 	return c.eng.js.RunCode(c.ctx, code, env, func(s string) {
 		c.Log("%s", s)
 	})
@@ -210,7 +221,11 @@ func (c *nodeContext) RunLanguage(lang, code string, item int, all bool) (any, e
 		runner = &script.ContainerRunner{Engine: c.eng.opts.Containers, Timeout: c.eng.opts.CodeTimeout}
 	}
 	labels := map[string]string{container.LabelManaged: "true", container.LabelWorkspace: c.ex.WorkspaceID, container.LabelWorkflow: c.ex.WorkflowID, container.LabelRole: "code"}
-	return runner.Run(c.ctx, rt, code, req, labels, func(s string) { c.Log("%s", s) })
+	out, err := runner.Run(c.ctx, rt, code, req, labels, func(s string) { c.Log("%s", s) })
+	if all && err == nil {
+		c.sameAs(out, env.Items)
+	}
+	return out, err
 }
 
 func (c *nodeContext) Credential() (string, map[string]any, error) {
@@ -224,17 +239,20 @@ func (c *nodeContext) Credential() (string, map[string]any, error) {
 		return c.containerLogin(name)
 	}
 	cred, err := c.eng.store.Credential(c.ctx, c.ex.WorkspaceID, c.node.Credential)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", nil, errors.New("the connection of this step was deleted: choose another one")
+	}
 	if err != nil {
-		return "", nil, fmt.Errorf("credential %s not found", c.node.Credential)
+		return "", nil, fmt.Errorf("read the connection: %w", err)
 	}
 	if len(c.desc.Credentials) > 0 {
 		if !slices.Contains(c.desc.Credentials, cred.Type) {
-			return "", nil, fmt.Errorf("credential %q has type %s, but this node accepts %v", cred.Name, cred.Type, c.desc.Credentials)
+			return "", nil, fmt.Errorf("the connection %q has type %s, but this step accepts %v", cred.Name, cred.Type, c.desc.Credentials)
 		}
 	}
 	data := map[string]any{}
 	if err := c.eng.vault.DecryptJSON(c.ctx, cred.WorkspaceID, cred.Data, &data); err != nil {
-		return "", nil, fmt.Errorf("decrypt credential: %w", err)
+		return "", nil, fmt.Errorf("read the connection: %w", err)
 	}
 	if c.eng.resolve != nil {
 		if data, err = c.eng.resolve(c.ctx, cred, data); err != nil {
@@ -286,12 +304,19 @@ func (c *nodeContext) Audit(action, target string, details map[string]any) {
 }
 
 func (c *nodeContext) CallWorkflow(workflowID string, items []domain.Item) ([]domain.Item, error) {
-	return c.eng.callWorkflow(c.ctx, c.ex, workflowID, items)
+	place := c.nextCall()
+	if r := c.kept.at(place); r != nil && r.Ended {
+		return c.gaveBack(items, r)
+	}
+	out, from, err := c.eng.callWorkflow(c.inside(place), c.ex, workflowID, items)
+	c.kept.callEnded(c.ctx, place, out, from, nil, err)
+	c.trail.handed(items, out, from)
+	return out, err
 }
 
 func (c *nodeContext) Containers() (container.Engine, error) {
 	if c.eng.opts.Containers == nil {
-		return nil, errors.New("containers are unavailable on this server (see the server log; container_engine may be off, or the kernel lacks user namespaces)")
+		return nil, errors.New("containers are unavailable on this server (see the server log: it may be paused, container_engine may be off, or the kernel lacks user namespaces)")
 	}
 	return c.eng.opts.Containers, nil
 }
@@ -366,19 +391,24 @@ func (c *nodeContext) WorkflowID() string { return c.ex.WorkflowID }
 // guard (internal/netguard): loopback, metadata and private addresses are
 // refused unless the server configuration opens them.
 func (c *nodeContext) Dial(ctx context.Context, addr string) (net.Conn, error) {
+	return c.eng.Dial(ctx, c.ex.WorkspaceID, addr)
+}
+
+// Dial reaches an address as the steps of a workspace do.
+func (e *Engine) Dial(ctx context.Context, workspaceID, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
 	}
-	if d, ok := c.eng.opts.Services.(interface {
+	if d, ok := e.opts.Services.(interface {
 		DialService(ctx context.Context, workspaceID, name string, port int) (net.Conn, error)
 	}); ok && appName(host) {
-		if _, err := c.eng.opts.Services.Get(ctx, c.ex.WorkspaceID, host); err == nil {
+		if _, err := e.opts.Services.Get(ctx, workspaceID, host); err == nil {
 			n, err := strconv.Atoi(port)
 			if err != nil {
 				return nil, fmt.Errorf("port %q of %s is not a number", port, host)
 			}
-			return d.DialService(ctx, c.ex.WorkspaceID, host, n)
+			return d.DialService(ctx, workspaceID, host, n)
 		}
 	}
 	return netguard.DialTimeout(15*time.Second)(ctx, "tcp", addr)

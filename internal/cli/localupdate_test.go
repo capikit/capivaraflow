@@ -15,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
 	"capivaraflow/internal/update"
 )
 
@@ -169,4 +172,22 @@ func TestRootCommands(t *testing.T) {
 	if root.PersistentFlags().Lookup("context") == nil {
 		t.Error("no --context flag")
 	}
+}
+
+// --context and --workspace mean the same everywhere: no command has a flag
+// of its own by one of those names.
+func TestNoFlagHidesAGlobalOne(t *testing.T) {
+	root := newRoot()
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			root.PersistentFlags().VisitAll(func(g *pflag.Flag) {
+				if f := sub.LocalFlags().Lookup(g.Name); f != nil && f != g {
+					t.Errorf("%s has a --%s of its own", sub.CommandPath(), g.Name)
+				}
+			})
+			walk(sub)
+		}
+	}
+	walk(root)
 }

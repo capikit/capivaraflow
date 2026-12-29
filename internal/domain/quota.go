@@ -77,11 +77,11 @@ func (q Quota) Allow(before, after Usage) error {
 		over = append(over, fmt.Sprintf("%d MB of memory of %d", after.MemoryMB, q.MemoryMB))
 	}
 	if q.Replicas > 0 && after.Replicas > q.Replicas && after.Replicas > before.Replicas {
-		over = append(over, fmt.Sprintf("%d replicas of %d", after.Replicas, q.Replicas))
+		over = append(over, fmt.Sprintf("%d copies of %d", after.Replicas, q.Replicas))
 	}
 	if len(over) == 0 {
 		return nil
 	}
 	return Invalid("quota", "over the workspace's quota: this would use "+strings.Join(over, ", ")+
-		"; lower the limits or replicas, or ask an instance administrator to raise the quota")
+		"; lower the limits or the copies, or ask an administrator of the server to raise the quota")
 }

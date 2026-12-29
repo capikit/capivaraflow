@@ -34,6 +34,7 @@ type Store interface {
 	SaveJob(ctx context.Context, j domain.Job) (domain.Job, error)
 	DeleteJob(ctx context.Context, ws, id string) error
 	JobRuns(ctx context.Context, jobID string, limit int) ([]domain.JobRun, error)
+	JobRun(ctx context.Context, jobID, id string) (domain.JobRun, error)
 	Quota(ctx context.Context, ws string) (domain.Quota, error)
 	// UserByID names who made a version.
 	UserByID(ctx context.Context, id string) (domain.User, error)

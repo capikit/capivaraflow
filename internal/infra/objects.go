@@ -252,6 +252,11 @@ func merged(cur, change resource.Object) resource.Object {
 			if v, ok := change.Spec[f.Name]; ok && v != nil && f.Whole {
 				next.Spec[f.Name] = v
 			}
+			// A field written in the place of another empties it, unless the
+			// change says something of both.
+			if _, both := change.Spec[f.Instead]; f.Instead != "" && !both && !resource.Empty(change.Spec[f.Name]) {
+				delete(next.Spec, f.Instead)
+			}
 			if v, ok := change.Spec[f.Name]; ok && f.WriteOnly {
 				next.Spec[f.Name] = v
 			}
@@ -294,7 +299,7 @@ func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, 
 		// Before anything is made: a kind there is not would stop it halfway.
 		_, k, err := m.ops(o.Kind)
 		if err != nil {
-			return nil, fmt.Errorf("%s/%s: %w", strings.ToLower(o.Kind), o.Name, err)
+			return nil, about(o, err)
 		}
 		sorted[i].Kind, sorted[i].Name = k.Name, k.CleanName(o.Name)
 	}
@@ -306,14 +311,14 @@ func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, 
 	})
 	var out []Outcome
 	var p desk.Plan
-	ctx = desk.WithComing(ctx, sorted)
+	ctx = desk.WithComing(ctx, sorted, opt)
 	if opt.DryRun {
 		ctx, p = desk.WithPlan(ctx)
 	}
 	for _, o := range sorted {
 		res, err := m.applyOne(ctx, ws, o, opt)
 		if err != nil {
-			return out, fmt.Errorf("%s/%s: %w", strings.ToLower(o.Kind), o.Name, err)
+			return out, about(o, err)
 		}
 		if _, made := p[strings.ToLower(o.Kind)+"/"+o.Name]; p != nil && !made {
 			p.Add(o)
@@ -321,6 +326,19 @@ func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, 
 		out = append(out, res)
 	}
 	return out, nil
+}
+
+// ResourceError is what is wrong with one of the resources applied together.
+type ResourceError struct {
+	Resource string // kind/name
+	Err      error
+}
+
+func (e *ResourceError) Error() string { return e.Resource + ": " + e.Err.Error() }
+func (e *ResourceError) Unwrap() error { return e.Err }
+
+func about(o resource.Object, err error) error {
+	return &ResourceError{Resource: strings.ToLower(o.Kind) + "/" + o.Name, Err: err}
 }
 
 func (m *Manager) applyOne(ctx context.Context, ws string, obj resource.Object, opt Opts) (Outcome, error) {

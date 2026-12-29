@@ -65,8 +65,6 @@ func (s *Server) volumeFiles(w http.ResponseWriter) (*infra.Manager, bool) {
 // failVolumeFiles answers an error of a volume file operation.
 func (s *Server) failVolumeFiles(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case errors.Is(err, supply.ErrVolumeFilesUnsupported):
-		writeError(w, http.StatusNotImplemented, "unsupported", err.Error())
 	case errors.Is(err, supply.ErrVolumeFileTooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("%s (%d MB)", err.Error(), s.Infra.Supply().VolumeUploadLimit()>>20))
 	default:
@@ -75,7 +73,7 @@ func (s *Server) failVolumeFiles(w http.ResponseWriter, r *http.Request, err err
 			writeError(w, http.StatusRequestEntityTooLarge, "too_large", supply.ErrVolumeFileTooLarge.Error())
 			return
 		}
-		s.fail(w, r, err)
+		s.failResource(w, r, "volume", chi.URLParam(r, "vol"), err)
 	}
 }
 

@@ -830,7 +830,7 @@ func (o *Orchestrator) checkQuota(ctx context.Context, svc domain.Service) error
 	// A rollback brings back a definition that ran before: never refused
 	// for a missing limit, only for growing past the cap.
 	if !domain.IsRollback(ctx) && svc.Replicas > 0 {
-		if err := q.NeedsLimits("application", svc.CPUs, svc.MemoryMB); err != nil {
+		if err := q.NeedsLimits("container", svc.CPUs, svc.MemoryMB); err != nil {
 			return err
 		}
 	}
@@ -1006,13 +1006,13 @@ func (o *Orchestrator) Logs(ctx context.Context, svc domain.Service, tail int) (
 func (o *Orchestrator) DialService(ctx context.Context, workspaceID, name string, port int) (net.Conn, error) {
 	svc, err := o.store.Service(ctx, workspaceID, name)
 	if err != nil {
-		return nil, fmt.Errorf("application %s: %w", name, err)
+		return nil, fmt.Errorf("container %s: %w", name, err)
 	}
 	o.mu.Lock()
 	st, ok := o.svcs[svc.ID]
 	o.mu.Unlock()
 	if !ok {
-		return nil, fmt.Errorf("application %s is starting", name)
+		return nil, fmt.Errorf("container %s is starting", name)
 	}
 	return o.dialReplica(ctx, st, port)
 }

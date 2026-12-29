@@ -201,8 +201,10 @@ func (s *Store) DeleteWorkflow(ctx context.Context, workspaceID, id string) erro
 			return err
 		}
 		if len(execIDs) > 0 {
-			if _, err := tx.NewDelete().Model((*nodeRunRow)(nil)).Where("execution_id IN (?)", bun.In(execIDs)).Exec(ctx); err != nil {
-				return err
+			for _, m := range []any{(*nodeRunRow)(nil), (*pausedStepRow)(nil)} {
+				if _, err := tx.NewDelete().Model(m).Where("execution_id IN (?)", bun.In(execIDs)).Exec(ctx); err != nil {
+					return err
+				}
 			}
 		}
 		var convIDs []string
@@ -296,6 +298,19 @@ func (s *Store) ActiveWorkflows(ctx context.Context) ([]ActiveWorkflow, error) {
 			continue
 		}
 		out = append(out, ActiveWorkflow{Workflow: r.toDomain(), Version: v})
+	}
+	return out, nil
+}
+
+// WorkflowsIn loads the workflows of a workspace with their steps, by name.
+func (s *Store) WorkflowsIn(ctx context.Context, workspaceID string) ([]domain.Workflow, error) {
+	var rows []workflowRow
+	if err := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("name", "id").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]domain.Workflow, len(rows))
+	for i := range rows {
+		out[i] = rows[i].toDomain()
 	}
 	return out, nil
 }

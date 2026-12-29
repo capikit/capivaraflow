@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { Copy, Link, Trash2 } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
+	import { copyText } from '#lib/copy.js';
 	import { api, ApiError } from '#lib/api.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
@@ -56,10 +57,7 @@
 			<Button
 				variant="outline"
 				size="sm"
-				onclick={() => {
-					navigator.clipboard.writeText(link);
-					toast.success(t('Copied'));
-				}}
+				onclick={() => copyText(link)}
 			>
 				<Copy data-icon="inline-start" />{t('Copy')}
 			</Button>

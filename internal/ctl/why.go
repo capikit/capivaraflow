@@ -41,7 +41,7 @@ func whyOf(ctx context.Context, c *Client, kind, name string) (whyAnswer, error)
 	return w, err
 }
 
-var stopNames = map[string]string{"domain": "Domain", "https": "HTTPS", "firewall": "Firewall", "port": "Port", "copies": "Copies", "app": "App", "panel": "Panel"}
+var stopNames = map[string]string{"domain": "Domain", "https": "HTTPS", "firewall": "Firewall", "port": "Port", "copies": "Copies", "app": "App", "panel": "Panel", "redirect": "Redirect"}
 
 // text is the path, one stop a line, then the reason, the cause and what
 // solves it.

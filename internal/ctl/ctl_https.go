@@ -25,6 +25,7 @@ type httpsStatus struct {
 	Issuer   string     `json:"issuer"`
 	Resolves *bool      `json:"resolves"`
 	URLs     []string   `json:"urls"`
+	Closed   string     `json:"closed,omitempty"`
 	Detected string     `json:"detected"`
 }
 
@@ -68,6 +69,16 @@ func printHTTPS(st httpsStatus) {
 			label = "Open:        "
 		}
 		fmt.Println(label + u)
+	}
+	switch st.Closed {
+	case "ports":
+		fmt.Println("\nNobody on the network can open this name yet: capivaraflow answers only inside")
+		fmt.Println("the server and may not open port 443. Run this on the server:")
+		fmt.Println("  sudo capi local install --public-ports")
+	case "address":
+		fmt.Println("\nNobody on the network can open this name yet: capivaraflow answers only inside")
+		fmt.Println("the server. Write this in its settings file and restart it:")
+		fmt.Println("  address: 0.0.0.0")
 	}
 	if st.Resolves != nil && !*st.Resolves {
 		fmt.Println("\nThis server's DNS does not answer the name with that address. Many routers drop")

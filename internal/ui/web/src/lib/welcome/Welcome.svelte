@@ -325,7 +325,7 @@
 					<li>
 						<button
 							type="button"
-							class="grid size-5 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							class="grid size-5 place-items-center rounded-full pointer-coarse:h-10 outline-none focus-visible:ring-2 focus-visible:ring-ring"
 							aria-label={t(s.title, { name: firstName })}
 							aria-current={i === at ? 'step' : undefined}
 							onclick={() => (at = i)}

@@ -22,6 +22,8 @@ one passes its result to the step below it.
 
   workflow: Daily dollar rate          # name (required)
   project: General                     # project it belongs to (default: the first)
+  folder: Reports/Daily                # a folder of that project (optional); without
+                                       # it, a workflow that exists stays where it is
   description: Sends the rate to the team every morning
   settings:
     error_workflow: Alert on failures  # workflow called when a run fails (optional)
@@ -109,10 +111,12 @@ NOTES ON THE CANVAS
       around: [Charge card, Send receipt]   # frame these steps
       color: blue                           # yellow blue green pink purple gray
 
-Positions on the canvas are worked out automatically. Secrets never appear in
-the file: they stay in connections, and a secret setting that is set shows as
+Positions on the canvas are worked out automatically. The secrets of
+connections stay on the server, and a secret setting that is set shows as
 •••••••• (leave it, or leave the setting out, to keep the saved value;
-write a new value to replace it, or "" to clear it).
+write a new value to replace it, or "" to clear it). Anything else is in the
+file as it was typed, a key in a header or in an address too: keep keys in
+connections.
 
   capi export "Daily dollar rate" > rate.yaml
   capi apply -f rate.yaml              # create or update the draft

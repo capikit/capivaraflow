@@ -360,7 +360,7 @@
     "Cuerpo"
   ],
   "Build every step again": [
-    "Refazer todas as etapas",
+    "Refazer todos os passos",
     "Rehacer todos los pasos"
   ],
   "Build image": [
@@ -592,7 +592,7 @@
     "Continuar sin la llamada"
   ],
   "Converts Markdown to HTML (for e-mails and pages), or HTML to Markdown (for AI steps and notes).": [
-    "Converte Markdown em HTML (para e-mails e páginas) ou HTML em Markdown (para etapas de IA e notas).",
+    "Converte Markdown em HTML (para e-mails e páginas) ou HTML em Markdown (para passos de IA e notas).",
     "Convierte Markdown en HTML (para correos y páginas) o HTML en Markdown (para pasos de IA y notas)."
   ],
   "Converts XML text into an object, or an object into XML text.": [
@@ -748,8 +748,8 @@
     "Descargar la imagen"
   ],
   "Downloads a repository's files at a commit, branch or tag into a folder of a volume, for an image build or a job to use.": [
-    "Baixa os arquivos de um repositório em um commit, branch ou tag para uma pasta de um volume, para uma construção de imagem ou uma tarefa usar.",
-    "Descarga los archivos de un repositorio en un commit, rama o etiqueta a una carpeta de un volumen, para que una construcción de imagen o una tarea los use."
+    "Baixa os arquivos de um repositório em um commit, branch ou tag para uma pasta de um volume, para uma construção de imagem ou um job usar.",
+    "Descarga los archivos de un repositorio en un commit, rama o etiqueta a una carpeta de un volumen, para que una construcción de imagen o un job los use."
   ],
   "Downloads, lists and removes the images capivaraflow's containers run from.": [
     "Baixa, lista e remove as imagens usadas pelos contêineres do capivaraflow.",
@@ -866,6 +866,10 @@
   "Every (minutes)": [
     "A cada (minutos)",
     "Cada (minutos)"
+  ],
+  "At set times": [
+    "Em horários marcados",
+    "A horas fijas"
   ],
   "Every X minutes": [
     "A cada X minutos",
@@ -1184,7 +1188,7 @@
     "Cuántos elementos se procesan a la vez."
   ],
   "How many items go through the batch steps at a time (1 = one by one).": [
-    "Quantos itens passam pelas etapas do lote de cada vez (1 = um por um).",
+    "Quantos itens passam pelos passos do lote de cada vez (1 = um por um).",
     "Cuántos elementos pasan por los pasos del lote cada vez (1 = uno por uno)."
   ],
   "How this entry is found again.": [
@@ -1528,7 +1532,7 @@
     "Garantiza que un archivo tiene (o no tiene) una línea, sin tocar el resto."
   ],
   "Makes this workflow a reusable step: other workflows run it with the Call workflow block.": [
-    "Torna este fluxo uma etapa reutilizável: outros fluxos o executam com o bloco Chamar fluxo.",
+    "Torna este fluxo um passo reutilizável: outros fluxos o executam com o passo Chamar fluxo.",
     "Convierte este flujo en un paso reutilizable: otros flujos lo ejecutan con el bloque Llamar flujo."
   ],
   "Markdown to HTML": [
@@ -1724,7 +1728,7 @@
     "Automáticamente"
   ],
   "On its own, the call gets what an \"Answer the request\" step chooses, or 202 at once when the workflow has none.": [
-    "Automaticamente: a chamada recebe o que a etapa \"Responder à requisição\" escolher, ou 202 na hora quando o fluxo não tem essa etapa.",
+    "Automaticamente: a chamada recebe o que o passo \"Responder à requisição\" escolher, ou 202 na hora quando o fluxo não tem esse passo.",
     "Automáticamente: la llamada recibe lo que elija el paso \"Responder a la solicitud\", o 202 al instante cuando el flujo no tiene ese paso."
   ],
   "On new feed entries": [
@@ -2244,8 +2248,8 @@
     "Envía cada elemento a la primera regla cuya condición sea verdadera."
   ],
   "Routes each item to true or false based on a condition.": [
-    "Envia cada item para true ou false de acordo com uma condição.",
-    "Envía cada elemento a true o false según una condición."
+    "Envia cada item para sim ou não, de acordo com uma condição.",
+    "Envía cada elemento a sí o no, según una condición."
   ],
   "Rows": [
     "Linhas",
@@ -2332,7 +2336,7 @@
     "Ejecuta el flujo publicado según un horario (expresión cron o intervalo fijo)."
   ],
   "Runs the steps connected to \"batch\" once per group of N items, then continues from \"done\" with everything they returned.": [
-    "Executa as etapas ligadas a \"batch\" uma vez por grupo de N itens e depois continua por \"done\" com tudo o que elas devolveram.",
+    "Executa os passos ligados a \"batch\" uma vez por grupo de N itens e depois continua por \"done\" com tudo o que eles devolveram.",
     "Ejecuta los pasos conectados a \"batch\" una vez por grupo de N elementos y luego continúa por \"done\" con todo lo que devolvieron."
   ],
   "SHA-1 (legacy)": [
@@ -2832,7 +2836,7 @@
     "Convierte una lista dentro de un elemento en elementos separados, uno por cada entrada."
   ],
   "Turns text, JSON or rows into a file that steps like e-mail can attach.": [
-    "Transforma texto, JSON ou linhas em um arquivo que etapas como e-mail podem anexar.",
+    "Transforma texto, JSON ou linhas em um arquivo que passos como e-mail podem anexar.",
     "Convierte texto, JSON o filas en un archivo que pasos como el correo pueden adjuntar."
   ],
   "Type": [
@@ -3000,7 +3004,7 @@
     "Qué es"
   ],
   "What the batch steps returned": [
-    "O que as etapas do lote devolveram",
+    "O que os passos do lote devolveram",
     "Lo que devolvieron los pasos del lote"
   ],
   "What to do for each item.": [
@@ -3044,7 +3048,7 @@
     "Cuando el código cambia"
   ],
   "When the last step finishes, with its output": [
-    "Quando a última etapa terminar, com a saída dela",
+    "Quando o último passo terminar, com a saída dele",
     "Cuando termine el último paso, con su salida"
   ],
   "When the text holds a list, each element becomes an item.": [
@@ -3076,7 +3080,7 @@
     "Con todos los elementos juntos, esto se lee de cada elemento y se une."
   ],
   "With an \"Answer the request\" step": [
-    "Com uma etapa \"Responder à requisição\"",
+    "Com um passo \"Responder à requisição\"",
     "Con un paso \"Responder a la solicitud\""
   ],
   "Workflow": [
@@ -3208,7 +3212,7 @@
     "Un elemento con la lista"
   ],
   "With one item per row, the steps after this one do not run when no row is found. The list always gives one item, also when it is empty.": [
-    "Com um item por linha, as etapas seguintes não rodam quando nenhuma linha é encontrada. A lista sempre entrega um item, mesmo vazia.",
+    "Com um item por linha, os passos seguintes não rodam quando nenhuma linha é encontrada. A lista sempre entrega um item, mesmo vazia.",
     "Con un elemento por fila, los pasos siguientes no se ejecutan cuando no se encuentra ninguna fila. La lista siempre entrega un elemento, aunque esté vacía."
   ],
   "Reads the latest messages of a mailbox, one item per message.": [
@@ -3220,7 +3224,7 @@
     "Leer correos"
   ],
   "Messages read by this step stop counting as unread in the mailbox.": [
-    "As mensagens lidas por esta etapa deixam de contar como não lidas na caixa.",
+    "As mensagens lidas por este passo deixam de contar como não lidas na caixa.",
     "Los mensajes leídos por este paso dejan de contar como no leídos en el buzón."
   ],
   "Mark as read": [
@@ -3304,7 +3308,7 @@
     "Clave"
   ],
   "A simple lock: the step tells whether it saved.": [
-    "Uma trava simples: a etapa informa se gravou.",
+    "Uma trava simples: o passo informa se gravou.",
     "Un bloqueo simple: el paso indica si guardó."
   ],
   "Only if the key does not exist": [
@@ -3759,6 +3763,46 @@
     "Baixa, lista ou remove imagens de um Docker host.",
     "Descarga, lista o elimina imágenes de un Docker host."
   ],
+  "Apply files": [
+    "Aplicar arquivos",
+    "Aplicar archivos"
+  ],
+  "Makes the workspace as the YAML files of a folder say: creates or changes the containers, domains, jobs, tables, workflows and apps they describe. What is already as its file says is left alone, and a file that goes away deletes nothing.": [
+    "Deixa o workspace como dizem os arquivos YAML de uma pasta: cria ou altera os contêineres, domínios, jobs, tabelas, fluxos e apps que eles descrevem. O que já está como o arquivo diz não é tocado, e um arquivo que some não apaga nada.",
+    "Deja el espacio como dicen los archivos YAML de una carpeta: crea o cambia los contenedores, dominios, jobs, tablas, flujos y apps que describen. Lo que ya está como dice su archivo no se toca, y un archivo que desaparece no elimina nada."
+  ],
+  "Where the files are: the one the step Get the code writes to.": [
+    "Onde estão os arquivos: o mesmo em que o passo Baixar o código grava.",
+    "Donde están los archivos: el mismo en el que escribe el paso Obtener el código."
+  ],
+  "Folder or file": [
+    "Pasta ou arquivo",
+    "Carpeta o archivo"
+  ],
+  "In the volume. Of a folder, the .yaml and .yml files directly in it.": [
+    "Dentro do volume. De uma pasta, contam os arquivos .yaml e .yml que estão direto nela.",
+    "Dentro del volumen. De una carpeta, cuentan los archivos .yaml y .yml que están directamente en ella."
+  ],
+  "Secrets the files may use": [
+    "Secrets que os arquivos podem usar",
+    "Secrets que los archivos pueden usar"
+  ],
+  "Whoever changes the repository decides what the files say, so a file that gives a program a secret not named here is refused. It counts when an owner or admin publishes the workflow.": [
+    "Quem muda o repositório decide o que os arquivos dizem. Por isso, um arquivo que dá a um programa um secret que não está nesta lista é recusado. A lista vale quando um dono ou administrador publica o fluxo.",
+    "Quien cambia el repositorio decide lo que dicen los archivos. Por eso se rechaza un archivo que da a un programa un secret que no está en esta lista. La lista vale cuando un propietario o administrador publica el flujo."
+  ],
+  "The step ends when every container that changed is ready, and fails with the reason when a new version is refused.": [
+    "O passo termina quando cada contêiner que mudou está pronto, e falha com o motivo quando uma versão nova é recusada.",
+    "El paso termina cuando cada contenedor que cambió está listo, y falla con el motivo cuando una versión nueva es rechazada."
+  ],
+  "Only say what would change": [
+    "Só dizer o que mudaria",
+    "Solo decir qué cambiaría"
+  ],
+  "Nothing is created or changed.": [
+    "Nada é criado nem alterado.",
+    "No se crea ni se cambia nada."
+  ],
   "Infrastructure action": [
     "Ação de infraestrutura",
     "Acción de infraestructura"
@@ -3772,7 +3816,7 @@
     "Esperar hasta que funcione"
   ],
   "The step ends when every new copy is ready, and fails with the reason when the new version is refused.": [
-    "A etapa termina quando todas as cópias novas estão prontas, e falha com o motivo quando a versão nova é recusada.",
+    "O passo termina quando todas as cópias novas estão prontas, e falha com o motivo quando a versão nova é recusada.",
     "El paso termina cuando todas las copias nuevas están listas, y falla con el motivo cuando la versión nueva es rechazada."
   ],
   "restart, rollback, stop, start, run (a job), revisions, events… (capi explain infrastructure lists each kind's actions)": [
@@ -3861,7 +3905,7 @@
   ],
   "one name for several containers: it reaches every container with some labels; a container with a port has one of its own (http://api:8080 inside the workspace)": [
     "um nome para vários contêineres: alcança todo contêiner com certos rótulos; um contêiner com porta já tem o seu (http://api:8080 dentro do workspace)",
-    "un nombre para varios contenedores: alcanza todo contenedor con ciertas etiquetas; un contenedor con puerto ya tiene el suyo (http://api:8080 dentro del workspace)"
+    "un nombre para varios contenedores: alcanza todo contenedor con ciertas etiquetas; un contenedor con puerto ya tiene el suyo (http://api:8080 dentro del espacio de trabajo)"
   ],
   "an address on the internet: where it leads and who may come in; the workspace that uses a domain owns every name under it": [
     "um endereço na internet: para onde leva e quem pode entrar; o workspace que usa um domínio é dono de todos os nomes abaixo dele",
@@ -3870,5 +3914,117 @@
   "Declares a resource of this workflow: publishing the workflow creates or updates it. Removing this step deletes nothing: the resource stays as it is, with no owner, until somebody deletes it.": [
     "Declara um recurso deste fluxo: publicar o fluxo cria ou atualiza o recurso. Remover este passo não apaga nada: o recurso continua como está, sem dono, até alguém apagá-lo.",
     "Declara un recurso de este flujo: publicar el flujo lo crea o actualiza. Quitar este paso no borra nada: el recurso sigue como está, sin dueño, hasta que alguien lo borre."
+  ],
+  "Bearer token": [
+    "Token (Bearer)",
+    "Token (Bearer)"
+  ],
+  "Header auth": [
+    "Chave em um cabeçalho (Header auth)",
+    "Clave en un encabezado (Header auth)"
+  ],
+  "Header name": [
+    "Nome do cabeçalho",
+    "Nombre del encabezado"
+  ],
+  "Header value": [
+    "Valor do cabeçalho",
+    "Valor del encabezado"
+  ],
+  "Basic auth": [
+    "Usuário e senha (Basic auth)",
+    "Usuario y contraseña (Basic auth)"
+  ],
+  "Query auth": [
+    "Chave no endereço (Query auth)",
+    "Clave en la dirección (Query auth)"
+  ],
+  "Parameter name": [
+    "Nome do parâmetro",
+    "Nombre del parámetro"
+  ],
+  "Private key (PEM)": [
+    "Chave privada (PEM)",
+    "Clave privada (PEM)"
+  ],
+  "Key passphrase": [
+    "Senha da chave",
+    "Contraseña de la clave"
+  ],
+  "Host key fingerprint (SHA256:...)": [
+    "Impressão digital da chave do servidor (SHA256:...)",
+    "Huella de la clave del servidor (SHA256:...)"
+  ],
+  "Recommended. When empty the host key is not verified.": [
+    "Recomendado. Vazio, a chave do servidor não é conferida.",
+    "Recomendado. Si queda vacío, la clave del servidor no se comprueba."
+  ],
+  "PostgreSQL database": [
+    "Banco de dados PostgreSQL",
+    "Base de datos PostgreSQL"
+  ],
+  "MySQL / MariaDB database": [
+    "Banco de dados MySQL / MariaDB",
+    "Base de datos MySQL / MariaDB"
+  ],
+  "Without TLS": [
+    "Sem TLS",
+    "Sin TLS"
+  ],
+  "Only for servers on a private network.": [
+    "Só para servidores em uma rede privada.",
+    "Solo para servidores en una red privada."
+  ],
+  "unix:///path/to/docker.sock or tcp://host:2375. Access to a Docker daemon is equivalent to root on its host.": [
+    "unix:///caminho/do/docker.sock ou tcp://host:2375. Ter acesso a um daemon do Docker equivale a ser root na máquina dele.",
+    "unix:///ruta/al/docker.sock o tcp://host:2375. Tener acceso a un daemon de Docker equivale a ser root en su máquina."
+  ],
+  "Container registry": [
+    "Registro de contêineres",
+    "Registro de contenedores"
+  ],
+  "Registry": [
+    "Registro",
+    "Registro"
+  ],
+  "Password or token": [
+    "Senha ou token",
+    "Contraseña o token"
+  ],
+  "Empty means Docker Hub. Containers, jobs and image builds of this workspace pull images from this registry with this login by themselves.": [
+    "Vazio significa Docker Hub. Os contêineres, jobs e builds de imagem deste workspace baixam imagens deste registro com este login sozinhos.",
+    "Vacío significa Docker Hub. Los contenedores, jobs y builds de imagen de este espacio de trabajo descargan imágenes de este registro con este acceso por sí solos."
+  ],
+  "From address": [
+    "Endereço do remetente",
+    "Dirección del remitente"
+  ],
+  "Client ID": [
+    "ID do cliente (client ID)",
+    "ID de cliente (client ID)"
+  ],
+  "Client secret": [
+    "Chave secreta do cliente (client secret)",
+    "Secreto del cliente (client secret)"
+  ],
+  "Many servers have none: leave it empty.": [
+    "Muitos servidores não têm: deixe vazio.",
+    "Muchos servidores no tienen: déjalo vacío."
+  ],
+  "Files to attach": [
+    "Arquivos para anexar",
+    "Archivos para adjuntar"
+  ],
+  "The field that holds the file, as Make a file gives it. For more than one, separate the fields with commas.": [
+    "O campo que traz o arquivo, como o passo Criar um arquivo entrega. Para mais de um, separe os campos com vírgulas.",
+    "El campo que trae el archivo, como lo entrega el paso Crear un archivo. Para más de uno, separa los campos con comas."
+  ],
+  "Left empty: 587, or 465 with TLS.": [
+    "Em branco: 587, ou 465 com TLS.",
+    "Vacío: 587, o 465 con TLS."
+  ],
+  "Left empty: 993, or 143 without TLS from the start.": [
+    "Em branco: 993, ou 143 sem TLS desde o início.",
+    "Vacío: 993, o 143 sin TLS desde el principio."
   ]
 }

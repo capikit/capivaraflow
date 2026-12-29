@@ -59,9 +59,15 @@ type Summary struct {
 
 // Summary counts the workspace's infrastructure.
 func (m *Manager) Summary(ctx context.Context, ws string) (Summary, error) {
+	return m.SummaryOf(ctx, ws, "")
+}
+
+// SummaryOf counts only what is in a project, as List does. What runs now is
+// always the whole workspace's.
+func (m *Manager) SummaryOf(ctx context.Context, ws, project string) (Summary, error) {
 	out := Summary{Kinds: map[string]Tally{}, Failed: []Problem{}}
 	for _, k := range resource.KindNames() {
-		list, err := m.List(ctx, ws, k, "")
+		list, err := m.List(ctx, ws, k, project)
 		if errors.Is(err, ErrUnavailable) {
 			out.Unavailable = append(out.Unavailable, k)
 			continue

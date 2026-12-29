@@ -24,6 +24,29 @@ func FlagName(field string) string {
 	return b.String()
 }
 
+// FlagName is the field's name on the command line.
+func (f Field) FlagName() string {
+	if f.Flag != "" {
+		return f.Flag
+	}
+	return FlagName(f.Name)
+}
+
+// Typed is what to write after the field's flag, in one word for the help:
+// nothing for a switch.
+func (f Field) Typed() string {
+	what := map[string]string{"": "string", "map": "KEY=value", "target": "name", "object": "JSON"}[f.Type]
+	switch {
+	case len(f.Enum) > 0:
+		return strings.Join(f.Enum, "|")
+	case what == "":
+		return f.Type
+	case f.Text != "":
+		return f.Text + "|" + what
+	}
+	return what
+}
+
 // FieldValue turns what was typed for a field (each occurrence of its flag)
 // into the value a spec holds:
 //
@@ -32,7 +55,8 @@ func FlagName(field string) string {
 //	map                        KEY=value per occurrence; for env, a value
 //	                           secret:NAME/KEY or config:NAME/KEY reads a
 //	                           key of a secret or config
-//	object                     JSON (or YAML-like) text
+//	object                     JSON, or the text that stands for it (a health
+//	                           check's path)
 func FieldValue(f Field, typed []string) (any, error) {
 	if len(typed) == 0 {
 		return nil, nil
@@ -114,6 +138,9 @@ func FieldValue(f Field, typed []string) (any, error) {
 	}
 	var v any
 	if err := json.Unmarshal([]byte(last), &v); err != nil {
+		if f.Text != "" && last != "" && !strings.ContainsAny(last[:1], `{["`) {
+			return last, nil
+		}
 		return nil, domain.Invalid(f.Name, "write it as JSON, or use a file with -f")
 	}
 	return v, nil

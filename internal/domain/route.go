@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -35,6 +36,11 @@ type Route struct {
 	// Panel makes the route answer with capivaraflow's own panel: the domain the
 	// instance is reached at. Only in the system workspace.
 	Panel bool `json:"panel,omitempty"`
+	// Redirect is the domain visitors are sent to for good, with the path
+	// they asked for (www.example.com to example.com).
+	Redirect string `json:"redirect,omitempty"`
+	// Nowhere is a domain kept for later: nothing answers at its name.
+	Nowhere bool `json:"nowhere,omitempty"`
 	// StripPath removes Path before passing the request to the service.
 	StripPath bool `json:"stripPath,omitempty"`
 	// TLS says how the route is served on the public listeners (http_addr,
@@ -123,6 +129,12 @@ type CertStatus struct {
 	NextTry *time.Time `json:"nextTry,omitempty"`
 }
 
+// CleanHost is a domain's name as it is kept: in small letters, with no dot
+// at the end.
+func CleanHost(name string) string {
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), ".")
+}
+
 var hostRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // Normalize fills defaults and validates.
@@ -139,7 +151,7 @@ func (r *Route) Normalize() error {
 	default:
 		return Invalid("protocol", "use http or tcp")
 	}
-	r.Host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(r.Host)), ".")
+	r.Host = CleanHost(r.Host)
 	// Every route has a domain of its own. A path on capivaraflow's own address
 	// would share the panel's origin: the application's pages could act as
 	// the signed-in person who opens them.
@@ -179,6 +191,14 @@ func (r *Route) Normalize() error {
 		return err
 	}
 	switch {
+	case r.Redirect != "":
+		r.Redirect = CleanHost(r.Redirect)
+		if !hostRe.MatchString(r.Redirect) || !strings.Contains(r.Redirect, ".") {
+			return Invalid("redirect", "write only the name of the domain visitors go to, like example.com, without https:// or a path")
+		}
+		if r.Redirect == r.Host {
+			return Invalid("redirect", "a domain does not send its visitors to itself: write another one")
+		}
 	case r.Panel:
 		if r.Path != "/" {
 			return Invalid("to", "the panel takes all of its domain, not a path of it")
@@ -241,9 +261,24 @@ func (r *Route) normalizeSplit() error {
 	return nil
 }
 
-// Matches reports whether a request path falls under the route's path.
-func (r Route) Matches(path string) bool {
-	return r.Path == "/" || path == r.Path || strings.HasPrefix(path, r.Path+"/")
+// Matches reports whether a request path falls under the route's path. It is
+// read as the address it means: //shop and /a/../shop are /shop.
+func (r Route) Matches(asked string) bool {
+	if r.Path == "/" {
+		return true
+	}
+	asked = CleanPath(asked)
+	return asked == r.Path || strings.HasPrefix(asked, r.Path+"/")
+}
+
+// CleanPath is the address a request path means, with no "//", "/./" or
+// "/../" in it; a slash at the end stays.
+func CleanPath(asked string) string {
+	clean := path.Clean("/" + asked)
+	if strings.HasSuffix(asked, "/") && clean != "/" {
+		clean += "/"
+	}
+	return clean
 }
 
 // Route protocols.

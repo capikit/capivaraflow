@@ -80,7 +80,6 @@ const globals: Record<string, { label: string; detail: string }[]> = {
 		{ label: '$json', detail: 'current item' },
 		{ label: '$input', detail: 'input helpers' },
 		{ label: '$node', detail: 'output of another step' },
-		{ label: '$vars', detail: 'workspace variables' },
 		{ label: '$now', detail: 'current time' },
 		{ label: '$h', detail: 'helpers: uuid, sha256, base64, slug, formatDate, addDays, startOf' },
 		{ label: 'console.log', detail: 'write to the execution log' }
@@ -89,7 +88,6 @@ const globals: Record<string, { label: string; detail: string }[]> = {
 		{ label: 'items', detail: 'input items [{"json": dict}]' },
 		{ label: 'item', detail: 'current item (each mode)' },
 		{ label: 'nodes', detail: 'outputs of other steps' },
-		{ label: 'vars', detail: 'workspace variables' },
 		{ label: 'execution', detail: 'execution info' },
 		{ label: 'workflow', detail: 'workflow info' }
 	]

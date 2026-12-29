@@ -137,15 +137,26 @@ func TestConfigureAndRetentionByAge(t *testing.T) {
 	m := &Manager{Dir: dir, Keep: 7, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Persist: func(_ context.Context, s Settings) error { saved = s; return nil }}
 	defer m.Stop()
-	if err := m.Configure(context.Background(), Settings{Schedule: "every day", Keep: 3}); err == nil {
-		t.Fatal("a schedule that is not cron was accepted")
+	for _, line := range []string{"every day", "TZ=UTC"} {
+		if err := m.Configure(context.Background(), Settings{Schedule: line, Keep: 3}); err == nil {
+			t.Fatalf("%q, which is not cron, was accepted", line)
+		}
+		if err := m.Start(line); err == nil {
+			t.Fatalf("a server started with the schedule %q", line)
+		}
 	}
 	if err := m.Configure(context.Background(), Settings{Schedule: " 30 2 * * 0 ", Keep: 0, KeepDays: 10}); err != nil {
 		t.Fatal(err)
 	}
-	if saved.Schedule != "30 2 * * 0" || saved.KeepDays != 10 || m.Next().IsZero() {
-		t.Fatalf("saved %+v, next %v", saved, m.Next())
+	if next := m.Next(); saved.Schedule != "30 2 * * 0" || saved.KeepDays != 10 || !next.After(time.Now()) || next.Weekday() != time.Sunday || next.Format("15:04") != "02:30" {
+		t.Fatalf("saved %+v, next %v", saved, next)
 	}
+	// A paused server keeps the settings and makes none by itself.
+	m.Paused = true
+	if err := m.Configure(context.Background(), saved); err != nil || !m.Next().IsZero() || m.Settings().Schedule != "30 2 * * 0" {
+		t.Fatalf("paused: %v, next %v, %+v", err, m.Next(), m.Settings())
+	}
+	m.Paused = false
 	if err := m.Configure(context.Background(), Settings{KeepDays: 10}); err != nil || !m.Next().IsZero() {
 		t.Fatalf("turning the schedule off: %v, next %v", err, m.Next())
 	}

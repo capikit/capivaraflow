@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra"
 	"capivaraflow/internal/infra/resource"
+	"capivaraflow/internal/infra/workload"
 	"capivaraflow/internal/llm"
 	"capivaraflow/internal/store"
 )
@@ -44,6 +46,22 @@ func resourceName(r *http.Request) string {
 		return u
 	}
 	return n
+}
+
+// failResource is fail for a request about one resource: the answer names
+// what is not there, which may be something inside the resource.
+func (s *Server) failResource(w http.ResponseWriter, r *http.Request, kind, name string, err error) {
+	if !errors.Is(err, domain.ErrNotFound) || name == "" {
+		s.fail(w, r, err)
+		return
+	}
+	msg := fmt.Sprintf("%s %q not found in this workspace", kind, name)
+	if _, gone := s.Infra.Get(r.Context(), wsID(r), kind, name); !errors.Is(gone, domain.ErrNotFound) {
+		if msg = err.Error(); msg == domain.ErrNotFound.Error() {
+			msg += fmt.Sprintf(" in the %s %q", kind, name)
+		}
+	}
+	writeError(w, http.StatusNotFound, "not_found", msg)
 }
 
 func roleOf(r *http.Request) domain.Role {
@@ -141,7 +159,7 @@ func (s *Server) getResource(w http.ResponseWriter, r *http.Request) {
 	}
 	o, err := s.Infra.Get(r.Context(), wsID(r), k.Name, resourceName(r))
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, resourceName(r), err)
 		return
 	}
 	if r.URL.Query().Get("format") == "yaml" {
@@ -220,7 +238,7 @@ func (s *Server) editResource(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := s.Infra.Edit(infraCtx(r), wsID(r), k.Name, resourceName(r), o, s.infraOpts(r, dryRunParam(r)))
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, resourceName(r), err)
 		return
 	}
 	s.auditOutcome(r, out, "api")
@@ -234,7 +252,7 @@ func (s *Server) deleteResource(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := s.Infra.Delete(infraCtx(r), wsID(r), k.Name, resourceName(r), s.infraOpts(r, dryRunParam(r)))
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, resourceName(r), err)
 		return
 	}
 	s.auditOutcome(r, out, "api")
@@ -275,7 +293,7 @@ func (s *Server) resourceAction(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := s.Infra.Act(infraCtx(r), wsID(r), k.Name, name, a.Name, body.Args, s.infraOpts(r, body.DryRun || dryRunParam(r)))
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, name, err)
 		return
 	}
 	if a.Write && !body.DryRun && !dryRunParam(r) {
@@ -304,25 +322,33 @@ func auditArgs(args map[string]any) map[string]any {
 	return out
 }
 
-// followResourceLogs streams logs as text lines until the client leaves
-// (?follow=1), or answers the last ones (?tail=N, ?copy=name).
+// followResourceLogs answers the last lines of a container's copies or of a
+// job's run (?tail=N, ?copy=NAME, ?run=ID) and with ?follow=1 goes on with
+// those that come, until the client leaves or the run ends.
 func (s *Server) followResourceLogs(w http.ResponseWriter, r *http.Request) {
 	k, ok := s.resourceKind(w, r)
 	if !ok {
 		return
 	}
-	if k.Name != "container" {
-		s.fail(w, r, domain.Invalid("kind", "logs to follow come from containers; a job's are its runs' (action logs)"))
+	follow := s.Infra.Workloads().FollowLogs
+	switch k.Name {
+	case "container":
+	case "job":
+		follow = s.Infra.Workloads().FollowRun
+	default:
+		s.fail(w, r, domain.Invalid("kind", "logs to follow come from containers and jobs"))
 		return
 	}
 	q := r.URL.Query()
-	tail, _ := strconv.Atoi(q.Get("tail"))
-	if tail <= 0 || tail > 5000 {
-		tail = 200
+	v := workload.LogView{Which: cmp.Or(q.Get("copy"), q.Get("run")), Follow: q.Get("follow") == "1" || q.Get("follow") == "true", JSON: q.Get("format") == "json"}
+	if v.Tail, _ = strconv.Atoi(q.Get("tail")); v.Tail <= 0 || v.Tail > 5000 {
+		v.Tail = 200
 	}
-	follow := q.Get("follow") == "1" || q.Get("follow") == "true"
 	ctx := r.Context()
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if v.JSON {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
 	fl, _ := w.(http.Flusher)
@@ -331,12 +357,15 @@ func (s *Server) followResourceLogs(w http.ResponseWriter, r *http.Request) {
 			fl.Flush()
 		}
 	}
-	err := s.Infra.Workloads().FollowLogs(ctx, wsID(r), resourceName(r), q.Get("copy"), tail, follow, w, flush)
-	if err != nil && ctx.Err() == nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			s.fail(w, r, err)
-			return
-		}
+	err := follow(ctx, wsID(r), resourceName(r), v, w, flush)
+	if err == nil || ctx.Err() != nil {
+		return
+	}
+	var ve *domain.ValidationError
+	switch {
+	case errors.Is(err, domain.ErrNotFound), errors.As(err, &ve): // before anything was written
+		s.failResource(w, r, k.Name, resourceName(r), err)
+	default:
 		fmt.Fprintf(w, "error: %s\n", err)
 	}
 }
@@ -350,7 +379,7 @@ func (s *Server) resourceExec(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.Infra.Workloads().CopyContainer(r.Context(), wsID(r), resourceName(r), r.URL.Query().Get("copy"))
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, resourceName(r), err)
 		return
 	}
 	s.execInto(w, r, id, k.Name, resourceName(r))
@@ -371,7 +400,7 @@ func (s *Server) joinResource(w http.ResponseWriter, r *http.Request, tty bool) 
 	}
 	id, err := s.Infra.Workloads().CopyContainer(r.Context(), wsID(r), resourceName(r), r.URL.Query().Get("copy"))
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, resourceName(r), err)
 		return
 	}
 	s.join(w, r, id, k.Name, resourceName(r), tty)
@@ -402,7 +431,7 @@ func (s *Server) resourcePortForward(w http.ResponseWriter, r *http.Request) {
 	name := resourceName(r)
 	target, err := s.Infra.Workloads().Dial(r.Context(), wsID(r), name, port)
 	if err != nil {
-		s.fail(w, r, err)
+		s.failResource(w, r, k.Name, name, err)
 		return
 	}
 	defer target.Close()
@@ -460,45 +489,56 @@ type applyBody struct {
 	YAML    string            `json:"yaml"`
 	Objects []resource.Object `json:"objects"`
 	DryRun  bool              `json:"dryRun"`
+	// Apps are made together with them; a dry run accepts a domain that
+	// leads to one that is not there yet.
+	Apps []string `json:"apps"`
 }
 
-func (s *Server) readApply(w http.ResponseWriter, r *http.Request) ([]resource.Object, bool, bool) {
+// readApply reads the resources and how they are applied; false when it
+// answered the request already.
+func (s *Server) readApply(w http.ResponseWriter, r *http.Request) ([]resource.Object, infra.Opts, bool) {
 	var body applyBody
+	var none infra.Opts
 	if !decode(w, r, &body) {
-		return nil, false, false
+		return nil, none, false
 	}
 	objs := body.Objects
 	if body.YAML != "" {
 		more, err := resource.Decode([]byte(body.YAML))
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "invalid", err.Error())
-			return nil, false, false
+			return nil, none, false
 		}
 		objs = append(objs, more...)
 	}
 	if len(objs) == 0 {
 		s.fail(w, r, domain.Invalid("yaml", "nothing to apply"))
-		return nil, false, false
+		return nil, none, false
 	}
 	if len(objs) > 500 {
 		s.fail(w, r, domain.Invalid("yaml", "at most 500 resources at once"))
-		return nil, false, false
+		return nil, none, false
 	}
 	for _, o := range objs {
-		if k := resource.KindOf(o.Kind); k != nil && k.Name == "secret" && !roleOf(r).Can(domain.ActManageCreds) {
-			writeError(w, http.StatusForbidden, "forbidden", "your role cannot change secrets")
-			return nil, false, false
+		if k := resource.KindOf(o.Kind); k != nil && k.Name == "secret" {
+			name := k.CleanName(o.Name)
+			if why := secretRefusal(r, name); why != "" {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "forbidden", "message": why, "resource": "secret/" + name}})
+				return nil, none, false
+			}
 		}
 	}
-	return objs, body.DryRun || dryRunParam(r), true
+	opt := s.infraOpts(r, body.DryRun || dryRunParam(r))
+	opt.Apps = body.Apps
+	return objs, opt, true
 }
 
 func (s *Server) applyResources(w http.ResponseWriter, r *http.Request) {
-	objs, dry, ok := s.readApply(w, r)
+	objs, opt, ok := s.readApply(w, r)
 	if !ok {
 		return
 	}
-	out, err := s.Infra.Apply(infraCtx(r), wsID(r), objs, s.infraOpts(r, dry))
+	out, err := s.Infra.Apply(infraCtx(r), wsID(r), objs, opt)
 	for _, o := range out {
 		s.auditOutcome(r, o, "file")
 	}
@@ -510,11 +550,11 @@ func (s *Server) applyResources(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) diffResources(w http.ResponseWriter, r *http.Request) {
-	objs, _, ok := s.readApply(w, r)
+	objs, opt, ok := s.readApply(w, r)
 	if !ok {
 		return
 	}
-	out, err := s.Infra.Diff(infraCtx(r), wsID(r), objs)
+	out, err := s.Infra.Apply(infraCtx(r), wsID(r), objs, infra.Opts{DryRun: true, Apps: opt.Apps})
 	if err != nil {
 		writeJSON(w, statusOf(err), map[string]any{"results": nonNil(out), "error": errorBody(err)})
 		return
@@ -544,7 +584,7 @@ func statusOf(err error) int {
 		return http.StatusConflict
 	case errors.Is(err, llm.ErrNoProvider):
 		return http.StatusConflict
-	case errors.Is(err, domain.ErrUnavailable):
+	case errors.Is(err, domain.ErrUnavailable), errors.Is(err, infra.ErrUnavailable):
 		return http.StatusServiceUnavailable
 	case errors.Is(err, domain.ErrForbidden):
 		return http.StatusForbidden
@@ -555,18 +595,26 @@ func statusOf(err error) int {
 }
 
 // errorBody is an error as the API shows it; unknown errors say nothing
-// of the server.
+// of the server. Of several resources applied together, it says which one.
 func errorBody(err error) map[string]any {
+	var re *infra.ResourceError
+	if errors.As(err, &re) {
+		body := errorBody(re.Err)
+		body["resource"] = re.Resource
+		return body
+	}
 	var ve *domain.ValidationError
 	switch {
 	case errors.As(err, &ve):
-		return map[string]any{"code": "invalid", "message": ve.Error(), "field": ve.Field}
+		return map[string]any{"code": "invalid", "message": err.Error(), "field": ve.Field}
 	case statusOf(err) == http.StatusNotFound:
 		return map[string]any{"code": "not_found", "message": err.Error()}
 	case statusOf(err) == http.StatusInternalServerError:
 		return map[string]any{"code": "internal", "message": "something went wrong; check the server logs"}
 	case errors.Is(err, llm.ErrNoProvider):
 		return map[string]any{"code": "no_provider", "message": err.Error()}
+	case errors.Is(err, infra.ErrUnavailable):
+		return map[string]any{"code": "unavailable", "message": err.Error()}
 	case statusOf(err) == http.StatusForbidden:
 		return map[string]any{"code": "forbidden", "message": "not allowed"}
 	case statusOf(err) == http.StatusUnauthorized:

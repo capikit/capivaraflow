@@ -72,6 +72,7 @@ src/
     ask/                   confirmAction and askText dialogs
     workspace/             WorkflowCard, NameDialog, MoveDialog (workflows and tables; projectOnly for apps and infrastructure), PlacePicker (project and folder selects), WorkflowPicker, folder helpers,
                            scope.svelte.ts + ProjectScope (the project the panel shows) and ProjectHeading
+                           MembersPanel, WorkspaceName and DeleteWorkspace (Settings > Workspace); workspaces.ts: making one, and what the panel shows once one is gone (the frame says so when a person is in none)
     audit/                 ActivityLog: audit timeline of a project or the workspace (the Activity tab of the History page, routes/(app)/executions), filters, CSV export
 ```
 
@@ -81,12 +82,12 @@ In the top bar, on every screen size (on a narrow phone only its icon shows),
 `ProjectScope` chooses what the panel shows: every project, one project, or the
 items in no project. `lib/workspace/scope.svelte.ts` keeps the choice per workspace in
 the browser (`capivaraflow.project.<workspace>`) and the workspace's projects with their
-counts. Data, Apps and Infrastructure carry it in the address as `?project=ID|none`: a
+counts. Data, Apps, Rooms and Infrastructure carry it in the address as `?project=ID|none`: a
 link with it chooses it, and changing the choice rewrites the address. Automations shows
 the chosen project's card and workflows (workflows always have a project, so "No
-project" shows none); Data, Apps and every Infrastructure tab show only the chosen
-project's items, and "All projects" groups them by project (`byProject`, "No project"
-last). What is created goes into the chosen project. Opening a project's page chooses
+project" shows none); Data, Apps, Rooms and every Infrastructure tab show only the chosen
+project's items ("Running now" shows what runs in the whole workspace), and "All projects"
+groups them by project (`byProject`, "No project" last; Infrastructure has a column for it). What is created goes into the chosen project. Opening a project's page chooses
 it. Apps move with "Move to…" (`MoveDialog` with `projectOnly`: a `POST …/move`);
 an infrastructure resource moves by changing its `project:` in its YAML dialog.
 
@@ -189,6 +190,13 @@ drag goes through only when an element under the finger can still scroll that wa
 their scroll at their ends (`overscroll-contain`). `e2e/phone-touch.spec.ts` drags a
 finger with real touch events.
 
+A finger needs 40 px. The shared controls see to it on a touch screen, so a screen gets
+it by using them: fields, selects, tabs, toggles and the items of menus and lists are at
+least that high (`pointer-coarse:min-h-10`), and buttons and menu triggers, which keep
+their size in a toolbar, also answer in the space around them (`touch-area`, a utility in
+`layout.css`). A raw `<button>` or a link in a list takes `touch-area relative`; a link
+inside a sentence needs nothing.
+
 ### Following the newest message
 
 The assistant's panel and the rooms share `lib/chat/stick-to-bottom.svelte.ts`: a
@@ -232,10 +240,11 @@ patches to the API; moves are batched.
 
 | Region | Component |
 |---|---|
-| Header | name, status badge, saving (`SaveControl.svelte`: auto-save switch and save button), undo/redo, add step, test run, active switch, publish, Resources (`ResourcesDialog.svelte`, in the More menu on a phone: the tables and infrastructure the steps use, the apps that call the workflow and what its assistant created, each a link to where it lives, missing ones marked; from `GET /workflows/{id}/resources`), executions menu |
+| Header | name, status badge, saving (`SaveControl.svelte`: auto-save switch and save button), undo/redo, add step, test run, active switch, publish, Resources (`ResourcesDialog.svelte`, in the More menu on a phone: the tables and infrastructure the steps use, the apps that call the workflow and what its assistant created, each a link to where it lives, missing ones marked; from `GET /workflows/{id}/resources`), executions menu, Versions in the More menu (`VersionsDialog.svelte`: what each published version did beside the draft, and going back to one) |
 | Assistant | `AgentPanel.svelte`, shown by the assistant dock (below) at the right of the editor with this workflow's conversation (`Editor.chat`); the Room view is the workflow's room. Chat with the assistant, subagent blocks, interaction cards. Under the box: the model (one `Command.Dialog` with every provider's models and a search across them; names wrap, so it fits a phone), the reasoning level (a menu that says what each level does) and the mode. A question the assistant asked stays in the history with what the person answered, and a requested connection with its name. Every message has actions under it (copy; edit for the person's; try again for an answer) and the same in a context menu (right click, or touch and hold). Editing or trying again sends `replaceFrom`: the conversation goes back to that message, the canvas keeps what was built. Text is Markdown (`markdown.ts`: marked, then DOMPurify; raw HTML is shown as typed; code blocks have a copy button through the `mdActions` action). Submenus (`dropdown-menu-sub-content.svelte`) open under their item on a phone, inside the screen |
 | Centre | `Canvas.svelte` + `FlowNode.svelte`: left-to-right flow; a step card shows its type with its layer's wire colour (its mark is `StepIcon`: the product's logo in its own colours, kept readable in light and dark mode, else the step's icon in the wire's colour), a status lamp, its name and `summary()` from `node-meta.ts` ("Every 60 min", "GET host/path"…) (inputs on the left, outputs on the right with their labels on the line), smoothstep edges, "Arrange" sends the `arrange` patch op, so the server lays the graph out with the same layered layout it uses for steps added without a position (`ed.tidy()`; see `domain/layout.go` in [architecture.md](architecture.md): layers by longest path, fewer crossings, branches stacked, long flows wrapped into rows, notes fitted around their steps; grid `LAYOUT` shared with the server for "add a step after"). One fit button, the animated one in the toolbar (the canvas controls keep only zoom in and out). `NoteNode.svelte` draws notes behind the steps (`zIndex -1`, `elevateNodesOnSelect` off): Markdown, resizable, six tints, double-click to write; the "Note" button frames the selected steps or drops one in the middle of the view; dragging a note carries the steps it frames and those lying wholly on it (Alt moves it alone) |
-| Step window | `NodeInspector.svelte` in a centred `Dialog` (double click or `Enter`; one tap on touch screens): Parameters / Node settings on the left, Input / Output / Logs (`DataView.svelte`) on the right, so input fields drag into parameters. A step a run is paused at says on top what it waits for and is answered there: approve or reject, copy the address to call, go on without waiting, or stop the run (`StepWait.svelte`). Phones show it full screen, stacked |
+| Step window | `NodeInspector.svelte` in a centred `Dialog` (double click or `Enter`; one tap on touch screens): Parameters / Settings on the left, Input / Output / Logs (`DataView.svelte`) on the right, so input fields drag into parameters. A step a run is paused at says on top what it waits for and is answered there: approve or reject, copy the address to call, go on without waiting, or stop the run (`StepWait.svelte`). A form, a webhook and a git trigger say their whole addresses, with a copy button (`AddressField.svelte`); a schedule is chosen in plain words (`StepSchedule.svelte`). "Test" runs up to the step. Phones show it full screen, stacked |
+| Starting a test | `TestStart.svelte`, through `editorUI().test()`: a workflow that starts with a form offers to open the form, one that starts when something arrives asks what it starts with (the data of the last run, or the trigger's sample); the others run at once |
 | Dialog | `NodePalette.svelte`: picks a step in two moves (`tools.ts`, tested): a grid with capivaraflow's own groups (start, conditions, data, code, AI, tables…) and every outside tool with its logo in its own colour, then what that tool can do, starts first, whether its steps are built in or come from modules. Typing finds tools and steps; Backspace on an empty search goes back. The Code step is listed once per language (JavaScript, Python, Go…), each adding `core.code` with that language and its starter code |
 | Phones | `StepList.svelte`: the workflow as a list of steps in running order (the default view on phones, beside Canvas; the assistant is the dock's button); each step shows its summary and where its outputs go, and opens full screen |
 
@@ -331,7 +340,8 @@ real*. Clicking a step's name selects it on the canvas.
 with a copy button). The app page (`routes/apps/[slug]/[[page]]`) trades the `#key=` of
 a link for a cookie before it asks for the app, removes it from the address, tries again
 on `hashchange` (a link pasted into a tab already at the app's address), and shows
-"opens with a personal link" on `403 app_link`.
+"opens with a personal link" on `403 app_link`. A link leads to the app's own
+domain when it has one (`url` in the answer), and to `/apps/<id>` of the panel otherwise.
 
 ## Connections
 
@@ -455,7 +465,7 @@ See [conventions.md](conventions.md#frontend). The short version:
 
 - The embedded server sends text assets gzipped (kept compressed in the binary: `scripts/pack`, `internal/ui/ui.go`); `_app/immutable` files are cached for a year.
 - Nothing of the panel is drawn for someone who is not signed in: the app frame (rail, bars) waits for `/auth/me` to answer with a user, and the session kept in memory is cleared when the frame starts and on sign-out. Pages render once the catalogs are in too (node types, connection types and providers, asked together). This is tidiness, not the protection: every route of the API checks the session and the role on the server, whatever the page shows.
-- The editor warns when a workflow started by a schedule or a web call is not published or not active, with the button that fixes it.
+- The editor warns when a workflow that starts on its own (a schedule, a form, a web call, a message…) is not published or is switched off, with the button that fixes it.
 
 ## Right-click menus
 
@@ -465,7 +475,7 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 
 - Canvas (`Canvas.svelte`): a step (edit, run from here, rename, duplicate, enable or
   disable, frame with a note, delete; delete and frame act on the selection when the
-  step is part of it), a connection (add a step after, remove), a note (delete) and the
+  step is part of it), a line (insert a step here, remove), a note (delete) and the
   empty canvas (add a step or a note there, arrange, select all, fit view).
 - Workflows that keep failing are said on top of the Automations page
   (`workspace/Failing.svelte`), in their row and under the header of the editor
@@ -500,9 +510,11 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 A row with a "⋯" menu writes its items once, in a snippet that takes the menu module
 (`DropdownMenu` or `ContextMenu`), and renders it in both: the two menus cannot drift.
 
-The Settings page is four tabs, each with its own path (`/settings`, `/settings/workspace`, `/settings/users`, `/settings/server`; an old `?tab=` address is replaced): my account (profile, API keys), workspace (AI
-providers, members), and for instance administrators users (`lib/users/UsersPanel.svelte`,
-invites) and server (updates, domain and HTTPS, backups, manifests folder, modules).
+The Settings page is three tabs, each with its own path (`/settings`, `/settings/workspace`,
+`/settings/server`; an old `?tab=` address is replaced): my account (profile, API keys), workspace
+(its name, connections, AI providers, members, deleting it) and, for administrators of the server, server
+(updates, users in `lib/users/UsersPanel.svelte`, invites, domain and HTTPS, backups, modules, manifests
+folder). What only the owner of the workspace may do (`can('workspace')`) is not drawn for the others.
 Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the section.
 
 ## Apps
@@ -510,9 +522,19 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 - an app's address is `/apps/<id>` (the `[slug]` route parameter carries the id; in
   the workspace API either the id or the short name finds it). The short name is only
   how files and routes refer to it;
-- an app opened through a route keeps the route's address: `lib/apps/mount.ts` reads the
+- an app opened through a domain keeps the address there: `lib/apps/mount.ts` reads the
   `capivaraflow-app` meta the server adds, `src/hooks.ts` (`reroute`) renders the app page for
-  addresses under it, and links to an app's pages are built with `appHref()`, never by hand;
+  addresses under it, and links to an app's pages are built with `appHref()`, never by hand.
+  On a path of a domain that others share, the app reaches the server under that path: an
+  address of the API that does not go through `lib/api.ts` (a picture, a video, a download)
+  passes through `ownHref()`;
+- on a phone's home screen an app is itself: `standFor()` (`lib/apps/homescreen.ts`) puts its
+  name, icon and manifest in the head while a page shows it, and gives the panel's back
+  afterwards. Where the app has the window to itself (`alone` in `mount.ts`: at an address
+  of its own, or opened from the home screen) the page signs people in and out and has no
+  *Edit*;
+- the page an editor opens has the blocks as they were saved; everybody else's have only
+  what they are drawn from, and `ready` says whether a block has all it needs (`needs.ts`);
 - in a text, `[Title](/path)` is a page of the app and `[Title](#the-heading)` a heading of the
   page, resolved for visitors by `lib/apps/links.ts` (they open in place; every other link
   opens in a new tab). The server checks them by the same rule (`domain.SlugOf`);
@@ -537,10 +559,17 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
   just made narrower).
 - `lib/apps/AppGrid.svelte` lays a section's blocks on the grid (drag to move, corner
   to resize, arrows to nudge; `settle` pushes overlapping blocks down). On phones it
-  renders one column in reading order instead.
+  renders one column in reading order instead, with the same blocks (turning a phone keeps
+  what somebody was typing in a form). A finger scrolls the page: it drags only the
+  block chosen before;
+- what the mouse does with a block has buttons too, for a finger and for the keyboard:
+  *Move up* and *Move down* in its settings (`shift` in `layout.ts`: it changes places with
+  its neighbour of the same row, and at the end of the row the whole rows change places),
+  width, height and side at the top of its style (`BlockSize.svelte`: `resize`, `toSide`);
 - rows of the app grid are at least 40 px and stretch with their content: a text, a heading or a card without a picture is as tall as what it says (`grows` in `AppGrid.svelte`), so a long text is never cut or scrolled inside its box; charts, tables, lists and pictures keep the box that was drawn (`contain: size`);
 - `lib/apps/BlockView.svelte` draws a block with Card, Table, Item, Chart (LayerChart)
-  and Field; the gauge and the small line under a number are plain SVG.
+  and Field; the gauge and the small line under a number are plain SVG. A chart by a yes/no
+  column says *Yes* and *No*.
 - `lib/apps/style.ts` turns the theme and a style into CSS (`themeStyle`,
   `sectionStyle`, `blockStyle`); `apps.css` holds what a style attribute cannot
   (frames, text sizes, the series colours). An app's page is wrapped in `.app-root`;
@@ -553,8 +582,56 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
   keeps undo and redo as snapshots, `clipboard.svelte.ts` the copied block and
   style, `templates.ts` the ready-made sections. Keys: Ctrl+Z, Ctrl+Shift+Z, Ctrl+C,
   Ctrl+V, Ctrl+D, Delete.
-- The editor saves half a second after each change (or by hand, see autosave) and
-  bumps a version, which makes blocks reload their data.
+- What the assistant saves while the editor is open enters its history as one step for each
+  message of the person (`dock.turns`), however many times it saved. *Versions*
+  (`AppVersions.svelte`) lists what the app was, draws the version chosen with
+  `AppPageView`, for looking only (`AppVersionView`), and goes back to it: one more step of
+  Undo.
+- On a phone the editor's header has the name, *Save*, *Undo*, *Add* and *More* (the rest),
+  and the settings are docked below the page. While they are open the assistant's button
+  goes above them (`dock.lift`).
+- A setting that names a column has the type `column` (`ColumnPicker`): a list of the
+  columns of the block's table or, for the page's filters, of every table on the page
+  (`provideColumns` in `lib/data/columns.ts`); a name that is not there yet can be typed.
+  A filter is saved once it has its column.
+- The editor saves half a second after each change (or by hand, see autosave). Its
+  canvas never waits for that: with `provideSource(preview(…))` (`source.ts`,
+  `preview.ts`) blocks and filters read for the page on the screen instead of the saved
+  app; only a video waits for the save, since a file is played from the saved app.
+- When a visitor sends a form, presses a button or changes a table, the whole page is read
+  again (`provideChanged` in `source.ts`): a number beside the form counts the new row at once.
+- The heading of a column is the title the block gives it or its name in plain words
+  (`columnTitle` in `lib/data/format.ts`), never `created_at`.
+- A block is asked for only when it has what it needs (`needs.ts`); until then it says
+  what is still to be chosen. Each block sits in a `<svelte:boundary>`: one that cannot
+  be drawn shows `BlockFailed` in its place and the rest of the page stays.
+
+### Sites to read
+
+An app whose theme has `layout: docs` is a site to read (documentation, a handbook), drawn by
+`lib/apps/ReadingView.svelte` instead of the usual frame:
+
+- at the top, the app's name, with its icon when it has one;
+- at the side, the pages under their `group`, in the order of the app; on a screen under
+  1024 px the menu opens from a button and covers the page;
+- a search over everything the pages say (`SiteSearch.svelte`, Ctrl+K or `/`). It runs in the
+  browser with `minisearch`, which `search.ts` loads when somebody searches: accents aside, the
+  beginning of a word is enough, and each result opens at its heading;
+- the headings of the page that is open, and at its end the page before and the one after;
+- the block `pages` (`SiteIndex.svelte`) is the index: every page, or the groups it names, with
+  the `summary` of each.
+
+The rules without a screen are in `reading.ts` (groups, headings, pieces for the search,
+excerpts) with their tests beside them. In a text, a quote that begins with `[!TIP]`,
+`[!NOTE]` or `[!WARNING]` is a note, code is coloured by `highlight.ts` in the languages it
+lists, and has a button to copy it; a `text` block of sentences wraps, one with columns
+scrolls; a table of three columns or more, or with code, is read row by row on a phone; a
+picture opens larger when it is chosen (`enrich.ts`). Every button that copies
+uses `copyText` (`lib/copy.ts`), never `navigator.clipboard`: browsers do not have that on a
+panel opened without HTTPS.
+`e2e/app-reading.spec.ts` walks through such a site at both widths. The server writes the
+title and the summary of the page into the HTML (`SPA.About`), for link previews and search
+engines.
 
 ## Infrastructure page
 
@@ -579,8 +656,13 @@ section, or YAML), which `StepResourceDialog` puts in the step of a workflow too
 of the action `why`: the path stop by stop, then the reason, the cause and a button for what
 solves it (do an action, change a field, open the form, or go to the other resource). The
 server's sentences come as a code with its words (`why.<code>` in `dict.ts`; a Go test keeps
-both the same), and a state's reason as `infra.reason.<Reason>` (`said.ts`). `ActionDialog` asks for an
-action's arguments and shows its answer; `LogsDialog` follows a stream action (logs);
+both the same), and a state's reason as `infra.reason.<Reason>` (`said.ts`; `summary.ts` reads the
+server's one-line summaries that have words of their own, `infra.said.*`). `ActionDialog` asks for an
+action's arguments and shows its answer, named by `actionKey` (`menu.ts`: the `stop` of a job
+is *Stop the run*); `LogsDialog` follows what a container's copies or a job's run write
+(`logs.ts`: a line is a JSON object, with its copy, time and stream); `AccessLog` is who came
+in through a domain or a container's published ports, and `FirewallCounts` what a firewall
+let in and refused;
 `VolumeFilesDialog` browses a volume's folders, downloads files and, for editors, uploads
 (button or drop) and deletes them. `TerminalDialog` is a terminal in a copy of a container
 (`GET /infra/{kind}/{name}/shell`) or a container (`GET /containers/{id}/shell`): an
@@ -596,5 +678,5 @@ own pieces and its layer's wire colour. The app layout opens it on a person's fi
 (`user.welcomed` is false; never over an editor) and the account menu opens it again
 ("Tour of capivaraflow"). Closing it any way sets `welcomed` through `PATCH /auth/me`, so it
 is per account, not per browser. The last step offers what the person can actually do:
-connect an AI provider (workspace admins, when there is none), create a first automation
+connect an AI provider (the owner of the workspace, when there is none), create a first automation
 (editors) or just look around. Texts are `welcome.*` in `dict.ts`.

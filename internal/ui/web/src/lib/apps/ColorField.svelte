@@ -36,7 +36,7 @@
 		}}
 	/>
 	{#if value}
-		<button class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent" onclick={() => onchange('')} aria-label={t('Use the default')}>
+		<button class="touch-area relative grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent" onclick={() => onchange('')} aria-label={t('Use the default')}>
 			<X class="size-3.5" />
 		</button>
 	{/if}

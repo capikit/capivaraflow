@@ -18,7 +18,7 @@
 	import CodeField from '#lib/editor/CodeField.svelte';
 	import StateDot from '#lib/infra/StateDot.svelte';
 	import ResourceMenu from '#lib/infra/ResourceMenu.svelte';
-	import { actionIcon, fits } from '#lib/infra/menu.js';
+	import { actionIcon, actionKey, fits } from '#lib/infra/menu.js';
 	const RequestIcon = actionIcon('request');
 	import ResourceDialog from '#lib/infra/ResourceDialog.svelte';
 	import ActionDialog from '#lib/infra/ActionDialog.svelte';
@@ -26,6 +26,8 @@
 	import TerminalDialog from '#lib/infra/TerminalDialog.svelte';
 	import VolumeFilesDialog from '#lib/infra/VolumeFilesDialog.svelte';
 	import AccessLog from '#lib/infra/AccessLog.svelte';
+	import FirewallCounts from '#lib/infra/FirewallCounts.svelte';
+	import type { FirewallStats } from '#lib/infra/traffic.js';
 	import { fail } from '#lib/infra/actions.js';
 	import WhyPanel from '#lib/infra/WhyPanel.svelte';
 	import { reasonLabel, statusLine } from '#lib/infra/said.js';
@@ -87,11 +89,11 @@
 
 	const has = (a: string) => !!kind?.actions?.some((x) => x.name === a);
 	const request = $derived(kind?.actions?.find((a) => a.name === 'request' || a.name === 'check') ?? null);
-	// Jobs and builds show their output through the logs action (a domain's
-	// logs are its Access tab).
-	const logsAction = $derived(
-		kindName === 'job' || kindName === 'build' ? (kind?.actions?.find((a) => a.name === 'logs') ?? null) : null
-	);
+	// A build shows its output through the logs action; a container and a job
+	// in the logs window (a domain's logs are its Access tab).
+	const logsAction = $derived(kindName === 'build' ? (kind?.actions?.find((a) => a.name === 'logs') ?? null) : null);
+	const follows = $derived(!!kind?.actions?.some((a) => a.name === 'logs' && a.mode === 'stream'));
+	const showLogs = () => (logs = { open: true, title, path: kindPath(kindName, name) + '/logs' });
 
 	// Each load is numbered: an answer for a resource the page has left (a
 	// link was clicked) is dropped, one load runs at a time, and an error is
@@ -197,6 +199,14 @@
 	const sections = $derived(kind ? sectionsOf(kind) : []);
 	const title = $derived(`${kindName}/${name}`);
 	const copies = $derived(kindName === 'container' && res ? copiesOf(res) : []);
+	// Who came in: through a domain, or through a container's published ports.
+	const access = $derived(kindName === 'domain' ? 'domain' : kindName === 'container' && res?.publish !== undefined ? 'container' : null);
+	const firewall = $derived(kindName === 'firewall' ? ((res?.status?.details as FirewallStats | undefined) ?? null) : null);
+	// Its refusals are listed there: the latest is not said again above them.
+	const message = $derived(firewall && res?.status?.state !== 'failed' ? '' : (res?.status?.message ?? ''));
+	const line = $derived(firewall && !message ? reasonLabel(res?.status?.reason ?? '') : statusLine(res?.status));
+	// A secret's values are never shown; the names of its keys say what is there.
+	const keys = $derived(kindName === 'secret' ? ((res?.status?.details as { keys?: string[] } | undefined)?.keys ?? []) : []);
 </script>
 
 <svelte:head><title>{name} · {t('Infrastructure')} · capivaraflow</title></svelte:head>
@@ -206,7 +216,7 @@
 		<PageHeader icon={Server} section={t('Infrastructure')} title={name}>
 			{#snippet extra()}
 				{#if res}
-					<StateDot tone={tone(res.status)} label={t(stateLabel[res.status?.state ?? 'unknown'])} />
+					<StateDot tone={tone(res.status)} label={t(stateLabel(res))} />
 					<Badge variant="outline" class="font-normal">{t(`kind.${kindName}`)}</Badge>
 					{#if res.meta?.owner}<Badge variant="outline" class="font-normal">{res.meta.owner}</Badge>{/if}
 					{#if res.meta?.managedBy}
@@ -227,12 +237,12 @@
 					{#if kind.edit && writable(res)}
 						<Button size="sm" onclick={() => (dialog = true)}><Pencil />{t('Edit')}</Button>
 					{/if}
-					{#if has('logs') && kindName === 'container'}
-						<Button variant="outline" size="sm" onclick={() => (logs = { open: true, title, path: kindPath(kindName, name) + '/logs' })}>
+					{#if follows}
+						<Button variant="outline" size="sm" onclick={showLogs}>
 							<ScrollText />{t('infra.action.logs')}
 						</Button>
 					{:else if logsAction}
-						<!-- A job's or build's output: the logs action's answer. -->
+						<!-- A build's output: the logs action's answer. -->
 						<Button variant="outline" size="sm" onclick={() => (action = { open: true, action: logsAction })}>
 							<ScrollText />{t('infra.action.logs')}
 						</Button>
@@ -244,18 +254,18 @@
 					{/if}
 					{#if request && fits(kindName, request, res)}
 						<Button variant="outline" size="sm" onclick={() => (action = { open: true, action: request })}>
-							<RequestIcon />{t(`infra.action.${request.name}`)}
+							<RequestIcon />{t(actionKey(kindName, request.name))}
 						</Button>
 					{/if}
 					<ResourceMenu
 						{kind}
 						resource={res}
 						label
-						shown={['edit', 'shell', ...(has('logs') && (kindName === 'container' || logsAction) ? ['logs'] : []), ...(request ? [request.name] : [])]}
+						shown={['edit', 'shell', ...(follows || logsAction ? ['logs'] : []), ...(request ? [request.name] : [])]}
 						deleted={() => goto(`/infra/${kindName}`)}
 						onedit={() => (dialog = true)}
 						onaction={(_, a) => (action = { open: true, action: a })}
-						onlogs={() => (logs = { open: true, title, path: kindPath(kindName, name) + '/logs' })}
+						onlogs={showLogs}
 						onshell={() => (shell = { open: true, title, path: kindPath(kindName, name) + '/shell' })}
 						onfiles={() => (files = { open: true, volume: name })}
 					/>
@@ -273,10 +283,10 @@
 		{:else if !res || !kind}
 			<Skeleton class="mt-8 h-48 rounded-xl" />
 		{:else}
-			{#if !why && (res.status?.state === 'failed' || res.status?.message)}
+			{#if !why && (res.status?.state === 'failed' || message)}
 				<Alert.Root class="mt-6" variant={res.status?.state === 'failed' ? 'destructive' : 'default'}>
-					<Alert.Title>{res.status?.reason ? reasonLabel(res.status.reason) : t(stateLabel[res.status?.state ?? 'unknown'])}</Alert.Title>
-					<Alert.Description>{res.status?.message}</Alert.Description>
+					<Alert.Title>{res.status?.reason ? reasonLabel(res.status.reason) : t(stateLabel(res))}</Alert.Title>
+					<Alert.Description>{message}</Alert.Description>
 				</Alert.Root>
 			{/if}
 
@@ -304,7 +314,7 @@
 				<div class="-mx-4 overflow-x-auto px-4 pb-1.5 sm:mx-0 sm:px-0">
 					<Tabs.List variant="line">
 						<Tabs.Trigger value="overview">{t('Details')}</Tabs.Trigger>
-						{#if has('logs') && kindName === 'domain'}<Tabs.Trigger value="access">{t('infra.access')}</Tabs.Trigger>{/if}
+						{#if access}<Tabs.Trigger value="access">{t('infra.access')}</Tabs.Trigger>{/if}
 						{#if has('events')}<Tabs.Trigger value="events">{t('infra.action.events')}</Tabs.Trigger>{/if}
 						{#if has('revisions')}<Tabs.Trigger value="versions">{t('infra.action.revisions')}</Tabs.Trigger>{/if}
 						<Tabs.Trigger value="yaml">YAML</Tabs.Trigger>
@@ -312,10 +322,18 @@
 				</div>
 
 				<Tabs.Content value="overview" class="mt-5">
-					{#if !why && statusLine(res.status)}
-						<p class="mb-4 text-sm text-muted-foreground">{statusLine(res.status)}</p>
+					{#if !why && line}
+						<p class="mb-4 text-sm text-muted-foreground">{line}</p>
 					{/if}
-					{#if !fields.length}
+					{#if firewall}<FirewallCounts stats={firewall} />{/if}
+					{#if keys.length}
+						<dl class="grid gap-x-6 gap-y-3 rounded-xl border bg-card p-4 text-sm sm:grid-cols-[minmax(10rem,auto)_1fr]">
+							<dt class="text-muted-foreground">{t('infra.secret.keys')}</dt>
+							<dd class="flex min-w-0 flex-wrap gap-1.5">
+								{#each keys as k (k)}<Badge variant="outline" class="max-w-full font-mono font-normal">{k}</Badge>{/each}
+							</dd>
+						</dl>
+					{:else if !fields.length}
 						<p class="text-sm text-muted-foreground">{t('infra.fields.none')}</p>
 					{/if}
 					{#each sections as s (s)}
@@ -337,9 +355,9 @@
 					{/if}
 				</Tabs.Content>
 
-				{#if has('logs') && kindName === 'domain'}
+				{#if access}
 					<Tabs.Content value="access" class="mt-5">
-						<AccessLog domain={name} active={tab === 'access'} />
+						<AccessLog kind={access} {name} active={tab === 'access'} />
 					</Tabs.Content>
 				{/if}
 
@@ -416,6 +434,6 @@
 		<ActionDialog bind:open={action.open} {kind} resource={res} action={action.action} done={load} />
 	{/if}
 {/if}
-<LogsDialog bind:open={logs.open} title={logs.title} path={logs.path} plain />
+<LogsDialog bind:open={logs.open} title={logs.title} path={logs.path} plain job={kindName === 'job' ? name : ''} />
 <TerminalDialog bind:open={shell.open} title={shell.title} path={shell.path} />
 <VolumeFilesDialog bind:open={files.open} volume={files.volume} />

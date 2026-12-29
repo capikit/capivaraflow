@@ -33,7 +33,7 @@ type tally struct {
 // infraStatusCmd builds `capi infra status`: every kind counted by state, then
 // what does not work and why.
 func infraStatusCmd() *cobra.Command {
-	var output string
+	var output, project string
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show every kind counted by state, and what does not work",
@@ -43,21 +43,23 @@ Infrastructure screen: how many of each kind there are and how they are doing
 containers, then each resource that failed with its reason. capi infra alone
 shows the same.`,
 		Example: `  capi infra status
+  capi infra status --project Shop
   capi infra status -o json`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return showStatus(cmd, output) },
+		RunE: func(cmd *cobra.Command, _ []string) error { return showStatus(cmd, output, project) },
 	}
+	projectFlag(cmd, &project, "resources")
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
 	return cmd
 }
 
-func showStatus(cmd *cobra.Command, output string) error {
+func showStatus(cmd *cobra.Command, output, project string) error {
 	c, err := connect()
 	if err != nil {
 		return err
 	}
 	var sum infraSummary
-	if err := c.Do(cmd.Context(), "GET", c.ws("/infra/summary"), nil, &sum); err != nil {
+	if err := c.Do(cmd.Context(), "GET", c.ws("/infra/summary")+projectQuery(project), nil, &sum); err != nil {
 		return err
 	}
 	if err := render(output, sum, func(t *table) {

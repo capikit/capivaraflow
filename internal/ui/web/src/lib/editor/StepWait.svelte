@@ -2,7 +2,7 @@
 	// What a paused step waits for, and its answer without leaving the editor:
 	// a decision, a call to its address or a date.
 	import { Check, Copy, FastForward, Hourglass, Square, X } from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
+	import { copyText } from '#lib/copy.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
@@ -49,10 +49,7 @@
 			busy = false;
 		}
 	}
-	function copy() {
-		navigator.clipboard.writeText(wait?.links?.resumeUrl ?? '');
-		toast.success(t('Copied'));
-	}
+	const copy = () => copyText(wait?.links?.resumeUrl ?? '');
 </script>
 
 {#if wait}

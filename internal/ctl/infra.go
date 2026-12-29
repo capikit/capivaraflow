@@ -31,7 +31,7 @@ func InfraCommand(annotations map[string]string) *cobra.Command {
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,
 		// Alone, it shows the overview.
-		RunE: func(cmd *cobra.Command, _ []string) error { return showStatus(cmd, "table") },
+		RunE: func(cmd *cobra.Command, _ []string) error { return showStatus(cmd, "table", "") },
 	}
 	root.AddCommand(infraStatusCmd(), containersCmd(), eventsCmd(), topCmd(), orphansCmd())
 	return root
@@ -208,7 +208,7 @@ are typed; closed after 30 minutes with nothing typed).`,
 			return nil
 		},
 	}
-	cmd.Flags().StringArrayVarP(&env, "env", "e", nil, "environment variable, KEY=VALUE (repeatable)")
+	cmd.Flags().StringArrayVarP(&env, "env", "e", nil, "environment variable, `KEY=value` (repeatable)")
 	cmd.Flags().StringVarP(&workDir, "workdir", "w", "", "folder to run in (default: the container's)")
 	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as (default: the container's; root, a name or uid[:gid])")
 	cmd.Flags().BoolVarP(&tty, "tty", "t", false, "give the command a terminal joined to this one")
@@ -239,7 +239,7 @@ func containerRemoveCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "rm CONTAINER",
 		Aliases: []string{"remove"},
-		Short:   "Remove a container (applications start a new one)",
+		Short:   "Remove a container (one of capi container starts again as a new copy)",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -274,8 +274,8 @@ func imageBuildCmd() *cobra.Command {
 		Short: "Build an image from a folder with a Dockerfile or a recipe",
 		Long: `Build an image on the server from a folder of this machine (the build
 context, sent as an archive). The folder needs a Dockerfile, or pass one with
--f; --recipe takes capivaraflow's YAML recipe instead (see "capi explain
-image"). The image is named local/NAME; containers and jobs use it so.
+-f; --recipe takes capivaraflow's YAML recipe instead ("capi explain build"
+lists its keys). The image is named local/NAME; containers and jobs use it so.
 
 A .dockerignore in the folder leaves out the files it lists.`,
 		Example: `  capi infra image build -t video-tools ./video
@@ -334,7 +334,7 @@ A .dockerignore in the folder leaves out the files it lists.`,
 	cmd.Flags().StringVarP(&tag, "tag", "t", "", "image name (becomes local/NAME)")
 	cmd.Flags().StringVarP(&file, "file", "f", "", "Dockerfile (default: FOLDER/Dockerfile)")
 	cmd.Flags().StringVar(&recipe, "recipe", "", "capivaraflow YAML recipe instead of a Dockerfile")
-	cmd.Flags().StringArrayVar(&buildArgs, "build-arg", nil, "ARG value, KEY=VALUE (repeatable)")
+	cmd.Flags().StringArrayVar(&buildArgs, "build-arg", nil, "ARG value, `KEY=value` (repeatable)")
 	cmd.Flags().BoolVar(&noCache, "no-cache", false, "run every step again")
 	return cmd
 }

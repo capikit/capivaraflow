@@ -1,12 +1,19 @@
 // @ts-nocheck: run with `bun test`, whose types svelte-check does not load.
 import { describe, expect, test } from 'bun:test';
-import { fits, grouped, phase, quickActions, actionIcon } from './menu.js';
+import { fits, grouped, phase, quickActions, actionIcon, actionKey } from './menu.js';
 import type { Resource } from './kinds.js';
 
 const res = (state: string, reason?: string, extra: Partial<Resource> = {}): Resource =>
 	({ kind: 'container', name: 'web', status: { state, reason }, ...extra }) as Resource;
 
 describe('resource menu', () => {
+	test('stopping a run or a build is not turning something off', () => {
+		expect(actionKey('container', 'stop')).toBe('infra.action.stop');
+		expect(actionKey('job', 'stop')).toBe('infra.action.stop.run');
+		expect(actionKey('build', 'stop')).toBe('infra.action.stop.build');
+		expect(actionKey('job', 'run')).toBe('infra.action.run');
+	});
+
 	test('phase reads paused, stopped, busy and running', () => {
 		expect(phase(res('progressing', 'Paused'))).toBe('paused');
 		expect(phase(res('stopped'))).toBe('stopped');

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"capivaraflow/internal/build"
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/desk"
@@ -113,7 +114,7 @@ func (k imageKind) Save(ctx context.Context, ws string, obj resource.Object, cur
 
 func (k imageKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
 	if !opt.Admin {
-		return fmt.Errorf("%w: only instance administrators remove images: every workspace shares them", domain.ErrForbidden)
+		return fmt.Errorf("%w: only administrators of the server remove images: every workspace shares them", domain.ErrForbidden)
 	}
 	if err := k.d.engine.RemoveImage(ctx, obj.Name); err != nil {
 		return domain.Invalid("name", err.Error())
@@ -143,7 +144,7 @@ func (k imageKind) Act(ctx context.Context, ws string, obj *resource.Object, act
 		return map[string]any{"message": fmt.Sprintf("image %s is also named %s", obj.Name, as)}, nil
 	case "prune":
 		if !opt.Admin {
-			return nil, fmt.Errorf("%w: only instance administrators remove images: every workspace shares them", domain.ErrForbidden)
+			return nil, fmt.Errorf("%w: only administrators of the server remove images: every workspace shares them", domain.ErrForbidden)
 		}
 		if opt.DryRun {
 			return map[string]any{"message": "unused images would be removed"}, nil
@@ -201,6 +202,9 @@ func (k buildKind) Save(ctx context.Context, ws string, obj resource.Object, cur
 	if err := resource.DecodeSpec(obj, &spec); err != nil {
 		return err
 	}
+	if err := readable(spec); err != nil {
+		return err
+	}
 	b := domain.ImageBuild{WorkspaceID: ws, Name: obj.Name, Dockerfile: spec.Dockerfile, Recipe: spec.Recipe, Args: spec.Args, CreatedBy: opt.UserID}
 	if c := spec.Context; c != nil {
 		if _, err := k.d.records.Row(ctx, ws, "volume", c.Volume); errors.Is(err, domain.ErrNotFound) && !desk.IsPlanned(ctx, "volume", c.Volume) {
@@ -217,6 +221,22 @@ func (k buildKind) Save(ctx context.Context, ws string, obj resource.Object, cur
 	}
 	_, err = k.d.SaveImage(ctx, b)
 	return err
+}
+
+// readable says what is wrong with a definition before it is kept, rather
+// than when it is built.
+func readable(spec resource.BuildSpec) error {
+	if strings.TrimSpace(spec.Recipe) != "" {
+		if _, _, err := build.ParseRecipe([]byte(spec.Recipe)); err != nil {
+			return domain.Invalid("recipe", strings.TrimPrefix(err.Error(), "recipe: "))
+		}
+	}
+	if strings.TrimSpace(spec.Dockerfile) != "" {
+		if _, err := build.ParseDockerfile([]byte(spec.Dockerfile)); err != nil {
+			return domain.Invalid("dockerfile", err.Error())
+		}
+	}
+	return nil
 }
 
 func (k buildKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {

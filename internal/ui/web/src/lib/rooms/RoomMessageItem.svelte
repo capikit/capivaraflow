@@ -1,6 +1,7 @@
 <script lang="ts">
 	// One line of a room: who wrote it (a person, or an agent with its model
 	// and state), the text, what it replies to, and what can be done with it.
+	import { copyText } from '#lib/copy.js';
 	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import {
@@ -18,7 +19,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import StreamingText from '#lib/editor/StreamingText.svelte';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { t, i18n } from '#lib/i18n/index.svelte.js';
 	import MessageTime from '#lib/components/MessageTime.svelte';
 	import { cn } from '#lib/utils.js';
 	import type { RoomMessage, RoomTask } from '#lib/types.js';
@@ -54,6 +55,7 @@
 	} = $props();
 
 	const agent = $derived(m.authorKind === 'agent');
+	const count = (n = 0) => n.toLocaleString(i18n.locale);
 	const text = $derived(m.state === 'thinking' ? (live ?? '') : m.text);
 	const initials = $derived(
 		m.authorName
@@ -65,9 +67,7 @@
 	);
 	const failed = $derived(m.state === 'failed' || m.state === 'stopped');
 	const finished = $derived(!agent || m.state === 'answered');
-	function copy() {
-		navigator.clipboard?.writeText(m.text);
-	}
+	const copy = () => copyText(m.text);
 	function shortModel(s: string) {
 		return s.replace(/\.gguf$/i, '').replace(/[-_](ud[-_])?(i?q\d|f16|bf16|fp8)[\w.-]*$/i, '');
 	}
@@ -78,7 +78,7 @@
 		{#snippet trigger(tip)}<button
 				{...tip}
 				type="button"
-				class="grid size-7 place-items-center rounded-md hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+				class="grid size-7 place-items-center rounded-md [@media(hover:none)]:size-10 hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
 				aria-label={label}
 				{disabled}
 				onclick={run}
@@ -126,6 +126,13 @@
 						<ClipboardList />{t('task.' + task.state)}
 					</Badge>{/if}
 				<MessageTime at={m.createdAt} class="text-muted-foreground" />
+				{#if agent && (m.inputTokens || m.outputTokens)}
+					<Tip text={t('room.tokens.of', { in: count(m.inputTokens), out: count(m.outputTokens) })}>
+						{#snippet trigger(tip)}<span {...tip} class="text-muted-foreground">
+								{t('room.tokens', { n: count((m.inputTokens ?? 0) + (m.outputTokens ?? 0)) })}
+							</span>{/snippet}
+					</Tip>
+				{/if}
 			</div>
 			{#if quoted}
 				<div

@@ -32,19 +32,10 @@ func rowRights(b domain.AppBlock) []string {
 	return out
 }
 
-// mayEditRows tells whether the caller is a member of the app's workspace.
-func (s *Server) mayEditRows(r *http.Request, a domain.App, user domain.User) bool {
-	if user.ID == "" {
-		return false
-	}
-	role, err := s.Store.MemberRole(r.Context(), a.WorkspaceID, user.ID)
-	return err == nil && role.Can(domain.ActView)
-}
-
 // rowBlock opens the editable table block of the request and checks the
 // right it needs. It answers the request itself when something is missing.
 func (s *Server) rowBlock(w http.ResponseWriter, r *http.Request, right string) (domain.App, domain.AppBlock, *userdata.Store, bool) {
-	a, user, ok := s.openApp(w, r)
+	a, who, ok := s.openApp(w, r)
 	if !ok {
 		return a, domain.AppBlock{}, nil, false
 	}
@@ -57,7 +48,7 @@ func (s *Server) rowBlock(w http.ResponseWriter, r *http.Request, right string) 
 		writeError(w, http.StatusForbidden, "forbidden", "this table does not allow that")
 		return a, b, nil, false
 	}
-	if !s.mayEditRows(r, a, user) {
+	if !who.member() {
 		writeError(w, http.StatusForbidden, "forbidden", "sign in as a member of this workspace to change the table")
 		return a, b, nil, false
 	}
@@ -80,7 +71,7 @@ func (s *Server) rowValues(w http.ResponseWriter, r *http.Request, st *userdata.
 		s.tableFail(w, r, err)
 		return nil, false
 	}
-	shown := propList(b.Props, "columns")
+	shown := b.ShownColumns()
 	allowed := map[string]bool{}
 	for _, c := range t.Columns {
 		if len(shown) == 0 {
@@ -88,7 +79,7 @@ func (s *Server) rowValues(w http.ResponseWriter, r *http.Request, st *userdata.
 		}
 	}
 	for _, c := range shown {
-		allowed[c] = true
+		allowed[c.Column] = true
 	}
 	for _, c := range []string{"id", "created_at", "updated_at"} {
 		delete(allowed, c)

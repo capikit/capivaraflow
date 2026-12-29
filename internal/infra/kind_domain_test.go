@@ -2,6 +2,7 @@ package infra
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -208,5 +209,49 @@ func TestDomainLogsAndUsage(t *testing.T) {
 	}
 	if list, _ := st.RouteAccess(ctx, "a", domain.RouteAccessQuery{}); len(list) != 1 {
 		t.Fatalf("a deleted domain's log: %+v", list)
+	}
+}
+
+// A domain leads somewhere or sends its visitors to another one: writing one
+// takes the place of the other, in a change and in a file, and the difference
+// says so.
+func TestARedirectTakesThePlaceOfTo(t *testing.T) {
+	m, _ := domainSetup(t)
+	ctx := context.Background()
+	if _, err := m.Create(ctx, "a", newDomain("example.com", "shop"), Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Create(ctx, "a", newDomain("www.example.com", map[string]any{"/": "shop", "/menu": "shop"}), Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	spec := func() string {
+		o, err := m.Get(ctx, "a", "domain", "www.example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(o.Spec)
+		return string(b)
+	}
+	sends := objOf("domain", "www.example.com", map[string]any{"redirect": "example.com"})
+	out, err := m.Diff(ctx, "a", []resource.Object{sends})
+	if err != nil || len(out) != 1 || len(out[0].Changes) != 2 {
+		t.Fatalf("the difference: %+v %v", out, err)
+	}
+	if _, err := m.Apply(ctx, "a", []resource.Object{sends}, Opts{}); err != nil || spec() != `{"redirect":"example.com"}` {
+		t.Fatalf("a file that says redirect: %s %v", spec(), err)
+	}
+	if out, err := m.Diff(ctx, "a", []resource.Object{sends}); err != nil || out[0].Action != "unchanged" {
+		t.Errorf("the same file again: %+v %v", out, err)
+	}
+	if _, err := m.Edit(ctx, "a", "domain", "www.example.com", objOf("domain", "www.example.com", map[string]any{"to": "shop"}), Opts{}); err != nil || spec() != `{"to":"app/shop"}` {
+		t.Errorf("back to an app: %s %v", spec(), err)
+	}
+	both := map[string]any{"to": "shop", "redirect": "example.com"}
+	if _, err := m.Edit(ctx, "a", "domain", "www.example.com", objOf("domain", "www.example.com", both), Opts{}); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Errorf("both at once: %v", err)
+	}
+	// Emptied, or said to be empty, it is a domain kept for later.
+	if _, err := m.Edit(ctx, "a", "domain", "www.example.com", objOf("domain", "www.example.com", map[string]any{"to": nil, "redirect": ""}), Opts{}); err != nil || spec() != `{}` {
+		t.Errorf("neither: %s %v", spec(), err)
 	}
 }

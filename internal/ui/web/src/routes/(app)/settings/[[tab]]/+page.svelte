@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
+	import { copyText } from '#lib/copy.js';
 	import { reveal } from '#lib/motion.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
@@ -11,16 +11,20 @@
 	import ModulesPanel from '#lib/modules/ModulesPanel.svelte';
 	import InvitesPanel from '#lib/invites/InvitesPanel.svelte';
 	import UsersPanel from '#lib/users/UsersPanel.svelte';
+	import ProvidersPanel from '#lib/workspace/ProvidersPanel.svelte';
+	import MembersPanel from '#lib/workspace/MembersPanel.svelte';
+	import ActivityLog from '#lib/audit/ActivityLog.svelte';
+	import WorkspaceName from '#lib/workspace/WorkspaceName.svelte';
+	import DeleteWorkspace from '#lib/workspace/DeleteWorkspace.svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Plus, Trash2, Copy, KeyRound, Terminal, UserRound, Building2, Server, Settings, Plug } from '@lucide/svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import { ACCESS_GROUPS, groupProviders } from '#lib/providers.js';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
-	import { session, wsPath, can, loadProviders } from '#lib/session.svelte.js';
-	import { t, locales, setLocale, i18n, relTime } from '#lib/i18n/index.svelte.js';
+	import { session, ws, can, chooseLocale } from '#lib/session.svelte.js';
+	import { t, locales, i18n, relTime, type Locale } from '#lib/i18n/index.svelte.js';
 	import { setMode, userPrefersMode } from 'mode-watcher';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -30,9 +34,8 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { cn } from '#lib/utils.js';
-	import type { ProviderKind, Role, User } from '#lib/types.js';
+	import type { User } from '#lib/types.js';
 
-	type Member = { userId: string; name: string; email: string; role: Role };
 	type Key = {
 		id: string;
 		name: string;
@@ -51,20 +54,19 @@
 	// included. The tab is the path (/settings/workspace); /settings is my
 	// account. Older links (?tab=, /settings/users, or a # naming a section)
 	// still land on the right tab.
-	const anchors: Record<string, string> = { profile: 'account', providers: 'workspace', connections: 'workspace', members: 'workspace', users: 'server', invites: 'server', https: 'server', backups: 'server', manifests: 'server', modules: 'server', updates: 'server' };
+	const anchors: Record<string, string> = { profile: 'account', name: 'workspace', providers: 'workspace', connections: 'workspace', members: 'workspace', delete: 'workspace', users: 'server', invites: 'server', https: 'server', backups: 'server', manifests: 'server', modules: 'server', updates: 'server' };
 	const tabs = $derived([
 		{ id: 'account', label: 'settings.tab.account', icon: UserRound },
-		{ id: 'workspace', label: 'Workspace', icon: Building2 },
+		...(session.wsId ? [{ id: 'workspace', label: 'Workspace', icon: Building2 }] : []),
 		...(session.user?.isAdmin
 			? [
 					{ id: 'server', label: 'settings.tab.server', icon: Server }
 				]
 			: [])
 	]);
-	const workspaceName = $derived.by(() => {
-		const w = session.workspaces.find((w) => w.id === session.wsId);
-		return w?.system ? t('ws.system') : (w?.name ?? '');
-	});
+	const workspaceName = $derived(ws()?.system ? t('ws.system') : (ws()?.name ?? ''));
+	/** Its owner's to rename and delete; the system one is the server's. */
+	const owned = $derived(can('workspace') && !ws()?.system);
 	const settingsPath = (id: string) => (id === 'account' ? '/settings' : `/settings/${id}`);
 	// An old ?tab= address becomes the path, so the address bar stays clean.
 	$effect(() => {
@@ -95,20 +97,13 @@
 		['https', 'Domain and HTTPS'],
 		['backups', 'Backups'],
 		['modules', 'Modules'],
-		['manifests', 'Manifests folder']
+		['manifests', 'Manifests folder'],
+		['activity', 'Activity']
 	];
 
-	let members = $state<Member[]>([]);
 	let keys = $state<Key[]>([]);
 	let newToken = $state('');
 
-	let prov = $state({ kind: 'anthropic', name: '', apiKey: '', baseUrl: '', defaultModel: '' });
-	let showProv = $state(false);
-	// Sent here to add one (#providers) with none yet: the form is open already.
-	$effect(() => {
-		if (page.url.hash === '#providers' && !session.providers.length && can('workspace')) showProv = true;
-	});
-	let mem = $state({ email: '', role: 'editor' as Role });
 	let keyName = $state('');
 	let keyAccess = $state<'api' | 'mcp' | 'both'>('api');
 	let keyReadOnly = $state(false);
@@ -116,72 +111,12 @@
 	const mcpURL = typeof location === 'undefined' ? '/mcp' : `${location.origin}/mcp`;
 	let profile = $state({ name: session.user?.name ?? '', currentPassword: '', newPassword: '' });
 
-	async function loadMembers(): Promise<Member[]> {
-		const raw = await api.get<{ userId: string; role: Role; user?: User }[]>(wsPath('/members'));
-		return raw.map((m) => ({
-			userId: m.userId,
-			role: m.role,
-			name: m.user?.name ?? '',
-			email: m.user?.email ?? ''
-		}));
-	}
 	const err = (e: unknown) => toast.error(e instanceof ApiError ? e.message : t('error.generic'));
 
 	onMount(async () => {
-		kinds = await api.get<ProviderKind[]>('/provider-kinds').catch(() => []);
-		members = await loadMembers().catch(() => []);
 		keys = await api.get<Key[]>('/api-keys').catch(() => []);
 	});
 
-	async function addProvider(e: SubmitEvent) {
-		e.preventDefault();
-		try {
-			await api.post(wsPath('/providers'), { ...prov, apiKey: prov.apiKey || undefined });
-			prov = { kind: 'anthropic', name: '', apiKey: '', baseUrl: '', defaultModel: '' };
-			showProv = false;
-			await loadProviders();
-			toast.success(t('Saved'));
-		} catch (e) {
-			err(e);
-		}
-	}
-	async function delProvider(id: string, name: string) {
-		if (
-			!(await confirmAction({
-				title: t('confirm.delete', { name }),
-				action: t('Delete'),
-				destructive: true
-			}))
-		)
-			return;
-		await api.del(wsPath(`/providers/${id}`)).catch(err);
-		await loadProviders();
-	}
-	async function addMember(e: SubmitEvent) {
-		e.preventDefault();
-		try {
-			await api.post(wsPath('/members'), mem);
-			mem.email = '';
-			members = await loadMembers();
-		} catch (e) {
-			err(e);
-		}
-	}
-	async function setRole(m: Member, role: Role) {
-		await api.patch(wsPath(`/members/${m.userId}`), { role }).catch(err);
-	}
-	async function removeMember(m: Member) {
-		if (
-			!(await confirmAction({
-				title: t('confirm.delete', { name: m.name }),
-				action: t('Remove'),
-				destructive: true
-			}))
-		)
-			return;
-		await api.del(wsPath(`/members/${m.userId}`)).catch(err);
-		members = await loadMembers();
-	}
 	async function createKey(e: SubmitEvent) {
 		e.preventDefault();
 		try {
@@ -201,8 +136,13 @@
 		}
 	}
 	async function delKey(k: Key) {
-		await api.del(`/api-keys/${k.id}`).catch(err);
-		keys = keys.filter((x) => x.id !== k.id);
+		if (!(await confirmAction({ title: t('confirm.delete', { name: k.name }), body: t('apikey.delete.body'), action: t('Delete'), destructive: true }))) return;
+		try {
+			await api.del(`/api-keys/${k.id}`);
+			keys = keys.filter((x) => x.id !== k.id);
+		} catch (e) {
+			err(e); // it still works, so it stays in the list
+		}
 	}
 	async function saveProfile(e: SubmitEvent) {
 		e.preventDefault();
@@ -220,9 +160,6 @@
 			err(e);
 		}
 	}
-	let kinds = $state<ProviderKind[]>([]);
-	const kind = $derived(kinds.find((k) => k.kind === prov.kind));
-	const kindName = (k: string) => kinds.find((x) => x.kind === k)?.name ?? k;
 </script>
 
 <svelte:head><title>{t('Settings')} · capivaraflow</title></svelte:head>
@@ -245,137 +182,6 @@
 	<div class="page-frame">
 		<div class="mb-8"><PageHeader icon={Settings} title={t('Settings')} /></div>
 
-		{#snippet providers()}
-			<div class="flex flex-col gap-5">
-				{#each groupProviders(session.providers) as g (g.access)}
-					<div>
-						<div class="mb-2 flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-							<h3 class="flex shrink-0 items-center gap-1.5 text-sm font-medium">
-								{#if g.access === 'cli'}<Terminal
-										class="size-3.5 text-muted-foreground"
-									/>{:else}<KeyRound class="size-3.5 text-muted-foreground" />{/if}
-								{t(g.title)}
-							</h3>
-							<span class="text-xs text-muted-foreground">{t(g.hint)}</span>
-						</div>
-						<ul class="divide-y rounded-xl border bg-card">
-							{#each g.items as p (p.id)}
-								<li class="flex items-center gap-3 px-4 py-3">
-									<ProviderIcon kind={p.kind} class="size-5" />
-									<div class="min-w-0 flex-1">
-										<div class="flex items-center gap-2 text-sm font-medium">
-											<span class="truncate">{p.name}</span>
-											{#if p.access === 'cli' && p.installed === false}
-												<span
-													class="shrink-0 rounded-full bg-destructive/10 px-1.5 text-[11px] font-normal text-destructive"
-												>
-													{t('provider.notInstalled')}
-												</span>
-											{/if}
-										</div>
-										<div class="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-											<span>{kindName(p.kind)}</span>
-											{#if p.defaultModel}<span class="font-mono">{p.defaultModel}</span>{/if}
-											{#if p.fromEnv}<span>{t('from environment')}</span>{/if}
-										</div>
-									</div>
-									{#if !p.fromEnv && can('workspace')}
-										<Button
-											variant="ghost"
-											size="icon-sm"
-											onclick={() => delProvider(p.id, p.name)}
-											aria-label={t('Delete')}
-										>
-											<Trash2 />
-										</Button>
-									{/if}
-								</li>
-							{/each}
-						</ul>
-					</div>
-				{:else}
-					<p class="rounded-xl border bg-card px-4 py-6 text-sm text-muted-foreground">
-						{t('No AI provider configured')}
-					</p>
-				{/each}
-			</div>
-			{#if can('workspace')}
-				{#if showProv}
-					<form transition:reveal class="mt-4 rounded-xl border p-4" onsubmit={addProvider}>
-						<Field.Group class="gap-4">
-							<div class="grid gap-4 sm:grid-cols-2">
-								<Field.Field>
-									<Field.Label for="prov-kind">{t('Type')}</Field.Label>
-									<OptionSelect
-										id="prov-kind"
-										bind:value={prov.kind}
-										options={ACCESS_GROUPS.flatMap((g) =>
-											kinds
-												.filter((k) => k.access === g.access)
-												.map((k) => ({ value: k.kind, label: k.name, group: t(g.title) }))
-										)}
-									/>
-								</Field.Field>
-								<Field.Field>
-									<Field.Label for="prov-name">{t('Name')}</Field.Label>
-									<Input id="prov-name" bind:value={prov.name} placeholder={kind?.name} />
-								</Field.Field>
-							</div>
-							{#if kind?.access === 'cli'}
-								<Field.Description>
-									{t(`provider.${kind.kind}.d`)}
-									{#if kind.installed === false}<span class="text-destructive">
-											{t('provider.cliMissing', { bin: kind.binary ?? '' })}
-										</span>{/if}
-								</Field.Description>
-							{/if}
-							{#if kind && kind.key !== 'none'}
-								<Field.Field>
-									<Field.Label for="prov-key">{t('API key')}</Field.Label>
-									<Input
-										id="prov-key"
-										type="password"
-										autocomplete="off"
-										bind:value={prov.apiKey}
-										required={kind.key === 'required'}
-									/>
-								</Field.Field>
-							{/if}
-							{#if kind && kind.baseUrl !== 'none'}
-								<Field.Field>
-									<Field.Label for="prov-url">{t('Base URL')}</Field.Label>
-									<Input
-										id="prov-url"
-										bind:value={prov.baseUrl}
-										placeholder={kind.kind === 'ollama' ? 'http://localhost:11434' : 'https://…/v1'}
-										required={kind.baseUrl === 'required'}
-									/>
-								</Field.Field>
-							{/if}
-							<Field.Field>
-								<Field.Label for="prov-model">{t('Default model')}</Field.Label>
-								<Input
-									id="prov-model"
-									bind:value={prov.defaultModel}
-									placeholder={kind?.modelHint ?? ''}
-								/>
-							</Field.Field>
-							<div class="flex justify-end gap-2">
-								<Button variant="ghost" type="button" onclick={() => (showProv = false)}>
-									{t('Cancel')}
-								</Button>
-								<Button type="submit">{t('Save')}</Button>
-							</div>
-						</Field.Group>
-					</form>
-				{:else}
-					<Button variant="outline" class="mt-4" onclick={() => (showProv = true)}>
-						<Plus data-icon="inline-start" />{t('Add provider')}
-					</Button>
-				{/if}
-			{/if}
-		{/snippet}
-
 		{#snippet profileForm()}
 			<form class="max-w-md" onsubmit={saveProfile}>
 				<Field.Group class="gap-4">
@@ -390,7 +196,7 @@
 								id="me-lang"
 								value={i18n.locale}
 								options={locales.map((l) => ({ value: l.id, label: l.label }))}
-								onValueChange={(v) => setLocale(v as any)}
+								onValueChange={(v) => chooseLocale(v as Locale)}
 							/>
 						</Field.Field>
 						<Field.Field>
@@ -434,64 +240,10 @@
 			</form>
 		{/snippet}
 
-		{#snippet membersList()}
-			<ul class="divide-y rounded-xl border bg-card">
-				{#each members as m (m.userId)}
-					<li class="flex items-center gap-3 px-4 py-3">
-						<div class="min-w-0 flex-1">
-							<div class="truncate text-sm font-medium">{m.name}</div>
-							<div class="truncate text-xs text-muted-foreground">{m.email}</div>
-						</div>
-						{#if m.role === 'owner' || !can('members')}
-							<span class="text-xs text-muted-foreground">{t('role.' + m.role)}</span>
-						{:else}
-							<OptionSelect
-								size="sm"
-								class="w-auto"
-								aria-label={t('Role')}
-								value={m.role}
-								options={['admin', 'editor', 'viewer'].map((r) => ({
-									value: r,
-									label: t('role.' + r)
-								}))}
-								onValueChange={(v) => setRole(m, v as Role)}
-							/>
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								onclick={() => removeMember(m)}
-								aria-label={t('Delete')}
-							>
-								<Trash2 />
-							</Button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-			{#if can('members')}
-				<form class="mt-4 flex flex-wrap gap-2" onsubmit={addMember}>
-					<Input
-						class="basis-full sm:max-w-xs sm:flex-1 sm:basis-auto"
-						type="email"
-						placeholder={t('E-mail')}
-						bind:value={mem.email}
-						required
-					/>
-					<OptionSelect
-						class="w-auto"
-						aria-label={t('Role')}
-						bind:value={mem.role}
-						options={['admin', 'editor', 'viewer'].map((r) => ({
-							value: r,
-							label: t('role.' + r)
-						}))}
-					/>
-					<Button type="submit" variant="outline">
-						<Plus data-icon="inline-start" />{t('Add member')}
-					</Button>
-				</form>
-			{/if}
-		{/snippet}
+		{#snippet providers()}<ProvidersPanel />{/snippet}
+		{#snippet membersList()}<MembersPanel />{/snippet}
+		{#snippet nameForm()}<WorkspaceName />{/snippet}
+		{#snippet deletion()}<DeleteWorkspace />{/snippet}
 
 		{#snippet connectionsLink()}
 			<Button variant="outline" href="/credentials"><Plug data-icon="inline-start" />{t('settings.connections.open')}</Button>
@@ -504,6 +256,7 @@
 			{#snippet backupsPanel()}<BackupsPanel />{/snippet}
 			{#snippet manifestsPanel()}<ManifestsPanel />{/snippet}
 			{#snippet modulesPanel()}<ModulesPanel />{/snippet}
+			{#snippet serverActivity()}<ActivityLog server />{/snippet}
 
 		{#snippet keysList()}
 			{#if newToken}
@@ -519,10 +272,7 @@
 							<Button
 								size="sm"
 								variant="outline"
-								onclick={() => {
-									navigator.clipboard.writeText(newToken);
-									toast.success(t('Copied'));
-								}}
+								onclick={() => copyText(newToken)}
 							>
 								<Copy data-icon="inline-start" />{t('Copy')}
 							</Button>
@@ -538,10 +288,7 @@
 								<Button
 									size="sm"
 									variant="outline"
-									onclick={() => {
-										navigator.clipboard.writeText(mcpURL);
-										toast.success(t('Copied'));
-									}}
+									onclick={() => copyText(mcpURL)}
 								>
 									<Copy data-icon="inline-start" />{t('Copy')}
 								</Button>
@@ -579,6 +326,7 @@
 							<Button
 								variant="ghost"
 								size="icon-sm"
+								class="max-sm:size-10"
 								onclick={() => delKey(k)}
 								aria-label={t('Delete')}
 							>
@@ -632,9 +380,11 @@
 				{@render section(t('API keys'), t('apikeys.body'), keysList)}
 			</Tabs.Content>
 			<Tabs.Content value="workspace" class="mt-8">
+				{#if owned}{@render section(t('Name'), t('ws.name.body'), nameForm, 'name')}{/if}
 				{@render section(t('Connections'), t('nav.connections.d'), connectionsLink, 'connections')}
 				{@render section(t('AI providers'), t('providers.body'), providers, 'providers')}
 				{@render section(t('Members'), t('members.body'), membersList, 'members')}
+				{#if owned}{@render section(t('ws.delete'), t('ws.delete.section'), deletion, 'delete')}{/if}
 			</Tabs.Content>
 			{#if session.user?.isAdmin}
 				<Tabs.Content value="server" class="mt-4">
@@ -650,6 +400,7 @@
 					{@render section(t('Backups'), t('backup.body'), backupsPanel, 'backups')}
 					{@render section(t('Modules'), t('module.body'), modulesPanel, 'modules')}
 					{@render section(t('Manifests folder'), t('manifests.body'), manifestsPanel, 'manifests')}
+					{@render section(t('Activity'), t('activity.server.body'), serverActivity, 'activity')}
 				</Tabs.Content>
 			{/if}
 		</Tabs.Root>

@@ -703,7 +703,9 @@
 .prose-agent blockquote {
 	margin: 0.4em 0 0.7em; padding: 0.1em 0 0.1em 0.8em; border-left: 3px solid var(--border); color: var(--muted-foreground);
 }
-.prose-agent code { font-family: var(--font-mono); font-size: 0.86em; background: var(--muted); padding: 0.12em 0.35em; border-radius: 4px; }
+/* Code is for typing too: -- must not be drawn as one long dash. */
+.prose-agent code { font-variant-ligatures: none; font-family: var(--font-mono); font-size: 0.86em; background: var(--muted); padding: 0.12em 0.35em; border-radius: 4px; }
+.prose-agent .md-whole { white-space: nowrap; }
 .prose-agent .md-code { margin: 0.5em 0 0.8em; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--muted); }
 .prose-agent .md-code-head {
 	display: flex; align-items: center; justify-content: space-between; gap: 0.5em;
@@ -714,6 +716,7 @@
 .prose-agent .md-code-head button:hover { background: var(--accent); color: var(--foreground); }
 .prose-agent pre { max-width: 100%; padding: 0.7em 0.9em; overflow-x: auto; margin: 0; }
 .prose-agent pre code { background: none; padding: 0; font-size: 12px; line-height: 1.55; overflow-wrap: normal; white-space: pre; }
+.prose-agent pre[data-wrap] code { overflow-wrap: anywhere; white-space: pre-wrap; }
 .prose-agent .md-table { max-width: 100%; overflow-x: auto; margin: 0.5em 0 0.8em; border: 1px solid var(--border); border-radius: 8px; }
 .prose-agent table { width: 100%; border-collapse: collapse; font-size: 0.92em; }
 .prose-agent th, .prose-agent td { padding: 0.4em 0.7em; text-align: left; overflow-wrap: normal; border-bottom: 1px solid var(--border); }
@@ -727,6 +730,24 @@
 .msg-actions { opacity: 0; transition: opacity 0.12s; }
 .group\/msg:hover .msg-actions, .group\/msg:focus-within .msg-actions { opacity: 1; }
 @media (hover: none) { .msg-actions { opacity: 1; } }
+
+/* A finger needs 40 px. On a touch screen the shared controls are at least
+   that high (pointer-coarse:min-h-10), and what stays smaller (a button in a
+   toolbar, a link in a list) also answers in the space around it. The control
+   has to be positioned (relative, absolute…). */
+@utility touch-area {
+	@media (pointer: coarse) {
+		&::after {
+			content: '';
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			width: max(100%, 2.5rem);
+			height: max(100%, 2.5rem);
+			transform: translate(-50%, -50%);
+		}
+	}
+}
 
 /* Every main page (Automations, Data, Apps, Infrastructure…) starts its
    content at the same place with the same title, so moving between them

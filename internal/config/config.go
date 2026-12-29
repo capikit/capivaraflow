@@ -70,6 +70,8 @@ type Config struct {
 	CodeRuntimesErr error // set when code_runtimes could not be read
 	AllowedEnvVars  []string
 	AutoMigrate     bool
+	// Paused: nothing starts by itself (a copy of a server, opened to look at).
+	Paused          bool
 	DefaultLLMModel string
 	AnthropicAPIKey string
 	OpenAIAPIKey    string
@@ -176,45 +178,53 @@ func New() *viper.Viper {
 	return v
 }
 
-// ReadFile loads configFile, or searches for capivaraflow.yaml in the current
-// directory, the user config directory and /etc/capivaraflow, then config.yaml in
-// the install prefix of the binary (/opt/capivaraflow/config.yaml). A missing file is
-// only an error when it was named explicitly.
+// ReadFile loads configFile, or the one FindFile finds, and the environment
+// file beside it (EnvFileName). A missing file is only an error when it was
+// named explicitly.
 func ReadFile(v *viper.Viper, configFile string) error {
 	if configFile == "" {
-		// Look for the file by its full name: viper's own search also accepts a
-		// file called just "capivaraflow", which is the binary itself when it is run
-		// from its own folder (./capivaraflow server start).
-		dirs := []string{"."}
-		if dir, err := os.UserConfigDir(); err == nil {
-			dirs = append(dirs, filepath.Join(dir, "capivaraflow"))
-		}
-		dirs = append(dirs, "/etc/capivaraflow")
-		// An installed binary (<prefix>/bin/capi) finds <prefix>/config.yaml,
-		// so admin commands on the server need no --config.
-		if exe, err := os.Executable(); err == nil {
-			if exe, err = filepath.EvalSymlinks(exe); err == nil && filepath.Base(filepath.Dir(exe)) == "bin" {
-				dirs = append(dirs, filepath.Dir(filepath.Dir(exe)))
-			}
-		}
-	search:
-		for _, d := range dirs {
-			for _, name := range []string{"capivaraflow.yaml", "capivaraflow.yml", "config.yaml"} {
-				if name == "config.yaml" && d != dirs[len(dirs)-1] {
-					continue
-				}
-				if st, err := os.Stat(filepath.Join(d, name)); err == nil && st.Mode().IsRegular() {
-					configFile = filepath.Join(d, name)
-					break search
-				}
-			}
-		}
-		if configFile == "" {
+		if configFile = FindFile(); configFile == "" {
 			return nil
 		}
 	}
 	v.SetConfigFile(configFile)
-	return v.ReadInConfig()
+	if err := v.ReadInConfig(); err != nil {
+		return err
+	}
+	return loadEnvFile(v)
+}
+
+// FindFile searches for capivaraflow.yaml in the current directory, the user
+// config directory and /etc/capivaraflow, then for config.yaml in the install
+// prefix of the binary (/opt/capivaraflow/config.yaml). It gives "" when there
+// is none.
+func FindFile() string {
+	// Look for the file by its full name: viper's own search also accepts a
+	// file called just "capivaraflow", which is the binary itself when it is run
+	// from its own folder (./capivaraflow server start).
+	dirs := []string{"."}
+	if dir, err := os.UserConfigDir(); err == nil {
+		dirs = append(dirs, filepath.Join(dir, "capivaraflow"))
+	}
+	dirs = append(dirs, "/etc/capivaraflow")
+	// An installed binary (<prefix>/bin/capi) finds <prefix>/config.yaml,
+	// so admin commands on the server need no --config.
+	if exe, err := os.Executable(); err == nil {
+		if exe, err = filepath.EvalSymlinks(exe); err == nil && filepath.Base(filepath.Dir(exe)) == "bin" {
+			dirs = append(dirs, filepath.Dir(filepath.Dir(exe)))
+		}
+	}
+	for _, d := range dirs {
+		for _, name := range []string{"capivaraflow.yaml", "capivaraflow.yml", "config.yaml"} {
+			if name == "config.yaml" && d != dirs[len(dirs)-1] {
+				continue
+			}
+			if st, err := os.Stat(filepath.Join(d, name)); err == nil && st.Mode().IsRegular() {
+				return filepath.Join(d, name)
+			}
+		}
+	}
+	return ""
 }
 
 // BindServeFlags registers the flags of the serve command and binds them.
@@ -222,7 +232,8 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	fs.String("address", "127.0.0.1", "address to listen on")
 	fs.String("port", "7731", "port to listen on")
 	fs.String("data-dir", "", "directory for the SQLite database and files (default: /opt/capivaraflow/data for root, ~/.capivaraflow/data for anyone else)")
-	fs.Int("workers", 8, "number of workflow worker goroutines")
+	fs.Int("workers", 8, "how many runs of workflows go on at the same time")
+	fs.Bool("paused", false, "start nothing by itself (schedules, waiting runs, containers, automatic backups and updates): to look at a copy of a server")
 	fs.String("container-engine", "auto", "engine for capivaraflow's containers: auto (built-in when the kernel allows it), builtin, docker or off")
 	fs.String("http-addr", "", "public HTTP listener for the domains, e.g. :80")
 	fs.String("https-addr", "", "public HTTPS listener for the domains, e.g. :443")
@@ -231,6 +242,7 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	_ = v.BindPFlag("port", fs.Lookup("port"))
 	_ = v.BindPFlag("data_dir", fs.Lookup("data-dir"))
 	_ = v.BindPFlag("workers", fs.Lookup("workers"))
+	_ = v.BindPFlag("paused", fs.Lookup("paused"))
 	_ = v.BindPFlag("master_key_file", fs.Lookup("master-key-file"))
 	_ = v.BindPFlag("container_engine", fs.Lookup("container-engine"))
 	_ = v.BindPFlag("http_addr", fs.Lookup("http-addr"))
@@ -283,6 +295,7 @@ func Load(v *viper.Viper) *Config {
 		DefaultMemoryMB:      v.GetString("containers.default_memory_mb"),
 		VolumeUploadMaxMB:    v.GetInt("containers.volume_upload_max_mb"),
 		AutoMigrate:          v.GetBool("auto_migrate"),
+		Paused:               v.GetBool("paused"),
 		DefaultLLMModel:      v.GetString("llm.default_model"),
 		RoomParallel:         v.GetInt("llm.room_parallel"),
 		AnthropicAPIKey:      v.GetString("llm.anthropic_api_key"),

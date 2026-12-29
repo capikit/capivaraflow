@@ -298,7 +298,7 @@ func TestResourceCLIStoreKinds(t *testing.T) {
 	capiFails(t, "", "infra", "network", "list", "--project", "no-such-project")
 
 	// Builds: strings, map and object flags.
-	cliHas(t, capiOK(t, "infra", "build", "create", "api", "--dockerfile", "FROM scratch\n", "--args", "V=1", "--context", `{"volume": "assets"}`), "build/api created")
+	cliHas(t, capiOK(t, "infra", "build", "create", "api", "--dockerfile", "FROM scratch\n", "--args", "V=1", "--folder", `{"volume": "assets"}`), "build/api created")
 	cliHas(t, capiOK(t, "infra", "build", "show", "api", "-o", "yaml"), "dockerfile:", "V: \"1\"")
 	cliHas(t, capiOK(t, "infra", "build", "logs", "api"), "")
 }
@@ -452,12 +452,14 @@ func TestResourceCLIWorkloads(t *testing.T) {
 	capiFails(t, "write PORT or LOCAL:PORT", "container", "port-forward", "web", "http")
 	capiFails(t, "write PORT or LOCAL:PORT", "container", "port-forward", "web", "70000")
 	capiFails(t, "", "container", "port-forward", "web", "1:8080", "--address", "256.0.0.1")
-	// A tunnel the server refuses is told on each connection.
+	// A name that is not there is told before anything listens; a tunnel that
+	// the server refuses, on each connection.
 	port = cliFreePort(t)
+	capiFails(t, `service "nope" not found`, "infra", "service", "port-forward", "nope", strconv.Itoa(port))
 	ctx, cancel = context.WithCancel(context.Background())
 	go func() {
 		var err error
-		pfOut, err = cliRunCtx(t, ctx, "infra", "service", "port-forward", "nope", strconv.Itoa(port))
+		pfOut, err = cliRunCtx(t, ctx, "container", "port-forward", "web", strconv.Itoa(port)+":1")
 		done <- err
 	}()
 	cliWait(t, "a refused tunnel", 20*time.Second, func() bool {
@@ -537,6 +539,9 @@ command: [/bin/app, echo, from-job]
 	cliHas(t, runs, `"status"`)
 	cliHas(t, capiOK(t, "job", "runs", "hello"), "status")
 	cliHas(t, capiOK(t, "job", "logs", "hello", "--tail", "5"), "from-job")
+	cliHas(t, capiOK(t, "job", "logs", "hello", "--follow"), "from-job")
+	cliHas(t, capiOK(t, "job", "logs", "hello", "-o", "json"), `"status": "success"`, "from-job")
+	capiFails(t, `job hello has no run "zzz"`, "job", "logs", "hello", "--run", "zzz")
 	capiFails(t, "not found", "job", "stop", "hello", "--run", "nope")
 	cliHas(t, capiOK(t, "job", "show", "hello"), "job/hello", "last")
 	capiFails(t, "", "job", "run", "nope")

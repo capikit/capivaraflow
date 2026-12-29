@@ -174,6 +174,18 @@ func TestWorkspacesAndMembers(t *testing.T) {
 	if _, err := st.MemberRole(ctx, team.ID, other.ID); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("removed member: %v", err)
 	}
+	if err := st.RemoveMember(ctx, team.ID, other.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("removing twice: %v", err)
+	}
+	// The owner stays the owner, whatever is asked about them as a member.
+	for _, err := range []error{st.UpsertMember(ctx, team.ID, u.ID, domain.RoleViewer), st.RemoveMember(ctx, team.ID, u.ID)} {
+		if !errors.Is(err, domain.ErrOwner) {
+			t.Errorf("a change aimed at the owner: %v", err)
+		}
+	}
+	if role, err := st.MemberRole(ctx, team.ID, u.ID); err != nil || role != domain.RoleOwner {
+		t.Fatalf("the owner's role: %v %v", role, err)
+	}
 	must(t, st.EnsureSystemWorkspace(ctx))
 	must(t, st.EnsureSystemWorkspace(ctx))
 	sys, err := st.SystemWorkspace(ctx)

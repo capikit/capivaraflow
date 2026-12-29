@@ -327,14 +327,15 @@ func (s *Server) patchGraph(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusConflict, "conflict", "the workflow kept changing; try again")
 }
 
+// reloadTriggers puts in force which workflows start, and in which version.
+// The answer waits for it: whoever hears that a version is published may call
+// its address at once, and one that was switched off starts no more.
 func (s *Server) reloadTriggers() {
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if err := s.Scheduler.Reload(ctx); err != nil {
-			s.Log.Error("reload triggers", "error", err)
-		}
-	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := s.Scheduler.Reload(ctx); err != nil {
+		s.Log.Error("reload triggers", "error", err)
+	}
 }
 
 func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
@@ -349,7 +350,9 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		// instead of leaving them running.
 		TurnOff []string `json:"turnOff"`
 	}
-	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in)
+	if !decodeOptional(w, r, &in) {
+		return
+	}
 	v, left, err := s.publishWorkflow(r, &wf, in.Message, in.Activate == nil || *in.Activate, in.TurnOff...)
 	if err != nil {
 		s.fail(w, r, err)
@@ -375,12 +378,20 @@ func (s *Server) publishWorkflow(r *http.Request, wf *domain.Workflow, message s
 			if reg := s.Engine.Registry(); nodes.Retired(n.Type) || reg.ShelvedModule(n.Type) != "" {
 				return v, nil, domain.Invalid("graph", fmt.Sprintf("step %q: %v", n.Name, reg.UnknownType(n.Type)))
 			}
-			return v, nil, domain.Invalid("graph", fmt.Sprintf("node %q uses an unknown type %s", n.Name, n.Type))
+			return v, nil, domain.Invalid("graph", fmt.Sprintf("step %q uses an unknown type %s", n.Name, n.Type))
 		}
 		// A setting the step cannot read, or code that does not parse, would
 		// run "successfully" without doing what was asked: refuse it here.
 		if probs := nodes.CheckParams(node.Descriptor(), n.Params); len(probs) > 0 && !n.Disabled {
 			return v, nil, domain.Invalid("graph", fmt.Sprintf("step %q: %s", n.Name, strings.Join(probs, "; ")))
+		}
+	}
+	if err := s.complete(r.Context(), wf.WorkspaceID, wf.Graph); err != nil {
+		return v, nil, err
+	}
+	if activate || wf.Active {
+		if err := s.addressesFree(r.Context(), userFrom(r).ID, *wf, wf.Graph); err != nil {
+			return v, nil, err
 		}
 	}
 	// Its infrastructure first: checked whole, then applied; a workflow
@@ -436,6 +447,16 @@ func (s *Server) activate(w http.ResponseWriter, r *http.Request) {
 	if in.Active && wf.PublishedVersionID == nil {
 		s.fail(w, r, domain.Invalid("active", "publish the workflow before activating it"))
 		return
+	}
+	if in.Active && !wf.Active {
+		v, err := s.Store.Version(r.Context(), *wf.PublishedVersionID)
+		if err == nil {
+			err = s.addressesFree(r.Context(), userFrom(r).ID, wf, v.Graph)
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if err := s.Store.SetWorkflowActive(r.Context(), wf.ID, in.Active); err != nil {
 		s.fail(w, r, err)
@@ -496,14 +517,33 @@ func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		StartNode   string         `json:"startNode"`
 		TriggerData map[string]any `json:"triggerData"`
+		UpTo        string         `json:"upTo"`  // the last step to run: what leads to it, and nothing after it
 		Check       bool           `json:"check"` // a check run: change nothing, answer with a plan
 	}
-	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 5<<20)).Decode(&in)
+	if !decodeOptional(w, r, &in) {
+		return
+	}
 	if len(wf.Graph.Nodes) == 0 {
 		s.fail(w, r, domain.Invalid("graph", "add nodes before running the workflow"))
 		return
 	}
-	ex := &domain.Execution{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeManual, Graph: wf.Graph,
+	graph := wf.Graph
+	if in.UpTo != "" {
+		if graph.Node(in.UpTo) == nil {
+			s.fail(w, r, domain.Invalid("upTo", graph.NoStep(in.UpTo).Error()))
+			return
+		}
+		graph = s.Engine.UpTo(graph, in.UpTo)
+	}
+	if in.StartNode != "" {
+		n := graph.Node(in.StartNode)
+		if n == nil {
+			s.fail(w, r, domain.Invalid("startNode", graph.NoStep(in.StartNode).Error()))
+			return
+		}
+		in.StartNode = n.ID
+	}
+	ex := &domain.Execution{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeManual, Graph: graph,
 		StartNode: in.StartNode, TriggerData: in.TriggerData, Check: in.Check, CreatedBy: userFrom(r).ID}
 	if err := s.Engine.SubmitNow(r.Context(), ex); err != nil {
 		s.fail(w, r, err)
@@ -567,7 +607,8 @@ func (s *Server) getConversation(of conversationOf) http.HandlerFunc {
 		if len(turns) > 0 && (turns[0].Status == domain.TurnFailed || turns[0].Status == domain.TurnInterrupted) {
 			lastError = turns[0].Error
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"conversation": conv, "messages": msgs, "busy": s.Agent.Busy(conv.ID),
+		// Its test runs are in the messages.
+		s.writeRun(w, r, map[string]any{"conversation": conv, "messages": msgs, "busy": s.Agent.Busy(conv.ID),
 			"pending": pending, "lastError": lastError, "turns": turns})
 	}
 }
@@ -676,7 +717,7 @@ func (s *Server) clearConversation(of conversationOf) http.HandlerFunc {
 // the person whose conversation it is.
 func (s *Server) assistantEvents(w http.ResponseWriter, r *http.Request) {
 	if _, conv, ok := s.workspaceConversation(w, r); ok {
-		s.stream(w, r, eventbus.ConversationTopic(conv.ID))
+		s.stream(w, r, eventbus.ConversationTopic(conv.ID), asReader)
 	}
 }
 
@@ -721,7 +762,7 @@ func (s *Server) getExecution(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ex.Graph = s.redactGraph(ex.Graph)
-	writeJSON(w, http.StatusOK, ex)
+	s.writeRun(w, r, ex)
 }
 
 func (s *Server) stopExecution(w http.ResponseWriter, r *http.Request) {
@@ -744,12 +785,13 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.stream(w, r, eventbus.WorkflowTopic(wf.ID))
+	s.stream(w, r, eventbus.WorkflowTopic(wf.ID), asReader)
 }
 
 // stream sends a topic's events as server-sent events until the client
-// leaves or the server shuts down.
-func (s *Server) stream(w http.ResponseWriter, r *http.Request, topic string) {
+// leaves or the server shuts down; as, when given, is what the caller gets of
+// each.
+func (s *Server) stream(w http.ResponseWriter, r *http.Request, topic string, as func(*http.Request, []byte) []byte) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeError(w, http.StatusInternalServerError, "no_stream", "streaming unsupported")
@@ -765,6 +807,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, topic string) {
 	defer cancelAll()
 	send := func(ev eventbus.Event) {
 		if b, err := json.Marshal(ev); err == nil {
+			if as != nil {
+				b = as(r, b)
+			}
 			fmt.Fprintf(w, "data: %s\n\n", b)
 			flusher.Flush()
 		}

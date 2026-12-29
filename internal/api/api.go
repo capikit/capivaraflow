@@ -4,6 +4,7 @@
 package api
 
 import (
+	"bufio"
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/media"
 	"capivaraflow/internal/orchestrator"
@@ -12,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"mime"
 	"net"
@@ -32,6 +34,7 @@ import (
 	"capivaraflow/internal/engine"
 	"capivaraflow/internal/eventbus"
 	"capivaraflow/internal/infra"
+	"capivaraflow/internal/infra/supply"
 	"capivaraflow/internal/llm"
 	"capivaraflow/internal/modules"
 	"capivaraflow/internal/oauthconn"
@@ -53,12 +56,16 @@ type Deps struct {
 	Vault         *crypto.Vault
 	Log           *slog.Logger
 	SecureCookies bool
-	// SecureHost: requests for this host (public_host, served over HTTPS)
-	// are treated as HTTPS, for cookies and HSTS, even when secure_cookies is
-	// off; set only when secure_cookies was not set explicitly.
-	SecureHost string
-	Version    string
-	SPA        http.Handler
+	// PanelHost says the panel's own domain now ("", or nil: none): the
+	// address MCP sign-in names in its metadata (https://PanelHost), which is
+	// otherwise the one the agent used.
+	PanelHost func() string
+	// SecurePanel: requests for PanelHost, served over HTTPS, are treated as
+	// such for cookies and HSTS even when secure_cookies is off; set only when
+	// secure_cookies was not set explicitly.
+	SecurePanel bool
+	Version     string
+	SPA         http.Handler
 	// TrustedProxies are the addresses (or CIDR ranges) of reverse proxies in
 	// front of capivaraflow; only they, and this machine itself, are believed
 	// when they say who the visitor is (X-Forwarded-For).
@@ -80,6 +87,8 @@ type Deps struct {
 	Media *media.Library
 	// ContainerNote explains limits that are not enforced.
 	ContainerNote string
+	// Paused: nothing starts by itself on this server (paused in its settings).
+	Paused bool
 	// Closing is closed when the server shuts down, so live event streams end
 	// at once instead of holding the shutdown until it times out.
 	Closing <-chan struct{}
@@ -98,9 +107,9 @@ type Deps struct {
 	// allowed to call it (agents send none).
 	MCP        bool
 	MCPOrigins []string
-	// PublicHost is public_host: when set, the address MCP sign-in names
-	// in its metadata (https://PublicHost); otherwise the one the agent used.
-	PublicHost string
+	// Reached is told the address (https://host:port) an administrator of the
+	// server uses in the browser: links the server writes may need it.
+	Reached func(base string)
 	// LegalOperator and LegalContact say who runs this server, for the
 	// terms of use and the privacy notice.
 	LegalOperator, LegalContact string
@@ -200,6 +209,7 @@ func (s *Server) Handler() http.Handler {
 		// Apps as their visitors see them; each handler checks access itself.
 		r.Get("/media/{id}", s.serveMedia) // by its unguessable id; public apps show pictures to visitors
 		r.Get("/apps/{app}", s.serveApp)
+		r.Get("/apps/{app}/manifest.webmanifest", s.appManifest)
 		r.Post("/apps/{app}/enter", s.enterApp)
 		r.Get("/apps/{app}/blocks/{block}/data", s.blockData)
 		r.Get("/apps/{app}/filters/{filter}/options", s.filterOptions)
@@ -235,6 +245,7 @@ func (s *Server) Handler() http.Handler {
 			r.Patch("/users/{uid}", s.personOrOwnKey(s.updateUser))
 			r.Post("/users/{uid}/password", s.signedIn(s.setUserPassword))
 			r.Post("/users/{uid}/signout", s.personOrOwnKey(s.signOutUser))
+			r.Get("/audit", s.serverAudit)
 			r.Get("/domains", s.listAllDomains)
 			r.Get("/invites", s.listInvites)
 			r.Post("/invites", s.signedIn(s.createInvite))
@@ -280,6 +291,11 @@ func (s *Server) Handler() http.Handler {
 
 			r.Route("/workspaces/{ws}", func(r chi.Router) {
 				r.Use(s.workspace)
+				r.Get("/", s.need(domain.ActView, s.getWorkspace))
+				r.Patch("/", s.need(domain.ActManageWorkspace, s.renameWorkspace))
+				r.Delete("/", s.need(domain.ActManageWorkspace, s.personOrOwnKey(s.deleteWorkspace)))
+				r.Post("/owner", s.need(domain.ActManageWorkspace, s.personOrOwnKey(s.passWorkspaceOn)))
+				r.Post("/leave", s.need(domain.ActView, s.personOrOwnKey(s.leaveWorkspace)))
 				r.Get("/members", s.need(domain.ActView, s.listMembers))
 				r.Post("/members", s.need(domain.ActManageMembers, s.addMember))
 				r.Patch("/members/{userId}", s.need(domain.ActManageMembers, s.updateMember))
@@ -356,6 +372,8 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/credentials", s.need(domain.ActView, s.listCredentials))
 				r.Post("/credentials", s.need(domain.ActEdit, s.createCredential))
 				r.Get("/credentials/{id}", s.need(domain.ActView, s.getCredential))
+				r.Post("/credentials/test", s.need(domain.ActEdit, s.testNewCredential))
+				r.Post("/credentials/{id}/test", s.need(domain.ActEdit, s.testCredential))
 				r.Patch("/credentials/{id}", s.need(domain.ActManageCreds, s.updateCredential))
 				r.Delete("/credentials/{id}", s.need(domain.ActManageCreds, s.deleteCredential))
 				r.Post("/credentials/{id}/oauth/start", s.need(domain.ActManageCreds, s.startOAuth))
@@ -379,6 +397,7 @@ func (s *Server) Handler() http.Handler {
 					r.Patch("/rows/{rid}", s.need(domain.ActEdit, s.updateRow))
 					r.Delete("/rows/{rid}", s.need(domain.ActEdit, s.deleteRow))
 					r.Get("/export.csv", s.need(domain.ActView, s.exportCSV))
+					r.Get("/uses", s.need(domain.ActView, s.tableUses))
 					r.Post("/import", s.need(domain.ActEdit, s.importCSV))
 				})
 
@@ -388,6 +407,10 @@ func (s *Server) Handler() http.Handler {
 				r.Put("/apps/{app}", s.need(domain.ActEdit, s.saveApp))
 				r.Delete("/apps/{app}", s.need(domain.ActEdit, s.deleteApp))
 				r.Post("/apps/{app}/move", s.need(domain.ActEdit, s.moveApp))
+				r.Post("/apps/{app}/preview", s.need(domain.ActView, s.previewApp))
+				r.Get("/apps/{app}/versions", s.need(domain.ActView, s.listAppVersions))
+				r.Get("/apps/{app}/versions/{version}", s.need(domain.ActView, s.getAppVersion))
+				r.Post("/apps/{app}/versions/{version}/restore", s.need(domain.ActEdit, s.restoreAppVersion))
 				r.Get("/apps/{app}/links", s.need(domain.ActEdit, s.listAppLinks))
 				r.Post("/apps/{app}/links", s.need(domain.ActEdit, s.createAppLink))
 				r.Delete("/apps/{app}/links/{link}", s.need(domain.ActEdit, s.deleteAppLink))
@@ -601,6 +624,13 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		if s.Version != "" {
 			w.Header().Set(VersionHeader, s.Version)
 		}
+		if s.Reached != nil && viaCookie && user.IsAdmin {
+			scheme := "http://"
+			if s.secureRequest(r) {
+				scheme = "https://"
+			}
+			s.Reached(scheme + r.Host)
+		}
 		ctx := context.WithValue(r.Context(), ctxUser, user)
 		ctx = context.WithValue(ctx, ctxViaCookie, viaCookie)
 		ctx = context.WithValue(ctx, ctxAPIKey, key)
@@ -619,11 +649,19 @@ func (s *Server) workspace(next http.Handler) http.Handler {
 	})
 }
 
+// whoMay says who can do what a role does not allow.
+var whoMay = map[domain.Action]string{
+	domain.ActEdit:            "your role in this workspace only looks; an editor, an admin or the owner can do this",
+	domain.ActManageCreds:     "only an admin or the owner of the workspace can do this",
+	domain.ActManageMembers:   "only an admin or the owner of the workspace can do this",
+	domain.ActManageWorkspace: "only the owner of the workspace can do this",
+}
+
 func (s *Server) need(a domain.Action, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		role, _ := r.Context().Value(ctxRole).(domain.Role)
 		if !role.Can(a) {
-			writeError(w, http.StatusForbidden, "forbidden", "your role does not allow this action")
+			writeError(w, http.StatusForbidden, "forbidden", whoMay[a])
 			return
 		}
 		h(w, r)
@@ -693,11 +731,19 @@ func (s *Server) auditWorkflow(r *http.Request, action string, wf domain.Workflo
 		ProjectID: wf.ProjectID, Details: details})
 }
 
-// auditEvent fills who, from where and through what, then stores the event.
+// auditEvent records an event of the workspace in the address, unless it
+// names another.
 func (s *Server) auditEvent(r *http.Request, ev domain.AuditEvent) {
 	if ev.WorkspaceID == "" {
 		ev.WorkspaceID = wsID(r)
 	}
+	s.auditServer(r, ev)
+}
+
+// auditServer fills who, from where and through what, then stores the event.
+// One of no workspace is the server's own: accounts, sign-ins, a workspace
+// that was deleted.
+func (s *Server) auditServer(r *http.Request, ev domain.AuditEvent) {
 	if ev.UserID == "" {
 		ev.UserID = userFrom(r).ID
 	}
@@ -708,6 +754,9 @@ func (s *Server) auditEvent(r *http.Request, ev domain.AuditEvent) {
 		ev.Via = "ui"
 		if c, ok := internalFrom(r); ok {
 			ev.Via = c.via
+			if c.run != nil {
+				c.run.sign(&ev)
+			}
 		} else if viaMCP(r) {
 			ev.Via = "mcp"
 		} else if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
@@ -829,7 +878,10 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 // fail maps domain errors to HTTP responses.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var ve *domain.ValidationError
+	var no *refusal
 	switch {
+	case errors.As(err, &no):
+		no.write(w)
 	case errors.As(err, &ve):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid", "message": ve.Error(), "field": ve.Field}})
 	case errors.Is(err, domain.ErrInvalid):
@@ -845,6 +897,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusServiceUnavailable, "restarting", err.Error())
 	case errors.Is(err, infra.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "unavailable", err.Error())
+	case errors.Is(err, supply.ErrVolumeFilesUnsupported):
+		writeError(w, http.StatusNotImplemented, "unsupported", err.Error())
 	case errors.Is(err, domain.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", "not allowed")
 	case errors.Is(err, domain.ErrUnauthorized):
@@ -872,6 +926,20 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
+}
+
+// decodeOptional is decode for a request that needs no body: an empty one
+// leaves v as it is, and one that is not JSON is refused, never ignored.
+func decodeOptional(w http.ResponseWriter, r *http.Request, v any) bool {
+	body := bufio.NewReader(r.Body)
+	if _, err := body.Peek(1); err == io.EOF {
+		return true
+	}
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{body, r.Body}
+	return decode(w, r, v)
 }
 
 // jsonBody reports whether the request says its body is JSON

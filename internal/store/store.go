@@ -14,12 +14,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql"
+	"github.com/go-sql-driver/mysql"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/mysqldialect"
 	"github.com/uptrace/bun/dialect/pgdialect"
@@ -169,6 +171,40 @@ func (s *Store) DB() *bun.DB { return s.db }
 // Tx runs fn inside a transaction.
 func (s *Store) Tx(ctx context.Context, fn func(ctx context.Context, tx bun.Tx) error) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error { return fn(ctx, tx) })
+}
+
+// Missing reports whether the database is an SQLite file that does not exist
+// yet: Open would make an empty one.
+func Missing(driver, dsn string) bool {
+	if driver != "sqlite" {
+		return false
+	}
+	p := sqlitePath(dsn)
+	if p == "" {
+		return false
+	}
+	_, err := os.Stat(p)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// Where says which database a connection string means, without the password:
+// the file of SQLite, or the server and the name of the database.
+func Where(driver, dsn string) string {
+	switch driver {
+	case "sqlite":
+		if p := sqlitePath(dsn); p != "" {
+			return p
+		}
+	case "mysql", "mariadb":
+		if c, err := mysql.ParseDSN(dsn); err == nil {
+			return c.Addr + "/" + c.DBName
+		}
+	default:
+		if u, err := url.Parse(dsn); err == nil && u.Host != "" {
+			return u.Host + u.Path
+		}
+	}
+	return "the " + driver + " database"
 }
 
 func sqlitePath(dsn string) string {

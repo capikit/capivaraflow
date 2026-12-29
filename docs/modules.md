@@ -423,7 +423,7 @@ the webhook calls of the WhatsApp Business Platform (Cloud API). Set it up once:
 5. In capivaraflow, create a **WhatsApp business number** connection with the token, the
    phone number ID, the verify token and the app secret.
 6. Build the workflow with the trigger **Message received** and that connection
-   ([an example](examples/whatsapp-cloud-ai-reply.yaml)), then publish and activate it.
+   ([an example](examples/whatsapp-cloud-ai-reply.yaml)), then publish it.
    The trigger shows its webhook address: copy it.
 7. In the app's WhatsApp configuration, edit the webhook: paste the address as the
    callback URL and the verify token, and verify it (capivaraflow answers the check).

@@ -4,6 +4,7 @@
 	import { Trash2, Globe, KeyRound, RefreshCw, Search, ShieldAlert, Undo2 } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
+	import { fit } from './find.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { installOfficial, loadCatalog, session } from '#lib/session.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -31,11 +32,12 @@
 	let understood = $state(false);
 
 	const official = $derived(
-		mods.filter(
-			(m) =>
-				m.included &&
-				(m.name + ' ' + tn(m.description ?? '')).toLowerCase().includes(query.trim().toLowerCase())
-		)
+		mods
+			.filter((m) => m.included)
+			.map((m) => ({ m, fit: fit(m, tn(m.description ?? ''), query) }))
+			.filter((x) => x.fit > 0)
+			.sort((a, b) => b.fit - a.fit)
+			.map((x) => x.m)
 	);
 	const community = $derived(mods.filter((m) => !m.included));
 

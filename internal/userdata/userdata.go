@@ -23,8 +23,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/uptrace/bun/driver/sqliteshim"
-
 	"capivaraflow/internal/sheet"
 )
 
@@ -88,6 +86,7 @@ type Sort struct {
 // Query selects rows.
 type Query struct {
 	Where  []Filter `json:"where,omitempty"`
+	Search string   `json:"search,omitempty"` // words, each in some column of the row
 	Sort   []Sort   `json:"sort,omitempty"`
 	Limit  int      `json:"limit,omitempty"` // default 100, at most MaxRows
 	Offset int      `json:"offset,omitempty"`
@@ -158,7 +157,9 @@ func (s *Store) open(ws string) (*sql.DB, *sync.Mutex, error) {
 	if err := os.MkdirAll(s.dir, 0o750); err != nil {
 		return nil, nil, fmt.Errorf("create %s: %w", s.dir, err)
 	}
-	db, err := sql.Open(sqliteshim.ShimName, "file:"+p+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(on)")
+	// The driver by its own name: it is the one that has the function of
+	// search.go.
+	db, err := sql.Open("sqlite", "file:"+p+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(on)")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -352,7 +353,8 @@ type queryer interface {
 	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
 }
 
-func checkColumns(cols []Column) error {
+// CheckColumns checks the columns of a new table, or those a table gets.
+func CheckColumns(cols []Column) error {
 	seen := map[string]bool{}
 	for _, c := range cols {
 		if err := ValidName(c.Name); err != nil {
@@ -393,7 +395,7 @@ func (s *Store) CreateTableAt(ctx context.Context, ws, name string, cols []Colum
 	if err := ValidName(name); err != nil {
 		return Table{}, err
 	}
-	if err := checkColumns(cols); err != nil {
+	if err := CheckColumns(cols); err != nil {
 		return Table{}, err
 	}
 	if cols == nil {
@@ -497,7 +499,7 @@ func (s *Store) AlterTable(ctx context.Context, ws, name string, ch Change) (Tab
 		}
 		cols[i].Name = n
 	}
-	if err := checkColumns(ch.Add); err != nil {
+	if err := CheckColumns(ch.Add); err != nil {
 		return Table{}, err
 	}
 	for _, c := range ch.Add {
@@ -590,7 +592,11 @@ func InferColumns(t Table, rows []map[string]any) []Column {
 				continue
 			}
 			seen[k] = true
-			out = append(out, Column{Name: k, Type: typeOf(v)})
+			kind := typeOf(v)
+			if kind == Date && !onlyDates(rows, k) {
+				kind = Text
+			}
+			out = append(out, Column{Name: k, Type: kind})
 		}
 	}
 	return out
@@ -607,11 +613,33 @@ func typeOf(v any) ColumnType {
 	case time.Time:
 		return Date
 	case string:
-		if _, err := time.Parse(time.RFC3339, x); err == nil {
+		if isDate(x) {
 			return Date
 		}
 	}
 	return Text
+}
+
+// isDate reports whether a text is a moment (RFC 3339) or a day, as the date
+// of a form is (2006-01-02).
+func isDate(s string) bool {
+	for _, f := range []string{time.RFC3339, time.DateOnly} {
+		if _, err := time.Parse(f, s); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// onlyDates reports whether every row has a date, or nothing, in a field: one
+// text among them ("to be agreed") would not fit in a date column.
+func onlyDates(rows []map[string]any, field string) bool {
+	for _, r := range rows {
+		if s, ok := r[field].(string); ok && strings.TrimSpace(s) != "" && !isDate(s) {
+			return false
+		}
+	}
+	return true
 }
 
 // EnsureTable returns the table, creating it (in no project) or adding the
@@ -691,10 +719,14 @@ func encode(c Column, v any) (any, error) {
 			}
 			return 0, nil
 		case string:
-			switch strings.ToLower(strings.TrimSpace(x)) {
-			case "true", "1", "yes", "sim", "sí", "y", "on":
+			s := strings.ToLower(strings.TrimSpace(x))
+			if yes, ok := sheet.ParseBool(s); ok {
+				return encode(c, yes)
+			}
+			switch s {
+			case "1", "y", "on":
 				return 1, nil
-			case "false", "0", "no", "não", "nao", "n", "off":
+			case "0", "n", "off":
 				return 0, nil
 			case "":
 				return nil, nil
@@ -1157,7 +1189,7 @@ func (s *Store) Select(ctx context.Context, ws, name string, q Query) ([]Row, in
 	if err != nil {
 		return nil, 0, err
 	}
-	cond, args, err := t.where(q.Where)
+	cond, args, err := t.matching(q)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1166,6 +1198,15 @@ func (s *Store) Select(ctx context.Context, ws, name string, q Query) ([]Row, in
 		return nil, 0, err
 	}
 	return rows, total, nil
+}
+
+// grouping is a column to group rows by: a yes/no nobody filled in goes with
+// the others that are off.
+func grouping(c Column) string {
+	if c.Type == Boolean {
+		return "COALESCE(" + quote(c.Name) + ", 0)"
+	}
+	return quote(c.Name)
 }
 
 // Aggregate computes count, sum, avg, min or max of a column (count needs no
@@ -1202,7 +1243,8 @@ func (s *Store) Aggregate(ctx context.Context, ws, name, fn, column, groupBy str
 		if gcol, ok = t.column(groupBy); !ok {
 			return nil, fmt.Errorf("table %s has no column %q", name, groupBy)
 		}
-		q = `SELECT ` + quote(groupBy) + `, ` + expr + ` FROM ` + physical(name) + cond + ` GROUP BY ` + quote(groupBy) + ` ORDER BY ` + quote(groupBy) + ` LIMIT 500`
+		g := grouping(gcol)
+		q = `SELECT ` + g + `, ` + expr + ` FROM ` + physical(name) + cond + ` GROUP BY ` + g + ` ORDER BY ` + g + ` LIMIT 500`
 	}
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -1265,7 +1307,7 @@ func (s *Store) AggregateSeries(ctx context.Context, ws, name, fn, column, group
 	if err != nil {
 		return nil, err
 	}
-	g, sr := quote(groupBy), quote(seriesBy)
+	g, sr := grouping(gcol), grouping(scol)
 	rows, err := db.QueryContext(ctx, `SELECT `+g+`, `+sr+`, `+expr+` FROM `+physical(name)+cond+` GROUP BY `+g+`, `+sr+` ORDER BY `+g+`, `+sr+` LIMIT 2000`, args...)
 	if err != nil {
 		return nil, err
@@ -1304,7 +1346,7 @@ func byIDs(ctx context.Context, db queryer, t Table, ids []int64) ([]Row, error)
 }
 
 func selectRows(ctx context.Context, db queryer, t Table, q Query) ([]Row, error) {
-	cond, args, err := t.where(q.Where)
+	cond, args, err := t.matching(q)
 	if err != nil {
 		return nil, err
 	}
@@ -1496,6 +1538,9 @@ func (t Table) where(fs []Filter) (string, []any, error) {
 				}
 			}
 			switch {
+			case c.Type == Boolean && (op == "eq" || op == "ne"):
+				// What nobody turned on is off, as its switch shows.
+				parts = append(parts, "COALESCE("+col+", 0) "+sym+" ?")
 			case op == "ne":
 				parts = append(parts, "("+col+" <> ? OR "+col+" IS NULL)")
 			case c.Type == Date && op != "eq":
@@ -1532,6 +1577,9 @@ func (t Table) where(fs []Filter) (string, []any, error) {
 				}
 				q[i] = "?"
 				args = append(args, v)
+			}
+			if c.Type == Boolean {
+				col = "COALESCE(" + col + ", 0)"
 			}
 			parts = append(parts, col+" IN ("+strings.Join(q, ",")+")")
 		case "empty":

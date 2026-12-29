@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/manifest"
 )
@@ -40,7 +41,7 @@ It also checks the files: one that capi apply would refuse is an error here.`,
 		},
 	}
 	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "workflow, app, table or infrastructure file (repeat for several; - for standard input)")
-	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow files that have warnings (an unknown setting)")
+	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow and app files that have warnings (an unknown setting, a table that is not there)")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "yaml or json")
 	return cmd
 }
@@ -52,14 +53,17 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 	if err != nil {
 		return err
 	}
+	inputs, tables, err := readInputs(files)
+	if err != nil {
+		return err
+	}
+	opts := ApplyOptions{DryRun: true, Strict: strict, Tables: tables}
 	results := []outcome{}
 	var infra []byte
+	apps := []string{} // a domain may lead to one of them
 	bad := 0
-	for _, f := range files {
-		data, err := readInput(f)
-		if err != nil {
-			return err
-		}
+	for _, in := range inputs {
+		f, data := in.name, in.data
 		kind, err := manifest.Kind(data)
 		if err != nil {
 			return fmt.Errorf("%s: %w", f, err)
@@ -72,11 +76,11 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 		var notes []string
 		switch kind {
 		case "app":
-			o, err = diffApp(ctx, c, data)
+			o, notes, err = diffApp(ctx, c, data, opts)
 		case "table":
 			o, notes, err = diffTable(ctx, c, data)
 		default:
-			o, notes, err = diffWorkflow(ctx, c, data, strict)
+			o, notes, err = diffWorkflow(ctx, c, data, opts)
 		}
 		for _, n := range notes {
 			fmt.Fprintf(os.Stderr, "%s: %s\n", f, n)
@@ -86,6 +90,9 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 			bad++
 			continue
 		}
+		if kind == "app" {
+			apps = append(apps, o.Name)
+		}
 		o.Kind, o.DryRun = kind, true
 		results = append(results, o)
 	}
@@ -93,7 +100,7 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 		var res struct {
 			Results []outcome `json:"results"`
 		}
-		err = c.Do(ctx, "POST", c.ws("/infra/diff"), map[string]any{"yaml": string(infra), "dryRun": true}, &res)
+		err = c.Do(ctx, "POST", c.ws("/infra/diff"), map[string]any{"yaml": string(infra), "dryRun": true, "apps": apps}, &res)
 		var ae *APIError
 		if errors.As(err, &ae) && len(ae.Body) > 0 {
 			_ = json.Unmarshal(ae.Body, &res)
@@ -109,14 +116,9 @@ func diffFiles(ctx context.Context, files []string, strict bool, output string) 
 	return err
 }
 
-func diffWorkflow(ctx context.Context, c *Client, data []byte, strict bool) (outcome, []string, error) {
-	q := url.Values{"dry_run": {"1"}}
-	if strict {
-		q.Set("strict", "1")
-	}
-	var res applyResult
+func diffWorkflow(ctx context.Context, c *Client, data []byte, opts ApplyOptions) (outcome, []string, error) {
 	var notes, errs []string
-	err := c.Do(ctx, "POST", c.ws("/workflows/apply?"+q.Encode()), data, &res)
+	res, err := applyWorkflowFile(ctx, c, data, opts)
 	for _, p := range res.Problems {
 		if p.Warning {
 			notes = append(notes, "warning: "+p.String())
@@ -146,80 +148,69 @@ func diffWorkflow(ctx context.Context, c *Client, data []byte, strict bool) (out
 	return o, notes, nil
 }
 
-func diffApp(ctx context.Context, c *Client, data []byte) (outcome, error) {
-	a, err := appOfFile(ctx, c, data)
-	if err != nil {
-		return outcome{}, err
+func diffApp(ctx context.Context, c *Client, data []byte, opts ApplyOptions) (outcome, []string, error) {
+	_, _, o, notes, err := compareApp(ctx, c, data, opts)
+	return o, notes, err
+}
+
+// compareApp reads an app file, says what a person would miss in the app
+// (notes) and compares it with the one of the workspace (cur, empty when there
+// is none yet).
+func compareApp(ctx context.Context, c *Client, data []byte, opts ApplyOptions) (a, cur domain.App, o outcome, notes []string, err error) {
+	if a, err = appOfFile(ctx, c, data); err != nil {
+		return a, cur, o, nil, err
 	}
-	o := outcome{Name: a.Slug, Action: "created"}
-	var cur domain.App
+	if notes, err = appNotes(ctx, c, a, opts.Tables); err != nil {
+		return a, cur, o, nil, err
+	}
+	if opts.Strict && len(notes) > 0 {
+		return a, cur, o, leveled("error", notes), errors.New(strings.Join(notes, "; "))
+	}
+	notes = leveled("warning", notes)
+	o = outcome{Name: a.Slug, Action: desk.ActCreated}
 	if err := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur); err != nil {
-		return o, unlessMissing(err)
+		return a, cur, o, notes, unlessMissing(err)
 	}
 	names, err := c.workflowNames(ctx)
 	if err != nil {
-		return o, err
+		return a, cur, o, notes, err
 	}
-	before, err := manifest.ExportApp(cur, names.Name)
+	var found []resource.Change
+	before, err := manifest.ExportApp(cur, func(ref string) string {
+		if names.OrSame(ref) != ref { // its workflow was not there yet when the app was saved
+			found = append(found, resource.Change{Field: "workflow", After: ref})
+		}
+		return names.Name(ref)
+	})
 	if err != nil {
-		return o, err
+		return a, cur, o, notes, err
 	}
 	after, err := manifest.ExportApp(a, func(ref string) string { return names.Name(names.OrSame(ref)) })
 	if err != nil {
-		return o, err
+		return a, cur, o, notes, err
 	}
 	if o.Changes, err = manifest.Changes(before, after); err != nil {
-		return o, err
+		return a, cur, o, notes, err
+	}
+	if len(o.Changes) == 0 {
+		o.Changes = found
 	}
 	if a.ProjectID != "" && a.ProjectID != cur.ProjectID {
 		o.Changes = append(o.Changes, resource.Change{Field: "project", After: manifest.FileProject(data)})
 	}
-	o.Action = "unchanged"
+	o.Action = desk.ActUnchanged
 	if len(o.Changes) > 0 {
-		o.Action = "updated"
+		o.Action = desk.ActUpdated
 	}
-	return o, nil
+	return a, cur, o, notes, nil
 }
 
 func diffTable(ctx context.Context, c *Client, data []byte) (outcome, []string, error) {
-	t, err := manifest.ParseTable(data)
+	ch, err := compareTable(ctx, c, data)
 	if err != nil {
 		return outcome{}, nil, err
 	}
-	pid, fid, err := c.placeIDs(ctx, t.Project, t.Folder)
-	if err != nil {
-		return outcome{}, nil, err
-	}
-	o := outcome{Name: t.Table, Action: "created"}
-	var cur tableInfo
-	if err := c.Do(ctx, "GET", c.ws(tablePath(t.Table)), nil, &cur); err != nil {
-		return o, nil, unlessMissing(err)
-	}
-	have := map[string]string{}
-	for _, col := range cur.Columns {
-		have[col.Name] = col.Type
-	}
-	var notes []string
-	for _, col := range t.Columns {
-		switch old, ok := have[col.Name]; {
-		case !ok:
-			o.Changes = append(o.Changes, resource.Change{Field: "columns." + col.Name, After: col.Type})
-		case col.Type != "" && old != col.Type:
-			notes = append(notes, fmt.Sprintf("warning: column %s stays %s; apply does not change a column's type", col.Name, old))
-		}
-	}
-	if t.Project != "" && (pid != cur.ProjectID || fid != cur.FolderID) {
-		place := t.Project
-		if t.Folder != "" {
-			place += "/" + t.Folder
-		}
-		o.Changes = append(o.Changes, resource.Change{Field: "project", After: place})
-	}
-	o.Action = "unchanged"
-	if len(o.Changes) > 0 {
-		o.Action = "updated"
-	}
-	return o, notes, nil
+	return ch.outcome(), ch.notes, nil
 }
 
 // unlessMissing is nil for "there is none", which diff says as "created".

@@ -11,7 +11,8 @@ import (
 // Drain makes the engine start no more executions: it is how the server
 // stops without cutting work short. What is running goes on to its end;
 // what is submitted from now on stays queued in the database and runs when
-// the server is back (Start queues it again).
+// the server is back (Start queues it again). An execution that has paused
+// starts no more steps: it goes on from there when the server is back.
 func (e *Engine) Drain() { e.draining.Store(true) }
 
 // Draining reports whether the engine was asked to stop starting executions.
@@ -72,18 +73,15 @@ func (e *Engine) WaitStopped() <-chan struct{} {
 }
 
 // Busy counts the executions that are running a step right now. One that
-// is paused (waiting for a date, a call or a person) does not count: it may
-// wait for days, so stopping the server never waits for it.
+// only waits (for a date, a call or a person, itself or in a workflow it
+// calls) does not count: it may wait for days, so stopping the server never
+// waits for it.
 func (e *Engine) Busy() int {
-	paused := map[string]bool{}
-	for _, w := range e.Waits("", "") {
-		paused[w.ExecutionID] = true
-	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	n := 0
 	for id := range e.cancel {
-		if !paused[id] {
+		if l := e.live[id]; l == nil || !l.idle() {
 			n++
 		}
 	}

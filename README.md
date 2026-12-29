@@ -50,8 +50,8 @@ always open a step and change it yourself.
 
 - **Automations:** workflows that start on a schedule, a webhook, a form, a git push or a feed, with conditions, loops, approvals, AI steps and integrations (HTTP, e-mail, chat messages, SSH and more as installable modules; modules can also start workflows from a service's events).
 - **Data:** tables for your own data, kept in a file apart from capivaraflow's database. Workflows write them, apps show them, CSV goes in and out.
-- **Apps:** pages built from blocks (numbers, charts, tables, forms, buttons) bound to your tables and workflows, for your team or for anyone.
-- **Infrastructure:** containers kept running in one or more copies, with health checks and rolling updates (one can sleep when idle and wake on the next connection); domains with automatic HTTPS that say where an address leads (wildcards, `*.localhost`, a target for each path, traffic shared between versions, a log of every request) and who may come in (with address lists that keep themselves current); published ports for databases, scheduled jobs, volumes, secrets, image builds, network diagnostics, and commands over SSH. Templates start a database or a site from a name. When something does not work, `capi container show` draws the path to it, says where it stops, why, and what solves it. Everything runs on capivaraflow's own rootless container engine; Docker is not needed. A workflow can own its infrastructure: its steps declare it and publishing applies it, showing first what will change; see [docs/infrastructure.md](docs/infrastructure.md).
+- **Apps:** pages built from blocks (numbers, charts, tables, forms, buttons) bound to your tables and workflows, for your team or for anyone. The last versions stay, to look at and go back to.
+- **Infrastructure:** containers kept running in one or more copies, with health checks and rolling updates (one can sleep when idle and wake on the next connection); domains with automatic HTTPS that say where an address leads (wildcards, `*.localhost`, a target for each path, traffic shared between versions, a log of every request) and who may come in (with address lists that keep themselves current); published ports for databases, scheduled jobs, volumes, secrets, image builds, network diagnostics, and commands over SSH. Templates start a database or a site from a name. When something does not work, `capi container show` draws the path to it, says where it stops, why, and what solves it. Everything runs on capivaraflow's own rootless container engine; Docker is not needed. A workflow can own its infrastructure: its steps declare it and publishing applies it, showing first what will change. A push to git can bring the YAML files of your programs along with their code, and a workflow applies them; see [docs/infrastructure.md](docs/infrastructure.md).
 - **Projects and workspaces:** a project gathers the workflows, data, apps and infrastructure of one piece of work, and the panel shows one project or all of them. Workspaces keep teams or people fully apart.
 
 ![An app made of blocks, reading a table. No HTML was written.](docs/images/app.png)
@@ -62,9 +62,9 @@ always open a step and change it yourself.
 
 *The table behind it, filled by a workflow.*
 
-![A workflow that declares its own infrastructure: a database, an API, a site and a nightly task.](docs/images/stack.png)
+![A workflow that declares its own infrastructure: a database, an API, a site and a nightly job.](docs/images/stack.png)
 
-*A workflow that declares its own infrastructure: a database, an API, a site and a nightly task.*
+*A workflow that declares its own infrastructure: a database, an API, a site and a nightly job.*
 
 ![The API it started: its domain, who may come in, and its two copies.](docs/images/infra.png)
 
@@ -111,11 +111,11 @@ its addresses in `trusted_proxies`) and run `sudo capi local restart`. With publ
 ports set, domains answer only there and port 7731 is left for the panel alone
 (`routes.own_port`).
 
-Without `--public-ports`, a `config.yaml` that asks for :80 or :443 keeps the service
-from starting: its log (`sudo capi local logs`) says "listen on :443 … permission
-denied". Run `sudo capi local install --public-ports` once; later installs and
-updates keep it. `uninstall --purge` removes it with everything else, so after a clean
-reinstall pass `--public-ports` again.
+A server that only your own network reaches needs the same right to open the free name
+you set in *Settings → Server → Domain and HTTPS*. On a server already installed, run
+`sudo capi local install --public-ports` once; later installs and updates keep it.
+`uninstall --purge` removes it with everything else, so after a clean reinstall pass
+`--public-ports` again.
 
 #### Managing the service
 
@@ -248,8 +248,8 @@ pode abrir um passo e mudar por conta própria.
 
 - **Automações:** fluxos que começam por agendamento, webhook, formulário, push no git ou feed, com condições, laços, aprovações, passos de IA e integrações (HTTP, e-mail, mensagens de chat, SSH e outras como módulos instaláveis; os módulos também podem iniciar fluxos a partir dos eventos de um serviço).
 - **Dados:** tabelas para os seus dados, em um arquivo separado do banco do capivaraflow. Os fluxos gravam, os apps mostram, e CSV entra e sai.
-- **Apps:** páginas feitas de blocos (números, gráficos, tabelas, formulários, botões) ligados às suas tabelas e fluxos, para a equipe ou para qualquer pessoa.
-- **Infraestrutura:** contêineres mantidos no ar em uma ou mais cópias, com verificação de saúde e atualização gradual (um contêiner pode dormir quando ocioso e acordar na próxima conexão); domínios com HTTPS automático que dizem para onde um endereço leva (curingas, `*.localhost`, um destino para cada caminho, tráfego dividido entre versões, o registro de cada acesso) e quem pode entrar (com listas de endereços que se mantêm atualizadas); portas publicadas para bancos de dados, jobs agendados, volumes, segredos, build de imagens, diagnósticos de rede e comandos por SSH. Modelos sobem um banco ou um site a partir de um nome. Quando algo não funciona, `capi container show` desenha o caminho até ele, diz onde para, por quê e o que resolve. Tudo roda no motor de contêineres próprio do capivaraflow, sem root; o Docker não é necessário. Um fluxo pode ser dono da sua infraestrutura: os passos a declaram e publicar a aplica, mostrando antes o que vai mudar; veja [docs/infrastructure.md](docs/infrastructure.md).
+- **Apps:** páginas feitas de blocos (números, gráficos, tabelas, formulários, botões) ligados às suas tabelas e fluxos, para a equipe ou para qualquer pessoa. As últimas versões ficam guardadas, para ver e voltar a uma delas.
+- **Infraestrutura:** contêineres mantidos no ar em uma ou mais cópias, com verificação de saúde e atualização gradual (um contêiner pode dormir quando ocioso e acordar na próxima conexão); domínios com HTTPS automático que dizem para onde um endereço leva (curingas, `*.localhost`, um destino para cada caminho, tráfego dividido entre versões, o registro de cada acesso) e quem pode entrar (com listas de endereços que se mantêm atualizadas); portas publicadas para bancos de dados, jobs agendados, volumes, segredos, build de imagens, diagnósticos de rede e comandos por SSH. Modelos sobem um banco ou um site a partir de um nome. Quando algo não funciona, `capi container show` desenha o caminho até ele, diz onde para, por quê e o que resolve. Tudo roda no motor de contêineres próprio do capivaraflow, sem root; o Docker não é necessário. Um fluxo pode ser dono da sua infraestrutura: os passos a declaram e publicar a aplica, mostrando antes o que vai mudar. Um push no git pode trazer os arquivos YAML dos seus programas junto com o código, e um fluxo os aplica; veja [docs/infrastructure.md](docs/infrastructure.md).
 - **Projetos e workspaces:** um projeto reúne os fluxos, dados, apps e infraestrutura de um trabalho, e o painel mostra um projeto ou todos. Os workspaces mantêm equipes ou pessoas totalmente separadas.
 
 ![Um app feito de blocos, lendo uma tabela. Nenhum HTML foi escrito.](docs/images/app.png)
@@ -260,9 +260,9 @@ pode abrir um passo e mudar por conta própria.
 
 *A tabela por trás dele, preenchida por um fluxo.*
 
-![Um fluxo que declara a própria infraestrutura: um banco de dados, uma API, um site e uma tarefa noturna.](docs/images/stack.png)
+![Um fluxo que declara a própria infraestrutura: um banco de dados, uma API, um site e um job noturno.](docs/images/stack.png)
 
-*Um fluxo que declara a própria infraestrutura: um banco de dados, uma API, um site e uma tarefa noturna.*
+*Um fluxo que declara a própria infraestrutura: um banco de dados, uma API, um site e um job noturno.*
 
 ![A API que ele subiu: o domínio, quem pode entrar e as duas cópias.](docs/images/infra.png)
 
@@ -309,11 +309,11 @@ também os endereços dele em `trusted_proxies`) e rode `sudo capi local restart
 portas públicas definidas, os domínios respondem só nelas e a porta 7731 fica só para o
 painel (`routes.own_port`).
 
-Sem o `--public-ports`, um `config.yaml` que pede :80 ou :443 impede o serviço de subir: o
-log (`sudo capi local logs`) diz "listen on :443 … permission denied". Rode
-`sudo capi local install --public-ports` uma vez; as instalações e atualizações
-seguintes mantêm a permissão. O `uninstall --purge` apaga ela junto com todo o resto, então
-numa reinstalação limpa passe o `--public-ports` de novo.
+Um servidor que só a sua rede alcança precisa do mesmo direito para abrir o nome gratuito
+que você define em *Configurações → Servidor → Domínio e HTTPS*. Num servidor já
+instalado, rode `sudo capi local install --public-ports` uma vez; as instalações e
+atualizações seguintes mantêm a permissão. O `uninstall --purge` apaga ela junto com todo o
+resto, então numa reinstalação limpa passe o `--public-ports` de novo.
 
 #### Gerenciando o serviço
 
@@ -447,8 +447,8 @@ abrir un paso y cambiarlo tú.
 
 - **Automatizaciones:** flujos que empiezan por horario, webhook, formulario, push en git o feed, con condiciones, bucles, aprobaciones, pasos de IA e integraciones (HTTP, correo, mensajes de chat, SSH y más como módulos instalables; los módulos también pueden iniciar flujos a partir de los eventos de un servicio).
 - **Datos:** tablas para tus datos, en un archivo aparte de la base de capivaraflow. Los flujos las escriben, las apps las muestran, y el CSV entra y sale.
-- **Apps:** páginas hechas de bloques (números, gráficos, tablas, formularios, botones) unidos a tus tablas y flujos, para el equipo o para cualquiera.
-- **Infraestructura:** contenedores mantenidos en marcha en una o más copias, con comprobaciones de salud y actualización gradual (un contenedor puede dormir cuando está inactivo y despertar con la siguiente conexión); dominios con HTTPS automático que dicen adónde lleva una dirección (comodines, `*.localhost`, un destino para cada ruta, tráfico repartido entre versiones, el registro de cada acceso) y quién puede entrar (con listas de direcciones que se mantienen al día); puertos publicados para bases de datos, jobs programados, volúmenes, secretos, construcción de imágenes, diagnósticos de red y comandos por SSH. Las plantillas ponen en marcha una base de datos o un sitio a partir de un nombre. Cuando algo no funciona, `capi container show` dibuja el camino hasta él, dice dónde se corta, por qué y qué lo soluciona. Todo corre en el motor de contenedores propio de capivaraflow, sin root; no se necesita Docker. Un flujo puede ser dueño de su infraestructura: sus pasos la declaran y publicarlo la aplica, mostrando antes lo que va a cambiar; consulta [docs/infrastructure.md](docs/infrastructure.md).
+- **Apps:** páginas hechas de bloques (números, gráficos, tablas, formularios, botones) unidos a tus tablas y flujos, para el equipo o para cualquiera. Las últimas versiones se guardan, para verlas y volver a una de ellas.
+- **Infraestructura:** contenedores mantenidos en marcha en una o más copias, con comprobaciones de salud y actualización gradual (un contenedor puede dormir cuando está inactivo y despertar con la siguiente conexión); dominios con HTTPS automático que dicen adónde lleva una dirección (comodines, `*.localhost`, un destino para cada ruta, tráfico repartido entre versiones, el registro de cada acceso) y quién puede entrar (con listas de direcciones que se mantienen al día); puertos publicados para bases de datos, jobs programados, volúmenes, secretos, construcción de imágenes, diagnósticos de red y comandos por SSH. Las plantillas ponen en marcha una base de datos o un sitio a partir de un nombre. Cuando algo no funciona, `capi container show` dibuja el camino hasta él, dice dónde se corta, por qué y qué lo soluciona. Todo corre en el motor de contenedores propio de capivaraflow, sin root; no se necesita Docker. Un flujo puede ser dueño de su infraestructura: sus pasos la declaran y publicarlo la aplica, mostrando antes lo que va a cambiar. Un push a git puede traer los archivos YAML de tus programas junto con su código, y un flujo los aplica; consulta [docs/infrastructure.md](docs/infrastructure.md).
 - **Proyectos y espacios de trabajo:** un proyecto reúne los flujos, datos, apps e infraestructura de un trabajo, y el panel muestra un proyecto o todos. Los espacios de trabajo mantienen equipos o personas totalmente separados.
 
 ![Una app hecha de bloques que lee una tabla. No se escribió HTML.](docs/images/app.png)
@@ -459,9 +459,9 @@ abrir un paso y cambiarlo tú.
 
 *La tabla que hay detrás, rellenada por un flujo.*
 
-![Un flujo que declara su propia infraestructura: una base de datos, una API, un sitio y una tarea nocturna.](docs/images/stack.png)
+![Un flujo que declara su propia infraestructura: una base de datos, una API, un sitio y un job nocturno.](docs/images/stack.png)
 
-*Un flujo que declara su propia infraestructura: una base de datos, una API, un sitio y una tarea nocturna.*
+*Un flujo que declara su propia infraestructura: una base de datos, una API, un sitio y un job nocturno.*
 
 ![La API que puso en marcha: su dominio, quién puede entrar y sus dos copias.](docs/images/infra.png)
 
@@ -509,9 +509,9 @@ también sus direcciones en `trusted_proxies`) y ejecuta `sudo capi local restar
 los puertos públicos definidos, los dominios responden solo en ellos y el puerto 7731 queda
 solo para el panel (`routes.own_port`).
 
-Sin `--public-ports`, un `config.yaml` que pide :80 o :443 impide que el servicio arranque:
-su registro (`sudo capi local logs`) dice "listen on :443 … permission denied".
-Ejecuta `sudo capi local install --public-ports` una vez; las instalaciones y
+Un servidor al que solo llega tu red necesita el mismo derecho para abrir el nombre
+gratuito que defines en *Configuración → Servidor → Dominio y HTTPS*. En un servidor ya
+instalado, ejecuta `sudo capi local install --public-ports` una vez; las instalaciones y
 actualizaciones siguientes lo mantienen. `uninstall --purge` lo borra junto con todo lo
 demás, así que en una reinstalación limpia pasa `--public-ports` otra vez.
 

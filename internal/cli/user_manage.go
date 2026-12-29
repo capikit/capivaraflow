@@ -104,10 +104,11 @@ func (c *cli) userManageCmds() []*cobra.Command {
 			return "%s can sign in again", "user.enable"
 		})
 	var revoke bool
-	admin := change("admin", "Make an account an instance administrator (--revoke takes the role away)",
-		`Makes the account an instance administrator: it manages users, updates,
-backups and every workspace's infrastructure. --revoke takes the role away.
-Run it on the server when nobody can sign in as an administrator any more.`,
+	admin := change("admin", "Make an account an administrator of the server (--revoke takes the role away)",
+		`Makes the account an administrator of the server: it manages users, updates,
+backups, modules and the server itself. It does not open the workspaces of
+other people. --revoke takes the role away. Run it on the server when nobody
+can sign in as an administrator any more.`,
 		func(u *domain.User) (string, string) {
 			u.IsAdmin = !revoke
 			if revoke {

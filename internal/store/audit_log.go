@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -84,7 +85,12 @@ func (s *Store) ListAudit(ctx context.Context, q domain.AuditQuery) ([]domain.Au
 		sel = sel.Where("actor = ?", q.Actor)
 	}
 	if q.ActionPrefix != "" {
-		sel = sel.Where("action LIKE ?", q.ActionPrefix+"%")
+		sel = sel.WhereGroup(" AND ", func(g *bun.SelectQuery) *bun.SelectQuery {
+			for _, p := range strings.Split(q.ActionPrefix, ",") {
+				g = g.WhereOr("action LIKE ?", strings.TrimSpace(p)+"%")
+			}
+			return g
+		})
 	}
 	if !q.Before.IsZero() {
 		sel = sel.Where("created_at < ?", q.Before)

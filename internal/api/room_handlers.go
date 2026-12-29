@@ -699,5 +699,5 @@ func (s *Server) roomEvents(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.stream(w, r, room.Topic(rm.ID))
+	s.stream(w, r, room.Topic(rm.ID), nil)
 }

@@ -30,8 +30,9 @@ same data directory, a different key is rejected at startup.
 
 ## Configuration
 
-Precedence: flags, then environment variables (`CAPIVARAFLOW_*`), then the YAML file,
-then defaults. No file is required. The file is looked up as `--config`,
+Precedence: flags, then environment variables (`CAPIVARAFLOW_*`), then `capivaraflow.env`
+beside the YAML file (what the service gets from systemd, read by every `capi local`
+command too), then the YAML file, then defaults. No file is required. The file is looked up as `--config`,
 `$CAPIVARAFLOW_CONFIG`, `./capivaraflow.yaml`, the user config dir, `/etc/capivaraflow/capivaraflow.yaml`,
 then `config.yaml` in the install folder of the binary (`/opt/capivaraflow/config.yaml`
 for `/opt/capivaraflow/bin/capi`, so admin commands on a server need no flag).
@@ -51,7 +52,7 @@ set `data_dir` to keep it, or move it (`mv data ~/.capivaraflow/data`).
 | Command | Does |
 |---|---|
 | `capi local config init [-o file]` | writes a commented file with every key and its current value (never overwrites without `--force`; secrets left empty) |
-| `capi local config validate [file]` | unknown keys (with a suggestion) are warnings; wrong types, ports, durations and values are errors, with the line |
+| `capi local config validate [file]` | unknown keys (with a suggestion) and a 0 that means the default are warnings; wrong types, ports, durations and values, and a key written twice, are errors, with the line. Checks the `capivaraflow.env` beside the file too |
 | `capi local config show [-o yaml\|json\|env]` | the settings in effect, secrets masked |
 | `capi local config example` | the commented file with the defaults |
 
@@ -116,6 +117,7 @@ plain HTTP. How each certificate is shows on the domain's page and in
 | Memory of containers without a limit (built-in engine) | `containers.default_memory_mb` (`auto`: the machine less a reserve of 15%, at least 512 MB; `off`; or megabytes) |
 | Uploads into volumes | `containers.volume_upload_max_mb` (512): largest file one upload writes into a volume |
 | Build contexts | `containers.build_context_max_mb` (1024): largest build context an image build may upload, and the most its files may add up to once unpacked |
+| Look at a copy of a server | `--paused` (`paused`): nothing starts by itself (schedules, runs that waited, containers, automatic backups and updates, new certificates, the manifests folder), so a restored backup does not do the real server's work again |
 | Docker engine | `docker_host` (default the local socket), used by `container_engine: docker`; Docker steps use a *Docker host* connection |
 | Management port and domains | `routes.own_port` (`auto`): whether domains also answer on capivaraflow's own port. `auto`: only while no public listener (`http_addr`, `https_addr`) is set, so a server with public ports keeps its own port for the panel alone; `always`; `never`. The panel always answers there at the machine's own addresses |
 | Roles | `roles.assistant` (`together`) and `roles.worker` (`process`, with `roles.worker_memory_mb`): `process` runs the assistant's model loop, or the workflow steps that only compute, in a process of its own that the server starts and restarts; what that process cannot take runs in the server |
@@ -248,13 +250,35 @@ $capi workspace connection create smtp --name "Team mailbox" --from-file mailbox
 $capi apply -f sales.yaml -f order.yaml -f stack.yaml --publish
 $capi apply -f fw.yaml        # after the stack's domains exist
 # 4. The pictures (1280 px wide, dark theme), written to docs/images.
-cd .. && SHOT_EMAIL=ana@harbor.example SHOT_PASSWORD=... node shots.mjs
+cd .. && SHOT_EMAIL=ana@harbor.example SHOT_PASSWORD=... bun shots.mjs
 ```
 
 The stack pulls three small public images the first time. Look at every picture before committing it
 ([the checklist](frontend.md#reviewing-pictures)): no real names, addresses or data, no
 warning banner of the machine it was taken on, nothing cut off. A new picture is added
 to `shots.mjs` and to the three languages of the README.
+
+### Pictures of the user guide
+
+The pages of `docs/guide` show pictures too, one of each per language of the interface, in
+`internal/ui/web/static/guide/<language>`. One command takes them all. It starts a server
+of its own in a temporary folder, fills it with a made-up shop in each language
+(`screenshots/guide-shop.mjs`; the words are in `guide-words.mjs`), plays the AI provider
+and the mail server, and stops everything at the end. The pictures `container` and `domain`
+run a small program, `traefik/whoami`, which is downloaded:
+
+```bash
+make build
+cd internal/ui/web
+CAPI_BIN=../../../dist/capi bun screenshots/guide.mjs               # all, in every language
+CAPI_BIN=../../../dist/capi bun screenshots/guide.mjs pt-BR canvas  # one, in one language
+```
+
+Take a picture again when its screen changes. A new one is a function in `guide.mjs`
+that opens the screen, and a line in the page: the pages name the English picture, and a
+site written in another language shows the one of that language. Pictures go inside the
+binary, so each stays small (about 25 KB): a small window, and only the screens that words
+alone do not explain. Look at each one, as above.
 
 ## Database migrations
 
@@ -283,8 +307,8 @@ records each in `bun_migrations`; the server applies pending ones when it starts
   middle does not keep the next one from starting. An older version put back on a newer
   database works, as migrations only add, and says so in the log.
 - **On the other databases too.** `scripts/test-databases.sh` starts a Postgres, a MySQL and
-  a MariaDB with Docker, runs the migrations and the store's own test on each and removes
-  them; CI runs it when Go changes. MySQL's times get their microseconds after the
+  a MariaDB with Docker, runs the migrations and the store's tests whose names end in
+  `Elsewhere` on each and removes them; CI runs it when Go changes. MySQL's times get their microseconds after the
   migrations (`internal/store/mysql_times.go`), and a text column there takes a default only
   between parentheses (`default:('')`).
 - **Row types and migrations must agree.** `internal/store/schema_test.go` migrates an
@@ -361,11 +385,11 @@ checkout it uses the build next to it (`dist/capi`). It is POSIX `sh`, and runs 
 | `/opt/capivaraflow/bin/capi` | the binary, root-owned, replaced atomically on upgrade |
 | `/usr/local/bin/capi` | a link to it, the only file on the `PATH` outside `/opt/capivaraflow` (replaces the old `/etc/profile.d/capivaraflow.sh`, removed on upgrade) |
 | `/opt/capivaraflow/config.yaml` | settings, `root:capivaraflow 0640`, written once by `capi local config init` with every key commented (`--address`, `--port`, `--docker` of `capi local install` set its first values) |
-| `/opt/capivaraflow/capivaraflow.env` | secrets and overrides as `CAPIVARAFLOW_*` (or `ANTHROPIC_API_KEY`…) lines, `root:capivaraflow 0640`, read by the unit with `EnvironmentFile=` |
+| `/opt/capivaraflow/capivaraflow.env` | secrets and overrides as `CAPIVARAFLOW_*` (or `ANTHROPIC_API_KEY`…) lines, `root:capivaraflow 0640`, read by the unit with `EnvironmentFile=` and by the `capi local` commands typed on the server |
 | `/opt/capivaraflow/data/` | database, files, images, containers (`capivaraflow`, `0750`) |
 | `/opt/capivaraflow/home/` | `HOME` of the service user, for CLI tools such as Codex, Claude Code, Antigravity and OpenCode (log in to them as that user) |
 | `/etc/systemd/system/capivaraflow.service` | the unit |
-| `/etc/systemd/system/capivaraflow.socket` | the ports (the panel's and, when set, `http_addr`/`https_addr`), held by systemd so they stay open while capivaraflow restarts; written from the settings on each `capi local install`, so run it again after changing a port |
+| `/etc/systemd/system/capivaraflow.socket` | the ports (the panel's and, when set, `http_addr`/`https_addr`), held by systemd so they stay open while capivaraflow restarts; written from the settings by `capi local install`, and by `capi local restart` and `start` when an address or a port changed (`internal/service/ports.go`). Restarted another way, the server answers only what the settings say, closes what comes in on a port they no longer name, and says in its log that `capi local restart` is missing (`internal/app/inherit.go`) |
 | `/etc/systemd/system/capivaraflow-update.{path,service}` | installs updates approved in the app (root) |
 | `/etc/credstore.encrypted/capivaraflow.master_key` | the master key, encrypted by `systemd-creds` |
 
@@ -395,10 +419,14 @@ checkout it uses the build next to it (`dist/capi`). It is POSIX `sh`, and runs 
   free range from 100000. Containers then have users 0..65535 (`USER postgres`, apt's
   `_apt` work); without them they still run, with root as their only user.
 - On Ubuntu 23.10+ (`kernel.apparmor_restrict_unprivileged_userns`) it installs an
-  AppArmor profile that allows user namespaces for the binary.
+  AppArmor profile that allows user namespaces for the binary. A binary installed for one
+  person (`~/.capivaraflow/bin`, `capi local run`) needs one of its own, which only root can
+  write: `install.sh` and the server's log say so and give the command
+  (`capi local allow-containers`, `internal/service/apparmor.go`).
 - The service runs `/opt/capivaraflow/bin/capi local run --config /opt/capivaraflow/config.yaml`.
   To change a setting, edit `config.yaml` (or put secrets in `capivaraflow.env`), check it
-  with `sudo capi local config validate` and `sudo capi local restart`.
+  with `sudo capi local config validate` and `sudo capi local restart`, which refuses a
+  file the server would not start with and leaves it running.
   On the server the binary finds `config.yaml` by itself (it sits next to `bin/`), so
   admin commands need no `--config`.
 - Installs from before this layout had `capivaraflow.yaml`; the installer renames it.
@@ -437,7 +465,7 @@ server side.
 The server looks up the latest GitHub release a minute after start and then twice a
 day (`update.check`, on by default; `update.repository`, `update.api_url`,
 `update.download_url` for forks and mirrors; the address the project had until
-2026-12-25 still counts as the official one). Instance administrators see a banner and
+2026-12-25 still counts as the official one). Administrators of the server see a banner and
 the Updates section in Settings, with the release notes. Nothing installs until an
 administrator approves it (or chose automatic updates, below):
 
@@ -445,7 +473,8 @@ administrator approves it (or chose automatic updates, below):
    the backup fails, nothing is installed.
 2. The app writes the version to `CAPIVARAFLOW_UPDATE_REQUEST_FILE`
    (`/opt/capivaraflow/data/update/request`, set by the installer's unit). Without that
-   variable it only reports the release and shows the install command.
+   variable (a server started by hand) it only reports the release and shows
+   `capi local update`.
 3. `capivaraflow-update.path` sees the file and starts `capivaraflow-update.service` as root, which
    runs `capi local recover --request FILE --restart capivaraflow.service`.
 4. That command accepts only a small regular file (no symlinks) holding a release
@@ -493,7 +522,7 @@ every day, weekdays, certain days of the week, once a week, once a month (day 1 
 a custom cron line, with the next three runs previewed by `GET /api/v1/schedule/next`.
 It is stored as a cron line of 5 fields (minute hour day month weekday).
 
-The same setting is `GET`/`PUT /api/v1/update/auto` (instance administrators; a change
+The same setting is `GET`/`PUT /api/v1/update/auto` (administrators of the server; a change
 needs a person in the panel or a capi key that is not read-only, never MCP). `PUT` takes
 `{mode: notify | auto, schedule: "0 4 * * 1-5"}`, or the older `{mode, at: "04:00"}`
 meaning every day at that time; a schedule that is not 5 valid fields (robfig/cron's

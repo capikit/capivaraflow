@@ -59,7 +59,7 @@ func ctrContainer() nodes.Node {
 		},
 		Credentials: []string{"dockerRegistry"}, CredentialOptional: true,
 		AgentHints: `capivaraflow's own containers (built-in engine, no Docker needed). "run" is idempotent: it creates the container, or recreates it only when image/command/ports/env/volumes/network/limits changed, otherwise just ensures it runs. ` +
-			`network "private" (default): the workspace's network, with internet access, where applications and jobs are reached by name; published ports are forwarded by capivaraflow; "isolated": no network at all; "host": shares the server's network (listens on server ports directly). ` +
+			`network "private" (default): the workspace's network, with internet access, where the containers and jobs of the workspace are reached by name; published ports are forwarded by capivaraflow; "isolated": no network at all; "host": shares the server's network (listens on server ports directly). ` +
 			`Volumes: a plain name is a persistent volume kept by capivaraflow; an absolute path binds a server directory, and network "host" is the server's own: both only in the system workspace (administrators), since they reach the server itself. ` +
 			`Output for run/start/stop/restart/remove: {"name","id","image","state","changed","action"} with action created|recreated|started|unchanged|stopped|restarted|removed|absent. ` +
 			`list: one item per container. logs: {"name","stdout","stderr","lines"}. ` +

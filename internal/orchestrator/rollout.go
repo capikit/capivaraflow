@@ -43,6 +43,10 @@ type rollout struct {
 	bestReady    int
 	restarts0    int // the service's restart count when the rollout started
 	refused      int // of an automatic rollback: the revision given up on
+	// deciding: given up on a moment ago, while the version before is
+	// brought back. Nobody hears of the refusal before it is known whether
+	// one was.
+	deciding bool
 }
 
 // lastWords are the last lines a copy of a refused revision wrote.
@@ -136,10 +140,16 @@ func (o *Orchestrator) checkRollout(ctx context.Context, st *state, observed boo
 	if failed && lastError != "" {
 		ro.reason += ": " + strings.TrimSuffix(lastError, "; see the logs")
 	}
+	ro.deciding = failed && svc.RollsBack()
 	number, state, reason := ro.revision, ro.state, ro.reason
 	copies := slices.Clone(st.replicas)
 	o.mu.Unlock()
 	if failed { // now: its copies are about to go
+		defer func() {
+			o.mu.Lock()
+			ro.deciding = false
+			o.mu.Unlock()
+		}()
 		lines := o.lastLines(ctx, copies)
 		o.mu.Lock()
 		st.words = lastWords{number, lines}
@@ -228,7 +238,7 @@ func rolloutStatus(st *state, svc domain.Service) *domain.RolloutStatus {
 	if svc.Revision == 0 {
 		return nil
 	}
-	if ro.revision != svc.Revision { // saved, not yet seen by a pass
+	if ro.revision != svc.Revision || ro.deciding { // saved, not yet seen by a pass
 		return &domain.RolloutStatus{Revision: svc.Revision, State: domain.RolloutProgressing}
 	}
 	out := &domain.RolloutStatus{Revision: ro.revision, State: ro.state, Reason: ro.reason}

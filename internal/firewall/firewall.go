@@ -16,6 +16,7 @@ package firewall
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -46,6 +47,16 @@ type Rule struct {
 	// Deny: visitors refused, whatever Allow says.
 	Deny []string
 	Mode string
+}
+
+// Covers reports whether the rule is about a way in: a domain with the path
+// of it that answers (shop.example.com/admin; only the domain for the path
+// "/"), or container/NAME.
+func (r Rule) Covers(route string) bool {
+	host, _, _ := strings.Cut(route, "/")
+	return len(r.Doors) == 0 || slices.ContainsFunc(r.Doors, func(d string) bool {
+		return d == route || d == host || (route == host && d == host+"/")
+	})
 }
 
 // Entries of Through, Allow and Deny are an address, a range (CIDR) or the
@@ -112,7 +123,6 @@ const keepHits = 20
 
 type compiled struct {
 	rule                 Rule
-	routes               map[string]bool
 	through, allow, deny Set
 	// limits say whether the rule has that part at all (an empty set from
 	// a list that has no addresses yet still limits).
@@ -150,12 +160,6 @@ func (t *Table) Compile(rules []Rule, lists Lists) {
 	by := map[string][]*compiled{}
 	for _, r := range rules {
 		c := &compiled{rule: r, limitsThrough: len(r.Through) > 0, limitsAllow: len(r.Allow) > 0}
-		if len(r.Doors) > 0 {
-			c.routes = map[string]bool{}
-			for _, n := range r.Doors {
-				c.routes[n] = true
-			}
-		}
 		resolve := func(entries []string) Set {
 			var out Set
 			for _, e := range entries {
@@ -195,8 +199,7 @@ func (t *Table) Check(workspace, route, visitor, peer string) Verdict {
 	v, p := parseAddr(visitor), parseAddr(peer)
 	var out Verdict
 	for _, c := range cs {
-		host, _, _ := strings.Cut(route, "/")
-		if c.routes != nil && !c.routes[route] && !c.routes[host] && !(route == host && c.routes[host+"/"]) {
+		if !c.rule.Covers(route) {
 			continue
 		}
 		why := c.refuses(v, p)

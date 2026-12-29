@@ -43,16 +43,25 @@ func (s *Server) transportSecurity(next http.Handler) http.Handler {
 
 // secureRequest reports whether the request is (or must be treated as)
 // HTTPS: TLS here, a trusted proxy's X-Forwarded-Proto: https, secure_cookies
-// on, or a request for public_host when secure_cookies was left unset. Session cookies are marked Secure on such requests.
+// on, or a request for the panel's own domain when secure_cookies was left
+// unset. Session cookies are marked Secure on such requests.
 func (s *Server) secureRequest(r *http.Request) bool {
 	if s.SecureCookies || r.TLS != nil {
 		return true
 	}
-	if s.SecureHost != "" && requestHost(r) == s.SecureHost {
+	if host := s.panelHost(); s.SecurePanel && host != "" && requestHost(r) == host {
 		return true
 	}
 	v, _ := r.Context().Value(ctxHTTPS).(bool)
 	return v
+}
+
+// panelHost is the panel's own domain now, "" without one.
+func (s *Server) panelHost() string {
+	if s.PanelHost == nil {
+		return ""
+	}
+	return s.PanelHost()
 }
 
 // requestHost is the request's host name, lower case, without port or

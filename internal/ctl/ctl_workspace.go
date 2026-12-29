@@ -62,26 +62,11 @@ func (c *Client) findFolderCtx(ctx context.Context, projectID, ref string) (doma
 	if err != nil {
 		return domain.Folder{}, err
 	}
-	var hits []domain.Folder
-	for _, f := range d.Folders {
-		if f.ID == ref {
-			return f, nil
-		}
-		if strings.EqualFold(folderPath(d.Folders, f.ID), ref) || strings.EqualFold(f.Name, ref) {
-			hits = append(hits, f)
-		}
+	f, err := domain.FindFolder(d.Folders, ref)
+	if errors.Is(err, domain.ErrNotFound) {
+		return f, fmt.Errorf("no folder %q in project %q (see: capi workspace folder --project %q)", ref, d.Project.Name, d.Project.Name)
 	}
-	switch len(hits) {
-	case 1:
-		return hits[0], nil
-	case 0:
-		return domain.Folder{}, fmt.Errorf("no folder %q in project %q (see: capi workspace folder --project %q)", ref, d.Project.Name, d.Project.Name)
-	}
-	var paths []string
-	for _, h := range hits {
-		paths = append(paths, folderPath(d.Folders, h.ID))
-	}
-	return domain.Folder{}, fmt.Errorf("%d folders are named %q; use the path: %s", len(hits), ref, strings.Join(paths, ", "))
+	return f, err
 }
 
 func projectsCmd() *cobra.Command {
@@ -232,7 +217,10 @@ func projectRemoveCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "rm NAME",
 		Aliases: []string{"remove", "delete"},
-		Short:   "Delete a project with its folders and workflows (a workspace keeps at least one)",
+		Short:   "Delete an empty project (a workspace keeps at least one)",
+		Long: `Deletes a project and its folders. Move or delete what is in it first: a project
+with workflows, tables, apps or infrastructure is not deleted, and the answer says
+what it still has.`,
 		Example: `  capi workspace project delete Old --yes`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -244,7 +232,7 @@ func projectRemoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := confirmDelete(yes, "project (with its workflows)", p.Name); err != nil {
+			if err := confirmDelete(yes, "project (with its folders)", p.Name); err != nil {
 				return err
 			}
 			if err := c.Do(cmd.Context(), "DELETE", c.ws("/projects/"+url.PathEscape(p.ID)), nil, nil); err != nil {
@@ -266,9 +254,10 @@ func foldersCmd() *cobra.Command {
 		Use:     "folders",
 		Aliases: []string{"folder"},
 		Short:   "List a project's folders; create, edit, move and delete them",
-		Long: `Folders organise a project's workflows. --project picks the project (default:
-the first). Folders are found by id, name or path ("Reports/Daily"). Move a
-workflow into a folder with: capi workflow move NAME --folder FOLDER.`,
+		Long: `Folders organise a project's workflows and tables. --project picks the project
+(default: the first). Folders are found by id, name or path ("Reports/Daily").
+Move something into one with capi workflow move NAME --folder FOLDER, or
+capi table move NAME --folder FOLDER.`,
 		Example: `  capi workspace folder --project Billing
   capi workspace folder create Reports --project Billing
   capi workspace folder create Daily --parent Reports
@@ -292,16 +281,21 @@ workflow into a folder with: capi workflow move NAME --folder FOLDER.`,
 			sort.Slice(d.Folders, func(i, j int) bool {
 				return folderPath(d.Folders, d.Folders[i].ID) < folderPath(d.Folders, d.Folders[j].ID)
 			})
+			var tables []tableInfo
+			if err := c.Do(cmd.Context(), "GET", c.ws("/tables?projectId="+url.QueryEscape(p.ID)), nil, &tables); err != nil {
+				return err
+			}
+			workflowsIn, tablesIn := map[string]int{}, map[string]int{}
+			for _, w := range d.Workflows {
+				workflowsIn[w.FolderID]++
+			}
+			for _, t := range tables {
+				tablesIn[t.FolderID]++
+			}
 			return render(output, d.Folders, func(t *table) {
-				t.head("FOLDER", "WORKFLOWS", "ID")
+				t.head("FOLDER", "WORKFLOWS", "TABLES", "ID")
 				for _, f := range d.Folders {
-					n := 0
-					for _, w := range d.Workflows {
-						if w.FolderID == f.ID {
-							n++
-						}
-					}
-					t.row(folderPath(d.Folders, f.ID), fmt.Sprint(n), f.ID)
+					t.row(folderPath(d.Folders, f.ID), fmt.Sprint(workflowsIn[f.ID]), fmt.Sprint(tablesIn[f.ID]), f.ID)
 				}
 			})
 		},
@@ -535,7 +529,7 @@ history.`,
 		},
 	}
 	outputFlag(cmd, &output)
-	cmd.AddCommand(connectionTypesCmd(), connectionGetCmd(), connectionSaveCmd(true), connectionSaveCmd(false), connectionRemoveCmd(), connectionConnectCmd(), connectionDisconnectCmd())
+	cmd.AddCommand(connectionTypesCmd(), connectionGetCmd(), connectionSaveCmd(true), connectionSaveCmd(false), connectionRemoveCmd(), connectionTestCmd(), connectionConnectCmd(), connectionDisconnectCmd())
 	return cmd
 }
 
@@ -815,10 +809,26 @@ func connectionRemoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			var full struct {
+				Uses []struct {
+					Workflow string   `json:"workflow"`
+					Steps    []string `json:"steps"`
+				} `json:"uses"`
+			}
+			at := c.ws("/credentials/" + url.PathEscape(cred.ID))
+			if err := c.Do(cmd.Context(), "GET", at, nil, &full); err != nil {
+				return err
+			}
+			if len(full.Uses) > 0 {
+				fmt.Fprintln(os.Stderr, "These steps use it and stop working without it:")
+				for _, u := range full.Uses {
+					fmt.Fprintf(os.Stderr, "  %s: %s\n", u.Workflow, strings.Join(u.Steps, ", "))
+				}
+			}
 			if err := confirmDelete(yes, "connection", cred.Name); err != nil {
 				return err
 			}
-			if err := c.Do(cmd.Context(), "DELETE", c.ws("/credentials/"+url.PathEscape(cred.ID)), nil, nil); err != nil {
+			if err := c.Do(cmd.Context(), "DELETE", at+"?confirm=1", nil, nil); err != nil {
 				return err
 			}
 			fmt.Printf("Deleted connection %q.\n", cred.Name)
@@ -902,6 +912,7 @@ type providerKind struct {
 	BaseURL   string `json:"baseUrl"`
 	ModelHint string `json:"modelHint"`
 	Installed *bool  `json:"installed"`
+	SignIn    string `json:"signIn,omitempty"`
 }
 
 func providerKindsCmd() *cobra.Command {
@@ -921,9 +932,9 @@ func providerKindsCmd() *cobra.Command {
 				return err
 			}
 			return render(output, ks, func(t *table) {
-				t.head("KIND", "NAME", "API KEY", "ADDRESS", "MODEL HINT")
+				t.head("KIND", "NAME", "API KEY", "ADDRESS", "MODEL HINT", "SIGN IN, ON THE SERVER")
 				for _, k := range ks {
-					t.row(k.Kind, k.Name, k.Key, k.BaseURL, dash(k.ModelHint))
+					t.row(k.Kind, k.Name, k.Key, k.BaseURL, dash(k.ModelHint), dash(k.SignIn))
 				}
 			})
 		},
@@ -936,12 +947,12 @@ func providerKindsCmd() *cobra.Command {
 func providerSaveCmd(create bool) *cobra.Command {
 	var name, baseURL, model, keyFile string
 	var askKey bool
-	use, short := "edit NAME", "Change a provider's name, address, default model or API key"
+	use, short := "edit NAME", "Change a provider's name, address, default model or API key, and test it"
 	example := `  capi workspace provider edit Claude --model claude-sonnet-5-5
   capi workspace provider edit Claude --ask-key
   capi workspace provider edit Claude --api-key-file ~/.secrets/anthropic`
 	if create {
-		use, short = "create KIND", "Add an AI provider (see: capi workspace provider kinds)"
+		use, short = "create KIND", "Add an AI provider and test it (see: capi workspace provider kinds)"
 		example = `  capi workspace provider create anthropic --name Claude
   printf %s "$OPENAI_KEY" | capi workspace provider create openai --api-key-file -
   capi workspace provider create openai_compat --name Groq --base-url https://api.groq.com/openai/v1 --ask-key`
@@ -994,6 +1005,7 @@ func providerSaveCmd(create bool) *cobra.Command {
 					return err
 				}
 				fmt.Printf("Added provider %q (%s).\n", p.Name, p.Kind)
+				tryProvider(cmd, c, p.ID)
 				return nil
 			}
 			p, err := c.findProvider(cmd, args[0])
@@ -1019,6 +1031,7 @@ func providerSaveCmd(create bool) *cobra.Command {
 				return err
 			}
 			fmt.Printf("Updated provider %q.\n", p.Name)
+			tryProvider(cmd, c, p.ID)
 			return nil
 		},
 	}
@@ -1028,6 +1041,24 @@ func providerSaveCmd(create bool) *cobra.Command {
 	cmd.Flags().StringVar(&keyFile, "api-key-file", "", "file holding the API key; - for standard input")
 	cmd.Flags().BoolVar(&askKey, "ask-key", false, "type the API key at a prompt, without echo")
 	return cmd
+}
+
+// tryProvider asks a provider that was just saved for its models and says what
+// came of it. The provider is saved whatever it answers: some have no list.
+func tryProvider(cmd *cobra.Command, c *Client, id string) {
+	var out struct {
+		Models []string `json:"models"`
+		Tested string   `json:"tested"`
+	}
+	err := c.Do(cmd.Context(), "GET", c.ws("/providers/"+url.PathEscape(id)+"/models?test=1"), nil, &out)
+	switch {
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "note: it is saved, but asking for its models failed: %v\n", err)
+	case out.Tested == "address":
+		fmt.Println("It answered, but it shows its models to anybody: the key is only tried by the first message.")
+	case out.Tested == "all":
+		fmt.Printf("It answered with %s.\n", countOf(int64(len(out.Models)), "model"))
+	}
 }
 
 func providerModelsCmd() *cobra.Command {
@@ -1129,11 +1160,13 @@ func membersCmd() *cobra.Command {
 		Aliases: []string{"member"},
 		Short:   "List the workspace's members; add them, change their role, remove them",
 		Long: `Roles: admin (everything but owning), editor (workflows, tables, apps,
-infrastructure), viewer (read only). The account must exist first (an
+infrastructure), viewer (read only). A workspace has one owner, who passes it on
+to an admin by giving them that role. The account must exist first (an
 administrator creates it in the panel or with capi local user on the server).`,
 		Example: `  capi workspace member
   capi workspace member add ana@example.com --role editor
   capi workspace member edit ana@example.com --role viewer
+  capi workspace member edit ana@example.com --role owner   # pass the workspace on to an admin
   capi workspace member delete ana@example.com`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -1178,14 +1211,18 @@ administrator creates it in the panel or with capi local user on the server).`,
 	}
 	add.Flags().StringVar(&role, "role", "editor", "admin, editor or viewer")
 	var newRole string
+	var passOn bool
 	setRole := &cobra.Command{
-		Use:     "edit MEMBER",
-		Short:   "Change a member's role (admin, editor or viewer)",
-		Example: `  capi workspace member edit ana@example.com --role viewer`,
-		Args:    cobra.ExactArgs(1),
+		Use:   "edit MEMBER",
+		Short: "Change a member's role (admin, editor or viewer), or pass the workspace on to them (owner)",
+		Long: `Changes a member's role. With --role owner, the owner passes the workspace on to
+one of its admins, and stays in it as an admin: only the new owner can undo it.`,
+		Example: `  capi workspace member edit ana@example.com --role viewer
+  capi workspace member edit ana@example.com --role owner`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if newRole == "" {
-				return errors.New("nothing to change: use --role admin, editor or viewer")
+				return errors.New("nothing to change: use --role admin, editor, viewer or owner")
 			}
 			c, err := connect()
 			if err != nil {
@@ -1195,6 +1232,16 @@ administrator creates it in the panel or with capi local user on the server).`,
 			if err != nil {
 				return err
 			}
+			if newRole == string(domain.RoleOwner) {
+				if err := confirm(passOn, fmt.Sprintf("%s becomes the owner of the workspace %s, and you an admin of it. Go on?", args[0], c.workspaceName())); err != nil {
+					return err
+				}
+				if err := c.Do(cmd.Context(), "POST", c.ws("/owner"), map[string]any{"userId": m.UserID}, nil); err != nil {
+					return err
+				}
+				fmt.Printf("%s now owns the workspace %s; you are an admin of it.\n", args[0], c.workspaceName())
+				return nil
+			}
 			if err := c.Do(cmd.Context(), "PATCH", c.ws("/members/"+url.PathEscape(m.UserID)), map[string]any{"role": newRole}, nil); err != nil {
 				return err
 			}
@@ -1202,7 +1249,8 @@ administrator creates it in the panel or with capi local user on the server).`,
 			return nil
 		},
 	}
-	setRole.Flags().StringVar(&newRole, "role", "", "admin, editor or viewer")
+	setRole.Flags().StringVar(&newRole, "role", "", "admin, editor or viewer; owner passes the workspace on")
+	setRole.Flags().BoolVar(&passOn, "yes", false, "do not ask before passing the workspace on")
 	var yes bool
 	rm := &cobra.Command{
 		Use:     "rm MEMBER",
@@ -1288,7 +1336,7 @@ func modulesCmd() *cobra.Command {
 		Aliases: []string{"module"},
 		Short:   "List node modules (install and remove them in the panel)",
 		Long: `Node modules add step types and connection types for the whole server.
-Installing and removing one needs an instance administrator signed in to the
+Installing and removing one needs an administrator of the server signed in to the
 panel (Settings > Server > Modules); an API key cannot, so a leaked key cannot add
 code to the server. Official modules are downloaded when they are installed and
 checked against a signed list; a server without internet reads them from a
@@ -1352,67 +1400,13 @@ folder (modules.source in the configuration).`,
 	return cmd
 }
 
-func workspacesCmd() *cobra.Command {
-	var output string
-	cmd := &cobra.Command{
-		Use:     "workspaces",
-		Aliases: []string{"workspace", "ws"},
-		Short:   "List your workspaces (* is the one in use); switch, create one",
-		Example: `  capi workspace
-  capi workspace create Marketing
-  capi workspace use Marketing   # switch to it (also: capi use Marketing)`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			var wss []workspace
-			if err := c.Do(cmd.Context(), "GET", "/workspaces", nil, &wss); err != nil {
-				return err
-			}
-			return render(output, wss, func(t *table) {
-				t.head("", "NAME", "ROLE", "ID")
-				for _, w := range wss {
-					cur := ""
-					if w.ID == c.Workspace {
-						cur = "*"
-					}
-					t.row(cur, w.Name, w.Role, w.ID)
-				}
-			})
-		},
-	}
-	outputFlag(cmd, &output)
-	cmd.AddCommand(quotaCmd(), useWorkspaceCmd())
-	cmd.AddCommand(&cobra.Command{
-		Use:     "create NAME",
-		Short:   "Create a workspace (you own it)",
-		Example: `  capi workspace create Marketing`,
-		Args:    cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			var w workspace
-			if err := c.Do(cmd.Context(), "POST", "/workspaces", map[string]any{"name": args[0]}, &w); err != nil {
-				return err
-			}
-			fmt.Printf("Created workspace %q (%s). Switch to it with: capi use %s\n", w.Name, w.ID, quoted(w.Name))
-			return nil
-		},
-	})
-	return cmd
-}
-
 func usersCmd() *cobra.Command {
 	var output string
 	cmd := &cobra.Command{
 		Use:     "users",
 		Aliases: []string{"user"},
-		Short:   "The server's accounts: list, show, disable, sign out (instance administrators)",
-		Long: `Manages the accounts of the server; only instance administrators may.
+		Short:   "The server's accounts: list, show, disable, sign out (administrators of the server)",
+		Long: `Manages the accounts of the server; only administrators of the server may.
 
 Creating an account, giving it a new password and making it an administrator
 are left to a person: in the panel (Settings > Server > Users), or on the server itself
@@ -1560,7 +1554,8 @@ func agoPtr(t *time.Time) string {
 	return ago(*t)
 }
 
-func auditCmd() *cobra.Command {
+// auditCmd shows a workspace's activity, or the server's own (server).
+func auditCmd(server bool) *cobra.Command {
 	var output, projectName, workflowName, action, actor string
 	var limit int
 	cmd := &cobra.Command{
@@ -1575,6 +1570,10 @@ func auditCmd() *cobra.Command {
 			c, err := connect()
 			if err != nil {
 				return err
+			}
+			path := c.ws("/audit")
+			if server {
+				path = "/audit"
 			}
 			q := url.Values{}
 			if limit > 0 {
@@ -1603,18 +1602,22 @@ func auditCmd() *cobra.Command {
 			if output == "csv" {
 				q.Set("format", "csv")
 				var data []byte
-				if err := c.Do(cmd.Context(), "GET", c.ws("/audit?"+q.Encode()), nil, &data); err != nil {
+				if err := c.Do(cmd.Context(), "GET", path+"?"+q.Encode(), nil, &data); err != nil {
 					return err
 				}
 				_, err = os.Stdout.Write(data)
 				return err
 			}
 			var list []domain.AuditEvent
-			if err := c.Do(cmd.Context(), "GET", c.ws("/audit?"+q.Encode()), nil, &list); err != nil {
+			if err := c.Do(cmd.Context(), "GET", path+"?"+q.Encode(), nil, &list); err != nil {
 				return err
 			}
 			return render(output, list, func(t *table) {
-				t.head("WHEN", "WHO", "VIA", "ACTION", "TARGET")
+				head := []string{"WHEN", "WHO", "VIA", "ACTION", "TARGET"}
+				if server {
+					head = append(head, "FROM")
+				}
+				t.head(head...)
 				for _, e := range list {
 					who := e.UserName
 					if who == "" {
@@ -1624,18 +1627,57 @@ func auditCmd() *cobra.Command {
 					if target == "" {
 						target = e.Target
 					}
-					t.row(e.CreatedAt.Local().Format("2006-01-02 15:04:05"), dash(who), dash(e.Via), e.Action, dash(target))
+					row := []string{e.CreatedAt.Local().Format("2006-01-02 15:04:05"), dash(who), dash(e.Via), e.Action, dash(target)}
+					if server {
+						row = append(row, dash(e.IP))
+					}
+					t.row(row...)
 				}
 			})
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json, yaml or csv")
-	cmd.Flags().StringVar(&projectName, "project", "", "only this project")
-	cmd.Flags().StringVar(&workflowName, "workflow", "", "only this workflow")
-	cmd.Flags().StringVar(&action, "action", "", "only actions starting with this (e.g. workflow. or credential.create)")
+	if server {
+		cmd.Short = "Show what happened to the server: sign-ins, accounts, invites, modules, backups, updates"
+		cmd.Example = `  capi admin audit --limit 20
+  capi admin audit --action auth.,user.
+  capi admin audit -o csv > server.csv`
+	} else {
+		cmd.Flags().StringVar(&projectName, "project", "", "only this project")
+		cmd.Flags().StringVar(&workflowName, "workflow", "", "only this workflow")
+	}
+	cmd.Flags().StringVar(&action, "action", "", "only actions starting with this (e.g. workflow. or credential.create); several with commas")
 	cmd.Flags().StringVar(&actor, "actor", "", "only this actor")
 	cmd.Flags().IntVar(&limit, "limit", 50, "most entries")
 	return cmd
+}
+
+// connectionTestCmd has the server sign in with a connection and leave.
+func connectionTestCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "test NAME",
+		Short: "Try a connection: the server signs in with it and leaves",
+		Long: `The server opens the connection with what it holds, as a step would, and closes
+it. Nothing is sent, read or changed there. For e-mail, mailboxes, SSH and
+databases; other types are tried by running a step that uses them.`,
+		Example: `  capi workspace connection test "Shop mailbox"`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			cred, err := c.findConnection(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "POST", c.ws("/credentials/"+url.PathEscape(cred.ID)+"/test"), map[string]any{}, nil); err != nil {
+				return err
+			}
+			fmt.Printf("%q works.\n", cred.Name)
+			return nil
+		},
+	}
 }
 
 // connectionConnectCmd gives a connection access to an account: it prints the

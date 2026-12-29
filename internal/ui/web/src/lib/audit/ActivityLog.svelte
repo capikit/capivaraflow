@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
+	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import {
 		Bot,
 		Box,
@@ -27,16 +28,28 @@
 
 	// The audit trail of a project (or of the whole workspace when projectId is
 	// empty): who changed, ran or published what, and every infrastructure
-	// action a workflow performed.
-	let { projectId = '' }: { projectId?: string } = $props();
+	// action a workflow performed. With server, what happened to the server
+	// itself: sign-ins, accounts, invites, modules, backups, updates.
+	let { projectId = '', server = false }: { projectId?: string; server?: boolean } = $props();
 
-	const filters: Record<string, { action?: string; actor?: string }> = {
-		all: {},
-		changes: { action: 'workflow.' },
-		runs: { action: 'execution.' },
-		infra: { action: 'infra.' },
-		agent: { actor: 'agent' }
+	type Filter = { label: string; action?: string; actor?: string };
+	const ofWorkspace: Record<string, Filter> = {
+		all: { label: 'All' },
+		changes: {
+			label: 'Changes',
+			action: 'workflow.,project.,folder.,table.,app.,media.,room.,credential.,provider.,member.,workspace.'
+		},
+		runs: { label: 'Runs', action: 'execution.,wait.' },
+		infra: { label: 'Infrastructure', action: 'infra.,image.,route.' },
+		agent: { label: 'Assistant', actor: 'agent' }
 	};
+	const ofServer: Record<string, Filter> = {
+		all: { label: 'All' },
+		signins: { label: 'Sign-ins', action: 'auth.' },
+		accounts: { label: 'Accounts', action: 'user.,invite.,apikey.,oauth.,workspace.' },
+		changes: { label: 'Changes', action: 'instance.,module.' }
+	};
+	const filters = $derived(server ? ofServer : ofWorkspace);
 	let filter = $state('all');
 	let events = $state<AuditEvent[] | null>(null);
 	let more = $state(false);
@@ -44,7 +57,8 @@
 	const PAGE = 50;
 
 	function base(): string {
-		return projectId ? `/projects/${projectId}/activity` : '/audit';
+		if (server) return '/audit';
+		return wsPath(projectId ? `/projects/${projectId}/activity` : '/audit');
 	}
 	function query(extra: Record<string, string> = {}): string {
 		const f = filters[filter];
@@ -60,7 +74,7 @@
 		const extra: Record<string, string> = { limit: String(PAGE) };
 		if (append && events?.length) extra.before = events[events.length - 1].createdAt;
 		try {
-			const list = await api.get<AuditEvent[]>(wsPath(`${base()}?${query(extra)}`));
+			const list = await api.get<AuditEvent[]>(`${base()}?${query(extra)}`);
 			events = append ? [...(events ?? []), ...list] : list;
 			more = list.length === PAGE;
 		} catch (e) {
@@ -74,7 +88,7 @@
 		load();
 	});
 
-	const csvHref = $derived('/api/v1' + wsPath(`${base()}?${query({ format: 'csv' })}`));
+	const csvHref = $derived(`/api/v1${base()}?${query({ format: 'csv' })}`);
 
 	function icon(e: AuditEvent) {
 		const a = e.action;
@@ -87,7 +101,7 @@
 		if (a.startsWith('workflow.')) return e.actor === 'agent' ? Bot : FilePen;
 		if (a.startsWith('folder.') || a.startsWith('project.')) return FolderTree;
 		if (a.startsWith('credential.') || a.startsWith('provider.')) return KeyRound;
-		if (a.startsWith('member.')) return Users;
+		if (['member.', 'workspace.', 'user.', 'invite.'].some((p) => a.startsWith(p))) return Users;
 		if (a.startsWith('auth.')) return LogIn;
 		return WorkflowIcon;
 	}
@@ -109,6 +123,8 @@
 		const d = e.details ?? {};
 		const out: string[] = [];
 		if (d.version) out.push(t('version {n}', { n: d.version }));
+		if (e.action === 'workspace.rename' && d.from) out.push(t('audit.was', { name: String(d.from) }));
+		if (d.role) out.push(t('role.' + d.role));
 		if (d.active !== undefined) out.push(d.active ? t('Active') : t('Inactive'));
 		if (d.image) out.push(String(d.image));
 		if (d.command) out.push('$ ' + String(d.command));
@@ -120,6 +136,8 @@
 		if (d.summary) out.push(String(d.summary));
 		if (d.message) out.push(String(d.message));
 		if (d.node && e.actor === 'workflow') out.push(t('step {name}', { name: d.node }));
+		// A step that did what a person may do by hand says whose place it took.
+		if (e.via === 'workflow' && e.userName) out.push(t('audit.as', { name: e.userName }));
 		if (Array.isArray(d.answers))
 			out.push(
 				`${t('ask.answers')}: ${d.answers.map((a) => `${a.step} (${t('ask.answers.' + a.answer)})`).join(', ')}`
@@ -148,18 +166,23 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-3">
+	<OptionSelect
+		class="sm:hidden data-[size=default]:h-10"
+		bind:value={filter}
+		options={Object.entries(filters).map(([value, f]) => ({ value, label: t(f.label) }))}
+		aria-label={t('Filter activity')}
+	/>
 	<ToggleGroup.Root
+		class="max-sm:hidden"
 		type="single"
 		variant="outline"
 		size="sm"
 		bind:value={() => filter, (v) => v && (filter = v)}
 		aria-label={t('Filter activity')}
 	>
-		<ToggleGroup.Item value="all">{t('All')}</ToggleGroup.Item>
-		<ToggleGroup.Item value="changes">{t('Changes')}</ToggleGroup.Item>
-		<ToggleGroup.Item value="runs">{t('Runs')}</ToggleGroup.Item>
-		<ToggleGroup.Item value="infra">{t('Infrastructure')}</ToggleGroup.Item>
-		<ToggleGroup.Item value="agent">{t('Assistant')}</ToggleGroup.Item>
+		{#each Object.entries(filters) as [value, f] (value)}
+			<ToggleGroup.Item {value}>{t(f.label)}</ToggleGroup.Item>
+		{/each}
 	</ToggleGroup.Root>
 	<div class="flex-1"></div>
 	<Button variant="outline" size="sm" href={csvHref} download>
@@ -188,7 +211,7 @@
 		<ol class="divide-y rounded-lg border bg-card">
 			{#each g.items as e (e.id)}
 				{@const Icon = icon(e)}
-				{@const extra = facts(e)}
+				{@const extra = server && e.ip ? [...facts(e), t('activity.from', { ip: e.ip })] : facts(e)}
 				<li class="flex gap-3 px-3 py-2.5">
 					<span
 						class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground data-[kind=agent]:bg-primary/10 data-[kind=agent]:text-primary data-[kind=infra]:bg-amber-500/10 data-[kind=infra]:text-amber-600 dark:data-[kind=infra]:text-amber-400"
@@ -211,7 +234,7 @@
 									{e.targetName || e.target}
 								</a>
 							{:else if e.targetName || e.target}
-								<span class="font-medium break-all">{e.targetName || e.target}</span>
+								<span class="font-medium wrap-anywhere">{e.targetName || e.target}</span>
 							{/if}
 						</p>
 						{#if extra.length}

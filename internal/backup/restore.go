@@ -20,7 +20,8 @@ import (
 // the backup replaces is moved to dataDir/before-restore-<time> first (not
 // deleted), and that folder is returned. Volumes the backup does not hold are
 // left as they are, and so are images. The whole file is read before anything
-// is touched, so a damaged backup changes nothing.
+// is touched, so a damaged backup changes nothing. Then the containers that
+// use its volumes stop: none goes on with a folder that was moved.
 func Restore(file, dataDir, volumesDir string, tools Tools) (*Manifest, string, error) {
 	vols := tools.Volumes
 	man, err := ReadManifest(file)
@@ -34,6 +35,11 @@ func Restore(file, dataDir, volumesDir string, tools Tools) (*Manifest, string, 
 	}
 	if err := verify(file); err != nil {
 		return man, "", fmt.Errorf("the backup is damaged, nothing was changed: %w", err)
+	}
+	if tools.Release != nil && volumesDir != "" && len(man.Volumes) > 0 {
+		if err := tools.Release(man.Volumes); err != nil {
+			return man, "", fmt.Errorf("the programs that use the volumes could not be stopped, nothing was changed: %w", err)
+		}
 	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return man, "", err
@@ -105,6 +111,9 @@ func Restore(file, dataDir, volumesDir string, tools Tools) (*Manifest, string, 
 type Tools struct {
 	Volumes VolumeTools // nil: every file belongs to the server's own user
 	Images  *oci.Store  // nil: the backup's images are left out
+	// Release stops the containers that use one of these volumes; nil when
+	// none can be running.
+	Release func(volumes []string) error
 }
 
 // VolumeTools moves and writes volumes whose files belong to users that only

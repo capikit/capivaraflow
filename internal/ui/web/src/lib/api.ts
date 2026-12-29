@@ -1,7 +1,8 @@
 // Thin client for the capivaraflow REST API. Every mutation sends the
 // X-Requested-With header the server requires for cookie sessions.
-import { t } from '#lib/i18n/index.svelte.js';
-import { mounted } from '#lib/apps/mount.js';
+import { i18n, known, t, tn } from '#lib/i18n/index.svelte.js';
+import { said } from '#lib/i18n/said.js';
+import { alone, mounted, ownHref } from '#lib/apps/mount.js';
 import { failures } from '#lib/failures.svelte.js';
 
 export class ApiError extends Error {
@@ -10,10 +11,23 @@ export class ApiError extends Error {
 	}
 }
 
+/** What an answer that failed says, for a person, in their language. A "no"
+ *  the interface has words for comes with its code and what goes in them. */
+export function refusal(data: any, res: Response): string {
+	const e = data?.error ?? {};
+	// The server is about to restart for an update.
+	if (e.code === 'restarting') return t('error.restarting');
+	const key = 'refusal.' + e.code;
+	if (!known(key)) return said(e.message ?? res.statusText, e.field, i18n.locale);
+	const values = { ...e.values };
+	if (typeof values.setting === 'string') values.setting = tn(values.setting);
+	return t(key, values);
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
 	let res: Response;
 	try {
-		res = await fetch('/api/v1' + path, {
+		res = await fetch(ownHref('/api/v1' + path), {
 			method,
 			credentials: 'same-origin',
 			headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'capivaraflow' },
@@ -28,15 +42,15 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 	const data = await res.json().catch(() => ({}));
 	if (!res.ok) {
 		const e = data?.error ?? {};
-		// An app at an address of its own has no sign-in page there: its page asks.
-		if (res.status === 401 && !mounted && !path.startsWith('/auth/login') && !path.startsWith('/setup')) {
+		// An app at an address of its own has no sign-in page there, and one on a
+		// home screen would leave its window for it: the app's page asks.
+		const asks = mounted || (alone && path.startsWith('/apps/'));
+		if (res.status === 401 && !asks && !path.startsWith('/auth/login') && !path.startsWith('/setup')) {
 			if (!location.pathname.startsWith('/login') && !location.pathname.startsWith('/setup')) {
 				location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
 			}
 		}
-		// The server is about to restart for an update: say so in the person's language.
-		const message = e.code === 'restarting' ? t('error.restarting') : (e.message ?? res.statusText);
-		throw new ApiError(res.status, e.code ?? 'error', message, e.field, data, method, path);
+		throw new ApiError(res.status, e.code ?? 'error', refusal(data, res), e.field, data, method, path);
 	}
 	return data as T;
 }
@@ -57,7 +71,7 @@ export const MODULES_CHANGED = 'modules.changed';
  *  published meanwhile is lost: onReopen runs after each reconnection, so
  *  the caller can ask the server for the current state. */
 export function subscribe(path: string, onEvent: (ev: { type: string; data: any }) => void, onReopen?: () => void) {
-	const es = new EventSource('/api/v1' + path);
+	const es = new EventSource(ownHref('/api/v1' + path));
 	let opened = false;
 	es.onopen = () => {
 		if (opened) {

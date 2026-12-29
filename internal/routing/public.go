@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/mholt/acmez/v3"
@@ -24,13 +25,16 @@ type TLSOptions struct {
 	// network and the names right under it; nil without one. Its name is
 	// also one capivaraflow's own pages answer at.
 	Private PrivateCerts
-	// UIHost is capivaraflow's own domain on the public listeners; empty keeps
-	// capivaraflow's pages off them (they stay on address:port).
+	// UIHost is capivaraflow's own domain on the public listeners while no
+	// domain leads to the panel; empty keeps capivaraflow's pages off them
+	// (they stay on address:port).
 	UIHost string
 	// HTTPS reports whether the public HTTPS listener runs, and HTTPSPort is
 	// its port (443 leaves it out of redirects).
 	HTTPS     bool
 	HTTPSPort string
+	// HTTPPort is the port of the public HTTP listener; empty without one.
+	HTTPPort string
 }
 
 // PrivateCerts is the wildcard certificate kept by internal/dnscert.
@@ -51,20 +55,48 @@ func (r *Router) private(host string) bool {
 // ui reports whether host is one capivaraflow's own pages answer at on the
 // public listeners. Called with r.mu held.
 func (r *Router) ui(host string) bool {
-	return host != "" && (host == r.tls.UIHost || (r.tls.Private != nil && host == r.tls.Private.Domain()))
+	return host != "" && (slices.Contains(r.panelDomains(), host) || (r.tls.Private != nil && host == r.tls.Private.Domain()))
+}
+
+// panelDomains are the domains people open the panel at: those that lead to
+// it now, or public_host while none does. A wildcard that leads to it is no
+// name to give people, and stands beside them. Called with r.mu held.
+func (r *Router) panelDomains() []string {
+	var out, wild []string
+	for _, rt := range r.routes {
+		h := normHost(rt.Host)
+		switch {
+		case !rt.Panel || h == "" || slices.Contains(out, h) || slices.Contains(wild, h):
+		case rt.Wildcard():
+			wild = append(wild, h)
+		default:
+			out = append(out, h)
+		}
+	}
+	if len(out) == 0 && r.tls.UIHost != "" {
+		out = append(out, r.tls.UIHost)
+	}
+	return append(out, wild...)
+}
+
+// PanelDomain is the domain people open the panel at, "" without one.
+func (r *Router) PanelDomain() string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if own := r.panelDomains(); len(own) > 0 && !strings.HasPrefix(own[0], "*.") {
+		return own[0]
+	}
+	return ""
 }
 
 // PanelNames are the addresses capivaraflow's own pages answer at on the
-// public listeners: public_host and the DNS certificate's name.
+// public listeners: the panel's own domain and the DNS certificate's name.
 func (r *Router) PanelNames() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	var out []string
-	if r.tls.UIHost != "" {
-		out = append(out, r.tls.UIHost)
-	}
+	out := r.panelDomains()
 	if r.tls.Private != nil {
-		if d := normHost(r.tls.Private.Domain()); d != "" && d != r.tls.UIHost {
+		if d := normHost(r.tls.Private.Domain()); d != "" && !slices.Contains(out, d) {
 			out = append(out, d)
 		}
 	}
@@ -76,6 +108,13 @@ func (r *Router) PanelNames() []string {
 func (r *Router) SetHTTPS(port string) {
 	r.mu.Lock()
 	r.tls.HTTPS, r.tls.HTTPSPort = true, port
+	r.mu.Unlock()
+}
+
+// SetHTTP records the port of a public HTTP listener started after SetTLS.
+func (r *Router) SetHTTP(port string) {
+	r.mu.Lock()
+	r.tls.HTTPPort = port
 	r.mu.Unlock()
 }
 
@@ -102,7 +141,9 @@ func (r *Router) autoHosts() []string {
 			out = append(out, h)
 		}
 	}
-	add(r.tls.UIHost)
+	for _, h := range r.panelDomains() {
+		add(h)
+	}
 	for _, rt := range r.routes {
 		// A wildcard needs a certificate proved through DNS, and no
 		// authority signs .localhost: neither is asked for one.
@@ -221,7 +262,7 @@ func (r *Router) TLSStatus(rt domain.Route) *domain.CertStatus {
 		return &st
 	}
 	if rt.Wildcard() {
-		return &domain.CertStatus{State: "error", Error: "a wildcard is served over HTTPS with a certificate proved through DNS (dns_cert) or capivaraflow's own (tls.cert_file) covering it; until then it answers on plain HTTP"}
+		return &domain.CertStatus{State: "error", Error: "every name under a domain needs one certificate for them all: from Settings > Server > Domain and HTTPS (capi admin https), which proves the name through DNS, or one of your own (tls.cert_file). Until then it answers over plain HTTP"}
 	}
 	if o.ACME == nil {
 		return &domain.CertStatus{State: "disabled"}
@@ -283,7 +324,7 @@ func (r *Router) PublicHTTP(next http.Handler) http.Handler {
 }
 
 // publicAllowed reports whether a request on a public listener is for
-// capivaraflow's host, a route, or an asset an app route needs.
+// capivaraflow's host or a route.
 func (r *Router) publicAllowed(req *http.Request) bool {
 	host := normHost(req.Host)
 	r.mu.RLock()
@@ -294,23 +335,8 @@ func (r *Router) publicAllowed(req *http.Request) bool {
 	if r.ui(host) {
 		return true
 	}
-	for _, rt := range r.routes {
-		if !rt.HostMatches(host) {
-			continue
-		}
-		if rt.Matches(req.URL.Path) || (rt.AppID != "" && appPath(rt.AppID, req.URL.Path)) {
-			return true
-		}
-	}
-	return false
-}
-
-// appPath reports whether p is one capivaraflow serves itself for an app route:
-// the app page, its data API, uploaded pictures and the shared assets.
-func appPath(id, p string) bool {
-	page := "/apps/" + id
-	return p == page || strings.HasPrefix(p, page+"/") || strings.HasPrefix(p, "/api/v1/apps/"+id+"/") ||
-		p == "/api/v1/apps/"+id || strings.HasPrefix(p, "/api/v1/media/") || strings.HasPrefix(p, "/_app/") || p == "/favicon.svg"
+	_, ok := r.match(host, req.URL.Path)
+	return ok
 }
 
 // PublicTLSConfig is the TLS configuration of the public HTTPS listener; it

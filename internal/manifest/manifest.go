@@ -14,7 +14,7 @@
 // Steps run in the order they are written: each one passes its result to the
 // step below it. `next:` is only needed to branch, to skip ahead or to end a
 // path (`next: end`). Positions on the canvas are worked out automatically,
-// connections are referred to by name and secrets never appear in the file.
+// connections are referred to by name and their secrets stay on the server.
 package manifest
 
 import (
@@ -36,6 +36,7 @@ import (
 type Workflow struct {
 	Workflow    string `yaml:"workflow"`
 	Project     string `yaml:"project,omitempty"`
+	Folder      string `yaml:"folder,omitempty"` // its path in the project: Reports/Daily
 	Description string `yaml:"description,omitempty"`
 	// Settings are the workflow's options apart from its steps.
 	Settings *Settings `yaml:"settings,omitempty"`
@@ -344,6 +345,8 @@ type Catalog struct {
 	WorkflowName func(id string) string
 	// WorkflowID resolves a workflow's name (or id) to its id.
 	WorkflowID func(name string) (string, error)
+	// FolderPath gives the path of a folder of the exported workflow's project.
+	FolderPath func(id string) string
 }
 
 // NewCatalog indexes descriptors by type.
@@ -357,6 +360,7 @@ func NewCatalog(ds []nodes.Descriptor) Catalog {
 	c.ConnectionName = func(id string) string { return id }
 	c.WorkflowName = func(id string) string { return id }
 	c.WorkflowID = func(name string) (string, error) { return name, nil }
+	c.FolderPath = func(id string) string { return id }
 	return c
 }
 
@@ -380,7 +384,7 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 	add := func(line int, step, msg string, warn bool) {
 		probs = append(probs, Problem{Line: line, Step: step, Message: msg, Warning: warn})
 	}
-	g := domain.Graph{}
+	g := domain.Graph{Nodes: []domain.Node{}, Edges: []domain.Edge{}} // empty lists, as they are stored
 	byName := map[string]int{}
 	descs := make([]nodes.Descriptor, len(m.Steps))
 	for i, s := range m.Steps {
@@ -723,7 +727,7 @@ func Export(wf domain.Workflow, project string, cat Catalog) ([]byte, error) {
 	for i, id := range order {
 		pos[id] = i
 	}
-	m := Workflow{Workflow: wf.Name, Project: project, Description: wf.Description}
+	m := Workflow{Workflow: wf.Name, Project: project, Folder: cat.FolderPath(wf.FolderID), Description: wf.Description}
 	if wf.ErrorWorkflowID != "" {
 		m.Settings = &Settings{ErrorWorkflow: cat.WorkflowName(wf.ErrorWorkflowID)}
 	}

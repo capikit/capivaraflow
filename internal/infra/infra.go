@@ -96,8 +96,19 @@ func (m *Manager) records() desk.Records { return desk.NewRecords(m.Store) }
 // workspace's secrets (see workload.AllowSecrets).
 func AllowSecrets(ctx context.Context) context.Context { return workload.AllowSecrets(ctx) }
 
-// SecretsAllowed reports whether ctx carries that mark.
+// AllowOnlySecrets is AllowSecrets for the secrets named and no other (see
+// workload.AllowOnlySecrets).
+func AllowOnlySecrets(ctx context.Context, names []string, why string) context.Context {
+	return workload.AllowOnlySecrets(ctx, names, why)
+}
+
+// SecretsAllowed reports whether ctx carries that mark, for every secret.
 func SecretsAllowed(ctx context.Context) bool { return workload.SecretsAllowed(ctx) }
+
+// NeedSecrets refuses the secrets that ctx carries no mark for.
+func NeedSecrets(ctx context.Context, names ...string) error {
+	return workload.NeedSecrets(ctx, names...)
+}
 
 // SecretsNeeded is the refusal of a change that reads new secrets.
 type SecretsNeeded = workload.SecretsNeeded
@@ -119,6 +130,9 @@ func (m *Manager) gateway() *gateway.Desk {
 			return m.access().CheckEntries(ctx, ws, field, entries)
 		},
 		GuardChanged: func(ctx context.Context) error { return m.access().Reload(ctx) },
+		Named: func(ctx context.Context, ws, name string) (map[string]string, error) {
+			return m.access().Named(ctx, ws, name)
+		},
 		Guarded: func(ws, name string) any {
 			if m.Firewall != nil {
 				if st, ok := m.Firewall.Stats(ws, "domain/"+name); ok {
@@ -151,7 +165,9 @@ func (w waysIn) Routes(ctx context.Context, ws string) ([]domain.Route, error) {
 // access is the part that keeps who may come in.
 func (m *Manager) access() *access.Desk {
 	return access.New(m.Store, m.Firewall, access.Doors{
-		HasDomain: func(ctx context.Context, ws, name string) bool { return m.gateway().Has(ctx, ws, name) },
+		Paths: func(ctx context.Context, ws, name string) ([]string, bool, error) {
+			return m.gateway().Paths(ctx, ws, name)
+		},
 		HasContainer: func(ctx context.Context, ws, name string) bool {
 			return m.Workloads().ServiceKind(ctx, ws, name) == "container"
 		},

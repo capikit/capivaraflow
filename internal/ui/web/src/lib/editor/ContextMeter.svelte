@@ -20,7 +20,7 @@
 {#if c && !c.external && c.window}
 	<Popover.Root>
 		<Popover.Trigger
-			class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
+			class="touch-area relative flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
 			aria-label={t('ctx.label', { pct: pct(share) })}
 		>
 			<span class="hidden tabular-nums @[15rem]:inline">{pct(share)}</span>

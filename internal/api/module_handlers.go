@@ -93,7 +93,7 @@ func (s *Server) saveModuleOptions(w http.ResponseWriter, r *http.Request) {
 
 func moduleAdmin(w http.ResponseWriter, r *http.Request) bool {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage modules")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage modules")
 		return false
 	}
 	return true

@@ -100,16 +100,20 @@ func (s sealedStorage) Exists(ctx context.Context, key string) bool {
 
 // setupRouteTLS configures the router for the public listeners and returns
 // the ACME manager (nil when automatic HTTPS is off).
-func (a *App) setupRouteTLS(ctx context.Context, certs *certReloader) *routing.Certs {
-	a.DNSCert = a.setupDNSCert(ctx)
+func (a *App) setupRouteTLS(certs *certReloader) *routing.Certs {
 	opts := routing.TLSOptions{UIHost: a.Cfg.PublicHost, HTTPS: a.Cfg.HTTPSAddr != "", Private: a.DNSCert}
 	if _, port, err := net.SplitHostPort(a.Cfg.HTTPSAddr); err == nil {
 		opts.HTTPSPort = port
 	}
+	if _, port, err := net.SplitHostPort(a.Cfg.HTTPAddr); err == nil {
+		opts.HTTPPort = port
+	}
 	if certs != nil {
 		opts.Manual = certs.get
 	}
-	if a.Cfg.ACMEEnabled {
+	// A paused server is a copy: its domains lead to the real one, whose
+	// certificates it must not ask for again.
+	if a.Cfg.ACMEEnabled && !a.Cfg.Paused {
 		opts.ACME = routing.NewCerts(routing.ACMEConfig{
 			Email:     a.Cfg.ACMEEmail,
 			Directory: a.Cfg.ACMEDirectory,
@@ -164,10 +168,15 @@ func listenError(addr string, err error) error {
 
 // listenPublic binds addr and serves h on it, over TLS with tlsCfg.
 func (a *App) listenPublic(addr string, h http.Handler, tlsCfg *tls.Config) (*http.Server, error) {
-	ln, err := listen(addr)
+	ln, err := listen(addr, a.Log)
 	if err != nil {
 		return nil, listenError(addr, err)
 	}
+	return a.servePublic(ln, h, tlsCfg), nil
+}
+
+// servePublic serves h on ln, over TLS with tlsCfg.
+func (a *App) servePublic(ln net.Listener, h http.Handler, tlsCfg *tls.Config) *http.Server {
 	srv := &http.Server{Handler: h, TLSConfig: tlsCfg, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	scheme := "http://"
 	if tlsCfg != nil {
@@ -182,8 +191,8 @@ func (a *App) listenPublic(addr string, h http.Handler, tlsCfg *tls.Config) (*ht
 			err = srv.Serve(ln)
 		}
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			a.Log.Error("public listener stopped", "addr", addr, "error", err)
+			a.Log.Error("public listener stopped", "addr", ln.Addr().String(), "error", err)
 		}
 	}()
-	return srv, nil
+	return srv
 }

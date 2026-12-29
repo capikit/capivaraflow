@@ -35,7 +35,6 @@ test.describe('on a phone', () => {
 		for (const tab of ['Parameters', 'Settings', 'Input', 'Output']) {
 			await expect(page.getByRole('tab', { name: tab, exact: true })).toBeVisible();
 		}
-		await expect(page.getByRole('tab', { name: 'Node settings' })).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Test', exact: true })).toBeVisible();
 		await page.getByRole('tab', { name: 'Output' }).click();
 		await expect(page.getByRole('tab', { name: 'Output' })).toHaveAttribute('data-state', 'active');
@@ -51,7 +50,7 @@ test.describe('on a desktop', () => {
 		await page.goto(`/workflow/${id}`);
 		await page.getByText('Join quotes').first().dblclick();
 		// The desktop split: settings and data side by side.
-		await expect(page.getByRole('tab', { name: 'Node settings' })).toBeVisible();
+		await expect(page.getByRole('tab', { name: 'Settings', exact: true })).toBeVisible();
 		await expect(page.getByRole('tab', { name: 'Parameters' })).toBeVisible();
 		await expect(page.getByRole('tab', { name: 'Input' })).toBeVisible();
 	});

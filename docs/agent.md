@@ -126,6 +126,46 @@ in it and a name that is free. It may write there when:
 
 Reading any table is always allowed.
 
+## Sites with the documentation
+
+A model that writes forty pages in one conversation leaves out more with each one, as its
+context fills, and ends by calling complete what is a summary. `write_site`
+(`internal/agent/site.go`) keeps that work out of the conversation: the server goes through
+the pages of the [user guide](guide/README.md) and has the model write one at a time, each in
+a request of its own that carries nothing but that page (`site_write.go`), three at once.
+
+- **What is fixed is put in place before the model sees it**: the names on the screen in the
+  language of the site (`names.json`), the made-up names of the examples, the titles of the pages a text
+  links to. English is the guide itself, copied without a model.
+- **One thing has one name all over the site**: the words each thing is called by (`terms.json`) go
+  at the end of each request, and only those that page has. A long list makes a small model forget
+  the rest of what it is asked.
+- **Every page is held against its source** (`internal/mdpage`): headings, items, rows, notes,
+  pictures, blocks of code, addresses, code inside sentences, names in bold, sentences left in
+  English. What can be put right without a model is (`mdpage.Mend`); for the rest, only the
+  section that lacks something is asked for again, told what it lacks, up to twice, and the best
+  attempt stays. What still differs is in the answer (`toCheck`).
+- **Each page is read a second time** (`proofread`), against the source, by the same model with a
+  different task: to say where the text means something else or is not how people write. It answers
+  with a list of exact changes, each with its reason. One is made only when its text is there
+  exactly once, the new one is not much longer, and the page still has everything of the source;
+  the others are left out. A model with so little room that it reads the pages in smaller parts is
+  not asked.
+- **A glossary is in the order of its new language**: rows under a heading such as "D to H" move
+  to where their translation belongs (`inOrder`).
+- **Each page is saved as soon as it is ready**, in the order and the groups of the guide, with
+  links to the addresses and headings of the site. An `AppPage` keeps in `source` what it was
+  written from and marks of both texts. So the same call goes on from where it stopped, writes
+  again only what changed in the guide, and leaves alone a page that somebody changed
+  (`changedByHand`), unless it is named in `rewrite`.
+- **A call lasts about twenty minutes at most**, because programs that call tools give up on
+  long ones; what is left is said in the answer, and a turn that would end with pages missing is sent back
+  to it (`siteLeft`). When the provider stops answering, the turn ends and says how many pages are left.
+- The chat shows how far it is: `agent.tool` events with `done`, `total` and the page (`about`).
+
+`access: public` needs the person's own words, as in `save_app`. With `replace`, an app that is
+there becomes the site, and its other pages go only when the new ones are ready.
+
 ## Tools
 
 | Tool | Purpose |
@@ -142,19 +182,21 @@ Reading any table is always allowed.
 | `list_media` | see the pictures uploaded for apps and get their addresses |
 | `list_tables`, `query_table` | see the workspace's data tables and check what a workflow stored |
 | `create_table` | create a data table in the project of the workflow being built (blocked in plan mode; audited); one that is there already is named with its columns and rows, to be used as it is or left to [its work](#tables-of-other-work); columns come in any of the ways models write them, and a name no column can have is adapted ("Valor total" is `valor_total`, `columns.go`); `table.insert`/`table.upsert` can also create it |
-| `product_docs` | capivaraflow's own documentation, the pages of `docs/` that come inside the binary (`docs/embed.go`): the list of pages, each marked for people who use capivaraflow or for those who change its code; a short page whole; a long page as its sections, read one at a time (`section`) or in parts of about 16 000 characters (`internal/agent/docs.go`). The prompt tells the assistant to read it before explaining capivaraflow or writing about it, one subject at a time (read a section, save that page of the site with `save_app_page`, then the next), never everything first, and to give every subject a page of its own. While it writes from the documentation, the answer to each save (`documentationLeft`) counts the pages and sections for users not read yet in this turn, so a "complete" site does not stop after a few, and names the pages that hold much less than what was read for them (a sixth of it, up to 6000 characters). When the model says it is done and pages are still missing or only summarised, the turn goes on by itself, one page at a time and once for each (`docsNext`), if it read at least four pages of the documentation |
+| `edit_table` | add, rename or delete columns of a table (blocked in plan mode; audited). Deleting one from a table with rows is approved by the person in every mode, with the columns and the number of rows in the question; a table of [other work](#tables-of-other-work) is refused as in `create_table` |
+| `product_docs` | capivaraflow's own documentation (`internal/agent/docs.go`). First the **user guide** (`docs/guide/`, through `docs/guide.go`), which is what people are answered from: the list has its groups and a line about each page, and the names in bold come as they are on the screen of the person who asks (`docs/guide/names.json`). Then, under `reference/`, the pages of `docs/` for those who change the code. A short page comes whole; a long one as its sections, read one at a time (`section`) or in parts of about 16 000 characters. The prompt tells the assistant to read it before explaining capivaraflow |
+| `write_site` | makes a site with that guide, or brings one up to date, in the language it is told: see [Sites with the documentation](#sites-with-the-documentation) |
 | `list_projects`, `create_project` | see the workspace's projects and make one (nothing happens when the name exists); `save_app` and `create_table` take `project` (a name), infrastructure YAML takes `project: NAME` |
-| `list_apps`, `get_app`, `app_guide`, `save_app`, `save_app_page` | read and build low-code apps from blocks (`save_app` is blocked in plan mode). The block reference is `domain.AppGuide`, read with `app_guide` when an app is going to be written (it is long, so it does not travel with every request); a new app sent before reading it is answered with the guide and saved on the next call. A new app goes in the project of the workflow being built. In an app that exists, what the call leaves out stays as it is. **An app opens to everybody only with the person's own words**: `access: public` needs `publicBecause`, words copied from their message; without them the app is saved for members only and the answer says so. `save_app_page` adds or replaces one page, so a site of many pages is written one page per call. What is saved is tidied first (`internal/agent/app_pages.go`: settings written beside a block's type instead of inside `props`, a setting by another name (a card's `description` is its `text`), how a block looks written among what it says (`size: xl`), an order written as `-column`, blocks without a place, line breaks escaped twice, empty rows of a page of words, and a text or a card in a box much taller than its words, unless it was there before), a text block without text is refused, and the answer's `look` lists links that lead nowhere, empty pages, settings no block reads (`domain.AppBlockProps`: what is written there is on no page), and blocks that show or do nothing (`app_trouble.go`: a table or a column that does not exist, a choice without answers, a button that does nothing, a workflow that cannot be called or is not published, a public page that shows what everybody sent); the prompt tells the assistant to keep data in tables and screens in apps, never HTML from a Code step |
+| `list_apps`, `get_app`, `app_guide`, `save_app`, `save_app_page` | read and build low-code apps from blocks (`save_app` is blocked in plan mode). The block reference is `domain.AppGuide`, read with `app_guide` when an app is going to be written (it is long, so it does not travel with every request); a new app sent before reading it is answered with the guide and saved on the next call. A new app goes in the project of the workflow being built. In an app that exists, what the call leaves out stays as it is. **An app opens to everybody only with the person's own words**: `access: public` needs `publicBecause`, words copied from their message; without them the app is saved for members only and the answer says so. `save_app_page` adds or replaces one page, so a site of many pages is written one page per call; the page keeps its group and its line in the index when the call leaves them out. `get_app` takes a `page`, and an app too large to be read at once comes as the list of its pages, never cut in the middle. What is saved is tidied first (`internal/agent/app_pages.go`: settings written beside a block's type instead of inside `props`, a setting by another name (a card's `description` is its `text`), how a block looks written among what it says (`size: xl`), an order written as `-column`, blocks without a place, line breaks escaped twice, empty rows of a page of words, and a text or a card in a box much taller than its words, unless it was there before), a text block without text is refused, and the answer's `look` lists links that lead nowhere, empty pages, settings no block reads (`domain.AppBlockProps`: what is written there is on no page), and blocks that show or do nothing (`app_trouble.go`: a table or a column that does not exist, a choice without answers, a button that does nothing, a workflow that cannot be called or is not published, a public page that shows what everybody sent); the prompt tells the assistant to keep data in tables and screens in apps, never HTML from a Code step |
 | `run_workflow` with `check: true` | a check run: nothing changes, no approval is asked, and the result carries `plan` (what each infrastructure step would do, which steps were skipped) |
-| `infra_overview`, `infra_events`, `list_containers`, `container_logs`, `container_action`, `get_quota` | the overview of the infrastructure (every kind by state, what failed and why), recent events, the containers with their CPU and memory, a container's logs, stopping, starting or removing one (approved like any change, blocked in plan mode, audited) and the quota (`internal/agent/infra_overview.go`) |
-| `infra_kinds`, `list_infra`, `get_infra`, `create_infra`, `edit_infra`, `delete_infra`, `apply_infra`, `diff_infra`, `infra_action` | see and change the workspace's infrastructure resources (containers, domains, jobs, volumes, secrets… see [infrastructure.md](infrastructure.md)) through `internal/infra.Manager`, the same path as the API and `capi` (`internal/agent/infra.go`). Every write is first checked with a dry run, does nothing when nothing changes, and otherwise asks the user to approve the field changes (an `infra` interaction) unless the conversation is in auto mode; a change that makes containers read a secret they did not read, or that writes a secret, is asked about in every mode and needs an owner's or admin's approval. Actions that change something (`restart`, `run`…) are approved the same way (with `dry_run` they only check, and need no approval); shell and port-forward are not offered (they need a terminal), `request` (an HTTP request from inside a container or service) is how the assistant tests what it built. Writes are blocked in plan mode. What it creates without a `project:` goes into the project of the workflow being built, or, with none open, into the project the turn made or named last; `list_infra` shows each resource's project and takes `project` to list one, and marks what a workflow owns (`managedBy`) or let go (`noOwner`). Infrastructure that belongs to a workflow is built by placing steps in it (applied when the workflow is published) rather than created directly: `infra.container` (with a `template` when one fits, such as a database), `infra.domain` and `infra.job` steps; when something does not work it asks `why` first, which follows the path and names the cause; `infra_action` with `attach` hands an existing resource to a workflow |
+| `infra_overview`, `infra_events`, `list_containers`, `container_logs`, `container_action`, `get_quota` | the overview of the infrastructure (every kind by state, what failed and why), recent events, the containers with their CPU and memory, a container's logs, stopping, starting or removing one (approved like any change, removing one in every mode; blocked in plan mode, audited) and the quota (`internal/agent/infra_overview.go`) |
+| `infra_kinds`, `list_infra`, `get_infra`, `create_infra`, `edit_infra`, `delete_infra`, `apply_infra`, `diff_infra`, `infra_action` | see and change the workspace's infrastructure resources (containers, domains, jobs, volumes, secrets… see [infrastructure.md](infrastructure.md)) through `internal/infra.Manager`, the same path as the API and `capi` (`internal/agent/infra.go`). Every write is first checked with a dry run, does nothing when nothing changes, and otherwise asks the user to approve the field changes (an `infra` interaction) unless the conversation is in auto mode, where only what cannot be put back is asked about (see [Modes](#modes-chosen-by-the-user-per-message)); a change that makes containers read a secret they did not read, or that writes a secret, is asked about in every mode and needs an owner's or admin's approval. Actions that change something (`restart`, `run`…) are approved the same way (with `dry_run` they only check, and need no approval); shell and port-forward are not offered (they need a terminal), `request` (an HTTP request from inside a container or service) is how the assistant tests what it built. Writes are blocked in plan mode. What it creates without a `project:` goes into the project of the workflow being built, or, with none open, into the project the turn made or named last; `list_infra` shows each resource's project and takes `project` to list one, and marks what a workflow owns (`managedBy`) or let go (`noOwner`). Infrastructure that belongs to a workflow is built by placing steps in it (applied when the workflow is published) rather than created directly: `infra.container` (with a `template` when one fits, such as a database), `infra.domain` and `infra.job` steps; when something does not work it asks `why` first, which follows the path and names the cause; `infra_action` with `attach` hands an existing resource to a workflow |
 | `list_credentials`, `request_credential` | use existing connections, or ask the user for a new one through a secure form; the agent never sees secrets. When the person closes the form, the step stays without its connection, the rest is finished, and the final message says what is missing |
 | `ask_user` | structured questions with options: one short sentence each (at most 200 characters, longer ones go back to the model), the explanation in the message before |
 | `fetch_url` | read documentation pages |
 | `delegate_task` | start a subagent |
 
-**Links are whole.** `Agent.SetPublicURL` gives the assistant the server's address (the
-panel's domain, else its own host and port). Tools that return an address (`list_apps`,
+**Links are whole.** `Agent.SetPublicURL` tells the assistant how to ask for the server's
+address (`app/address.go`: the same one that the links of approvals begin with). Tools that return an address (`list_apps`,
 `save_app`) return the full link, the hidden context note of each turn states the
 address, and the prompt forbids made-up domains: with a path alone, a model filled in a
 domain of its own.
@@ -200,6 +242,11 @@ Running a workflow asks for approval based on node **risk** (`nodes.Risk`):
 - `destructive` nodes always need approval;
 - `write` nodes need approval except in `auto` mode;
 - `read` nodes never do.
+
+What cannot be put back is asked about in every mode: deleting a resource (except one the
+same turn made), the actions that lose something (`remove`, `prune`: `Action.Loses` in the
+catalog), removing a running copy, and deleting a column of a table that has rows. Making
+tables, columns, workflows, projects and screens never asks.
 
 Approvals, questions and connection requests are **interactions**, shown as cards in the
 chat. `Resolve` answers them. Each says what it is about, in the panel and in
@@ -440,9 +487,11 @@ claude -p --output-format stream-json --verbose --include-partial-messages
 - Text arrives as deltas (`--include-partial-messages`); plain completions stream them,
   and are given at most 10 minutes.
 - Failures become `llm.CLIError` with a problem the screen explains: not signed in
-  (`auth`: run `claude` once on the server, as the user capivaraflow runs as, and sign
-  in), usage limit of the plan (`quota`), rate limit, overload, unknown model and a
-  timeout (`silent`). A missing CLI says so in plain words.
+  (`auth`), usage limit of the plan (`quota`), rate limit, overload, unknown model and a
+  timeout (`silent`). A missing CLI says so in plain words. For every CLI, these errors,
+  the form in Settings and `capi workspace provider kinds` give the command that signs it
+  in as the user capivaraflow runs as (`llm.SignIn`, `signIn` in the API), such as
+  `sudo -u capivaraflow -H claude`.
 - Models are the CLI's aliases (`sonnet`, `opus`, `haiku`, `fable`) or any full model
   name. The base URL field, as for Codex, may name the `claude` program when it is not
   on the server's `PATH`.
@@ -461,9 +510,9 @@ agy --gemini_dir STATE --no-server --input-format stream-json --output-format st
   `$XDG_CACHE_HOME/capivaraflow/antigravity` (by default under `~/.cache`, 0700) of the user capivaraflow runs as, used in
   place of `~/.gemini`. Conversations, projects, logs, global MCP servers, plugins and
   hooks live there, so the runs never appear in, read or change that user's own
-  Antigravity. The sign-in is in the system keyring and is shared: run `agy login` once
-  as that user. Without a keyring the CLI keeps the sign-in in a file under its state
-  directory; then sign in with `agy --gemini_dir ~/.cache/capivaraflow/antigravity login`.
+  Antigravity. The sign-in is in the system keyring and is shared; without a keyring, as
+  on most servers, the CLI keeps it in a file under its state directory. So the sign-in
+  is `agy --gemini_dir ~/.cache/capivaraflow/antigravity login`, as that user.
   `--no-server` runs an embedded server for the turn, never the shared one, and
   `AGY_CLI_DISABLE_AUTO_UPDATE=1` keeps the CLI from updating itself.
 - `RUN` is a private temporary directory (0700, files 0600) removed after the turn. The
@@ -499,10 +548,9 @@ agy --gemini_dir STATE --no-server --input-format stream-json --output-format st
   a new conversation with the transcript.
 - Text arrives as `text_delta` steps; plain completions stream them and are given at
   most 10 minutes.
-- Failures become `llm.CLIError`: not signed in (`auth`: run `agy login` once on the
-  server, as the user capivaraflow runs as), the plan's quota (`quota`; `agy usage` shows
-  it), unknown model or model and effort that do not fit (`model`), rate limit, overload
-  and a timeout (`silent`). A missing CLI says so in plain words.
+- Failures become `llm.CLIError`: not signed in (`auth`), the plan's quota (`quota`;
+  `agy usage` shows it), unknown model or model and effort that do not fit (`model`), rate
+  limit, overload and a timeout (`silent`). A missing CLI says so in plain words.
 - Models come from `agy models` (read with the private state, cached ten minutes; a
   fixed list when it fails). Their names carry the thinking level
   (`gemini-4-hydrogen-low`); when the conversation sets an effort, the level is taken off

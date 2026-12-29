@@ -13,7 +13,11 @@ import type {
 import { timezone } from '#lib/data/days.js';
 import { inOrder } from './order.js';
 
-export interface ToolActivity { id: string; name: string; status: 'preparing' | 'running' | 'done' | 'error' }
+export interface ToolActivity {
+	id: string; name: string; status: 'preparing' | 'running' | 'done' | 'error';
+	/** how far a long call is, and what it did last (write_site) */
+	done?: number; total?: number; about?: string;
+}
 
 /** The screen a message to the workspace assistant is written from. */
 export interface PageContext { kind: string; id?: string; name?: string; path?: string }
@@ -280,9 +284,10 @@ export class Chat {
 				return true;
 			case 'agent.tool': {
 				this.checking = false;
+				this.retry = null; // a tool that asks a model may have waited for it
 				const list = [...this.tools];
 				const i = list.findIndex((x) => (d.id && x.id === d.id) || (!x.id && x.name === d.name));
-				const item = { id: d.id ?? '', name: d.name, status: d.status };
+				const item = { id: d.id ?? '', name: d.name, status: d.status, done: d.done, total: d.total, about: d.about };
 				if (i >= 0) list[i] = item;
 				else list.push(item);
 				this.tools = list;

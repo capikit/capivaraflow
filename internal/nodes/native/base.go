@@ -61,7 +61,7 @@ func Credentials() []nodes.CredentialType {
 	secret := func(name, label string) nodes.ParamSpec {
 		return nodes.ParamSpec{Name: name, Label: label, Type: nodes.TString, Required: true, Secret: true}
 	}
-	return []nodes.CredentialType{
+	types := []nodes.CredentialType{
 		{Name: "httpBearer", DisplayName: "Bearer token", Icon: "key-round", Fields: []nodes.ParamSpec{secret("token", "Token")}, Secret: []string{"token"}},
 		{Name: "httpHeader", DisplayName: "Header auth", Icon: "key-round", Fields: []nodes.ParamSpec{s("name", "Header name"), secret("value", "Header value")}, Secret: []string{"value"}},
 		{Name: "httpBasic", DisplayName: "Basic auth", Icon: "key-round", Fields: []nodes.ParamSpec{s("user", "User"), secret("password", "Password")}, Secret: []string{"password"}},
@@ -85,17 +85,17 @@ func Credentials() []nodes.CredentialType {
 		{Name: "dockerHost", DisplayName: "Docker host", Icon: "box", Fields: []nodes.ParamSpec{
 			{Name: "host", Label: "Address", Type: nodes.TString, Placeholder: "unix:///var/run/docker.sock", Description: "unix:///path/to/docker.sock or tcp://host:2375. Access to a Docker daemon is equivalent to root on its host."}}},
 		{Name: "dockerRegistry", DisplayName: "Container registry", Icon: "layers", Fields: []nodes.ParamSpec{
-			{Name: "server", Label: "Registry", Type: nodes.TString, Placeholder: "ghcr.io", Description: "Empty means Docker Hub. Applications, jobs and image builds of this workspace pull images from this registry with this login by themselves."},
+			{Name: "server", Label: "Registry", Type: nodes.TString, Placeholder: "ghcr.io", Description: "Empty means Docker Hub. Containers, jobs and image builds of this workspace pull images from this registry with this login by themselves."},
 			s("username", "Username"), secret("password", "Password or token")}, Secret: []string{"password"}},
 		{Name: "smtp", DisplayName: "SMTP", Icon: "mail", Fields: []nodes.ParamSpec{
-			s("host", "Host"), {Name: "port", Label: "Port", Type: nodes.TNumber, Default: 587}, s("username", "Username"),
-			secret("password", "Password"), s("from", "From address"),
+			s("host", "Host"), {Name: "port", Label: "Port", Type: nodes.TNumber, Placeholder: "587", Description: "Left empty: 587, or 465 with TLS."},
+			s("username", "Username"), secret("password", "Password"), s("from", "From address"),
 			{Name: "security", Label: "Security", Type: nodes.TOptions, Default: "starttls", Options: []nodes.Option{
 				{Value: "starttls", Label: "STARTTLS"}, {Value: "tls", Label: "TLS"}, {Value: "none", Label: "None"}}},
 		}, Secret: []string{"password"}},
 		{Name: "imap", DisplayName: "Mailbox (IMAP)", Icon: "mail", Fields: []nodes.ParamSpec{
 			{Name: "host", Label: "Host", Type: nodes.TString, Required: true, Placeholder: "imap.example.com"},
-			{Name: "port", Label: "Port", Type: nodes.TNumber, Default: 993}, s("username", "Username"),
+			{Name: "port", Label: "Port", Type: nodes.TNumber, Placeholder: "993", Description: "Left empty: 993, or 143 without TLS from the start."}, s("username", "Username"),
 			{Name: "password", Label: "Password", Type: nodes.TString, Secret: true, Required: true,
 				Description: "Where the mailbox has two-step sign-in, an app password created for capivaraflow."},
 			{Name: "security", Label: "Security", Type: nodes.TOptions, Default: "tls", Options: []nodes.Option{
@@ -104,7 +104,8 @@ func Credentials() []nodes.CredentialType {
 		}, Secret: []string{"password"}},
 		{Name: "redis", DisplayName: "Redis", Icon: "database", Fields: []nodes.ParamSpec{
 			{Name: "host", Label: "Host", Type: nodes.TString, Required: true, Placeholder: "redis.example.com"},
-			{Name: "port", Label: "Port", Type: nodes.TNumber, Default: 6379}, s("username", "Username"),
+			{Name: "port", Label: "Port", Type: nodes.TNumber, Default: 6379},
+			{Name: "username", Label: "Username", Type: nodes.TString, Description: "Many servers have none: leave it empty."},
 			{Name: "password", Label: "Password", Type: nodes.TString, Secret: true},
 			{Name: "database", Label: "Database number", Type: nodes.TNumber, Default: 0},
 			{Name: "tls", Label: "Use TLS", Type: nodes.TBoolean, Default: false},
@@ -115,6 +116,10 @@ func Credentials() []nodes.CredentialType {
 			{Name: "database", Label: "Database", Type: nodes.TString, Required: true},
 		}, Secret: []string{"uri"}},
 	}
+	for i, t := range types {
+		types[i].Tests = CanTry(t.Name)
+	}
+	return types
 }
 
 // httpClient is for the integrations' own requests (what an AI step
@@ -148,7 +153,7 @@ func doJSON(ctx context.Context, client *http.Client, method, url string, header
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, nil, nil, err
+		return 0, nil, nil, nodes.CallError(err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 50<<20))

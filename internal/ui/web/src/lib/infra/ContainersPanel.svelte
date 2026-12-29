@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Box, Copy, Play, ScrollText, Square, SquareTerminal, Trash2 } from '@lucide/svelte';
+	import { copyText } from '#lib/copy.js';
 	import { can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import type { ContainerInfo, ContainerUsage, UsageReport } from '#lib/types.js';
@@ -233,7 +234,7 @@
 						{#if can('edit') && c.state === 'running'}
 							<ContextMenu.Item onSelect={() => onshell(c.name, c.id)}><SquareTerminal />{t('Terminal')}</ContextMenu.Item>
 						{/if}
-						<ContextMenu.Item onSelect={() => navigator.clipboard.writeText(c.name)}><Copy />{t('Copy name')}</ContextMenu.Item>
+						<ContextMenu.Item onSelect={() => copyText(c.name)}><Copy />{t('Copy name')}</ContextMenu.Item>
 						{#if can('edit') && !managed(c)}
 							<ContextMenu.Separator />
 							{#if c.state === 'running'}

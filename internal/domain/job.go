@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/robfig/cron/v3"
 )
 
 // Job is a container that runs until it finishes: on demand, on a
@@ -136,7 +134,7 @@ func (j *Job) Normalize() error {
 		return Invalid("timeoutSec", "between 1 second and 7 days")
 	}
 	if j.Schedule = strings.TrimSpace(j.Schedule); j.Schedule != "" {
-		if _, err := cron.ParseStandard(j.Schedule); err != nil {
+		if _, err := ParseSchedule(j.Schedule); err != nil {
 			return Invalid("schedule", "use a cron expression like 0 * * * * (every hour)")
 		}
 	}

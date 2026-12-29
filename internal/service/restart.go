@@ -13,10 +13,13 @@ import (
 	"time"
 )
 
-// What RestartNow uses of the machine, replaced in tests.
+// What a restart uses of the machine, replaced in tests.
 var (
 	systemctlOut = func(ctx context.Context, args ...string) (string, error) {
 		out, err := exec.CommandContext(ctx, "systemctl", args...).Output()
+		if err != nil {
+			err = fmt.Errorf("systemctl %s: %w", strings.Join(args, " "), said(err))
+		}
 		return strings.TrimSpace(string(out)), err
 	}
 	stopPID    = func(pid int) error { return syscall.Kill(pid, syscall.SIGTERM) }
@@ -26,20 +29,22 @@ var (
 
 const unit = "capivaraflow.service"
 
-// RestartNow restarts capivaraflow without letting running executions and
+// restartNow restarts capivaraflow without letting running executions and
 // assistant answers finish first. A restart (systemctl's) asks the server to
 // stop, and it waits for what runs, up to exec.drain_timeout; a second
 // request to stop ends that wait, so once the server says it is draining it
 // gets one. A server that is already restarting gets it at once. Then it
-// waits until capivaraflow answers at base again.
-func RestartNow(ctx context.Context, base string, wait time.Duration, out io.Writer) error {
-	if !systemdRun() {
-		return ErrNoSystemd
-	}
+// waits until capivaraflow answers at base again: until the restart it
+// answers at was, which is another address when its ports moved.
+func restartNow(ctx context.Context, was, base string, moved bool, wait time.Duration, out io.Writer) error {
 	pid, _ := strconv.Atoi(show(ctx, "MainPID"))
-	if show(ctx, "ActiveState") != "deactivating" {
-		if _, err := systemctlOut(ctx, "restart", "--no-block", unit); err != nil {
-			return fmt.Errorf("systemctl restart: %w", err)
+	if show(ctx, "ActiveState") != "deactivating" || moved {
+		ask := []string{"restart", "--no-block", unit}
+		if moved {
+			ask = []string{"stop", "--no-block", unit, socketUnit}
+		}
+		if _, err := systemctlOut(ctx, ask...); err != nil {
+			return err
 		}
 	}
 	if pid > 0 {
@@ -49,7 +54,7 @@ func RestartNow(ctx context.Context, base string, wait time.Duration, out io.Wri
 			if cur, _ := strconv.Atoi(show(ctx, "MainPID")); cur != pid {
 				break
 			}
-			if !cut && HealthStatus(ctx, base) == "draining" {
+			if !cut && HealthStatus(ctx, was) == "draining" {
 				if err := stopPID(pid); err != nil {
 					return fmt.Errorf("stopping capivaraflow (pid %d): %w", pid, err)
 				}
@@ -59,6 +64,11 @@ func RestartNow(ctx context.Context, base string, wait time.Duration, out io.Wri
 			if err := sleep(ctx, pollEvery); err != nil {
 				return err
 			}
+		}
+	}
+	if moved {
+		if err := movePorts(ctx, out); err != nil {
+			return err
 		}
 	}
 	if !Healthy(ctx, base, wait) {

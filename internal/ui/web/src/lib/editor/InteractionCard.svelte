@@ -4,7 +4,8 @@
 		ShieldAlert,
 		KeyRound,
 		MessageCircleQuestion,
-		Server
+		Server,
+		Table2
 	} from '@lucide/svelte';
 	import { Toggle } from '#lib/components/ui/toggle/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -36,7 +37,8 @@
 			run: ShieldAlert,
 			credential: KeyRound,
 			question: MessageCircleQuestion,
-			infra: Server
+			infra: Server,
+			table: Table2
 		}[it.kind]
 	);
 	// Changed lines of an infrastructure file, with two lines around them;
@@ -102,9 +104,11 @@
 		<Icon class="mt-0.5 size-4 shrink-0 text-agent" />
 		<div class="min-w-0 text-[13px]">
 			<div class="font-medium [overflow-wrap:anywhere]">
-				{it.workflow
-					? t(`ask.${it.kind}.of`, { name: it.workflow.name })
-					: t('ask.' + it.kind)}
+				{it.kind === 'table'
+					? t('ask.table', { name: it.table ?? '' })
+					: it.workflow
+						? t(`ask.${it.kind}.of`, { name: it.workflow.name })
+						: t('ask.' + it.kind)}
 			</div>
 			{#if it.kind === 'patch'}
 				<div class="mt-1 text-muted-foreground [overflow-wrap:anywhere]">
@@ -115,6 +119,10 @@
 				<div class="mt-1 text-muted-foreground">{it.reason}</div>
 			{:else if it.kind === 'infra'}
 				<div class="mt-1 text-muted-foreground">{it.summary}</div>
+			{:else if it.kind === 'table'}
+				<div class="mt-1 text-muted-foreground [overflow-wrap:anywhere]">
+					{t('ask.table.d', { columns: (it.columns ?? []).join(', '), n: it.rows ?? 0 })}
+				</div>
 			{/if}
 			{#if facts.length}
 				<dl class="mt-1.5 grid gap-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
@@ -167,7 +175,7 @@
 						{/if}
 						<Input
 							aria-label={q.question}
-							placeholder={q.placeholder ?? (q.options?.length ? '…' : '')}
+							placeholder={q.placeholder || (q.options?.length ? t('ask.other') : '')}
 							value={typeof answers[q.id] === 'string' &&
 							!q.options?.includes(answers[q.id] as string)
 								? answers[q.id]

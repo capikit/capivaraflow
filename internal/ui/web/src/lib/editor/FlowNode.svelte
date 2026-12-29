@@ -1,13 +1,14 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
 	import { Handle, Position } from '@xyflow/svelte';
-	import { Check, X, Pin, Plus, Play, Ban, Loader, Zap, Hourglass } from '@lucide/svelte';
+	import { Check, X, Pin, Plus, Play, Ban, Loader, Zap, Hourglass, TriangleAlert } from '@lucide/svelte';
 	import StepIcon from '#lib/components/StepIcon.svelte';
 	import { stepColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
 	import { nodeType } from '#lib/session.svelte.js';
 	import { cn } from '#lib/utils.js';
 	import { editorUI } from './context';
 	import { LAYOUT } from './editor.svelte.js';
+	import { nobodyAsked } from './order';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { dict } from '#lib/i18n/dict.js';
 	import type { GraphNode, ExecStatus } from '#lib/types.js';
@@ -39,6 +40,7 @@
 		new Set(ed.graph.edges.filter((e) => e.source === id).map((e) => e.sourcePort || 'main'))
 	);
 	const lines = $derived(summary(nt, n, t));
+	const unasked = $derived(!n.disabled && nobodyAsked(ed.graph, n));
 	const pct = (i: number, total: number) => ((i + 1) / (total + 1)) * 100;
 	// Port names with a translation (port.onlyA…) read as words on the canvas.
 	const portText = (p: string) => (dict['port.' + p] ? t('port.' + p) : p);
@@ -55,7 +57,7 @@
 				style:background="color-mix(in oklch, {color} 16%, var(--card))"
 				style:color
 			>
-				<Zap class="size-3" />{t('Starts the flow')}
+				<Zap class="size-3" />{t('steps.starts')}
 			</span>
 			<Tip text={t('Execute from here')}>
 				{#snippet trigger(tip)}<button
@@ -64,7 +66,7 @@
 						aria-label={t('Execute from here')}
 						onclick={(e) => {
 							e.stopPropagation();
-							ed.run(id);
+							ui.test({ from: id });
 						}}
 					>
 						<Play class="size-3" />
@@ -139,6 +141,11 @@
 					{line}
 				</span>
 			{/each}
+			{#if unasked}
+				<span class="flex items-center gap-1.5 text-[12.5px] leading-[1.45]">
+					<TriangleAlert class="size-3.5 shrink-0 text-warning" />{t('wait.unasked')}
+				</span>
+			{/if}
 		</div>
 		{#if status === 'success' || status === 'error' || status === 'waiting'}
 			<div
@@ -212,7 +219,7 @@
 									: 'text-muted-foreground'
 						)}
 					>
-						{portText(label)}
+						{label}
 					</span>
 				{/if}
 				{#if !connected.has(port)}

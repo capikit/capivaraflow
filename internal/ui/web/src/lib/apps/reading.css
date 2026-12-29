@@ -1,0 +1,94 @@
+/* Texts of a site to read (ReadingView): larger than in a panel, with more
+   air, and with the parts a guide needs: numbered steps that stand out, notes
+   set apart, pictures and code that can be told from the text at a glance. */
+.app-reading .prose-app {
+	font-size: 1rem;
+	line-height: 1.7;
+}
+.app-reading .prose-app p { margin-bottom: 1em; }
+/* The line that opens the page says what it is about. */
+.app-reading:not([data-home]) section:first-of-type .app-block:first-child .prose-app > p:first-child {
+	font-size: 1.15rem;
+	line-height: 1.6;
+	color: var(--muted-foreground);
+	margin-bottom: 1.4em;
+}
+.app-reading .prose-app :is(h1, h2, h3, h4) {
+	font-family: var(--font-head, var(--font-display));
+	letter-spacing: -0.012em;
+	scroll-margin-top: 5rem;
+}
+.app-reading .app-block h2 { scroll-margin-top: 5rem; }
+.app-reading .prose-app :is(h1, h2) { font-size: 1.5rem; margin: 2em 0 0.6em; }
+.app-reading .prose-app h3 { font-size: 1.2rem; margin: 1.7em 0 0.5em; }
+.app-reading .prose-app h4 { font-size: 1.02rem; margin: 1.5em 0 0.4em; }
+.app-reading .prose-app :is(ul, ol) { margin: 0.4em 0 1.2em; }
+.app-reading .prose-app li { margin: 0.4em 0; }
+.app-reading .prose-app li > :is(ul, ol) { margin: 0.3em 0 0.4em; }
+.app-reading .prose-app a:not(.md-anchor) { color: var(--primary); text-decoration-thickness: 1px; }
+.app-reading .prose-app a:hover { text-decoration-thickness: 2px; }
+/* The accent is bright enough on dark; on light it is told by the line. */
+:root:not(.dark) .app-reading .prose-app a:not(.md-anchor),
+.app-root.light .app-reading .prose-app a:not(.md-anchor) {
+	color: inherit;
+	text-decoration-color: var(--primary);
+	text-decoration-thickness: 2px;
+}
+
+/* Steps: the number in a circle, so an eye that went to another window finds
+   its way back. */
+.app-reading .prose-app > ol {
+	counter-reset: step var(--from, 0);
+	list-style: none;
+	padding-left: 0;
+}
+.app-reading .prose-app > ol > li {
+	counter-increment: step;
+	position: relative;
+	padding-left: 2.6rem;
+	margin: 0.9em 0;
+	min-height: 1.75rem;
+}
+.app-reading .prose-app > ol > li::before {
+	content: counter(step);
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: grid;
+	place-items: center;
+	width: 1.75rem;
+	height: 1.75rem;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: var(--muted);
+	font-size: 0.86rem;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}
+.app-reading .prose-app > ol > li > :last-child { margin-bottom: 0; }
+
+.app-reading .prose-app .md-code { margin: 0.9em 0 1.4em; }
+.app-reading .prose-app pre { padding: 0.9em 1.1em; }
+.app-reading .prose-app pre code { font-size: 0.86rem; line-height: 1.65; }
+.app-reading .prose-app .md-code-head { font-size: 0.78rem; }
+.app-reading .prose-app .md-code-head button { min-height: 2rem; padding-inline: 0.8em; }
+.app-reading .prose-app .md-table { margin: 0.9em 0 1.4em; }
+.app-reading .prose-app :is(th, td) { padding: 0.6em 0.9em; vertical-align: top; }
+
+/* On a phone, a table that does not fit side by side (markdown.ts says which)
+   is read row by row: what the row is about, then each of its other cells
+   after the name of its column. */
+@media (max-width: 639px) {
+	.app-reading .prose-app th { white-space: normal; }
+	.app-reading .prose-app [data-rows] :is(table, tbody, tr, td) { display: block; }
+	.app-reading .prose-app [data-rows] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+	.app-reading .prose-app [data-rows] tr { padding: 0.8em 0.9em; border-bottom: 1px solid var(--border); }
+	.app-reading .prose-app [data-rows] tr:last-child { border-bottom: 0; }
+	.app-reading .prose-app [data-rows] td { padding: 0; border: 0; text-align: left !important; }
+	.app-reading .prose-app [data-rows] td:first-child { font-weight: 600; }
+	.app-reading .prose-app [data-rows] td + td { margin-top: 0.35em; }
+	.app-reading .prose-app [data-rows] td:empty { display: none; }
+	.app-reading .prose-app [data-rows] td[data-column]::before { content: attr(data-column) ': '; color: var(--muted-foreground); }
+	.app-reading .prose-app [data-rows] td code { overflow-wrap: anywhere; }
+}

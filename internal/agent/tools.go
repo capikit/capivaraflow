@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"capivaraflow/internal/infra/resource"
@@ -127,13 +128,19 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"name": str("table name, lower_snake_case"), "columns": map[string]any{"type": "array", "items": obj(map[string]any{
 				"name": str("column name"), "type": map[string]any{"type": "string", "enum": []string{"text", "number", "boolean", "date", "json"}}}, "name", "type")},
 				"project": str("the project it goes into, by name (optional; default: this workflow's)")}, "name", "columns")},
+		{Name: "edit_table", Description: "Change the columns of a table of this workspace: add some, give one another name, or delete one with everything it holds (the user is asked first). The type of a column cannot be changed. Steps and apps that name a column are not changed with it: correct them too.",
+			Schema: obj(map[string]any{"table": str("table name"),
+				"add": map[string]any{"type": "array", "items": obj(map[string]any{
+					"name": str("column name"), "type": map[string]any{"type": "string", "enum": []string{"text", "number", "boolean", "date", "json"}}}, "name", "type")},
+				"rename": map[string]any{"type": "array", "items": obj(map[string]any{"from": str("the name it has"), "to": str("the new name")}, "from", "to")},
+				"delete": map[string]any{"type": "array", "items": str("column name")}}, "table")},
 		{Name: "query_table", Description: "Read up to 50 rows of a table, to check what a workflow stored. where: [{column, op (eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty), value}].",
 			Schema: obj(map[string]any{"name": str("table name"), "where": map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
 				"sort": str("column to sort by; prefix with - for largest first"), "limit": map[string]any{"type": "integer"}}, "name")},
 		{Name: "list_apps", Description: "List the apps of this workspace (name, slug, address, who can open them, pages and blocks).",
 			Schema: obj(map[string]any{})},
-		{Name: "get_app", Description: "Read an app in full (pages and blocks with their settings), before changing it with save_app.",
-			Schema: obj(map[string]any{"app": str("the app's slug or id")}, "app")},
+		{Name: "get_app", Description: "Read an app in full (pages and blocks with their settings), before changing it with save_app; or one page of it, before changing that one with save_app_page.",
+			Schema: obj(map[string]any{"app": str("the app's slug or id"), "page": str("only this page, by its path or its title (optional)")}, "app")},
 		{Name: "app_guide", Description: "How to write an app: the pages, the grid, every type of block with its settings, and examples.",
 			Schema: obj(map[string]any{})},
 		{Name: "save_app", Description: "Create an app, or change one (same id or slug): what you leave out of an app that exists stays, and pages given replace all its pages. Read app_guide once before the first save: it has the blocks and their settings.",
@@ -143,8 +150,17 @@ func (r *run) baseTools() []llm.Tool {
 		{Name: "save_app_page", Description: "Add one page to an app that exists, or replace its page with the same path. For a site with several pages: save_app with the home page, then one call per page, so each page is written in full.",
 			Schema: obj(map[string]any{"app": str("the app's slug or id"),
 				"page": map[string]any{"type": "object", "description": "the whole page: title, path, blocks or sections, as in app_guide"}}, "app", "page")},
-		{Name: "product_docs", Description: "capivaraflow's own documentation, the pages that come with this server. Without a page: the list of pages. With one: its text when short, else its sections, read one at a time. Read it before explaining how capivaraflow works or writing anything about it (a guide, a documentation site): never describe capivaraflow from memory.",
-			Schema: obj(map[string]any{"page": str("a page of the list (cli, infrastructure, nodes…); empty for the list"), "section": str("one section of the page, by its heading"), "part": map[string]any{"type": "integer", "description": "which part of the page or section, from 1"}})},
+		{Name: "product_docs", Description: "capivaraflow's own documentation, which comes with this server: the guide for the people who use it and, under reference/, notes for those who change its code. Without a page: the list of pages. With one: its text when short, else its sections, read one at a time. Read it before explaining how capivaraflow works, never from memory. To make a site with it, use write_site.",
+			Schema: obj(map[string]any{"page": str("a page of the list (cli, apps, reference/nodes…); empty for the list"), "section": str("one section of the page, by its heading"), "part": map[string]any{"type": "integer", "description": "which part of the page or section, from 1"}})},
+		{Name: "write_site", Description: "Make a site to read with capivaraflow's documentation, or bring one up to date: an app with a menu in groups, a search and an index. It writes every page of the guide that comes with this server, in the language you say, and compares each with its source, so do not write such a site page by page. It takes some minutes; what is written is kept, and the same call goes on from where it stopped. A site about anything else is made with save_app and save_app_page.",
+			Schema: obj(map[string]any{"name": str("what the site is called, in its language (for a new one)"), "language": str("the one the user writes in, unless they ask for another (pt-BR, es, en, fr…)"),
+				"app":           str("the slug or id of an app that is there, to write it in that one"),
+				"replace":       map[string]any{"type": "boolean", "description": "that app becomes this site: its other pages go once the new ones are ready"},
+				"access":        map[string]any{"type": "string", "enum": []string{"internal", "public"}, "description": "public: anybody opens it, without an account"},
+				"publicBecause": str("needed for access public: the user's own words that ask for people outside to open it, copied from their message"),
+				"project":       str("the project it goes into, by name (optional)"),
+				"notes":         str("what the user asked about how it is written, if anything"),
+				"rewrite":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "titles or paths of pages to write again although the guide has not changed"}}, "language")},
 		{Name: "list_projects", Description: "List the workspace's projects (name, description, how many workflows, tables, apps and infrastructure resources each holds). A project groups what belongs to one piece of work.",
 			Schema: obj(map[string]any{})},
 		{Name: "create_project", Description: "Create a project (nothing happens when one with this name exists). Then put things in it: save_app and create_table take project, infrastructure YAML takes project: NAME.",
@@ -175,7 +191,7 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"container": str("container id or name"), "tail": map[string]any{"type": "integer", "description": "how many lines; default 300"}}, "container")},
 		{Name: "container_action", Description: "Stop, start or remove one running copy (the user approves). A container puts its copies back: use infra_action on the container instead.",
 			Schema: obj(map[string]any{"container": str("container id or name"), "action": map[string]any{"type": "string", "enum": []string{"stop", "start", "remove"}}}, "container", "action")},
-		{Name: "get_quota", Description: "The workspace's quota (memory, CPUs, copies) and what is in use: check it before adding copies. Only an instance administrator changes it.",
+		{Name: "get_quota", Description: "The workspace's quota (memory, CPUs, copies) and what is in use: check it before adding copies. Only an administrator of the server changes it.",
 			Schema: obj(map[string]any{})},
 		{Name: "infra_action", Description: "Run an action of a resource: logs, exec, restart, stop, start, rollback, revisions, events, request (HTTP from inside a copy or service), run (a job), runs, check (a domain), files/read/write (a volume)… infra_kinds lists each kind's actions and arguments. Actions that change something are approved by the user.",
 			Schema: obj(map[string]any{"kind": kindEnum(), "name": str("the resource; empty for an action of the whole kind"), "action": str("the action"),
@@ -222,12 +238,14 @@ func (r *run) allHandlers() map[string]handler {
 		"list_tables":        r.listTables,
 		"list_media":         r.listMedia,
 		"create_table":       r.createTable,
+		"edit_table":         r.editTable,
 		"query_table":        r.queryTable,
 		"list_apps":          r.listApps,
 		"get_app":            r.getApp,
 		"save_app":           r.saveApp,
 		"save_app_page":      r.saveAppPage,
 		"product_docs":       r.productDocs,
+		"write_site":         r.writeSite,
 		"list_projects":      r.listProjects,
 		"create_project":     r.createProject,
 		"infra_kinds":        r.infraKinds,
@@ -321,6 +339,63 @@ func (r *run) createTable(in map[string]any) (any, error) {
 	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 		Action: "table.create", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID, WorkflowID: r.flow(), Via: "assistant"})
 	return map[string]any{"created": t.Name, "columns": t.Columns}, nil
+}
+
+// editTable changes the columns of a table. A deleted column takes what it
+// holds with it, so a person allows that whatever the mode.
+func (r *run) editTable(in map[string]any) (any, error) {
+	if err := r.blockedInPlan(); err != nil {
+		return nil, err
+	}
+	st, err := r.tables()
+	if err != nil {
+		return nil, err
+	}
+	name := strings.TrimSpace(s(in, "table"))
+	t, err := st.GetTable(r.ctx, r.wsID, name)
+	if err != nil {
+		return nil, fmt.Errorf("there is no table %q; list_tables shows those there are", name)
+	}
+	ch := userdata.Change{Rename: map[string]string{}}
+	if in["add"] != nil {
+		if ch.Add, err = readColumns(in["add"]); err != nil {
+			return nil, err
+		}
+	}
+	renames, _ := in["rename"].([]any)
+	for _, v := range renames {
+		if m, _ := v.(map[string]any); s(m, "from") != "" && s(m, "to") != "" {
+			ch.Rename[s(m, "from")] = s(m, "to")
+		}
+	}
+	drops, _ := in["delete"].([]any)
+	for _, v := range drops {
+		if c, _ := v.(string); c != "" {
+			ch.Drop = append(ch.Drop, c)
+		}
+	}
+	if len(ch.Add)+len(ch.Rename)+len(ch.Drop) == 0 {
+		return nil, errors.New(`say what to change: add [{"name": …, "type": …}], rename [{"from": …, "to": …}] or delete ["column"]`)
+	}
+	if why := r.othersTable(t.Name, r.flowProject(), false); why != "" {
+		return nil, errors.New("nothing was changed: " + why)
+	}
+	for _, c := range ch.Drop {
+		if !slices.Contains(names(t.Columns), c) {
+			return nil, fmt.Errorf("the table %q has no column %q of its own; it has %s", t.Name, c, strings.Join(names(t.Columns), ", "))
+		}
+	}
+	if len(ch.Drop) > 0 && t.Rows > 0 {
+		if err := r.approved("table", map[string]any{"table": t.Name, "columns": ch.Drop, "rows": t.Rows}); err != nil {
+			return nil, err
+		}
+	}
+	if t, err = st.AlterTable(r.ctx, r.wsID, t.Name, ch); err != nil {
+		return nil, err
+	}
+	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
+		Action: "table.alter", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID, WorkflowID: r.flow(), Via: "assistant"})
+	return map[string]any{"changed": t.Name, "columns": t.Columns}, nil
 }
 
 func (r *run) queryTable(in map[string]any) (any, error) {

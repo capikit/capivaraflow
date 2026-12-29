@@ -68,6 +68,6 @@
 	<p class="mt-2 text-xs text-muted-foreground">{t('backup.keep.help')}</p>
 	{#if error}<p class="mt-2 text-[13px] text-destructive" role="alert">{error}</p>{/if}
 	<div class="mt-3 flex justify-end">
-		<Button type="submit" size="sm" variant="outline" disabled={!changed || !ready || saving}>{t('Save')}</Button>
+		<Button type="submit" size="sm" variant="outline" class="max-sm:h-10" disabled={!changed || !ready || saving}>{t('Save')}</Button>
 	</div>
 </form>

@@ -6,8 +6,29 @@ import (
 	"compress/gzip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
+
+	"capivaraflow/internal/infra/resource"
 )
+
+// The hint of Build image tells the assistant which kind of file makes a
+// definition: the one that has a Dockerfile and a folder.
+func TestBuildImageNamesItsKind(t *testing.T) {
+	m := regexp.MustCompile(`kind: (\w+)`).FindStringSubmatch(imageBuild().Descriptor().AgentHints)
+	if m == nil {
+		t.Fatal("no kind in the hint")
+	}
+	k := resource.KindOf(m[1])
+	if k == nil {
+		t.Fatalf("there is no kind %q", m[1])
+	}
+	for _, f := range []string{"dockerfile", "context"} {
+		if _, ok := k.Field(f); !ok {
+			t.Errorf("a file of kind %s has no %s", m[1], f)
+		}
+	}
+}
 
 func TestArchiveRequest(t *testing.T) {
 	for _, c := range []struct{ provider, repo, ref, want, header, value string }{

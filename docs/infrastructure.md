@@ -142,8 +142,9 @@ order in the file does not matter.
 
 Secrets, configs, networks and volumes given by name must exist before a container uses
 them: naming one that does not exist is an error, and nothing is created by mistake.
-(Workflow steps that name a volume are the exception: the step makes the workspace's
-volume when it is missing, as steps always did, and it then shows with the others.)
+(There are two exceptions. A workflow step that names a volume makes the workspace's
+volume when it is missing, as steps always did, and `capi volume cp` to a volume that is
+not there makes it and says so. Both then show with the others.)
 
 Secrets and configs are resources of their own. Connections (Settings > Connections)
 stay what workflow integrations sign in with, and the registry logins images are pulled
@@ -175,7 +176,15 @@ ones most used:
 
 A job has the fields of what it runs and its own: `schedule`, `paused` (the schedule
 starts no runs), `timeoutSec` (3600), `retries`, `concurrency` (`skip`, `queue` or
-`replace`) and `historyLimit` (50).
+`replace`) and `historyLimit` (50). `capi job logs NAME` prints what its last run wrote, or
+the run given with `--run`, while it goes on too: `-f` follows it until it ends. *Logs* on
+its page shows the same, with the runs to choose from.
+
+A build says what its image is made of: `dockerfile`, or `recipe`, whose keys `capi explain
+build` lists, and where its files are (`context`, a folder of a volume; `--folder` on the
+command line). It is read when it is saved, and in a dry run: an unknown key, or an
+instruction that builds do not have, is an error there. One changed while it is being built
+is built again afterwards.
 
 **How it runs.** Containers and jobs take these optional fields too; empty keeps what the
 image says:
@@ -240,8 +249,8 @@ container.
 
 ```
 capi container templates                               # postgres, mariadb, mysql, redis, wordpress
-capi container run shop-db --template postgres
-capi container run blog --template wordpress --with database=shop-db
+capi container run blog-db --template mariadb
+capi container run blog --template wordpress --with database=blog-db
 ```
 
 - Any field given wins over the template's: `image: postgres:16`, `memoryMb: 1024`.
@@ -350,9 +359,9 @@ Actions are only for what is not a field (`capi <kind> --help` lists a kind's):
 | container | `logs` (`-f`, `--tail`), `exec`, `shell`, `cp`, `port-forward`, `request`, `restart`, `stop`, `start`, `pause`, `resume`, `signal` (`--signal HUP`), `revisions`, `rollback`, `why`, `events`, `visits` (who came in through its published ports), `templates` (for the whole kind) |
 | domain | `check`, `why`, `logs` (`--since`, `--status`, `--path`, `--limit`), `usage` (for the whole kind), `events` |
 | service | `port-forward`, `request`, `events` |
-| job | `run`, `runs`, `stop`, `logs`, `events` |
+| job | `run`, `runs`, `stop`, `logs` (`-f`, `--tail`, `--run`), `events` |
 | volume | `file` (list, show, write, delete), `cp` |
-| image | `tag`, `prune` (for the whole kind), `build` (from a folder of this machine) |
+| image | `tag`, `prune` (for the whole kind; `--all`), `build` (from a folder of this machine) |
 | build | `run` (`--no-cache`), `stop`, `logs` |
 | addresses | `refresh` |
 
@@ -447,10 +456,11 @@ or `GET /api/v1/reference`):
 | `GET`, `PATCH`, `DELETE /infra/{kind}/{name}` | read (`?format=yaml`), change fields (merge patch), delete (refused while in use) |
 | `POST /infra/{kind}/{name}/actions/{action}` | an action `{args, dryRun}` |
 | `POST /infra/{kind}/actions/{action}` | an action of the whole kind (image `prune`, container `templates`) |
-| `GET .../logs`, `POST .../exec`, `GET .../exec`, `GET .../shell`, `GET .../port-forward` | streams and tunnels (the last three are WebSockets) |
+| `GET .../logs` | what the copies of a container (`?copy=`) or a run of a job (`?run=`, or its last) write; `?tail=`, `?follow=1`, `?format=json` for one JSON object on each line |
+| `POST .../exec`, `GET .../exec`, `GET .../shell`, `GET .../port-forward` | streams and tunnels (the last three are WebSockets) |
 | `GET /infra/events`, `GET /infra/usage` | event history; CPU and memory |
 | `GET /infra/orphans` | what workflows let go that nobody has taken |
-| `GET /infra/summary` | the overview: every kind counted by state (`ok`, `busy`, `bad`, `off`), the containers, and what failed with its reason |
+| `GET /infra/summary` | the overview: every kind counted by state (`ok`, `busy`, `bad`, `off`), the containers, and what failed with its reason; `?project=` counts one project's |
 
 Writes take `?dryRun=1`. Creating or changing a secret needs the right to manage the
 workspace's connections and secrets.
@@ -526,18 +536,39 @@ to:
 ```
 
 A share goes from 0 to 1000 (0 sends nothing, to turn a version off without removing it),
-among 2 to 10 targets. A domain with no `to` is kept for later: it belongs to the
-workspace and shows as "leads nowhere yet". `to: panel` (only in the system workspace)
-gives capivaraflow's own pages an address.
+among 2 to 10 targets. `to: panel` (only in the system workspace) gives capivaraflow's own
+pages an address. An app opens on a path as on a whole domain (`/menu: app/menu`): all of it,
+pages, pictures and data, is then under `/menu`, and the rest of the domain is for others.
+
+A domain with no `to` is kept for later: it belongs to the workspace, shows as "leads
+nowhere yet", and whoever opens it gets a 404 (on the server's own port too, unless it is
+a name of the server itself: an IP address, `localhost` or `public_host`).
+
+**A domain that sends its visitors on.** `redirect` takes the place of `to`:
+
+```yaml
+kind: domain
+name: www.example.com
+redirect: example.com       # www.example.com/prices?x=1 goes to example.com/prices?x=1
+```
+
+It answers 308, for good, with the path and the query as they were asked and the same
+HTTP or HTTPS; browsers keep that answer for a day. The name has its certificate, its
+`allow` and `deny` and its access log as any domain. Writing one of the two fields empties
+the other (`capi domain edit www.example.com --redirect example.com`, and `--to site` to go
+back). A redirect that would send visitors round in circles is refused, through other
+domains and wildcards too; one that others closed into a circle later shows as failed.
+`redirect` is one name: no `https://`, path or wildcard.
 
 **Names.** A name (`api.example.com`), a wildcard that covers one level (`*.example.com`
 takes `shop.example.com`, not `a.shop.example.com`, nor `example.com` itself), or a name
 under `localhost` (`api.localhost`), which browsers send to the machine they run on
 without any setup: handy on your own computer. The exact name wins over a wildcard.
 
-A wildcard needs a certificate that covers it (`tls.cert_file`, or the DNS name of
-`https_dns`); with automatic certificates alone it answers only over HTTP, and its
-status says why. `.localhost` names are served over HTTP.
+A wildcard needs a certificate that covers it: the server's own (`tls.cert_file`), or the
+one that Settings > Server > Domain and HTTPS (`capi admin https`) gets for a name at a DNS
+provider. With automatic certificates alone it answers only over HTTP, and its status says
+why. `.localhost` names are served over HTTP.
 
 **Whose a domain is.** The first workspace that uses a domain owns it and every name under
 it: `shop.example.com` makes `example.com` that workspace's, and no other can use any of
@@ -575,8 +606,8 @@ The port must be in `routes.tcp_ports` (`30000-30999` by default; empty turns pu
 off) and no other container's; the system's own firewall, if there is one, may still need
 to let it in. `routes.tcp_host` chooses the address the ports listen on (every address by
 default). Each connection is kept as method `TCP`, with the bytes both ways and how long
-it lasted (`capi container visits db`), and the container's page says when its port
-could not be opened. Firewalls cover it too.
+it lasted (`capi container visits db`, or the **Access** tab of the container's page), and
+that page says when its port could not be opened. Firewalls cover it too.
 
 **The access log.** Every request that comes in through a domain is recorded: when, the
 method, host and path (without the query), the answer's status, how long it took, how many
@@ -637,9 +668,18 @@ mode: observe            # try it first; enforce is the default
   in `allow` (when set). A refused request gets a plain `403` and never reaches the
   application; a refused connection to a published port is closed. Both are in the access
   log (status 403).
+- **One path of a domain.** `shop.example.com/admin` is the `/admin` that the domain has
+  in its `to`, with all that is under it, however a request writes the path. A longer path
+  with its own line in the `to` (`/admin/files`) is another way in, named apart;
+  `shop.example.com/` is only what no other path answers. A path that the domain does not
+  have, as it is stored or as the same file writes it, is refused when the firewall is
+  saved, and the domain keeps the paths that firewalls name: take one out of the firewall
+  first, or change both in one file. `capi domain show`, `capi container show` and *the
+  path to it* say who may come in, path by path when they are not all alike.
 - **Observe first.** `mode: observe` refuses nothing and counts what it would refuse.
-  The firewall's status shows the counts and the newest refusals (address, where, why),
-  so a rule can be watched on real traffic before it is switched to `enforce`.
+  The firewall's status (`capi infra firewall show NAME`, and its page) shows the counts
+  since the server started and the newest refusals (address, where, why), so a rule can be
+  watched on real traffic before it is switched to `enforce`.
 - **Lists that keep themselves current.** `hostnames` are resolved and `urls` fetched
   every `refreshMin` minutes (60 by default) and when the list changes; `capi infra
   addresses refresh NAME` does it now, for that list alone. A refresh that fails (the
@@ -732,6 +772,10 @@ steps:
   its error workflow) where it used to end well. Set `wait: false` in the step
   to have it as before.
 
+- `infra.apply` applies YAML files during a run: see
+  [Files of a repository](#files-of-a-repository) below. What they make belongs to no
+  workflow, as if it had been applied by hand.
+
 One workflow owns a container; any other uses it by its name. A resource made by hand
 must be attached first, another workflow's is refused, and a container's own service
 comes with it. Images, builds, firewalls and addresses lists are not declared by workflows.
@@ -747,6 +791,78 @@ generate: [password]
 
 A value somebody sets is kept; removing it (`data: {password: null}`) makes a new one;
 `generate: null` stops that.
+
+
+### Files of a repository
+
+The step *Apply files* (`infra.apply`) makes the workspace as the YAML files of a folder
+say. After `git.fetch` in a workflow that starts with `trigger.git`, a push updates not
+only a program's image but the program itself: its port, its variables, its domain.
+
+| Setting | Default | What it is |
+|---|---|---|
+| `volume` | (required) | the volume the files are in, the one `git.fetch` writes to |
+| `folder` | `src/deploy` | a folder of the volume, or one file. Of a folder, the `.yaml` and `.yml` files directly in it: hidden files and folders inside it are left out |
+| `secrets` | (none) | the secrets the files may use, by name, separated by commas |
+| `wait` | `true` | the step ends when every container that changed is ready, and fails when a new version is refused |
+| `dryRun` | `false` | only say what would change |
+
+```yaml
+- name: Apply files
+  type: infra.apply
+  with: { volume: shop-code, folder: src/deploy, secrets: shop-db }
+```
+
+- **The files** are those of `capi apply`, several documents in one separated by `---`:
+  infrastructure (`kind:`), tables, workflows and apps. Each is described once.
+- **All of them are checked first.** When one is refused nothing changes, and the step
+  fails with every mistake: the file, the document in it, what it describes and why. Then
+  they are applied in order: tables, infrastructure in one go, workflows (published, as
+  with `--publish`), apps, and the domains that lead to one of those apps. A workflow
+  that declares infrastructure of its own is checked for it only when it is published.
+- **What is as its file says is left alone**, and the step says so when that is
+  everything. A file that goes away deletes nothing.
+- **It acts as a person**: who published the workflow, or who is testing its draft, with
+  what that person may do in the workspace at that moment. When they left or may only
+  look, the step fails until someone else publishes the workflow. What a workflow manages
+  is refused, as by hand.
+- **Secrets.** Whoever changes the repository, or the files in the volume, decides what
+  they say, so a file changes or gives a program only the secrets named in `secrets`, and
+  only when the person is an owner or admin. A program keeps those it reads already. A run that the
+  assistant started uses none.
+- **Workflows.** Files do not change a workflow that is running the step, one that called
+  it, nor any workflow that has a step like this one: a person applies those
+  (`capi apply -f FILE --publish`). Keep the file of the deploying workflow out of the
+  folder.
+- **It passes on one item for each thing** the files describe: `kind`, `name`, `action`
+  (`created`, `updated` or `unchanged`), `changed`, `file`, `detail` (what changed), `note`,
+  `version` (of a workflow) and, for a container, `state`, `reason`, `message` and
+  `summary`. `image.build`, and `infra.action` with restart, start, stop or rollback of a
+  container, run once however many items ask for the same; other steps run once per item.
+- **A container whose image was never built** is not waited for: it starts once *Build
+  image* makes it. A push that changes a program and its definition together needs the
+  new image first. Apply the build's own file, build, then apply the folder:
+
+  ```yaml
+  - name: Apply the build
+    type: infra.apply
+    with: { volume: shop-code, folder: src/deploy/build.yaml }
+  - name: Build image
+    type: image.build
+    with: { image: shop }
+  - name: Apply files
+    type: infra.apply
+    with: { volume: shop-code }
+  ```
+
+  The rest of the folder is then checked once the image is built: a mistake in it leaves
+  the container running as it was. A step with `dryRun: true` over the folder, put before
+  these, finds it before anything is built.
+- **Limits**: 200 files, 1 MB each and 4 MB together, 500 documents. Links are not
+  followed, and nothing outside the folder is read. It needs the built-in container
+  engine, which keeps volumes as folders.
+- **A check of the workflow** ("what would change") reads the files the volume has at that
+  moment, of the run before: a check gets no code.
 
 ## Coming from a version with pods, deployments and routes
 

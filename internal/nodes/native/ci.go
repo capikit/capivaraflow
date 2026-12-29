@@ -199,7 +199,7 @@ func gitFetch() nodes.Node {
 				Description: "Emptied before the files are written, so it holds exactly that commit."},
 		},
 		AgentHints: `After trigger.git the defaults already point at the pushed commit. A private repository needs a Bearer token connection (an access token of the git host that can read it). ` +
-			`Output: {"repository","ref","volume","folder","files","bytes"}. Next: image.build (an image definition whose context is this volume and folder) or job.run (a job that mounts the volume).`,
+			`Output: {"repository","ref","volume","folder","files","bytes"}. Next: infra.apply (the YAML files the repository brings), image.build (an image definition whose context is this volume and folder) or job.run (a job that mounts the volume).`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		out, err := perItem(c, 1, func(i int, _ domain.Item) ([]domain.Item, error) {
 			repo, _ := c.String("repository", i)
@@ -287,18 +287,22 @@ func imageBuild() nodes.Node {
 			{Name: "noCache", Advanced: true, Label: "Build every step again", Type: nodes.TBoolean, Default: false},
 			{Name: "failOnError", Advanced: true, Label: "Stop the workflow when the build fails", Type: nodes.TBoolean, Default: true},
 		},
-		AgentHints: `Builds an image definition (create it with the infra tools or ctl apply, kind: image; its context is a volume folder, e.g. where git.fetch put the code; context: {volume, path, dockerfile: Dockerfile} builds from the repository's own Dockerfile). ` +
-			`Output: {"image","tag" (use it as an application's or job's image),"status":"ready|failed","imageId","cached","steps","output" (end of the build log),"error"}. ` +
+		AgentHints: `Builds an image definition, once however many items ask for it (create it with the infra tools or capi apply, kind: build; its context is a volume folder, e.g. where git.fetch put the code; context: {volume, path, dockerfile: Dockerfile} builds from the repository's own Dockerfile). ` +
+			`Output: {"image","tag" (use it as a container's or job's image),"status":"ready|failed","imageId","cached","steps","output" (end of the build log),"error"}. ` +
 			`To deploy what was built, follow with infra.action (restart the container that runs the tag, or roll it back).`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		images, err := c.Images()
 		if err != nil {
 			return nil, err
 		}
+		seen := asked{}
 		out, err := perItem(c, 1, func(i int, _ domain.Item) ([]domain.Item, error) {
 			name, _ := c.String("image", i)
 			if name = strings.ToLower(strings.TrimSpace(name)); name == "" {
 				return nil, errors.New("set the image's name")
+			}
+			if !seen.first(i, name) {
+				return nil, nil
 			}
 			def, err := images.Image(c.Ctx(), c.WorkspaceID(), name)
 			if errors.Is(err, domain.ErrNotFound) {

@@ -5,6 +5,7 @@ package mailbox
 
 import (
 	"capivaraflow/internal/netguard"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -62,22 +63,27 @@ const (
 	maxBody     = 8 << 20 // per message, read from the server
 )
 
+func (a Account) security() string {
+	return cmp.Or(strings.ToLower(strings.TrimSpace(a.Security)), "tls")
+}
+
+// port is the one the account names, or the usual one for its security.
+func (a Account) port() int {
+	switch {
+	case a.Port > 0:
+		return a.Port
+	case a.security() == "tls":
+		return 993
+	}
+	return 143
+}
+
 func (a Account) dial(ctx context.Context) (*client.Client, error) {
 	if strings.TrimSpace(a.Host) == "" {
 		return nil, errors.New("the connection has no host")
 	}
-	port := a.Port
-	sec := strings.ToLower(strings.TrimSpace(a.Security))
-	if sec == "" {
-		sec = "tls"
-	}
-	if port == 0 {
-		port = 993
-		if sec != "tls" {
-			port = 143
-		}
-	}
-	addr := net.JoinHostPort(a.Host, strconv.Itoa(port))
+	sec := a.security()
+	addr := net.JoinHostPort(a.Host, strconv.Itoa(a.port()))
 	conf := &tls.Config{ServerName: a.Host, InsecureSkipVerify: a.Insecure, MinVersion: tls.VersionTLS12}
 	d := netguard.Dialer(dialTimeout) // the mail server comes from a connection: through the outbound guard
 	var c *client.Client
@@ -110,6 +116,15 @@ func (a Account) dial(ctx context.Context) (*client.Client, error) {
 		return nil, fmt.Errorf("the mail server refused the sign-in: %w", err)
 	}
 	return c, nil
+}
+
+// Try signs in to an account and leaves.
+func Try(ctx context.Context, a Account) error {
+	c, err := a.dial(ctx)
+	if err != nil {
+		return err
+	}
+	return c.Logout()
 }
 
 // Read fetches the messages a query asks for.

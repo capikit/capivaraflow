@@ -11,6 +11,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
+	import { actionKey } from './menu.js';
 	import { argValues, kindPath, show, type Kind, type KindAction, type Resource } from './kinds.js';
 
 	// One action of a resource (or of its whole kind): its arguments, then
@@ -28,6 +29,7 @@
 	let error = $state('');
 	let busy = $state(false);
 	const args = $derived(action.args ?? []);
+	const label = $derived(t(actionKey(kind.name, action.name)));
 	// attach chooses among the workspace's workflows.
 	let workflows = $state<{ value: string; label: string }[]>([]);
 	$effect(() => {
@@ -62,7 +64,7 @@
 		try {
 			answer = await api.post(wsPath(`${base}/actions/${action.name}`), { args: argValues(args, form) });
 			if (action.write) {
-				toast.success(t('infra.action.done', { action: t(`infra.action.${action.name}`) }));
+				toast.success(t('infra.action.done', { action: label }));
 				await done();
 				// Turned on, turned off: the page shows it, there is nothing to read.
 				if (answer && typeof answer === 'object' && 'action' in answer && 'kind' in answer) open = false;
@@ -83,7 +85,7 @@
 <Dialog.Root bind:open>
 	<Dialog.Content class="flex max-h-[92dvh] flex-col gap-4 sm:max-w-2xl">
 		<Dialog.Header>
-			<Dialog.Title>{t(`infra.action.${action.name}`)}{resource ? `: ${resource.name}` : ''}</Dialog.Title>
+			<Dialog.Title>{label}{resource ? `: ${resource.name}` : ''}</Dialog.Title>
 			<Dialog.Description>{tn(action.help)}</Dialog.Description>
 		</Dialog.Header>
 		{#if args.length}
@@ -133,7 +135,7 @@
 			<!-- A change runs once: after it is done the button goes, so a second
 			     click does not run it again (two job runs). -->
 			{#if (args.length || action.write) && !(action.write && answer !== undefined)}
-				<Button disabled={busy} onclick={run}>{t(`infra.action.${action.name}`)}</Button>
+				<Button disabled={busy} onclick={run}>{label}</Button>
 			{/if}
 		</Dialog.Footer>
 	</Dialog.Content>

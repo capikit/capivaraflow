@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"capivaraflow/internal/auth"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/nodes/core"
+	"capivaraflow/internal/routing"
 	"capivaraflow/internal/userdata"
 )
 
@@ -49,7 +51,7 @@ func (s *Server) getApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, a)
+	writeJSON(w, http.StatusOK, appAt{App: a, URL: s.appURL(r, a.ID)})
 }
 
 func (s *Server) createApp(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +64,7 @@ func (s *Server) createApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out, err := s.Store.SaveApp(r.Context(), a)
+	out, err := s.Store.SaveApp(revisionCtx(r.Context(), r, ""), a)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -87,7 +89,7 @@ func (s *Server) saveApp(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out, err := s.Store.SaveApp(r.Context(), a)
+	out, err := s.Store.SaveApp(revisionCtx(r.Context(), r, ""), a)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -119,54 +121,63 @@ func (s *Server) deleteApp(w http.ResponseWriter, r *http.Request) {
 // openApp loads the app named in the URL and checks that the caller may use
 // it: anyone for a public app, a member of its workspace for an internal
 // one, and for a restricted one a member or the holder of a personal link.
-func (s *Server) openApp(w http.ResponseWriter, r *http.Request) (domain.App, domain.User, bool) {
+// Who may not edit it gets it without what its author hid on every screen.
+func (s *Server) openApp(w http.ResponseWriter, r *http.Request) (domain.App, opener, bool) {
 	a, err := s.Store.AppByID(r.Context(), chi.URLParam(r, "app"))
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "this app does not exist")
-		return a, domain.User{}, false
+		return a, opener{}, false
 	}
 	if r.Method != http.MethodGet && r.Header.Get("X-Requested-With") != "capivaraflow" {
 		writeError(w, http.StatusForbidden, "csrf", "missing X-Requested-With header")
-		return a, domain.User{}, false
+		return a, opener{}, false
 	}
 	user, signed, readOnly := s.optionalUser(r)
 	if readOnly && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		// A read-only key never writes, through app routes either (rows,
 		// forms and buttons), whatever the app's access.
 		writeError(w, http.StatusForbidden, "read_only", "this API key is read-only")
-		return a, domain.User{}, false
+		return a, opener{}, false
 	}
-	if a.Access == domain.AppPublic {
-		return a, user, true
-	}
-	if a.Access == domain.AppRestricted {
-		if signed {
-			if role, err := s.Store.MemberRole(r.Context(), a.WorkspaceID, user.ID); err == nil && role.Can(domain.ActView) {
-				return a, user, true
-			}
+	who := opener{User: user}
+	if signed {
+		if role, err := s.Store.MemberRole(r.Context(), a.WorkspaceID, user.ID); err == nil {
+			who.role = role
 		}
-		if c, err := r.Cookie(appLinkCookie(a.ID)); err == nil {
-			if _, err := s.Store.AppLinkByToken(r.Context(), a.ID, auth.HashToken(c.Value)); err == nil {
-				// A visitor, whoever else they are signed in as: only the
-				// app's members act as members.
-				return a, domain.User{}, true
-			}
-		}
-		// 403, not 401: the page shows what is missing instead of the
-		// sign-in form, which would not let this visitor in.
-		writeError(w, http.StatusForbidden, "app_link", "this app opens with a personal link; ask whoever shared it with you")
-		return a, domain.User{}, false
 	}
-	if !signed {
+	switch {
+	case a.Access == domain.AppPublic || who.member():
+	case a.Access == domain.AppRestricted:
+		if !s.hasAppLink(r, a) {
+			// 403, not 401: the page shows what is missing instead of the
+			// sign-in form, which would not let this visitor in.
+			writeError(w, http.StatusForbidden, "app_link", "this app opens with a personal link; ask whoever shared it with you")
+			return a, opener{}, false
+		}
+		// A visitor, whoever else they are signed in as: only the app's
+		// members act as members.
+		who = opener{}
+	case !signed:
 		writeError(w, http.StatusUnauthorized, "unauthorized", "sign in to open this app")
-		return a, user, false
-	}
-	role, err := s.Store.MemberRole(r.Context(), a.WorkspaceID, user.ID)
-	if err != nil || !role.Can(domain.ActView) {
+		return a, who, false
+	default:
 		writeError(w, http.StatusNotFound, "not_found", "this app does not exist")
-		return a, user, false
+		return a, who, false
 	}
-	return a, user, true
+	if !who.edits() {
+		a = forVisitors(a)
+	}
+	return a, who, true
+}
+
+// hasAppLink tells whether the request comes with a personal link to the app.
+func (s *Server) hasAppLink(r *http.Request, a domain.App) bool {
+	c, err := r.Cookie(appLinkCookie(a.ID))
+	if err != nil {
+		return false
+	}
+	_, err = s.Store.AppLinkByToken(r.Context(), a.ID, auth.HashToken(c.Value))
+	return err == nil
 }
 
 // optionalUser identifies the caller by session cookie or API key, if any.
@@ -188,31 +199,29 @@ func (s *Server) optionalUser(r *http.Request) (u domain.User, signed, readOnly 
 
 // publicApp is what the page needs to draw an app.
 type publicApp struct {
-	Name        string           `json:"name"`
-	Slug        string           `json:"slug"`
-	Description string           `json:"description,omitempty"`
-	Access      string           `json:"access"`
-	Theme       domain.AppTheme  `json:"theme"`
-	Pages       []domain.AppPage `json:"pages"`
-	CanEdit     bool             `json:"canEdit"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Icon        string          `json:"icon,omitempty"`
+	Theme       domain.AppTheme `json:"theme"`
+	// Pages are the app's own for who may edit it (CanEdit), and what the
+	// page is drawn from for everybody else (visitorPage).
+	Pages   any  `json:"pages"`
+	CanEdit bool `json:"canEdit"`
 	// SignedIn: a member opened it with their account, so the page offers to
 	// sign out (at an address of its own nothing else does).
-	SignedIn bool   `json:"signedIn"`
-	ID       string `json:"id"`
+	SignedIn bool `json:"signedIn"`
 }
 
 func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
-	a, user, ok := s.openApp(w, r)
+	a, who, ok := s.openApp(w, r)
 	if !ok {
 		return
 	}
-	out := publicApp{Name: a.Name, Slug: a.Slug, Description: a.Description, Access: a.Access, Theme: a.Theme, Pages: a.Pages}
-	out.ID = a.ID
-	if user.ID != "" {
-		out.SignedIn = true
-		if role, err := s.Store.MemberRole(r.Context(), a.WorkspaceID, user.ID); err == nil && role.Can(domain.ActEdit) {
-			out.CanEdit = true
-		}
+	out := publicApp{ID: a.ID, Name: a.Name, Description: a.Description, Icon: a.Icon, Theme: a.Theme, Pages: any(a.Pages),
+		CanEdit: who.edits(), SignedIn: who.ID != ""}
+	if !who.edits() {
+		out.Pages = visitorPages(a)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -242,26 +251,6 @@ func propInt(p map[string]any, k string, def, max int) int {
 
 func propBool(p map[string]any, k string) bool { v, _ := p[k].(bool); return v }
 
-func propList(p map[string]any, k string) []string {
-	var out []string
-	if s, ok := p[k].(string); ok { // "name, price"
-		for _, x := range strings.Split(s, ",") {
-			if x = strings.TrimSpace(x); x != "" {
-				out = append(out, x)
-			}
-		}
-		return out
-	}
-	if l, ok := p[k].([]any); ok {
-		for _, x := range l {
-			if s, ok := x.(string); ok && strings.TrimSpace(s) != "" {
-				out = append(out, strings.TrimSpace(s))
-			}
-		}
-	}
-	return out
-}
-
 func propFilters(p map[string]any) []userdata.Filter {
 	var fs []userdata.Filter
 	if raw, ok := p["where"]; ok {
@@ -281,7 +270,7 @@ func pickColumns(row userdata.Row, cols []string) userdata.Row {
 
 // blockData answers the data a block shows, read from the table it is bound to.
 func (s *Server) blockData(w http.ResponseWriter, r *http.Request) {
-	a, user, ok := s.openApp(w, r)
+	a, who, ok := s.openApp(w, r)
 	if !ok {
 		return
 	}
@@ -291,26 +280,64 @@ func (s *Server) blockData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if b.Type == "video" {
-		s.videoData(w, r, a, b)
+		s.videoData(w, r, a, who, b)
 		return
 	}
+	s.answerBlock(w, r, a, who, b, page)
+}
+
+// answerBlock writes what a block shows of its table, narrowed by the
+// filters of its page.
+func (s *Server) answerBlock(w http.ResponseWriter, r *http.Request, a domain.App, who opener, b domain.AppBlock, page domain.AppPage) {
 	st, ok := s.tables(w)
 	if !ok {
 		return
 	}
 	out, err := blockData(r.Context(), st, a.WorkspaceID, b, pageFilters(r, st, a.WorkspaceID, page, propStr(b.Props, "table")))
 	if err != nil {
-		s.tableFail(w, r, err)
+		s.blockFailed(w, r, a, who, err)
 		return
 	}
 	// What this person may change in an editable table: the page draws the
 	// controls from it, and the row handlers check it again.
-	if b.Type == "table" && s.mayEditRows(r, a, user) {
+	if b.Type == "table" && who.member() {
 		if can := rowRights(b); len(can) > 0 {
 			out["can"] = can
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// previewApp answers what a page that is not the saved one shows: the editor
+// sends each block as it is on the screen, with its page's filters ({block,
+// filters}, and what was chosen in them in the address, as for a visitor), or
+// a filter, for its choices ({filter}). It reads what any member may read of
+// the workspace's tables, and changes nothing.
+func (s *Server) previewApp(w http.ResponseWriter, r *http.Request) {
+	a, err := s.Store.App(r.Context(), wsID(r), chi.URLParam(r, "app"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	who := opener{User: userFrom(r), role: domain.RoleViewer}
+	var in struct {
+		Block   *domain.AppBlock   `json:"block"`
+		Filters []domain.AppFilter `json:"filters"`
+		Filter  *domain.AppFilter  `json:"filter"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	switch {
+	case in.Filter != nil:
+		s.answerChoices(w, r, a, who, *in.Filter)
+	case in.Block == nil:
+		s.fail(w, r, domain.Invalid("block", "send the block to show, or a filter for its choices"))
+	case in.Block.Type == "video":
+		s.fail(w, r, domain.Invalid("block", "a video plays from the saved app"))
+	default:
+		s.answerBlock(w, r, a, who, *in.Block, domain.AppPage{Filters: in.Filters})
+	}
 }
 
 // pageFilters turns the values a visitor chose in the page's filters into
@@ -335,8 +362,10 @@ func pageFilters(r *http.Request, st *userdata.Store, ws string, page domain.App
 		if !ok {
 			continue
 		}
-		v := strings.TrimSpace(r.URL.Query().Get("f." + f.ID))
-		if v == "" {
+		q := r.URL.Query()
+		v := strings.TrimSpace(q.Get("f." + f.ID))
+		// Until the visitor chooses. "All" is a choice too, and comes empty.
+		if v == "" && (f.Kind == "period" || !q.Has("f."+f.ID)) {
 			v = f.Default
 		}
 		if v == "" {
@@ -381,6 +410,10 @@ func periodStart(v string, now time.Time) (time.Time, bool) {
 	switch v {
 	case "today":
 		return day, true
+	case "week": // Monday, as in the steps and the formulas
+		return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7)), true
+	case "month":
+		return day.AddDate(0, 0, 1-day.Day()), true
 	case "7d":
 		return day.AddDate(0, 0, -6), true
 	case "30d":
@@ -393,43 +426,47 @@ func periodStart(v string, now time.Time) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// filterOptions answers the choices of a select filter that reads them from
-// a table: the distinct values of its column.
+// filterOptions answers the choices of a select filter.
 func (s *Server) filterOptions(w http.ResponseWriter, r *http.Request) {
-	a, _, ok := s.openApp(w, r)
+	a, who, ok := s.openApp(w, r)
 	if !ok {
 		return
 	}
 	id := chi.URLParam(r, "filter")
 	for _, p := range a.Pages {
 		for _, f := range p.Filters {
-			if f.ID != id {
-				continue
-			}
-			if len(f.Options) > 0 || f.Kind != "select" || f.Table == "" {
-				writeJSON(w, http.StatusOK, map[string]any{"options": f.Options})
+			if f.ID == id {
+				s.answerChoices(w, r, a, who, f)
 				return
 			}
-			st, ok := s.tables(w)
-			if !ok {
-				return
-			}
-			res, err := st.Aggregate(r.Context(), a.WorkspaceID, f.Table, "count", "", f.Column, nil)
-			if err != nil {
-				s.tableFail(w, r, err)
-				return
-			}
-			opts := []string{}
-			for _, g := range res {
-				if g["group"] != nil && fmt.Sprint(g["group"]) != "" && len(opts) < 200 {
-					opts = append(opts, fmt.Sprint(g["group"]))
-				}
-			}
-			writeJSON(w, http.StatusOK, map[string]any{"options": opts})
-			return
 		}
 	}
 	writeError(w, http.StatusNotFound, "not_found", "this filter does not exist")
+}
+
+// answerChoices writes the choices of a select filter: the ones its author
+// gave or, read from a table, the distinct values of its column.
+func (s *Server) answerChoices(w http.ResponseWriter, r *http.Request, a domain.App, who opener, f domain.AppFilter) {
+	if len(f.Options) > 0 || f.Kind != "select" || f.Table == "" || f.Column == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"options": f.Options})
+		return
+	}
+	st, ok := s.tables(w)
+	if !ok {
+		return
+	}
+	res, err := st.Aggregate(r.Context(), a.WorkspaceID, f.Table, "count", "", f.Column, nil)
+	if err != nil {
+		s.blockFailed(w, r, a, who, err)
+		return
+	}
+	opts := []string{}
+	for _, g := range res {
+		if g["group"] != nil && fmt.Sprint(g["group"]) != "" && len(opts) < 200 {
+			opts = append(opts, fmt.Sprint(g["group"]))
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"options": opts})
 }
 
 func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppBlock, extra []userdata.Filter) (map[string]any, error) {
@@ -552,7 +589,11 @@ func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppB
 		if err != nil {
 			return nil, err
 		}
-		cols := propList(p, "columns")
+		var cols []string
+		titles := map[string]string{}
+		for _, c := range b.ShownColumns() {
+			cols, titles[c.Column] = append(cols, c.Column), c.Label
+		}
 		if b.Type == "list" {
 			cols = nil
 			for _, k := range []string{"titleColumn", "subtitle", "meta"} {
@@ -575,7 +616,11 @@ func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppB
 			if _, ok := types[c]; !ok {
 				return nil, fmt.Errorf("table %s has no column %q", table, c)
 			}
-			meta = append(meta, map[string]string{"name": c, "type": types[c]})
+			col := map[string]string{"name": c, "type": types[c]}
+			if titles[c] != "" {
+				col["title"] = titles[c]
+			}
+			meta = append(meta, col)
 		}
 		if len(sorts) == 0 {
 			sorts = []userdata.Sort{{Column: "id", Desc: true}}
@@ -596,7 +641,7 @@ func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppB
 // submitForm stores what a form block received in its table and/or hands it
 // to its workflow. Only the fields the form declares are kept.
 func (s *Server) submitForm(w http.ResponseWriter, r *http.Request) {
-	a, user, ok := s.openApp(w, r)
+	a, who, ok := s.openApp(w, r)
 	if !ok {
 		return
 	}
@@ -655,36 +700,53 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rows := []map[string]any{values}
-		if _, err := st.EnsureTableAt(r.Context(), a.WorkspaceID, table, rows, true, true, userdata.Place{ProjectID: a.ProjectID}); err != nil {
-			s.tableFail(w, r, err)
+		// What was sent is kept even when the person leaves at once.
+		ctx := context.WithoutCancel(r.Context())
+		if _, err := st.EnsureTableAt(ctx, a.WorkspaceID, table, rows, true, true, userdata.Place{ProjectID: a.ProjectID}); err != nil {
+			s.blockFailed(w, r, a, who, err)
 			return
 		}
-		if _, err := st.Insert(r.Context(), a.WorkspaceID, table, rows); err != nil {
-			s.tableFail(w, r, err)
+		if _, err := st.Insert(ctx, a.WorkspaceID, table, rows); err != nil {
+			s.blockFailed(w, r, a, who, err)
 			return
 		}
 	}
-	var output []domain.Item
-	if wf != "" {
-		item := domain.Item{"app": a.Slug, "form": b.ID}
-		for k, v := range values {
-			item[k] = v
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
-		defer cancel()
-		out, err := s.Engine.CallFromApp(ctx, a.WorkspaceID, wf, user.ID, []domain.Item{item})
-		if err != nil {
-			s.appWorkflowFailed(w, a, user, err)
-			return
-		}
-		output = out
+	if wf == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": propStr(b.Props, "success"), "output": ""})
+		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": propStr(b.Props, "success"), "output": firstText(output)})
+	item := domain.Item{"app": a.Slug, "form": b.ID}
+	for k, v := range values {
+		item[k] = v
+	}
+	s.runForApp(w, r, a, who, b, wf, item)
+}
+
+// appWait is how long the page of an app waits for the workflow behind a
+// form or a button. The workflow does not end with it.
+const appWait = 2 * time.Minute
+
+// runForApp runs the workflow behind a form or a button and answers the
+// person who is waiting: with what it gave, or that it goes on without them
+// ("running") when it takes longer or waits for somebody else.
+func (s *Server) runForApp(w http.ResponseWriter, r *http.Request, a domain.App, who opener, b domain.AppBlock, workflow string, item domain.Item) {
+	ctx, cancel := context.WithTimeout(r.Context(), appWait)
+	defer cancel()
+	run, err := s.Engine.RunFromApp(ctx, a.WorkspaceID, workflow, who.ID, item)
+	if err != nil {
+		s.appWorkflowFailed(w, a, who, err)
+		return
+	}
+	status := http.StatusOK
+	if !run.Ended {
+		status = http.StatusAccepted
+	}
+	writeJSON(w, status, map[string]any{"ok": true, "message": propStr(b.Props, "success"), "output": firstText(run.Output), "running": !run.Ended})
 }
 
 // pressButton runs the workflow a button block is bound to.
 func (s *Server) pressButton(w http.ResponseWriter, r *http.Request) {
-	a, user, ok := s.openApp(w, r)
+	a, who, ok := s.openApp(w, r)
 	if !ok {
 		return
 	}
@@ -702,23 +764,16 @@ func (s *Server) pressButton(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many requests; try again in a minute")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
-	defer cancel()
-	out, err := s.Engine.CallFromApp(ctx, a.WorkspaceID, wf, user.ID, []domain.Item{{"app": a.Slug, "button": b.ID}})
-	if err != nil {
-		s.appWorkflowFailed(w, a, user, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": propStr(b.Props, "success"), "output": firstText(out)})
+	s.runForApp(w, r, a, who, b, wf, domain.Item{"app": a.Slug, "button": b.ID})
 }
 
 // appWorkflowFailed answers when the workflow behind a form or a button
-// failed. A member reads why; a visitor who is not signed in reads only that
-// it failed, since the error may name steps, addresses or data of the
-// workspace (the execution keeps the reason for its members).
-func (s *Server) appWorkflowFailed(w http.ResponseWriter, a domain.App, user domain.User, err error) {
+// failed. A member reads why; a visitor reads only that it failed, since the
+// error may name steps, addresses or data of the workspace (the execution
+// keeps the reason for its members).
+func (s *Server) appWorkflowFailed(w http.ResponseWriter, a domain.App, who opener, err error) {
 	msg := err.Error()
-	if user.ID == "" {
+	if !who.member() {
 		s.Log.Warn("app workflow failed for a visitor", "app", a.ID, "error", err)
 		msg = "this could not be done now; try again later"
 	}
@@ -809,7 +864,7 @@ func (l *rateLimiter) allow(key string) bool {
 
 // appLinkCookie names the cookie that keeps a visitor's personal link to an
 // app, one per app so links to several apps live side by side.
-func appLinkCookie(appID string) string { return "capi_app_" + appID }
+func appLinkCookie(appID string) string { return routing.AppLinkCookie + appID }
 
 func (s *Server) listAppLinks(w http.ResponseWriter, r *http.Request) {
 	a, err := s.Store.App(r.Context(), wsID(r), chi.URLParam(r, "app"))
@@ -856,8 +911,16 @@ func (s *Server) createAppLink(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "app.link.create", Target: a.ID, TargetName: a.Name, ProjectID: a.ProjectID, Details: map[string]any{"label": link.Label}})
 	// The key travels after the #, which browsers keep to themselves: it is
-	// in no request line, log or Referer.
-	writeJSON(w, http.StatusCreated, map[string]any{"link": link, "key": token, "path": "/apps/" + a.ID + "#key=" + token})
+	// in no request line, log or Referer. The link leads to the app's own
+	// domain when it has one (url), and else to its page on this server (path).
+	out := map[string]any{"link": link, "key": token, "path": "/apps/" + a.ID + "#key=" + token}
+	if at := s.appURL(r, a.ID); at != "" {
+		if u, err := url.Parse(at); err == nil && u.Path == "" {
+			at += "/"
+		}
+		out["url"] = at + "#key=" + token
+	}
+	writeJSON(w, http.StatusCreated, out)
 }
 
 func (s *Server) deleteAppLink(w http.ResponseWriter, r *http.Request) {

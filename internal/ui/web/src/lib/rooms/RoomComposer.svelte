@@ -19,6 +19,7 @@
 	import * as Command from '#lib/components/ui/command/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { sends } from '#lib/touch.js';
 	import type { RoomMessage, RoomParticipant } from '#lib/types.js';
 	import { personHandles, typingMention } from './mentions.js';
 	import type { Person } from './room.svelte.js';
@@ -153,7 +154,7 @@
 				return;
 			}
 		}
-		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+		if (sends(e)) {
 			e.preventDefault();
 			send();
 		}

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { copyText } from '#lib/copy.js';
 	import type { Item, NodeRun } from '#lib/types.js';
 
 	/** What a step gives the code window so it can run the code and show the result. */
@@ -115,8 +116,7 @@
 				break;
 			}
 			case 'copyAll':
-				await navigator.clipboard.writeText(editor?.text() ?? value);
-				toast.success(t('Copied'));
+				await copyText(editor?.text() ?? value);
 				break;
 			case 'discard': editor?.replace(original); break;
 			case 'close': open = false; break;

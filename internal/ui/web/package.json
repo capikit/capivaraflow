@@ -30,7 +30,6 @@
 		"prettier-plugin-svelte": "^4.1.0",
 		"prettier-plugin-tailwindcss": "^0.8.0",
 		"shadcn-svelte": "^1.7.2",
-		"shiki": "^3.20.0",
 		"simple-icons": "^16.41.0",
 		"svelte": "^5.57.1",
 		"svelte-check": "^4.6.0",
@@ -85,7 +84,9 @@
 		"codemirror": "^6.0.2",
 		"d3-scale": "^4.0.3",
 		"dompurify": "^3.5.1",
+		"highlight.js": "^11.13.0",
 		"marked": "^18.4.2",
+		"minisearch": "^7.3.0",
 		"mode-watcher": "^1.1.0",
 		"yaml": "^2.9.1"
 	}

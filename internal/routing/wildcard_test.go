@@ -70,7 +70,7 @@ func TestWildcardRoutes(t *testing.T) {
 	if !known || mode != domain.TLSOff {
 		t.Fatalf("wildcard mode: %s %v", mode, known)
 	}
-	if st := rr.TLSStatus(domain.Route{Host: "*.example.com"}); st.State != "error" || !strings.Contains(st.Error, "DNS") {
+	if st := rr.TLSStatus(domain.Route{Host: "*.example.com"}); st.State != "error" || !strings.Contains(st.Error, "Settings > Server > Domain and HTTPS (capi admin https)") {
 		t.Fatalf("wildcard status: %+v", st)
 	}
 	req := httptest.NewRequest("GET", "http://blog.example.com/", nil)

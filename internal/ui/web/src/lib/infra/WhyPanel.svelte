@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
-	import { AppWindow, Box, Copy as CopyIcon, Globe, LayoutDashboard, Lock, Plug, ShieldCheck, Undo2, Wrench } from '@lucide/svelte';
+	import { AppWindow, Box, Copy as CopyIcon, CornerUpRight, Globe, LayoutDashboard, Lock, Plug, ShieldCheck, Undo2, Wrench } from '@lucide/svelte';
 	import type { Component } from 'svelte';
+	import { copyText } from '#lib/copy.js';
 	import { api } from '#lib/api.js';
 	import { can, wsPath } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -27,7 +28,8 @@
 		port: Plug,
 		copies: Box,
 		app: AppWindow,
-		panel: LayoutDashboard
+		panel: LayoutDashboard,
+		redirect: CornerUpRight
 	};
 	const tones = { ok: 'ok', failed: 'bad', starting: 'busy', off: 'off' } as const;
 
@@ -60,10 +62,7 @@
 		busy = false;
 	}
 
-	function copy() {
-		navigator.clipboard.writeText(why.solve?.command ?? '');
-		toast.success(t('Copied'));
-	}
+	const copy = () => copyText(why.solve?.command ?? '');
 </script>
 
 {#snippet wrote(lines: string[] | undefined)}

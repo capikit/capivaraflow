@@ -113,3 +113,18 @@ func TestPollsKeepTheirRhythmAcrossReloads(t *testing.T) {
 	}
 	s.cron.Stop()
 }
+
+// A schedule nobody can read is told and left out, whatever was typed.
+func TestScheduleThatCannotBeRead(t *testing.T) {
+	for _, line := range []string{"", "TZ=UTC", "CRON_TZ=UTC", "0 3 * *"} {
+		if spec, err := cronSpec(map[string]any{"mode": "cron", "cron": line}); err == nil {
+			t.Errorf("%q was taken for a schedule: %q", line, spec)
+		}
+		if _, err := NextRuns(map[string]any{"mode": "cron", "cron": line, "timezone": "Asia/Tokyo"}, time.Now(), 2); err == nil {
+			t.Errorf("%q has next times", line)
+		}
+	}
+	if next, err := NextRuns(map[string]any{"mode": "cron", "cron": "0 3 * * *", "timezone": "Asia/Tokyo"}, time.Now(), 2); err != nil || len(next) != 2 || next[0].UTC().Hour() != 18 {
+		t.Errorf("03:00 in Tokyo: %v %v", next, err)
+	}
+}

@@ -43,6 +43,8 @@ export interface NodeRun {
 }
 export interface Execution {
 	id: string; workflowId: string; status: ExecStatus; mode: string; graph: Graph; error?: string;
+	/** Empty when the draft ran: a test. */
+	versionId?: string | null;
 	createdAt: string; startedAt: string | null; finishedAt: string | null; nodeRuns?: NodeRun[]; triggerData?: Item;
 	/** A check run changed nothing; plan is what it would change. */
 	check?: boolean; plan?: PlanStep[];
@@ -57,7 +59,7 @@ export interface ExecutionSummary {
 }
 export interface ParamOption { value: string; label: string }
 export interface ParamSpec {
-	name: string; label: string; type: 'string' | 'number' | 'boolean' | 'options' | 'json' | 'code' | 'collection' | 'keyvalue' | 'workflow' | 'table' | 'image';
+	name: string; label: string; type: 'string' | 'number' | 'boolean' | 'options' | 'json' | 'code' | 'collection' | 'keyvalue' | 'workflow' | 'table' | 'column' | 'image';
 	description?: string; default?: unknown; required?: boolean; options?: ParamOption[]; placeholder?: string;
 	multiline?: boolean; language?: string; languageFrom?: string; filenameFrom?: string; languageDefaults?: Record<string, string>; languageEditors?: Record<string, string>; secret?: boolean; fields?: ParamSpec[]; showIf?: Record<string, string[]>; noExpr?: boolean;
 	/** Shown under "Advanced", closed until someone opens it. */
@@ -102,8 +104,8 @@ export interface ModuleInfo {
 }
 /** How a connection signs in to an account at the service (it is then authorized in the browser). */
 export interface OAuthSpec { authUrl: string; tokenUrl: string; scopes?: string[]; help?: string }
-export interface OAuthStatus { connected: boolean; renews: boolean; expiresAt?: string; connectedAt?: string }
-export interface CredentialType { name: string; displayName: string; icon: string; fields: ParamSpec[]; oauth?: OAuthSpec }
+export interface OAuthStatus { connected: boolean; /** it was connected, and somebody has to sign in again */ ended?: boolean; renews: boolean; expiresAt?: string; connectedAt?: string }
+export interface CredentialType { name: string; displayName: string; icon: string; fields: ParamSpec[]; oauth?: OAuthSpec; /** the server can try it */ tests?: boolean }
 export interface Credential { id: string; name: string; type: string; createdAt: string; updatedAt: string; connected?: boolean }
 /** How capivaraflow reaches a provider: an official API, or a coding tool installed on the server. */
 export type ProviderAccess = 'api' | 'cli';
@@ -113,7 +115,7 @@ export interface Provider {
 }
 export interface ProviderKind {
 	kind: string; name: string; access: ProviderAccess; key: 'required' | 'optional' | 'none'; baseUrl: 'required' | 'optional' | 'none';
-	modelHint?: string; binary?: string; installed?: boolean;
+	modelHint?: string; binary?: string; installed?: boolean; signIn?: string;
 }
 export interface Part {
 	type: 'text' | 'tool_call' | 'tool_result' | 'thinking' | 'redacted_thinking' | 'summary';
@@ -137,7 +139,7 @@ export interface ChatMessage {
 	inputTokens?: number; outputTokens?: number;
 }
 export interface Interaction {
-	id: string; kind: 'patch' | 'run' | 'question' | 'credential' | 'infra'; conversationId: string;
+	id: string; kind: 'patch' | 'run' | 'question' | 'credential' | 'infra' | 'table'; conversationId: string;
 	summary?: string; diff?: string[]; operations?: unknown[]; risk?: string;
 	/** the steps of a test that change something */
 	acts?: { step: string; type: string; risk: 'write' | 'destructive' }[];
@@ -149,6 +151,8 @@ export interface Interaction {
 	steps?: Partial<Record<'added' | 'changed' | 'removed', string[]>>;
 	questions?: { id: string; question: string; options?: string[]; multiSelect?: boolean; placeholder?: string }[];
 	credentialType?: string; name?: string; reason?: string;
+	/** the columns of a table that would go, with what its rows hold in them */
+	table?: string; columns?: string[]; rows?: number;
 }
 /** A paused step of a run, and what it waits for. */
 export interface Wait {
@@ -259,7 +263,7 @@ export interface ContainerInfo {
 	labels?: Record<string, string>; ports?: { host: number; container: number; hostIp?: string }[]; network?: string; ip?: string;
 	engine: string; limited: boolean; note?: string;
 }
-export interface ContainerLog { time: string; stream: string; text: string }
+export interface ContainerLog { time?: string; stream?: string; text: string; /** The copy that wrote it, when a container has several. */ copy?: string }
 export interface ImageInfo { id: string; tags: string[]; sizeMb: number; created: string; lastUsed?: string; inUse?: boolean }
 /** What a running container uses now (GET /infra/usage); cpuPercent 100 is one core. */
 export interface ContainerUsage {
@@ -306,17 +310,38 @@ export type AppDevice = 'phone' | 'tablet' | 'desktop';
 export interface AppTheme {
 	accent?: string; mode?: '' | 'light' | 'dark'; background?: string; surface?: string; text?: string;
 	font?: string; headingFont?: string; radius?: number;
+	/** docs: a site to read (menu in groups, search, headings of the page). */
+	layout?: string;
 }
-export interface AppBlock { id: string; type: string; x: number; y: number; w: number; h: number; props: Record<string, any>; style?: AppStyle }
+export interface AppBlock {
+	id: string; type: string; x: number; y: number; w: number; h: number; props: Record<string, any>; style?: AppStyle;
+	/** Only for who does not edit the app: whether the block has all it needs (its author reads what is missing instead). */
+	ready?: boolean;
+}
 export interface AppSection { id: string; name?: string; style?: AppStyle; blocks: AppBlock[] }
-export interface AppFilter { id: string; label: string; kind: 'period' | 'select' | 'search'; column: string; options?: string[]; table?: string; default?: string }
-export interface AppPage { id: string; title: string; path: string; sections: AppSection[]; filters?: AppFilter[]; refresh?: number }
+export interface AppFilter { id: string; label: string; kind: 'period' | 'select' | 'search'; column?: string; options?: string[]; table?: string; default?: string }
+export interface AppPage { id: string; title: string; path: string; group?: string; summary?: string; source?: string; sections: AppSection[]; filters?: AppFilter[]; refresh?: number }
 export interface App {
 	id: string; workspaceId: string; projectId?: string; name: string; slug: string; description?: string;
+	/** A picture (its address) for the home screen of a phone and the browser's tab. */
+	icon?: string;
 	access: AppAccess; theme: AppTheme; pages: AppPage[]; createdAt: string; updatedAt: string;
+	/** Where people open it when a domain leads to it; the server says it, nothing saves it. */
+	url?: string;
 }
-/** An app as its visitors receive it. */
-export interface PublicApp { id: string; name: string; slug: string; description?: string; access: AppAccess; theme: App['theme']; pages: AppPage[]; canEdit: boolean; signedIn?: boolean }
+/** An app as it was after a change (GET /apps/{id}/versions; app only when one is asked for). */
+export interface AppVersion {
+	number: number;
+	/** Where the change came from; empty for what the app was before versions were kept. */
+	source: '' | 'form' | 'assistant' | 'cli' | 'api' | 'mcp';
+	actorName?: string; restoredFrom?: number; current?: boolean; createdAt: string; updatedAt: string;
+	/** What it changed: the titles of the pages, and the rest of the app. */
+	changes: { added?: string[]; changed?: string[]; removed?: string[]; order?: boolean; look?: boolean; details?: boolean };
+	app?: App;
+}
+/** An app as the page that opens it receives it: whole for who may edit it, and
+ *  what its pages are drawn from for everybody else. */
+export interface PublicApp { id: string; name: string; description?: string; icon?: string; theme: App['theme']; pages: AppPage[]; canEdit: boolean; signedIn?: boolean }
 /** Something the system did to or noticed about an application, job or route; repeats are merged (count). */
 export interface InfraEvent {
 	id: string; workspaceId: string; projectId?: string; kind: 'application' | 'job' | 'route'; objectId: string; objectName: string;
@@ -337,6 +362,8 @@ export interface RoomMessage {
 	id: string; roomId: string; seq: number; authorKind: 'person' | 'agent'; authorId: string; authorName: string;
 	provider?: string; model?: string; text: string; replyTo?: string; roundId?: string; kind: 'message' | 'comment' | 'task';
 	state?: RoomMessageState; error?: string; decision?: boolean; mentions?: string[]; taskId?: string; createdAt: string;
+	/** what an agent's answer used */
+	inputTokens?: number; outputTokens?: number;
 }
 export type RoomTaskState = 'assigned' | 'queued' | 'running' | 'done' | 'failed';
 export interface RoomTask {

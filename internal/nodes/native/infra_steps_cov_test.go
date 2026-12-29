@@ -3,6 +3,7 @@ package native
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -22,6 +23,8 @@ type fakeInfra struct {
 
 	settled   []string
 	settleErr error
+
+	volumes map[string]string // their folders
 }
 
 func (f *fakeInfra) Get(_ context.Context, ws, kind, name string) (resource.Object, error) {
@@ -50,6 +53,17 @@ func (f *fakeInfra) Act(_ context.Context, ws, wf, kind, name, action string, ar
 func (f *fakeInfra) Settle(_ context.Context, ws, name string) (resource.Object, error) {
 	f.settled = append(f.settled, ws+"|"+name)
 	return resource.Object{Kind: "container", Name: name, Status: &resource.Status{State: "ready", Summary: "2/2 ready"}}, f.settleErr
+}
+
+func (f *fakeInfra) VolumeRoot(_ context.Context, ws, name string) (*os.Root, error) {
+	if name == "broken" {
+		return nil, errors.New("disk failed")
+	}
+	dir, ok := f.volumes[name]
+	if ws != "ws" || !ok {
+		return nil, domain.ErrNotFound
+	}
+	return os.OpenRoot(dir)
 }
 
 func (f *fakeInfra) Login(context.Context, string, string) (string, map[string]any, error) {

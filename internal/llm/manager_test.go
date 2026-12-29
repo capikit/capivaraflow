@@ -36,6 +36,26 @@ func TestGetByName(t *testing.T) {
 	}
 }
 
+// A provider of the server's settings is found by the name people see too; one
+// of the workspace with the same name comes first.
+func TestGetByNameFromTheEnvironment(t *testing.T) {
+	env := EnvConfig{OllamaBaseURL: "http://localhost:1", NvidiaKey: "made-up"}
+	m := NewManager(providerStore{}, nil, env)
+	for ref, want := range map[string]string{"env-ollama": "env-ollama", "Ollama (environment)": "env-ollama", " nvidia (Environment) ": "env-nvidia"} {
+		p, info, err := m.Get(t.Context(), "ws", ref)
+		if err != nil || p == nil || info.ID != want || !info.FromEnv {
+			t.Errorf("%q: %+v %v", ref, info, err)
+		}
+	}
+	if _, _, err := m.Get(t.Context(), "ws", "OpenAI (environment)"); !errors.Is(err, ErrProviderNotFound) {
+		t.Errorf("a provider without a key was found: %v", err)
+	}
+	m = NewManager(providerStore{{ID: "p1", Kind: "ollama", Name: "Ollama (environment)", BaseURL: "http://localhost:1"}}, nil, env)
+	if _, info, err := m.Get(t.Context(), "ws", "Ollama (environment)"); err != nil || info.ID != "p1" {
+		t.Errorf("the workspace's own: %+v %v", info, err)
+	}
+}
+
 // A provider the workspace does not have is ErrProviderNotFound, so callers
 // can tell it from a provider that exists but fails.
 func TestGetUnknownProvider(t *testing.T) {

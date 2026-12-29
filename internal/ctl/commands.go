@@ -21,12 +21,30 @@ import (
 	"golang.org/x/term"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/manifest"
 	"capivaraflow/internal/nodes"
 )
 
 func connect() (*Client, error) {
+	c, err := connectServer()
+	if err != nil {
+		return nil, err
+	}
+	if c.Workspace == "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := c.onlyWorkspace(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
+}
+
+// connectServer is connect for what needs no workspace in use: a login whose
+// last workspace is gone still lists and creates them.
+func connectServer() (*Client, error) {
 	s, err := Load()
 	if err != nil {
 		return nil, err
@@ -39,9 +57,6 @@ func connect() (*Client, error) {
 	defer cancel()
 	if err := c.settle(ctx); err != nil {
 		return nil, err
-	}
-	if c.Workspace == "" {
-		return nil, errors.New("no workspace chosen: see yours with capi status, then capi use NAME")
 	}
 	connected = c
 	return c, nil
@@ -82,11 +97,15 @@ Settings > My account > API keys). Without a browser here, open the address it p
 device. Logging in again to a saved server replaces its key.
 
 On the server itself no login is needed: capi reads the server's
-data_dir/ctl.yaml (see ctl_file) as the context "local", like kubectl on a k3s node.
+data_dir/ctl.yaml (see ctl_file) as the context "local".
 
-For scripts, pipe an API key instead (or set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN):
+For scripts, pipe an API key instead:
 
   echo "$TOKEN" | capi login https://capivaraflow.example.com
+
+or do not log in at all: set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN. When the key
+reaches several workspaces, choose one with --workspace NAME or
+CAPIVARAFLOW_WORKSPACE.
 
 The contexts are kept in ~/.config/capivaraflow/ctl.yaml, readable by you only.`,
 		Example: `  capi login https://capivaraflow.example.com
@@ -728,6 +747,7 @@ type nodeRun struct {
 	Status     string                      `json:"status"`
 	Input      []map[string]any            `json:"input"`
 	Output     map[string][]map[string]any `json:"output"`
+	Check      string                      `json:"check,omitempty"` // in a check run: planned, or skipped (it did not run)
 	Error      string                      `json:"error,omitempty"`
 	StartedAt  time.Time                   `json:"startedAt"`
 	FinishedAt *time.Time                  `json:"finishedAt"`
@@ -769,7 +789,7 @@ type planStep struct {
 // --check" would: what would change, step by step, then the totals.
 func printPlan(ex execution) {
 	fmt.Fprintf(os.Stderr, "Check run %s: %s. Nothing was changed.\n", ex.ID, ex.Status)
-	if ex.Error != "" {
+	if ex.Error != "" && !slices.ContainsFunc(ex.Plan, func(st planStep) bool { return st.Error != "" }) {
 		fmt.Fprintf(os.Stderr, "Error: %s\n", ex.Error)
 	}
 	changes, skipped := 0, 0
@@ -816,7 +836,7 @@ func (c *Client) execution(ctx context.Context, id string) (execution, error) {
 }
 
 func runCmd() *cobra.Command {
-	var data, dataFile, output string
+	var data, dataFile, from, upTo, output string
 	var noWait, check bool
 	var timeout time.Duration
 	cmd := &cobra.Command{
@@ -826,13 +846,18 @@ func runCmd() *cobra.Command {
 finish and shows each step. The command fails when the execution fails, so it
 can gate a CI job. Data for the trigger comes from --data or --data-file.
 
+To try one step, --up-to runs what leads to it and stops there, and --from
+begins with it, going on from what the steps before it gave the last time
+they ran.
+
 With --check nothing is changed: steps that only read run as usual, steps
-that manage containers, applications, jobs or send HTTP calls say what they
-would do, and other steps with side effects are not run. The plan is shown
-instead of the result.`,
+that manage containers and jobs, write rows, send e-mails or make HTTP calls say
+what they would do, and other steps with side effects are not run. The plan is
+shown instead of the result.`,
 		Example: `  capi workflow run "Daily report"
   capi workflow run "New customer" --data '{"email": "ana@example.com"}'
   capi workflow run "Import" --data-file input.json --no-wait
+  capi workflow run "New customer" --up-to "Find the address"
   capi workflow run "Deploy the shop" --check        # what would change`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -862,6 +887,12 @@ instead of the result.`,
 			}
 			if check {
 				body["check"] = true
+			}
+			if from != "" {
+				body["startNode"] = from
+			}
+			if upTo != "" {
+				body["upTo"] = upTo
 			}
 			var started struct {
 				ExecutionID string `json:"executionId"`
@@ -895,6 +926,8 @@ instead of the result.`,
 	}
 	cmd.Flags().StringVar(&data, "data", "", "trigger data, a JSON object")
 	cmd.Flags().StringVar(&dataFile, "data-file", "", "file with the trigger data (- for standard input)")
+	cmd.Flags().StringVar(&from, "from", "", "the step to begin with, by name; it gets what the steps before it gave last")
+	cmd.Flags().StringVar(&upTo, "up-to", "", "the last step to run, by name")
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "start it and print the execution id")
 	cmd.Flags().BoolVar(&check, "check", false, "change nothing and show what the run would change")
 	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Minute, "how long to wait")
@@ -966,6 +999,9 @@ func (c *Client) follow(ctx context.Context, id string, timeout time.Duration, s
 				if finished(r.Status) || r.Status == "skipped" {
 					if ended[r.NodeName]++; ended[r.NodeName] > printed[r.NodeName] {
 						printed[r.NodeName]++
+						if ex.Check {
+							r.Error = "" // the plan, under the steps, says it
+						}
 						printStep(r)
 					}
 				} else if at := fmt.Sprintf("%s\x00%d", r.NodeName, ended[r.NodeName]); r.Status == "waiting" && printed[at] == 0 {
@@ -1001,7 +1037,37 @@ func mark(status string) string {
 	return "... "
 }
 
-func printStep(r nodeRun) {
+func printStep(r nodeRun) { fmt.Fprintln(os.Stderr, r.line()) }
+
+// onlyChecked says that a step of a check run did not do its work, and how
+// it is marked ("" for one that ran: it only reads, or had nothing to change).
+func (r nodeRun) onlyChecked() (marked, why string) {
+	switch {
+	case r.Error != "":
+	case r.Check == "skipped":
+		return "skip", "not run: it cannot say what it would change"
+	case r.Check == "planned" && r.wouldChange():
+		return "plan", "not done: a check changes nothing"
+	}
+	return "", ""
+}
+
+func (r nodeRun) wouldChange() bool {
+	for _, items := range r.Output {
+		for _, it := range items {
+			if it["changed"] == true {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// line is a step that ended, in one line and its error.
+func (r nodeRun) line() string {
+	if marked, why := r.onlyChecked(); why != "" {
+		return fmt.Sprintf("  %s %-32s %s", marked, r.NodeName, why)
+	}
 	items := 0
 	for _, out := range r.Output {
 		items += len(out)
@@ -1010,7 +1076,7 @@ func printStep(r nodeRun) {
 	if r.Error != "" {
 		line += "\n         " + r.Error
 	}
-	fmt.Fprintln(os.Stderr, line)
+	return line
 }
 
 func printExecution(ex execution, step string, details bool) {
@@ -1025,17 +1091,14 @@ func printExecution(ex execution, step string, details bool) {
 		}
 		found = true
 		if !details {
-			items := 0
-			for _, out := range r.Output {
-				items += len(out)
-			}
-			fmt.Printf("  %s %-32s %6s  %d item(s)\n", mark(r.Status), r.NodeName, fmt.Sprintf("%dms", r.DurationMs), items)
-			if r.Error != "" {
-				fmt.Printf("         %s\n", r.Error)
-			}
+			fmt.Println(r.line())
 			continue
 		}
-		fmt.Printf("\n== %s (%s, %dms)\n", r.NodeName, r.Status, r.DurationMs)
+		if _, why := r.onlyChecked(); why != "" {
+			fmt.Printf("\n== %s (%s)\n", r.NodeName, why)
+		} else {
+			fmt.Printf("\n== %s (%s, %dms)\n", r.NodeName, r.Status, r.DurationMs)
+		}
 		if r.Error != "" {
 			fmt.Printf("Error: %s\n", r.Error)
 		}
@@ -1102,8 +1165,11 @@ func exportCmd() *cobra.Command {
 		Use:   "export WORKFLOW | export --kind app|table|KIND [NAME]",
 		Short: "Print a workflow, an app, a table or an infrastructure resource as a YAML file",
 		Long: `Prints the workflow's draft as a simple YAML file, to keep in git, review and
-apply elsewhere. Secrets are never included: connections, and the workflows a
-step or an app calls, appear by name.
+apply elsewhere. Connections, and the workflows a step or an app calls, appear
+by name; the secrets of connections and secret settings stay on the server.
+What is typed into a step is in the file as it was typed: when that looks like
+a key, in a header or in an address, the command names the step, so that you
+can keep it in a connection.
 See the format with: capi explain workflow`,
 		Example: `  capi export "Daily report" > daily-report.yaml
   capi export "Daily report" -o daily-report.yaml
@@ -1173,6 +1239,11 @@ See the format with: capi explain workflow`,
 				if err := c.Do(cmd.Context(), "GET", c.ws("/workflows/"+wf.ID+"/export"), nil, &data); err != nil {
 					return err
 				}
+				if m, _ := manifest.Parse(data); m != nil {
+					for _, k := range m.TypedKeys() {
+						fmt.Fprintf(os.Stderr, "note: %s looks like a key, and is in the file as it was typed; a connection keeps it on the server\n", k)
+					}
+				}
 			}
 			if out == "" || out == "-" {
 				_, err = os.Stdout.Write(data)
@@ -1200,50 +1271,79 @@ func exportInfra(ctx context.Context, c *Client, kind, name string) ([]byte, err
 }
 
 // applyResource applies an app, table or infrastructure file and says what happened.
-func applyResource(ctx context.Context, c *Client, kind string, data []byte, dryRun bool) (string, error) {
+func applyResource(ctx context.Context, c *Client, kind string, data []byte, o ApplyOptions) (Applied, error) {
 	switch kind {
 	case "app":
-		a, err := appOfFile(ctx, c, data)
-		if err != nil {
-			return "", err
-		}
-		var cur domain.App
-		exists := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur) == nil
-		if dryRun {
-			if exists {
-				return fmt.Sprintf("app %q would be replaced (/apps/%s)", a.Name, cur.ID), nil
-			}
-			return fmt.Sprintf("app %q would be created", a.Name), nil
-		}
-		var out domain.App
-		if exists {
-			if err := c.Do(ctx, "PUT", c.ws("/apps/"+cur.ID), a, &out); err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("app %q replaced, at /apps/%s", out.Name, out.ID), nil
-		}
-		if err := c.Do(ctx, "POST", c.ws("/apps"), a, &out); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("app %q created, at /apps/%s", out.Name, out.ID), nil
+		return applyApp(ctx, c, data, o)
 	case "table":
-		return applyTable(ctx, c, data, dryRun)
+		return applyTable(ctx, c, data, o.DryRun)
 	case "infra":
-		var res struct {
-			Results []outcome `json:"results"`
-		}
-		err := c.Do(ctx, "POST", c.ws("/infra/apply"), map[string]any{"yaml": string(data), "dryRun": dryRun}, &res)
-		var ae *APIError
-		if errors.As(err, &ae) && len(ae.Body) > 0 {
-			_ = json.Unmarshal(ae.Body, &res)
-		}
+		results, err := applyInfra(ctx, c, map[string]any{"yaml": string(data), "dryRun": o.DryRun})
 		var lines []string
-		for _, o := range res.Results {
+		for _, o := range results {
 			lines = append(lines, o.line())
 		}
-		return strings.Join(lines, "; "), err
+		return Applied{Message: strings.Join(lines, "; ")}, err
 	}
-	return "", fmt.Errorf("unknown kind %q", kind)
+	return Applied{}, fmt.Errorf("unknown kind %q", kind)
+}
+
+// applyInfra applies resources in one go. When one is refused, the answer
+// says which (see refusedOne) and what was made before it.
+func applyInfra(ctx context.Context, c *Client, body map[string]any) ([]outcome, error) {
+	var res struct {
+		Results []outcome `json:"results"`
+	}
+	err := c.Do(ctx, "POST", c.ws("/infra/apply"), body, &res)
+	var ae *APIError
+	if errors.As(err, &ae) && len(ae.Body) > 0 {
+		_ = json.Unmarshal(ae.Body, &res)
+		if ae.Resource != "" {
+			err = &refusedOne{Resource: ae.Resource, Err: err}
+		}
+	}
+	return res.Results, err
+}
+
+// refusedOne is the refusal of one of the resources applied together.
+type refusedOne struct {
+	Resource string // kind/name
+	Err      error
+}
+
+func (e *refusedOne) Error() string { return e.Resource + ": " + e.reason() }
+func (e *refusedOne) Unwrap() error { return e.Err }
+
+// reason is the error without the resource, which some answers repeat.
+func (e *refusedOne) reason() string { return strings.TrimPrefix(e.Err.Error(), e.Resource+": ") }
+
+// applyApp creates the app of a file or replaces it; an app that is as the
+// file says is left alone.
+func applyApp(ctx context.Context, c *Client, data []byte, opts ApplyOptions) (Applied, error) {
+	a, cur, o, notes, err := compareApp(ctx, c, data, opts)
+	if err != nil {
+		return Applied{Notes: notes}, err
+	}
+	out := Applied{Name: a.Slug, Action: o.Action, Changes: o.Changes, Notes: notes}
+	var saved domain.App
+	switch {
+	case o.Action == desk.ActUnchanged:
+		out.Message = fmt.Sprintf("app %q unchanged, at /apps/%s", cur.Name, cur.ID)
+	case opts.DryRun && o.Action == desk.ActCreated:
+		out.Message = fmt.Sprintf("app %q would be created", a.Name)
+	case opts.DryRun:
+		out.Message = fmt.Sprintf("app %q would be updated (/apps/%s)", a.Name, cur.ID)
+	case o.Action == desk.ActCreated:
+		err = c.Do(ctx, "POST", c.ws("/apps"), a, &saved)
+		out.Message = fmt.Sprintf("app %q created, at /apps/%s", saved.Name, saved.ID)
+	default:
+		err = c.Do(ctx, "PUT", c.ws("/apps/"+cur.ID), a, &saved)
+		out.Message = fmt.Sprintf("app %q updated, at /apps/%s", saved.Name, saved.ID)
+	}
+	if err != nil {
+		return Applied{}, err
+	}
+	return out, nil
 }
 
 // appOfFile reads an app file. project: NAME puts the app there; without it
@@ -1274,6 +1374,7 @@ type applyResult struct {
 	Created   bool                  `json:"created"`
 	Changed   bool                  `json:"changed"`
 	DryRun    bool                  `json:"dryRun"`
+	Publishes bool                  `json:"publishes"`
 	Published *struct{ Number int } `json:"published"`
 	Released  []outcome             `json:"released"`
 	Changes   []resource.Change     `json:"changes"`
@@ -1291,8 +1392,9 @@ func applyCmd() *cobra.Command {
 nothing. --publish also publishes it and turns its triggers on.
 
 A setting a step cannot read (pairs in a shape it does not know, JavaScript
-that does not parse) is an error. An unknown setting is a warning; --strict
-makes it an error too, so a pipeline stops on a typo.
+that does not parse) is an error. A setting that a step or a block of an app
+does not have, and a table that is not there, are warnings; --strict makes
+them errors too, so a pipeline stops on a typo.
 
 A file that starts with app: creates or replaces the app with that slug; one
 that starts with table: creates the table or adds the columns it lacks (it
@@ -1319,13 +1421,14 @@ app|table|infrastructure`,
 			if err != nil {
 				return err
 			}
+			inputs, tables, err := readInputs(files)
+			if err != nil {
+				return err
+			}
 			bad := 0
-			for _, f := range files {
-				data, err := readInput(f)
-				if err != nil {
-					return err
-				}
-				res, err := ApplyWith(cmd.Context(), c, data, ApplyOptions{Publish: publish, Strict: strict})
+			for _, in := range inputs {
+				f := in.name
+				res, err := ApplyWith(cmd.Context(), c, in.data, ApplyOptions{Publish: publish, Strict: strict, Tables: tables})
 				for _, n := range res.Notes {
 					fmt.Fprintf(os.Stderr, "%s: %s\n", f, n)
 				}
@@ -1333,7 +1436,7 @@ app|table|infrastructure`,
 					if res.Kind == "" || res.Kind == "workflow" && len(res.Notes) == 0 && !errors.Is(err, errUnprocessable) {
 						return fmt.Errorf("%s: %w", f, err)
 					}
-					if len(res.Notes) == 0 {
+					if !res.refused() {
 						fmt.Fprintf(os.Stderr, "%s: error: %v\n", f, err)
 					}
 					bad++
@@ -1350,7 +1453,7 @@ app|table|infrastructure`,
 	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "workflow, app, table or infrastructure file (repeat for several; - for standard input)")
 	cmd.Flags().BoolVar(&publish, "publish", false, "publish after applying and turn its triggers on")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only show what would change (the same as capi diff)")
-	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow files that have warnings (an unknown setting)")
+	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow and app files that have warnings (an unknown setting, a table that is not there)")
 	return cmd
 }
 
@@ -1441,21 +1544,26 @@ func (c *Client) resourcesChoice(ctx context.Context, wf workflowSummary, given 
 
 // --- explain ----------------------------------------------------------------
 
-func explainCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "explain workflow | app | table | infrastructure | KIND | types | TYPE",
-		Short: "Explain the file formats and the step types",
-		Long: `Quick reference without leaving the terminal:
-
-  capi explain workflow         the YAML format, field by field
+// explainable is what capi explain can explain.
+const explainable = `  capi explain workflow         the YAML format, field by field
   capi explain app              app files and every block
   capi explain table            table files
   capi explain infrastructure   infrastructure files: every kind, its fields and actions
   capi explain container        one kind (container, domain, job, volume…)
   capi explain types            every step type, by category
-  capi explain http.request     one type: its settings and an example`,
-		Args: cobra.ExactArgs(1),
+  capi explain http.request     one type: its settings and an example`
+
+func explainCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "explain [workflow | app | table | infrastructure | KIND | types | TYPE]",
+		Short: "Explain the file formats and the step types",
+		Long:  "Quick reference without leaving the terminal:\n\n" + explainable,
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				fmt.Println("Say what to explain:\n\n" + explainable)
+				return nil
+			}
 			if args[0] == "workflow" || args[0] == "workflows" || args[0] == "file" {
 				fmt.Print(manifest.Reference)
 				return nil

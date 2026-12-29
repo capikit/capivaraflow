@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { ownHref } from './mount.js';
 	import { safeHref } from './style.js';
 	import { toast } from 'svelte-sonner';
 	import { scaleBand } from 'd3-scale';
@@ -22,14 +24,19 @@
 	import { t, i18n } from '#lib/i18n/index.svelte.js';
 	import { dateLabel, dayOf, localDay } from '#lib/data/days.js';
 	import { markdown, mdActions } from '#lib/editor/markdown.js';
-	import { show } from '#lib/data/format.js';
+	import { columnTitle, show } from '#lib/data/format.js';
+	import { plainName } from '#lib/data/names.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
 	import type { AppBlock, ColumnType } from '#lib/types.js';
 	import { appData, submitForm, pressButton } from './client.js';
+	import { DATA_BLOCKS, needs } from './needs.js';
+	import { useChanged, useSource } from './source.js';
 	import TableBlock from './TableBlock.svelte';
 	import { Download } from '@lucide/svelte';
 	import { cn } from '#lib/utils.js';
 	import { anchorOf, useLinks } from './links.js';
+	import { enrich } from './enrich.js';
+	import SiteIndex from './SiteIndex.svelte';
 	import { choicesOf } from './choices.js';
 
 	// Draws one block of an app page. Blocks bound to a table ask the server
@@ -41,27 +48,38 @@
 	const within = inner && { anchor: anchorOf, link: inner };
 	const linkTo = (href: unknown) => (typeof href === 'string' && inner?.(href)) || safeHref(href as string);
 
-	const needsData = $derived(
-		(['stat', 'gauge', 'chart', 'table', 'list'].includes(block.type) && !!p.table) ||
-			(block.type === 'video' && !!p.volume && (!!p.file || !!p.table))
-	);
+	/** A number without a title is called after its table. */
+	const label = $derived(p.label || plainName(p.table));
+	/** What is still to be chosen before there is anything to ask for ('': nothing). */
+	const lacks = $derived(needs(block));
+	const asks = $derived((DATA_BLOCKS.includes(block.type) || block.type === 'video') && !lacks);
 	let data = $state<any>(null);
 	let error = $state('');
+	// While the page is edited it reads for the block as it is on the screen,
+	// which the server may not have yet.
+	const source = useSource();
+	// Somebody changed data here: the whole page is read again, or this block.
+	const changed = useChanged() ?? load;
+	let turn = 0;
 	function load() {
-		appData(slug, block.id, query)
+		const mine = ++turn;
+		(source ? source.data(block, query) : appData(slug, block.id, query))
 			.then((d) => {
+				if (mine !== turn) return; // a newer question is on its way
 				data = d;
 				error = '';
 			})
-			.catch((e) => (error = e instanceof ApiError ? e.message : String(e)));
+			.catch((e) => mine === turn && (error = e instanceof ApiError ? (e.code === 'unavailable' ? t('block.unavailable') : e.message) : String(e)));
 	}
+	// Read again when the question changes: what the visitor chose in the
+	// filters and each refresh or, while editing, the settings too. A video
+	// plays from the saved app, so it waits for each save.
+	const question = $derived(
+		JSON.stringify([query, source && block.type !== 'video' ? [p, source.filters()] : version])
+	);
 	$effect(() => {
-		// Reload when the block's settings or the version (a save, a refresh) change.
-		void JSON.stringify(p);
-		void version;
-		void query;
-		if (!needsData) return;
-		load();
+		void question;
+		if (asks) untrack(load);
 	});
 
 	function num(v: unknown) {
@@ -77,15 +95,17 @@
 	// A point with no x (an empty cell) is labelled "—" where x is a category
 	// (pies, bars, text), and left out where x is a date or a number, so one
 	// empty cell never breaks the whole page.
+	const yesNo = (v: unknown) => t(String(v) === 'true' ? 'Yes' : 'No');
 	const isoDate = /^\d{4}-\d\d-\d\dT/;
 	const noX = (x: unknown) => x === null || x === undefined || x === '';
 	const xIsCategory = $derived.by(() => {
 		if (p.kind === 'pie' || p.kind === 'bar') return true;
 		const first = ((data?.points ?? []) as { x: any }[]).find((pt) => !noX(pt.x))?.x;
-		return first === undefined || (typeof first === 'string' && !isoDate.test(first));
+		return first === undefined || typeof first === 'boolean' || (typeof first === 'string' && !isoDate.test(first));
 	});
 	function xOf(x: any) {
 		if (noX(x)) return xIsCategory ? '—' : undefined;
+		if (typeof x === 'boolean') return yesNo(x);
 		if (typeof x !== 'string' || !isoDate.test(x)) return x;
 		// Bars and slices name each date (the day alone when it has no time);
 		// lines and areas place it on a time axis, a whole day at its own day.
@@ -102,6 +122,7 @@
 	// With a series column, each of its values is a line or a bar colour: the
 	// points {x, y, s} become one row per x with a field per series.
 	const seriesNames = $derived((data?.series ?? []) as string[]);
+	const byYesNo = $derived(seriesNames.every((name) => name === 'true' || name === 'false'));
 	const rows = $derived.by(() => {
 		if (!seriesNames.length) return points as Record<string, any>[];
 		const byX = new Map<string, Record<string, any>>();
@@ -117,8 +138,8 @@
 	});
 	const series = $derived(
 		seriesNames.length
-			? seriesNames.map((name, i) => ({ key: 's' + i, label: name, color: palette[i % palette.length] }))
-			: [{ key: 'y', label: p.title || p.y || t('Value'), color: 'var(--chart-1)' }]
+			? seriesNames.map((name, i) => ({ key: 's' + i, label: byYesNo ? yesNo(name) : name, color: palette[i % palette.length] }))
+			: [{ key: 'y', label: p.title || (p.y ? columnTitle(p.y) : t('Value')), color: 'var(--chart-1)' }]
 	);
 	const chartConfig = $derived(Object.fromEntries(series.map((s) => [s.key, { label: s.label, color: s.color }])) satisfies Chart.ChartConfig);
 	const pieColors = palette;
@@ -169,8 +190,9 @@
 		sending = true;
 		try {
 			const r = await submitForm(slug, block.id, $state.snapshot(values));
-			sent = r.output || r.message || t('Sent.');
+			sent = r.output || r.message || t(r.running ? 'app.goesOn' : 'Sent.');
 			values = {};
+			changed();
 		} catch (err) {
 			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
 		} finally {
@@ -183,7 +205,7 @@
 	let pickedVideo = $state('');
 	const videoChoices = $derived((data?.choices ?? []) as VideoChoice[]);
 	const videoNow = $derived(videoChoices.find((c) => c.id === pickedVideo));
-	const videoSrc = $derived(videoNow?.src ?? data?.src ?? '');
+	const videoSrc = $derived(ownHref(videoNow?.src ?? data?.src ?? ''));
 	const videoCaption = $derived(videoNow ? videoNow.title || videoNow.name : data?.caption);
 
 	let pressing = $state(false);
@@ -193,9 +215,11 @@
 		pressing = true;
 		try {
 			const r = await pressButton(slug, block.id);
-			toast.success(r.output || r.message || t('Done.'));
+			toast.success(r.running ? t('app.goesOn') : r.output || r.message || t('Done.'));
+			changed();
 		} catch (err) {
 			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
+			changed(); // part of it may have been done
 		} finally {
 			pressing = false;
 		}
@@ -220,13 +244,15 @@
 		{#if p.subtitle}<p class="text-muted-foreground">{p.subtitle}</p>{/if}
 	</div>
 {:else if block.type === 'text'}
-	<div class="prose-app prose-agent text-pretty" use:mdActions>{@html markdown(p.text ?? '', within)}</div>
+	<div class="prose-app prose-agent text-pretty" use:mdActions use:enrich={p.text}>{@html markdown(p.text ?? '', within, true)}</div>
+{:else if block.type === 'pages'}
+	<SiteIndex groups={p.groups} />
 {:else if block.type === 'divider'}
 	<div class="app-row flex h-full items-center"><Separator /></div>
 {:else if block.type === 'spacer'}
 	<div class="h-full" aria-hidden="true"></div>
 {:else if block.type === 'card'}
-	<Card.Root class="gap-3 {p.image ? 'h-full overflow-hidden pt-0' : 'h-full'}">
+	<Card.Root class="relative gap-3 {p.image ? 'h-full overflow-hidden pt-0' : 'h-full'}">
 		{#if p.image}
 			<img src={safeHref(p.image)} alt="" class="max-h-[55%] min-h-0 w-full flex-1 object-cover" loading="lazy" />
 		{/if}
@@ -236,10 +262,10 @@
 		</Card.Header>
 		{#if p.text || p.link}
 			<Card.Content class="flex flex-col gap-3">
-				{#if p.text}<div class="prose-app prose-agent text-pretty text-muted-foreground" use:mdActions>{@html markdown(p.text, within)}</div>{/if}
+				{#if p.text}<div class="prose-app prose-agent text-pretty text-muted-foreground" use:mdActions use:enrich={p.text}>{@html markdown(p.text, within, true)}</div>{/if}
 				{#if p.link}
 					<div class="app-row flex">
-						<a href={linkTo(p.link)} class="text-sm font-medium text-primary underline-offset-4 hover:underline">{p.linkLabel || t('Open')}</a>
+						<a href={linkTo(p.link)} class="card-link text-sm font-medium text-primary underline-offset-4 hover:underline" aria-label={p.linkLabel ? undefined : t('Open') + ': ' + (p.title ?? '')}>{p.linkLabel || t('Open')}</a>
 					</div>
 				{/if}
 			</Card.Content>
@@ -256,11 +282,11 @@
 			loading="lazy"
 		/>
 	{:else}
-		{@render notice(t('Set the image address'))}
+		{@render notice(t(lacks))}
 	{/if}
 {:else if block.type === 'video'}
-	{#if !p.volume || (!p.file && !p.table)}
-		{@render notice(t('Choose the volume and the video file'))}
+	{#if lacks}
+		{@render notice(t(lacks))}
 	{:else if error}
 		{@render problem()}
 	{:else if !data}
@@ -320,7 +346,7 @@
 				size={p.big ? 'lg' : 'default'}
 				class="w-full sm:w-auto"
 				onclick={press}
-				disabled={pressing || !p.workflow}
+				disabled={pressing || !(p.workflow || block.ready)}
 			>
 				{#if pressing}<Spinner data-icon="inline-start" />{/if}{p.label || t('Run')}
 			</Button>
@@ -342,7 +368,7 @@
 							{@const id = `${block.id}-${f.column}`}
 							<Field.Field orientation={f.type === 'boolean' ? 'horizontal' : 'vertical'} data-invalid={missing === f.column || undefined}>
 								<Field.FieldLabel for={id}>
-									{f.label || f.column}{#if f.required}<span class="text-destructive">*</span>{/if}
+									{f.label || columnTitle(f.column)}{#if f.required}<span class="text-destructive">*</span>{/if}
 								</Field.FieldLabel>
 								{#if f.type === 'long'}
 									<Textarea {id} required={f.required} bind:value={values[f.column]} />
@@ -390,12 +416,12 @@
 			{/if}
 		</Card.Content>
 	</Card.Root>
-{:else if !p.table}
-	{@render notice(t('Choose a table in the block settings'))}
+{:else if lacks}
+	{@render notice(t(lacks))}
 {:else if block.type === 'stat'}
 	<Card.Root class="h-full justify-center gap-1 py-5">
 		<Card.Header>
-			<Card.Description>{p.label || p.table}</Card.Description>
+			<Card.Description>{label}</Card.Description>
 			{#if error}{@render problem()}{:else if !data}<Skeleton class="h-9 w-24" />{:else}
 				<Card.Title class="app-figure font-display text-3xl tabular-nums" style={tone ? `color: ${tone}` : undefined}>
 					{p.prefix ?? ''}{num(data.value)}{p.suffix ?? ''}
@@ -421,7 +447,7 @@
 		<Card.Content class="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 px-4">
 			{#if error}{@render problem()}{:else if !data}<Skeleton class="h-24 w-40" />{:else}
 				<div class="relative w-full max-w-64">
-					<svg viewBox="0 0 200 108" class="w-full" role="img" aria-label={`${p.label || p.table}: ${num(data.value)}`}>
+					<svg viewBox="0 0 200 108" class="w-full" role="img" aria-label={`${label}: ${num(data.value)}`}>
 						<path d="M 14 100 A 86 86 0 0 1 186 100" fill="none" stroke="var(--muted)" stroke-width="14" stroke-linecap="round" />
 						<path
 							d="M 14 100 A 86 86 0 0 1 186 100"
@@ -442,7 +468,7 @@
 				</div>
 				<div class="flex w-full max-w-64 justify-between text-xs text-muted-foreground tabular-nums">
 					<span>{num(Number(p.min ?? 0))}</span>
-					<span class="truncate px-2 text-sm text-foreground">{p.label || p.table}</span>
+					<span class="truncate px-2 text-sm text-foreground">{label}</span>
 					<span>{num(Number(p.max ?? 100))}</span>
 				</div>
 			{/if}
@@ -496,7 +522,7 @@
 				/>{:else if !data.rows.length && !data.can?.includes('add')}
 				{@render notice(t('No rows yet'))}
 			{:else}
-				<TableBlock {slug} block={block.id} {data} onchanged={load} />
+				<TableBlock {slug} block={block.id} {data} onchanged={changed} />
 			{/if}
 		</Card.Content>
 	</Card.Root>

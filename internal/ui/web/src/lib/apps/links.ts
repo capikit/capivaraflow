@@ -1,4 +1,5 @@
 import { getContext, setContext } from 'svelte';
+import type { AppPage } from '#lib/types.js';
 
 // Links inside an app: "/setup" is its page with that path and "#steps" the
 // heading called that, wherever the app is served (/apps/<id> or an address
@@ -44,3 +45,13 @@ const KEY = Symbol('app links');
 export const provideLinks = (resolve: Resolve) => setContext(KEY, resolve);
 /** Without a provider (the editor) links stay as they were written. */
 export const useLinks = (): Resolve | undefined => getContext<Resolve | undefined>(KEY);
+
+/** The app's pages and their addresses, for the blocks that list them. */
+export interface Site {
+	pages: AppPage[];
+	address: (path: string) => string;
+}
+const SITE = Symbol('app pages');
+/** Set by the page that shows an app, and by the editor. */
+export const provideSite = (site: () => Site | undefined) => setContext(SITE, site);
+export const useSite = () => getContext<(() => Site | undefined) | undefined>(SITE);

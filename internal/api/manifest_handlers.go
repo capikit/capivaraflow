@@ -83,15 +83,23 @@ func (s *Server) exportManifest(ctx context.Context, ws string, wf domain.Workfl
 	if p, err := s.Store.Project(ctx, ws, wf.ProjectID); err == nil {
 		project = p.Name
 	}
+	folders, err := s.Store.ListFolders(ctx, wf.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	cat.FolderPath = func(id string) string { return domain.FolderPath(folders, id) }
 	return manifest.Export(wf, project, cat)
 }
 
 // ApplyResult says what applying a manifest did.
 type ApplyResult struct {
-	Workflow  *domain.Workflow        `json:"workflow,omitempty"`
-	Created   bool                    `json:"created"`
-	Changed   bool                    `json:"changed"`
-	DryRun    bool                    `json:"dryRun,omitempty"`
+	Workflow *domain.Workflow `json:"workflow,omitempty"`
+	Created  bool             `json:"created"`
+	Changed  bool             `json:"changed"`
+	DryRun   bool             `json:"dryRun,omitempty"`
+	// Publishes: with publish, what runs is not what the file says, so the
+	// workflow is published (in a dry run: would be).
+	Publishes bool                    `json:"publishes,omitempty"`
 	Published *domain.WorkflowVersion `json:"published,omitempty"`
 	// Released are resources whose steps the publish took out: they stay,
 	// with no owner.
@@ -104,7 +112,9 @@ type ApplyResult struct {
 
 // applyWorkflow creates or updates a workflow from a YAML manifest (the
 // request body). ?dry_run=1 only checks it; ?publish=1 also publishes it;
-// ?strict=1 refuses the file when it has warnings (an unknown setting).
+// ?strict=1 refuses the file when it has warnings (an unknown setting);
+// ?tables= names the tables that come with the same change, so that a step
+// that uses one is no mistake.
 func (s *Server) applyWorkflow(w http.ResponseWriter, r *http.Request) {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err != nil {
@@ -113,7 +123,8 @@ func (s *Server) applyWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	on := func(k string) bool { return q.Get(k) == "1" || q.Get(k) == "true" }
-	res, err := s.applyManifest(r, data, on("publish"), on("dry_run"), on("strict"))
+	coming := strings.Split(q.Get("tables"), ",")
+	res, err := s.applyManifest(r, data, coming, on("publish"), on("dry_run"), on("strict"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -136,7 +147,7 @@ func (s *Server) applyWorkflow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, res)
 }
 
-func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, strict bool) (ApplyResult, error) {
+func (s *Server) applyManifest(r *http.Request, data []byte, coming []string, publish, dryRun, strict bool) (ApplyResult, error) {
 	ctx, ws := r.Context(), wsID(r)
 	res := ApplyResult{DryRun: dryRun, Problems: []manifest.Problem{}}
 	m, probs := manifest.Parse(data)
@@ -175,6 +186,21 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 			return fail(fmt.Sprintf("there is no project named %q (projects: %s)", m.Project, strings.Join(names, ", ")))
 		}
 	}
+	folder := "" // the file names none: a new workflow goes outside of folders
+	if m.Folder != "" {
+		folders, err := s.Store.ListFolders(ctx, project.ID)
+		if err != nil {
+			return res, err
+		}
+		f, err := domain.FindFolder(folders, m.Folder)
+		if errors.Is(err, domain.ErrNotFound) {
+			return fail(fmt.Sprintf("there is no folder %q in project %q; create it with: capi workspace folder create", m.Folder, project.Name))
+		}
+		if err != nil {
+			return fail(err.Error())
+		}
+		folder = f.ID
+	}
 	wfs, err := s.Store.ListWorkflows(ctx, ws, project.ID)
 	if err != nil {
 		return res, err
@@ -207,6 +233,16 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 		for _, d := range infra.Doubts(g) {
 			probs = append(probs, manifest.Problem{Line: m.LineOf(d.Step, d.Field), Step: d.Step, Message: d.Message, Warning: true})
 		}
+		if s.UserData != nil && len(m.MissingTables(cat, coming)) > 0 {
+			tables, err := s.UserData.ListTables(ctx, ws)
+			if err != nil {
+				return res, err
+			}
+			for _, t := range tables {
+				coming = append(coming, t.Name)
+			}
+			probs = append(probs, m.MissingTables(cat, coming)...)
+		}
 	}
 	if strict {
 		probs = manifest.Strict(probs)
@@ -227,11 +263,23 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 		errorWorkflow = id
 	}
 
+	// allowed says whether the caller may make the change, once it is known
+	// that there is one.
+	allowed := func() error {
+		run := runFrom(r)
+		if run == nil || !res.Changed && !res.Publishes {
+			return nil
+		}
+		return run.mayChange(existing, res.Workflow.Name, g)
+	}
 	if existing == nil {
-		res.Created, res.Changed = true, true
-		wf := domain.Workflow{WorkspaceID: ws, ProjectID: project.ID, Name: strings.TrimSpace(m.Workflow),
+		res.Created, res.Changed, res.Publishes = true, true, publish
+		wf := domain.Workflow{WorkspaceID: ws, ProjectID: project.ID, FolderID: folder, Name: strings.TrimSpace(m.Workflow),
 			Description: m.Description, Graph: g, ErrorWorkflowID: errorWorkflow, CreatedBy: userFrom(r).ID}
 		res.Workflow = &wf
+		if err := allowed(); err != nil {
+			return res, err
+		}
 		if dryRun {
 			return res, nil
 		}
@@ -246,10 +294,26 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 		graphChanged := string(before) != string(after)
 		metaChanged := wf.Description != m.Description
 		settingsChanged := wf.ErrorWorkflowID != errorWorkflow
-		res.Changed = graphChanged || metaChanged || settingsChanged
+		moved := folder != "" && wf.FolderID != folder
+		res.Changed = graphChanged || metaChanged || settingsChanged || moved
 		wf.Graph, wf.Description, wf.ErrorWorkflowID = g, m.Description, errorWorkflow
+		if moved {
+			wf.FolderID = folder
+		}
 		res.Workflow = &wf
+		// What is published is the steps: a draft that already is needs no new
+		// version, and one that is not gets it, even when this file changed nothing.
+		var pending []resource.Change
+		if res.Publishes = publish && graphChanged; publish && !graphChanged {
+			if res.Publishes, pending, err = s.unpublished(ctx, wf); err != nil {
+				return res, err
+			}
+		}
+		if err := allowed(); err != nil {
+			return res, err
+		}
 		if dryRun {
+			res.Changes = pending
 			if res.Changed {
 				res.Changes, err = s.workflowChanges(ctx, ws, *existing, wf)
 			}
@@ -271,6 +335,11 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 				return res, err
 			}
 		}
+		if moved {
+			if err := s.Store.MoveWorkflow(ctx, ws, wf.ID, wf.ProjectID, wf.FolderID); err != nil {
+				return res, err
+			}
+		}
 		if settingsChanged {
 			if err := s.Store.SetErrorWorkflow(ctx, wf.ID, wf.ErrorWorkflowID); err != nil {
 				return res, err
@@ -280,7 +349,7 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 			s.auditWorkflow(r, "workflow.apply", wf, map[string]any{"revision": wf.Revision, "nodes": len(g.Nodes)})
 		}
 	}
-	if publish && (res.Changed || res.Workflow.PublishedVersionID == nil) {
+	if res.Publishes {
 		v, left, err := s.publishWorkflow(r, res.Workflow, "applied from a file", true)
 		if err != nil {
 			return res, err
@@ -288,6 +357,27 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 		res.Published, res.Released = &v, left
 	}
 	return res, nil
+}
+
+// unpublished reports whether what runs is not what a workflow's draft
+// says, and how they differ: it was never published, or its draft changed
+// since (applied without publishing, or its publishing was refused). Steps
+// moved on the canvas change nothing.
+func (s *Server) unpublished(ctx context.Context, wf domain.Workflow) (bool, []resource.Change, error) {
+	if wf.PublishedVersionID == nil {
+		return true, nil, nil
+	}
+	if wf.PublishedRevision == wf.Revision {
+		return false, nil, nil
+	}
+	v, err := s.Store.Version(ctx, *wf.PublishedVersionID)
+	if err != nil {
+		return false, nil, err
+	}
+	runs := wf
+	runs.Graph = v.Graph
+	changes, err := s.workflowChanges(ctx, wf.WorkspaceID, runs, wf)
+	return len(changes) > 0, changes, err
 }
 
 // workflowChanges compares two states of a workflow as their files say them.

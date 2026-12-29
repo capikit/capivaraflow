@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -180,6 +181,12 @@ type Descriptor struct {
 	// would do. Steps that change things and do not set it are skipped in
 	// a check run.
 	Check bool `json:"check,omitempty"`
+	// Resumes says the step only steers the run (a loop, a called workflow, a
+	// pause) and does everything through the engine, always in the same
+	// order. When the server is back after a stop, a run that waited enters
+	// such a step again and the engine repeats what it had answered, up to
+	// where the step was.
+	Resumes bool `json:"-"`
 	// Webhook says the trigger listens at a public address capivaraflow
 	// gives the workflow: "module" is /hooks/m/<workflow id> (a module's
 	// trigger, see HookTrigger), shown in the editor to paste at the service.
@@ -286,6 +293,8 @@ type Context interface {
 	Jobs() (Jobs, error)
 	// Infra reads the workspace's infrastructure resources.
 	Infra() (Infra, error)
+	// Files applies YAML files, acting as the person who answers for the run.
+	Files() (Files, error)
 	// ProjectID is the project of the running workflow.
 	ProjectID() string
 	WorkflowID() string
@@ -296,6 +305,19 @@ type Context interface {
 	// Audit records an action with an effect outside capivaraflow (a container
 	// created, an image removed…) in the project's audit trail.
 	Audit(action, target string, details map[string]any)
+}
+
+// From tells the run which items of its input a step made an item from (none:
+// from all of them together), so that $("Step").item in a later step finds its
+// way back. It needs no word when the step passes the item on as it is, gives
+// one item for each it got, in the same order, or goes through them with
+// PerItem.
+func From(c Context, out domain.Item, in ...domain.Item) {
+	if f, ok := c.(interface {
+		From(out domain.Item, in ...domain.Item)
+	}); ok {
+		f.From(out, in...)
+	}
 }
 
 // Node is a block type.
@@ -314,6 +336,9 @@ type CredentialType struct {
 	// OAuth, when set, makes this a connection that signs in to an account:
 	// the person authorizes it in the browser and steps get accessToken.
 	OAuth *OAuthSpec `json:"oauth,omitempty"`
+	// Tests: the server can try the connection without a step
+	// (POST /credentials/{id}/test).
+	Tests bool `json:"tests,omitempty"`
 }
 
 // OAuthSpec says how a connection signs in to an account (OAuth 2,
@@ -658,7 +683,48 @@ type Infra interface {
 	// Login is the connection a container stands for (its type and fields,
 	// the password included): what a step that names it is opened with.
 	Login(ctx context.Context, workspaceID, container string) (string, map[string]any, error)
+	// VolumeRoot opens one of the workspace's volumes to read files in it;
+	// nothing outside it is reached, wherever a link leads.
+	VolumeRoot(ctx context.Context, workspaceID, volume string) (*os.Root, error)
 }
+
+// ApplyFiles is the type of the step that applies YAML files.
+const ApplyFiles = "infra.apply"
+
+// Files applies YAML files as capi apply does (infrastructure, tables,
+// workflows and apps) for a running step. It acts as a person: who
+// published the version that runs, or who is testing the draft, with what
+// that person may do now.
+type Files interface {
+	Apply(ctx context.Context, files []File, opt FilesOpts) ([]Applied, error)
+}
+
+// File is a YAML file with the name people know it by.
+type File struct {
+	Name string
+	Data []byte
+}
+
+// FilesOpts are how files are applied.
+type FilesOpts struct {
+	DryRun bool // only say what would change
+	// Secrets are the ones the files may change or hand to programs.
+	Secrets []string
+}
+
+// Applied is what applying did (or would do) to one resource of the files.
+type Applied struct {
+	File    string // the name of the file it is in
+	Kind    string // container, domain…, table, workflow or app
+	Name    string
+	Action  string // created, updated or unchanged
+	Changes []resource.Change
+	Notes   []string // what the person who wrote the file should look at
+	Version int      // the version a workflow was published as
+}
+
+// Changed reports whether it was not already as its file says.
+func (a Applied) Changed() bool { return a.Action != "unchanged" }
 
 // Services keeps long-running services in their desired state.
 // Jobs runs the workspace's jobs.

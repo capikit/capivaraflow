@@ -20,6 +20,7 @@ import (
 	"capivaraflow/internal/events"
 	"capivaraflow/internal/imagepull"
 	"capivaraflow/internal/runconfig"
+	"capivaraflow/internal/wallcron"
 )
 
 // LabelJob marks a job's containers.
@@ -27,6 +28,9 @@ const LabelJob = "io.capivaraflow.job"
 
 // maxOutput is how much of a run's output is kept, from its end.
 const maxOutput = 64 << 10
+
+// maxLines is how many of a run's last lines are read.
+const maxLines = 2000
 
 // Store is what the runner needs from persistence.
 type Store interface {
@@ -45,7 +49,7 @@ type Runner struct {
 	log   *slog.Logger
 
 	mu      sync.Mutex
-	cron    *cron.Cron
+	cron    *wallcron.Cron
 	entries map[string]scheduled       // by job id
 	running map[string]string          // run id → container id
 	chains  map[string]map[*chain]bool // job id → runs in progress (with their retries)
@@ -114,7 +118,7 @@ func (c *chain) stopped() string {
 
 // New builds a runner; Start turns the schedules on.
 func New(store Store, eng container.Engine, log *slog.Logger) *Runner {
-	return &Runner{store: store, eng: eng, log: log, cron: cron.New(), entries: map[string]scheduled{},
+	return &Runner{store: store, eng: eng, log: log, cron: wallcron.New(), entries: map[string]scheduled{},
 		running: map[string]string{}, chains: map[string]map[*chain]bool{}, byRun: map[string]*chain{},
 		queued: map[string]bool{}, backoff: domain.JobBackoff, after: time.After}
 }
@@ -202,11 +206,12 @@ func (r *Runner) Sync(ctx context.Context) {
 			continue
 		}
 		ws, jobID := j.WorkspaceID, j.ID
-		entry, err := r.cron.AddFunc(j.Schedule, func() { r.scheduledRun(ws, jobID) })
+		when, err := domain.ParseSchedule(j.Schedule)
 		if err != nil {
 			r.log.Warn("jobs: schedule", "job", j.Name, "error", err)
 			continue
 		}
+		entry := r.cron.Schedule(when, cron.FuncJob(func() { r.scheduledRun(ws, jobID) }))
 		r.entries[id] = scheduled{expr: j.Schedule, entry: entry}
 	}
 }
@@ -383,7 +388,7 @@ func (r *Runner) execute(j domain.Job, ch *chain, run domain.JobRun, extra map[s
 		r.events.Normal(events.ForJob(j), domain.ReasonStarted, "Started a run (%s)", run.Trigger)
 	}
 	code, werr := r.eng.Wait(ctx, info.ID)
-	lines, _ := r.eng.Logs(context.Background(), info.ID, 2000)
+	lines, _ := r.eng.Logs(context.Background(), info.ID, maxLines)
 	var b strings.Builder
 	for _, l := range lines {
 		b.WriteString(l.Text)
@@ -433,6 +438,22 @@ func (r *Runner) spec(j domain.Job, run domain.JobRun, extra map[string]string) 
 	return s
 }
 
+// Lines are the last lines of a run in progress, as its container has them:
+// none before it starts, nor once it ended, when the run itself keeps them.
+func (r *Runner) Lines(ctx context.Context, runID string) []container.LogLine {
+	r.mu.Lock()
+	id, ok := r.running[runID]
+	r.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	lines, err := r.eng.Logs(ctx, id, maxLines)
+	if err != nil {
+		return nil // it ended meanwhile
+	}
+	return lines
+}
+
 // Running reports how many runs of a job are in progress, a run waiting to
 // be tried again included.
 func (r *Runner) Running(jobID string) int {
@@ -456,7 +477,7 @@ func (r *Runner) Next(jobID string) *time.Time {
 	if !ok {
 		return nil
 	}
-	t := r.cron.Entry(s.entry).Next
+	t := r.cron.Next(s.entry)
 	if t.IsZero() {
 		return nil
 	}

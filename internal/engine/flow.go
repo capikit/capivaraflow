@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -83,11 +84,11 @@ func (b *budget) stop() {
 }
 
 // flowState is the engine's memory of paused steps and of HTTP requests
-// waiting for an answer. It lives in memory: a restart fails paused runs
-// (see FailInterruptedExecutions), as it fails running ones.
+// waiting for an answer. The pauses are filled in again when the server is
+// back (see pausedRuns); the requests end with the server.
 type flowState struct {
 	mu         sync.Mutex
-	secret     []byte
+	secret     []byte // the key of the links that answer pauses (see openLinkKey)
 	waits      map[string]*waitEntry
 	responders map[string]chan nodes.HTTPResponse
 	decided    map[string]map[string]Decision // by run, then step (see Decide)
@@ -96,7 +97,23 @@ type flowState struct {
 type waitEntry struct {
 	Wait
 	ch chan map[string]any
+	// kept and path are where the run remembers the pause (kept.go).
+	kept *keeper
+	path string
+	// copied: the run waited before this server was opened paused, and goes
+	// on in the server this one is a copy of.
+	copied bool
 }
+
+// ErrCopied refuses the answer to such a run.
+var ErrCopied error = copied{}
+
+type copied struct{}
+
+func (copied) Error() string {
+	return "this server is a copy opened paused: what was waiting goes on in the server it was copied from"
+}
+func (copied) Unwrap() error { return domain.ErrConflict }
 
 // Wait is a paused step, as the API lists it.
 type Wait struct {
@@ -122,6 +139,46 @@ func (f *flowState) init() {
 	}
 }
 
+// linkKeySetting holds, sealed by the vault under a data key of its own, the
+// key of the links that answer pauses.
+const (
+	linkKeySetting = "engine.link_key"
+	linkKeyScope   = "system:links"
+)
+
+// openLinkKey reads the key of the links that answer pauses, or makes it the
+// first time: a link somebody got before the server restarted still works.
+func (e *Engine) openLinkKey(ctx context.Context) error {
+	if e.vault == nil {
+		return nil // each process has its own
+	}
+	if raw, err := e.store.Setting(ctx, linkKeySetting); err == nil {
+		sealed, err := base64.StdEncoding.DecodeString(raw)
+		if err == nil {
+			var key []byte
+			if key, err = e.vault.Decrypt(ctx, linkKeyScope, sealed); err == nil {
+				e.flow.mu.Lock()
+				defer e.flow.mu.Unlock()
+				e.flow.init()
+				e.flow.secret = key
+				return nil
+			}
+		}
+		e.log.Warn("the links sent to answer paused runs stop working: their key does not open", "error", err)
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	e.flow.mu.Lock()
+	e.flow.init()
+	key := e.flow.secret
+	e.flow.mu.Unlock()
+	sealed, err := e.vault.Encrypt(ctx, linkKeyScope, key)
+	if err != nil {
+		return err
+	}
+	return e.store.SetSetting(ctx, linkKeySetting, base64.StdEncoding.EncodeToString(sealed))
+}
+
 // LinkToken is the secret part of a run's resume and approval links: only
 // whoever got a link can answer the run's pauses.
 func (e *Engine) LinkToken(executionID string) string {
@@ -141,7 +198,10 @@ func (e *Engine) CheckLinkToken(executionID, token string) bool {
 
 // Links are the public addresses that answer an execution's pauses.
 func (e *Engine) Links(executionID string) nodes.RunLinks {
-	base := strings.TrimSuffix(e.opts.PublicURL, "/")
+	base := ""
+	if e.publicURL != nil {
+		base = strings.TrimSuffix(e.publicURL(), "/")
+	}
 	tok := e.LinkToken(executionID)
 	return nodes.RunLinks{
 		Resume:   base + "/webhook-resume/" + executionID + "/" + tok,
@@ -166,18 +226,32 @@ func (e *Engine) Waits(workspaceID, executionID string) []Wait {
 }
 
 // Resume answers a paused step. data is what the step receives (a decision
-// and a comment for approvals, the request for webhook waits).
+// and a comment for approvals, the request for webhook waits). Once it
+// returns, the answer counts also if the server stops right after.
 func (e *Engine) Resume(waitID string, data map[string]any) (Wait, error) {
+	e.flow.mu.Lock()
+	w := e.flow.waits[waitID]
+	e.flow.mu.Unlock()
+	if w != nil && w.copied {
+		return Wait{}, ErrCopied
+	}
+	if w = e.takeWait(waitID); w == nil {
+		return Wait{}, domain.ErrNotFound
+	}
+	w.kept.answered(w.path, &w.Wait, data, false)
+	w.ch <- data // buffered: never blocks
+	return w.Wait, nil
+}
+
+// takeWait takes a pause out of the ones that can be answered (nil: it is not
+// there any more). Whoever gets it ends it, once.
+func (e *Engine) takeWait(id string) *waitEntry {
 	e.flow.mu.Lock()
 	defer e.flow.mu.Unlock()
 	e.flow.init()
-	w, ok := e.flow.waits[waitID]
-	if !ok {
-		return Wait{}, domain.ErrNotFound
-	}
-	delete(e.flow.waits, waitID)
-	w.ch <- data // buffered: never blocks
-	return w.Wait, nil
+	w := e.flow.waits[id]
+	delete(e.flow.waits, id)
+	return w
 }
 
 // ExpectResponse registers an HTTP request waiting for the run's Respond
@@ -249,6 +323,10 @@ func (c *nodeContext) Respond(r nodes.HTTPResponse) bool {
 	return true
 }
 
+// shortWait is the longest wait for a date that just holds the step: a pause
+// gives the run's slot back and shows it as waiting, which is not worth it.
+const shortWait = time.Minute
+
 func (c *nodeContext) Suspend(req nodes.WaitRequest) (nodes.WaitAnswer, error) {
 	e := c.eng
 	if c.ex.Check {
@@ -270,46 +348,88 @@ func (c *nodeContext) Suspend(req nodes.WaitRequest) (nodes.WaitAnswer, error) {
 		}
 		return nodes.WaitAnswer{Data: d.Data}, nil
 	}
-	w := &waitEntry{Wait: Wait{ID: domain.NewID(), ExecutionID: c.ex.ID, WorkspaceID: c.ex.WorkspaceID, WorkflowID: c.ex.WorkflowID,
-		NodeID: c.node.ID, NodeName: c.node.Name, Kind: req.Kind, Info: req.Info, CreatedAt: time.Now().UTC()}, ch: make(chan map[string]any, 1)}
-	if w.Info == nil {
-		w.Info = map[string]any{}
+	place := c.nextCall()
+	if r := c.kept.at(place); r != nil && r.Ended {
+		return r.answer() // before the server restarted
+	}
+	w := c.kept.waitAt(place)
+	if w == nil && req.Kind == "time" && req.Timeout <= shortWait {
+		select {
+		case <-time.After(req.Timeout):
+		case <-c.ctx.Done():
+			return nodes.WaitAnswer{}, c.ctx.Err()
+		}
+		c.kept.put(place, &record{Ended: true, TimedOut: true})
+		return nodes.WaitAnswer{}, nodes.ErrWaitTimeout
+	}
+	if w == nil {
+		w = c.newWait(req, place)
 	}
 	var timeout <-chan time.Time
-	if req.Timeout > 0 {
-		d := w.CreatedAt.Add(req.Timeout)
-		w.Deadline = &d
-		t := time.NewTimer(req.Timeout)
+	if w.Deadline != nil {
+		t := time.NewTimer(time.Until(*w.Deadline))
 		defer t.Stop()
 		timeout = t.C
 	}
-	e.flow.mu.Lock()
-	e.flow.init()
-	e.flow.waits[w.ID] = w
-	e.flow.mu.Unlock()
 	b, _ := c.ctx.Value(budgetKey{}).(*budget)
 	b.pause()
 	e.setWaiting(c.ex, c.node.ID, true)
-	e.slots.pause(c.ex.ID)
-	back := liveOf(c.ctx).aside(&w.Wait)
+	root := c.ex.ID
+	live := liveOf(c.ctx)
+	if live != nil {
+		root = live.root // a called workflow runs in its caller's slot
+	}
+	e.slots.pause(root)
+	back := live.aside(&w.Wait)
 	defer func() {
 		back()
-		e.slots.resume(c.ctx, c.ex.ID)
-		e.flow.mu.Lock()
-		delete(e.flow.waits, w.ID)
-		e.flow.mu.Unlock()
-		e.setWaiting(c.ex, c.node.ID, false)
+		e.slots.resume(c.ctx, root)
+		e.takeWait(w.ID)
+		if !c.kept.leaving(c.ctx) {
+			e.setWaiting(c.ex, c.node.ID, false)
+		}
 		b.resume()
 	}()
-	c.Log("waiting (%s)", req.Kind)
+	if req.Kind == "time" {
+		c.Log("waiting until %s", w.Deadline.Format(time.RFC3339))
+	} else {
+		c.Log("waiting (%s)", req.Kind)
+	}
 	select {
 	case data := <-w.ch:
 		return nodes.WaitAnswer{Data: data}, nil
 	case <-timeout:
+		if e.takeWait(w.ID) == nil { // answered at the same moment
+			return nodes.WaitAnswer{Data: <-w.ch}, nil
+		}
+		c.kept.answered(place, &w.Wait, nil, true)
 		return nodes.WaitAnswer{}, nodes.ErrWaitTimeout
 	case <-c.ctx.Done():
 		return nodes.WaitAnswer{}, c.ctx.Err()
 	}
+}
+
+// newWait makes a pause: it is written down before anybody can answer it.
+func (c *nodeContext) newWait(req nodes.WaitRequest, place string) *waitEntry {
+	w := &waitEntry{Wait: Wait{ID: domain.NewID(), ExecutionID: c.ex.ID, WorkspaceID: c.ex.WorkspaceID, WorkflowID: c.ex.WorkflowID,
+		NodeID: c.node.ID, NodeName: c.node.Name, Kind: req.Kind, Info: req.Info, CreatedAt: time.Now().UTC()},
+		ch: make(chan map[string]any, 1), kept: c.kept, path: place}
+	if w.Info == nil {
+		w.Info = map[string]any{}
+	}
+	if req.Timeout > 0 || req.Kind == "time" {
+		d := w.CreatedAt.Add(req.Timeout)
+		w.Deadline = &d
+	}
+	if why := c.kept.pause(place, &w.Wait); why != "" {
+		c.Log("this run ends if the server restarts: %s", why)
+	}
+	f := &c.eng.flow
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.init()
+	f.waits[w.ID] = w
+	return w
 }
 
 // setWaiting tells that a step is paused, or goes on, and marks the execution
@@ -340,7 +460,8 @@ func (c *nodeContext) RunBranch(port string, items []domain.Item) ([]domain.Item
 	}
 	g := c.ex.Graph
 	after := []string{}
-	inputs := map[string]map[string][]domain.Item{}
+	given := c.trail.lot(items)
+	inputs := map[string]map[string]lot{}
 	var starts []string
 	for _, ed := range g.Outgoing(c.node.ID) {
 		if ed.SourcePort != port {
@@ -348,10 +469,10 @@ func (c *nodeContext) RunBranch(port string, items []domain.Item) ([]domain.Item
 			continue
 		}
 		if inputs[ed.Target] == nil {
-			inputs[ed.Target] = map[string][]domain.Item{}
+			inputs[ed.Target] = map[string]lot{}
 			starts = append(starts, ed.Target)
 		}
-		inputs[ed.Target][ed.TargetPort] = append(inputs[ed.Target][ed.TargetPort], items...)
+		inputs[ed.Target][ed.TargetPort] = inputs[ed.Target][ed.TargetPort].and(given)
 	}
 	if len(starts) == 0 {
 		return items, nil // nothing connected: the batch passes through
@@ -363,14 +484,29 @@ func (c *nodeContext) RunBranch(port string, items []domain.Item) ([]domain.Item
 			return nil, fmt.Errorf("step %q is both inside the loop and after it; connect it to one of the two", g.Node(s).Name)
 		}
 	}
-	defer liveOf(c.ctx).aside(nil)()
-	runs, out, err := c.eng.runScope(c.ctx, c.ex, starts, inputs, c.outputs, exclude)
-	if c.branch != nil {
-		*c.branch = append(*c.branch, runs...)
+	place := c.nextCall()
+	if r := c.kept.at(place); r != nil && r.Ended { // before the server restarted
+		*c.branch = append(*c.branch, r.Branch...)
+		liveOf(c.ctx).passed(r.Branch...)
+		return c.gaveBack(items, r)
 	}
+	defer liveOf(c.ctx).aside(nil)()
+	runs, gave, err := c.eng.runScope(c.inside(place), c.ex, starts, inputs, c.outputs, exclude)
+	*c.branch = append(*c.branch, runs...)
+	out, from := gave.items, within(given.from, gave.from)
 	if out == nil {
 		out = []domain.Item{}
 	}
+	c.kept.callEnded(c.ctx, place, out, from, runs, err)
+	c.trail.handed(items, out, from)
+	return out, err
+}
+
+// gaveBack is what a turn of a loop or a called workflow gave back for items,
+// before the server restarted.
+func (c *nodeContext) gaveBack(items []domain.Item, r *record) ([]domain.Item, error) {
+	out, err := r.gave()
+	c.trail.handed(items, out, r.From["main"])
 	return out, err
 }
 

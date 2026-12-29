@@ -54,10 +54,22 @@ type Status struct {
 	// that point at private addresses.
 	Resolves *bool `json:"resolves,omitempty"`
 	// URLs are the addresses capivaraflow answers at with this certificate.
-	URLs []string `json:"urls,omitempty"`
+	// Without one, Closed says what the server lacks for the network to reach
+	// it at the name (ClosedPorts or ClosedAddress).
+	URLs   []string `json:"urls,omitempty"`
+	Closed string   `json:"closed,omitempty"`
 	// Detected is the server's own address on its network.
 	Detected string `json:"detected,omitempty"`
 }
+
+// What a server lacks when nobody on the network can open its name.
+const (
+	// ClosedPorts: the service listens only inside its machine and may not
+	// open port 443, which the installer's --public-ports allows.
+	ClosedPorts = "ports"
+	// ClosedAddress: it listens only inside its machine (the setting address).
+	ClosedAddress = "address"
+)
 
 // Manager keeps one certificate from an ACME CA, proved through DNS, for
 // the name the administrator chose and the names right under it.
@@ -71,8 +83,9 @@ type Manager struct {
 	Persist func(ctx context.Context, set *Settings) error
 	// OnChange hears when the name or the certificate changed.
 	OnChange func()
-	// URLs lists the addresses capivaraflow answers at for the name.
-	URLs func(domain string) []string
+	// URLs lists the addresses capivaraflow answers at for the name, or what
+	// it lacks to have one (see Status.Closed).
+	URLs func(domain string) (urls []string, closed string)
 
 	// Replaced in tests.
 	provider   func(Settings) (Provider, error)
@@ -355,7 +368,7 @@ func (m *Manager) Status() Status {
 	domain := m.set.Domain
 	m.mu.Unlock()
 	if m.URLs != nil {
-		st.URLs = m.URLs(domain)
+		st.URLs, st.Closed = m.URLs(domain)
 	}
 	return st
 }

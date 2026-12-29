@@ -227,7 +227,7 @@ func TestAntigravityResume(t *testing.T) {
 func TestAntigravityFailures(t *testing.T) {
 	a, _ := fakeAgy(t)
 	_, err := a.Turn(context.Background(), ExternalTurn{Prompt: "not-logged-in"}, func(ExternalEvent) {})
-	if Problem(err) != ProblemAuth || !strings.Contains(err.Error(), "run `agy login` once") {
+	if Problem(err) != ProblemAuth || !strings.Contains(err.Error(), "agy --gemini_dir") {
 		t.Errorf("not logged in: %v (%s)", err, Problem(err))
 	}
 	_, err = a.Turn(context.Background(), ExternalTurn{Prompt: "quota"}, func(ExternalEvent) {})

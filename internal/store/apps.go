@@ -96,8 +96,9 @@ func callByID(ctx context.Context, db bun.IDB, a domain.App) error {
 	return nil
 }
 
-// SaveApp creates an app (empty ID) or replaces one. A slug already used by
-// another app of the workspace is a conflict.
+// SaveApp creates an app (empty ID) or replaces one, and keeps the version
+// this makes (app_versions.go). A slug already used by another app of the
+// workspace is a conflict.
 func (s *Store) SaveApp(ctx context.Context, a domain.App) (domain.App, error) {
 	if err := a.Normalize(); err != nil {
 		return domain.App{}, err
@@ -117,6 +118,7 @@ func (s *Store) SaveApp(ctx context.Context, a domain.App) (domain.App, error) {
 			return err
 		}
 		isNew := a.ID == ""
+		var was *domain.App
 		if !isNew {
 			var cur appRow
 			if err := tx.NewSelect().Model(&cur).Where("id = ? AND workspace_id = ?", a.ID, a.WorkspaceID).Scan(ctx); err != nil {
@@ -125,6 +127,8 @@ func (s *Store) SaveApp(ctx context.Context, a domain.App) (domain.App, error) {
 				}
 				return err
 			}
+			before := cur.toDomain()
+			was = &before
 			a.CreatedAt, a.CreatedBy = cur.CreatedAt, cur.CreatedBy
 			if a.ProjectID == "" {
 				a.ProjectID = cur.ProjectID
@@ -147,7 +151,7 @@ func (s *Store) SaveApp(ctx context.Context, a domain.App) (domain.App, error) {
 			return err
 		}
 		out = row.toDomain()
-		return nil
+		return recordAppVersion(ctx, tx, was, out, t)
 	})
 	return out, err
 }
@@ -161,7 +165,11 @@ func (s *Store) DeleteApp(ctx context.Context, ws, id string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return domain.ErrNotFound
 	}
-	// Its personal links open nothing any more.
-	_, err = s.db.NewDelete().Model((*appLinkRow)(nil)).Where("workspace_id = ? AND app_id = ?", ws, id).Exec(ctx)
-	return err
+	// Its personal links open nothing any more, and its versions go with it.
+	for _, of := range []any{(*appLinkRow)(nil), (*appVersionRow)(nil)} {
+		if _, err := s.db.NewDelete().Model(of).Where("workspace_id = ? AND app_id = ?", ws, id).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }

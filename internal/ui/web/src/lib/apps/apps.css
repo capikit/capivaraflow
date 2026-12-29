@@ -74,3 +74,55 @@
 .app-block[data-weight='bold'] { --app-weight: 700; }
 .app-block[data-weight],
 .app-block[data-weight] :is(h2, p, li, a, [data-slot='card-title'], [data-slot='button']) { font-weight: var(--app-weight); }
+
+/* A card that leads somewhere is pressed anywhere; the links of its text stay
+   links of their own. */
+.app-block .card-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.app-block [data-slot='card']:has(.card-link):hover { border-color: var(--ring); }
+.app-block [data-slot='card']:has(.card-link) .prose-app a { position: relative; z-index: 1; }
+
+/* Pictures and notes set apart in the texts of an app. */
+.prose-app img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 1em 0 1.4em;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-panel);
+}
+.prose-app img[role='button'] { cursor: zoom-in; }
+.prose-app .md-note {
+	--note: var(--ring);
+	margin: 1em 0 1.4em;
+	padding: 0.8em 1em 0.8em 1.1em;
+	border-left: 3px solid var(--note);
+	border-radius: 0 var(--radius-panel) var(--radius-panel) 0;
+	background: color-mix(in srgb, var(--note) 9%, var(--background));
+}
+.prose-app .md-note[data-note='note'] { --note: var(--chart-3); }
+.prose-app .md-note[data-note='tip'] { --note: var(--ring); }
+.prose-app .md-note[data-note='warning'] { --note: var(--warning); }
+.prose-app .md-note[data-note='danger'] { --note: var(--destructive); }
+.prose-app .md-note .md-note-title { margin-bottom: 0.2em; font-weight: 600; }
+.prose-app .md-note > :last-child { margin-bottom: 0; }
+
+/* Code, coloured by highlight.js: the names stand out and the values stay in
+   the colour of the text, so a file reads as what it says. */
+.prose-app {
+	--code-name: #1a6da3;
+	--code-value: #9a4a12;
+	--code-other: #7a3e9d;
+}
+.dark .app-root:not(.light) .prose-app,
+.app-root.dark .prose-app {
+	--code-name: #7cc4f0;
+	--code-value: #f0b48a;
+	--code-other: #c9a6ee;
+}
+.prose-app :is(.hljs-attr, .hljs-attribute, .hljs-title, .hljs-property, .hljs-built_in, .hljs-name, .hljs-section) { color: var(--code-name); }
+.prose-app :is(.hljs-string, .hljs-regexp, .hljs-addition) { color: var(--code-value); }
+.prose-app [data-lang='yaml'] .hljs-string { color: inherit; }
+.prose-app :is(.hljs-keyword, .hljs-number, .hljs-literal, .hljs-variable, .hljs-template-variable, .hljs-type, .hljs-symbol, .hljs-selector-tag) { color: var(--code-other); }
+.prose-app :is(.hljs-comment, .hljs-quote, .hljs-meta) { color: var(--muted-foreground); font-style: italic; }
+.prose-app .hljs-bullet { color: var(--muted-foreground); }
+.prose-app .hljs-deletion { color: var(--destructive); }

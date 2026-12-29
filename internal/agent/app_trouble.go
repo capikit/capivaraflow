@@ -241,7 +241,9 @@ func blockColumns(b domain.AppBlock) []string {
 	case "chart":
 		add("x", "y", "series")
 	case "table":
-		out = append(out, splitNames(b.Props["columns"])...)
+		for _, c := range b.ShownColumns() {
+			out = append(out, c.Column)
+		}
 		add("sort")
 	case "list":
 		add("titleColumn", "subtitle", "meta", "sort")

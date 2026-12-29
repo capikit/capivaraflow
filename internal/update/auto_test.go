@@ -125,7 +125,7 @@ func TestParseSchedule(t *testing.T) {
 			t.Errorf("%q: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"", "@daily", "@every 1h", "0 4 * *", "0 4 * * * *", "60 4 * * *", "0 24 * * *", "0 4 * * 8", "a b c d e"} {
+	for _, bad := range []string{"", "@daily", "@every 1h", "0 4 * *", "0 4 * * * *", "60 4 * * *", "0 24 * * *", "0 4 * * 8", "a b c d e", "TZ=UTC\t0\t4\t*\t*"} {
 		if _, err := ParseSchedule(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyText } from '#lib/copy.js';
 	import { providersLink } from '#lib/settings-links.js';
 	import Mascot from '#lib/components/Mascot.svelte';
 	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
@@ -30,9 +31,9 @@
 		Minus,
 		MessagesSquare
 	} from '@lucide/svelte';
+	import { Progress } from '#lib/components/ui/progress/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
-	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { session, can } from '#lib/session.svelte.js';
 	import { groupProviders } from '#lib/providers.js';
@@ -52,7 +53,8 @@
 	} from '#lib/types.js';
 	import { api } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
-	import { askText } from '#lib/ask/ask.svelte.js';
+	import { askText, confirmAction } from '#lib/ask/ask.svelte.js';
+	import { sends } from '#lib/touch.js';
 	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import type { Chat } from '#lib/assistant/chat.svelte.js';
 	import { setChat } from '#lib/assistant/context.js';
@@ -187,17 +189,20 @@
 		await conv.send(v);
 	}
 	function onKey(e: KeyboardEvent) {
-		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+		if (sends(e)) {
 			e.preventDefault();
 			submit();
 		}
 	}
-	function toolLabel(p: Part): string {
+	function toolLabel(p: Part, running = false): string {
 		const input = (p.input ?? {}) as Record<string, any>;
 		if (p.name === 'apply_patch' && input.summary) return input.summary;
-		// Tools without a label of their own (from a coding tool) get a plain one.
-		const label = t('tool.' + p.name);
-		if (label === 'tool.' + p.name) return t('tool.other');
+		// Tools without a label of their own (from a coding tool) get a plain
+		// one; those that take long say what they are doing while they run.
+		const key = 'tool.' + p.name;
+		const now = running ? t(key + '.now') : key + '.now';
+		const label = now === key + '.now' ? t(key) : now;
+		if (label === key) return t('tool.other');
 		const about = subjectOf(p.name ?? '', input, p.id ? results.get(p.id)?.content : '');
 		return about ? `${label}: ${about}` : label;
 	}
@@ -288,14 +293,6 @@
 		});
 		return s;
 	});
-	async function copy(text: string) {
-		try {
-			await navigator.clipboard.writeText(text);
-			toast.success(t('Copied'));
-		} catch {
-			toast.error(t('error.generic'));
-		}
-	}
 	let editing = $state('');
 	let draft = $state('');
 	function startEdit(m: ChatMessage) {
@@ -312,7 +309,7 @@
 	}
 	function editKey(e: KeyboardEvent) {
 		if (e.key === 'Escape') editing = '';
-		else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+		else if (sends(e)) {
 			e.preventDefault();
 			saveEdit();
 		}
@@ -345,6 +342,15 @@
 		const id = setTimeout(() => conv.loadContext(), 400);
 		return () => clearTimeout(id);
 	});
+	async function clearConversation() {
+		const yes = await confirmAction({
+			title: t('chat.clear.title'),
+			body: t('chat.clear.body'),
+			action: t('Clear conversation'),
+			destructive: true
+		});
+		if (yes) await conv.clearConversation();
+	}
 	async function compact() {
 		const focus = await askText({
 			title: t('chat.compact.title'),
@@ -375,6 +381,7 @@
 	{@const rs = runStatus(p)}
 	{@const qa = asked(p)}
 	{@const conn = connectionMade(p)}
+	{@const going = status === 'running' && p.id ? conv.tools.find((x) => x.id === p.id) : undefined}
 	<div class="flex items-start gap-2 py-0.5 text-[12.5px] text-muted-foreground">
 		<span class="mt-[3px] grid size-3.5 shrink-0 place-items-center">
 			{#if status === 'running' || status === 'preparing'}
@@ -388,11 +395,17 @@
 			{/if}
 		</span>
 		<span class="min-w-0 {p.name === 'apply_patch' ? 'text-foreground' : ''}">
-			{toolLabel(p)}
+			{toolLabel(p, status === 'running')}
 			{#if rs}<span class="ml-1 {rs === 'success' ? 'text-success' : 'text-destructive'}">
 					· {t('status.' + rs)}
 				</span>{/if}
 			{#if status === 'stopped'}<span class="opacity-70">· {t('chat.tool.stopped')}</span>{/if}
+			{#if going?.total}
+				<span class="mt-1 block" role="status" data-testid="tool-progress">
+					<Progress value={going.done ?? 0} max={going.total} class="mb-1 h-1 max-w-56" />
+					{t('chat.tool.pages', { n: going.done ?? 0, total: going.total })}{going.about ? ` · ${going.about}` : ''}
+				</span>
+			{/if}
 			{#if conn}<span class="text-foreground">· {conn}</span>{/if}
 			{#if qa === 'skipped'}<span class="opacity-70">· {t('chat.asked.skipped')}</span>
 			{:else if qa?.length}
@@ -527,7 +540,7 @@
 						{txt}<MessageTime at={m.createdAt} class="float-right mt-1.5 ml-3 text-primary-foreground/75" />
 					</ContextMenu.Trigger>
 					<ContextMenu.Content class="w-52">
-						<ContextMenu.Item onclick={() => copy(txt)}><Copy />{t('Copy')}</ContextMenu.Item>
+						<ContextMenu.Item onclick={() => copyText(txt)}><Copy />{t('Copy')}</ContextMenu.Item>
 						{#if editable}
 							<ContextMenu.Item disabled={!canAct} onclick={() => startEdit(m)}>
 								<Pencil />{t('chat.edit')}
@@ -539,7 +552,7 @@
 					</ContextMenu.Content>
 				</ContextMenu.Root>
 				<div class="msg-actions flex items-center gap-0.5 text-muted-foreground">
-					{@render act(t('Copy'), Copy, () => copy(txt))}
+					{@render act(t('Copy'), Copy, () => copyText(txt))}
 					{#if editable}{@render act(t('chat.edit'), Pencil, () => startEdit(m), !canAct)}{/if}
 				</div>
 			</div>
@@ -576,7 +589,7 @@
 					<div class="flex items-center gap-0.5 text-muted-foreground">
 						<MessageTime at={m.createdAt} class="mr-1" />
 						<div class="msg-actions flex min-w-0 items-center gap-0.5">
-						{@render act(t('Copy'), Copy, () => copy(answer))}
+						{@render act(t('Copy'), Copy, () => copyText(answer))}
 						{#if editable}{@render act(t('chat.retry'), RotateCw, () => retry(m), !canAct)}{/if}
 						{#if m.model}<span class="ml-1 min-w-0 truncate text-[11px]">
 								{shortModel(m.model)}
@@ -586,7 +599,7 @@
 				{/if}
 			</ContextMenu.Trigger>
 			<ContextMenu.Content class="w-52">
-				<ContextMenu.Item disabled={!answer} onclick={() => copy(answer)}>
+				<ContextMenu.Item disabled={!answer} onclick={() => copyText(answer)}>
 					<Copy />{t('Copy')}
 				</ContextMenu.Item>
 				{#if editable}
@@ -604,7 +617,7 @@
 		{#snippet trigger(tip)}<button
 				{...tip}
 				type="button"
-				class="grid size-7 place-items-center rounded-md hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+				class="touch-area relative grid size-7 place-items-center rounded-md hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
 				aria-label={label}
 				{disabled}
 				onclick={run}
@@ -640,7 +653,7 @@
 			<Tip text={t('Close')}>
 				{#snippet trigger(tip)}<button
 						{...tip}
-						class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent"
+						class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent pointer-coarse:size-10"
 						onclick={onhide}
 						aria-label={t('Close')}
 					>
@@ -651,7 +664,7 @@
 		{#if view === 'assistant'}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
-					class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent"
+					class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent pointer-coarse:size-10"
 					aria-label={t('More')}
 				>
 					<MoreHorizontal class="size-4" />
@@ -660,7 +673,10 @@
 					<DropdownMenu.Item disabled={conv.busy || !editable || !visible.length} onclick={compact}>
 						<Layers class="size-4" />{t('chat.compact')}
 					</DropdownMenu.Item>
-					<DropdownMenu.Item disabled={conv.busy || !editable} onclick={() => conv.clearConversation()}>
+					<DropdownMenu.Item
+						disabled={conv.busy || !editable || !visible.length}
+						onclick={clearConversation}
+					>
 						<Trash2 class="size-4" />{t('Clear conversation')}
 					</DropdownMenu.Item>
 					{#if session.providers.length}
@@ -885,7 +901,7 @@
 				>
 					<button
 						type="button"
-						class="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
+						class="touch-area relative flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
 						aria-label={t('Model')}
 						onclick={() =>
 							session.providers.length ? openModels() : (location.href = providersLink)}
@@ -901,7 +917,7 @@
 					{#if session.providers.length}
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger
-								class="flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
+								class="touch-area relative flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
 								aria-label={t('chat.effort') + ': ' + t('effort.' + (conv.effort || 'default'))}
 							>
 								<Brain class="size-3.5" /><span class="hidden @[19rem]:inline">
@@ -910,8 +926,11 @@
 								<ChevronDown class="size-3" />
 							</DropdownMenu.Trigger>
 							<DropdownMenu.Content align="start" side="top" class="w-72">
-								<DropdownMenu.Label class="text-xs font-normal text-pretty text-muted-foreground">
-									{t('chat.effort.d')}
+								<DropdownMenu.Label class="grid gap-0.5">
+									{t('chat.effort')}
+									<span class="text-xs font-normal text-pretty text-muted-foreground">
+										{t('chat.effort.d')}
+									</span>
 								</DropdownMenu.Label>
 								{#each efforts as e (e)}
 									<DropdownMenu.Item class="items-start" onclick={() => setEffort(e)}>
@@ -930,7 +949,7 @@
 					<DropdownMenu.Root>
 						{@const ModeIcon = modeIcons[conv.mode]}
 						<DropdownMenu.Trigger
-							class="flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
+							class="touch-area relative flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
 							aria-label={t('Mode') + ': ' + t('mode.' + conv.mode)}
 						>
 							<ModeIcon class="size-3.5" /><span class="hidden @[15rem]:inline">

@@ -7,6 +7,7 @@
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import { Progress } from '#lib/components/ui/progress/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
 	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import Tip from '#lib/components/Tip.svelte';
@@ -20,6 +21,8 @@
 	type State = {
 		backups: Backup[]; dir: string; schedule: string; next?: string; keep: number; keepDays: number; volumes: boolean; database: 'included' | 'external';
 		running: boolean; since?: string; lastError?: string;
+		/** the disk of the data and, when it is another one, that of the backups */
+		disks?: { path: string; used: number; free: number }[];
 	};
 
 	let s = $state<State | null>(null);
@@ -98,7 +101,7 @@
 				<br />
 				{t('backup.where', { dir: s.dir })}
 			</p>
-			<Button size="sm" onclick={make} disabled={s.running}>
+			<Button size="sm" class="max-sm:h-10" onclick={make} disabled={s.running}>
 				{#if s.running}<Spinner />{t('backup.making')}{:else}<Plus data-icon="inline-start" />{t('backup.make')}{/if}
 			</Button>
 		</div>
@@ -107,6 +110,18 @@
 		{:else if s.lastError}
 			<p class="mt-3 text-[13px] text-destructive" role="status">{t('backup.failed', { error: s.lastError })}</p>
 		{/if}
+		{#each s.disks ?? [] as d, i (d.path)}
+			{@const total = d.used + d.free}
+			{@const full = total ? Math.round((100 * d.used) / total) : 0}
+			<div class="mt-3 flex flex-col gap-1.5 text-[13px]" role="group" aria-label={t(i ? 'disk.backups' : 'disk.server')}>
+				<p class="flex flex-wrap justify-between gap-x-3">
+					<span>{t(i ? 'disk.backups' : 'disk.server')}</span>
+					<span class="text-muted-foreground">{t('disk.free', { free: size(d.free), total: size(total) })}</span>
+				</p>
+				<Progress value={full} aria-label={t('disk.used', { n: full })} />
+				{#if full >= 85}<p class="text-warning">{t('disk.full')}</p>{/if}
+			</div>
+		{/each}
 		<BackupSchedule schedule={s.schedule} keep={s.keep} keepDays={s.keepDays} onsaved={(out) => (s = out)} />
 		{#if s.database === 'external'}
 			<p class="mt-3 text-[13px] text-warning">{t('backup.external')}</p>
@@ -127,14 +142,14 @@
 							<Tip text={t('Download')}>
 								{#snippet trigger(tip)}<a
 										{...tip}
-										class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+										class={buttonVariants({ variant: 'ghost', size: 'icon-sm', class: 'max-sm:size-10' })}
 										href="/api/v1/backups/{encodeURIComponent(b.name)}"
 										download={b.name}
 										aria-label={t('Download')}><Download /></a
 									>{/snippet}
 							</Tip>
 							<Tip text={t('Delete')}>
-								{#snippet trigger(tip)}<Button {...tip} variant="ghost" size="icon-sm" aria-label={t('Delete')} onclick={() => remove(b)}>
+								{#snippet trigger(tip)}<Button {...tip} variant="ghost" size="icon-sm" class="max-sm:size-10" aria-label={t('Delete')} onclick={() => remove(b)}>
 										<Trash2 />
 									</Button>{/snippet}
 							</Tip>

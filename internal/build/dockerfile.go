@@ -91,6 +91,13 @@ func ParseDockerfile(src []byte) (Plan, error) {
 			if (op == "COPY" || op == "ADD") && len(st.Args)+len(st.Inline) < 2 {
 				return p, fmt.Errorf("line %d: %s needs a source and a destination", l.n, op)
 			}
+			if op == "ADD" {
+				for _, src := range st.Args[:max(len(st.Args)-1, 0)] {
+					if strings.Contains(src, "://") || strings.HasPrefix(src, "git@") {
+						return p, fmt.Errorf("line %d: ADD takes files of the build's folder, not an address: fetch %s in a RUN", l.n, src)
+					}
+				}
+			}
 		default: // WORKDIR USER STOPSIGNAL
 			st.Args = []string{strings.TrimSpace(rest)}
 			if st.Args[0] == "" {

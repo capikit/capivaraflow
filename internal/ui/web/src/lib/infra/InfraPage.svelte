@@ -5,7 +5,7 @@
 	import { CircleAlert, Server } from '@lucide/svelte';
 	import { api } from '#lib/api.js';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import { wsPath, ws } from '#lib/session.svelte.js';
+	import { session, wsPath, ws } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { ContainerInfo, UsageReport } from '#lib/types.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -21,6 +21,7 @@
 	import InfraNav from '#lib/infra/InfraNav.svelte';
 	import { OVERVIEW } from '#lib/infra/sections.js';
 	import InfraOverview from '#lib/infra/InfraOverview.svelte';
+	import { scope } from '#lib/workspace/scope.svelte.js';
 	import { kindPath, type Kind, type KindAction, type Resource, type Summary } from '#lib/infra/kinds.js';
 
 	// The infrastructure of this workspace, apart from workflows: one list
@@ -44,29 +45,34 @@
 
 	let dialog = $state<{ open: boolean; resource: Resource | null }>({ open: false, resource: null });
 	let action = $state<{ open: boolean; resource: Resource | null; action: KindAction | null }>({ open: false, resource: null, action: null });
-	let logs = $state({ open: false, title: '', path: '', plain: false });
+	let logs = $state({ open: false, title: '', path: '', plain: false, job: '' });
 	let shell = $state({ open: false, title: '', path: '' });
 	let files = $state({ open: false, volume: '' });
+
+	// The project the panel shows. One read from the browser waits for the
+	// workspace's projects: it may be gone, and another is chosen then.
+	const waits = $derived(!!scope.project && scope.project !== 'none' && !scope.projects.length);
+	const ofProject = $derived(scope.project ? `?project=${encodeURIComponent(scope.project)}` : '');
 
 	// Each load has a number: an answer that arrives after another tab
 	// started loading is dropped, and one load at a time runs.
 	let loading = 0;
 	let busy = false;
 	async function load(force = false) {
-		if (busy && !force) return;
+		if (waits || (busy && !force)) return;
 		const seq = ++loading;
 		busy = true;
 		try {
 			status = await api.get<{ engine: string; limitsNote: string }>(wsPath('/infra'));
 			if (tab === OVERVIEW) {
-				const next = await api.get<Summary>(wsPath('/infra/summary'));
+				const next = await api.get<Summary>(wsPath('/infra/summary') + ofProject);
 				if (seq === loading) summary = next;
 			} else if (tab === 'containers') {
 				const next = await api.get<ContainerInfo[]>(wsPath('/containers'));
 				if (seq === loading) containers = next;
 			} else if (current) {
 				const name = current.name;
-				const list = await api.get<Resource[]>(wsPath(kindPath(name)));
+				const list = await api.get<Resource[]>(wsPath(kindPath(name)) + ofProject);
 				if (seq === loading) items = { ...items, [name]: list };
 			}
 			// Usage is extra: without it the page still works.
@@ -91,10 +97,16 @@
 		}, 4000);
 		return () => clearInterval(timer);
 	});
-	// A new tab loads at once.
+	// A new tab or another project loads at once.
+	let shownOf = '';
 	$effect(() => {
 		void tab;
-		if (kinds.length) load(true);
+		if (ofProject !== shownOf) {
+			shownOf = ofProject;
+			items = {};
+			summary = null;
+		}
+		if (kinds.length && !waits) load(true);
 	});
 
 	const open = (r: Resource) => `${current?.name}/${r.name}`;
@@ -110,7 +122,7 @@
 			<Alert.Root class="mt-6">
 				<CircleAlert />
 				<Alert.Title>{t('infra.unavailable.title')}</Alert.Title>
-				<Alert.Description>{t('infra.unavailable.body')}</Alert.Description>
+				<Alert.Description>{t(session.paused ? 'infra.unavailable.paused' : 'infra.unavailable.body')}</Alert.Description>
 			</Alert.Root>
 		{:else if status?.limitsNote}
 			<Alert.Root class="mt-6">
@@ -138,7 +150,7 @@
 						{containers}
 						{usage}
 						reload={load}
-						onlogs={(title, path) => (logs = { open: true, title, path, plain: false })}
+						onlogs={(title, path) => (logs = { open: true, title, path, plain: false, job: '' })}
 						onshell={(title, id) => (shell = { open: true, title, path: `/containers/${encodeURIComponent(id)}/shell` })}
 					/>
 				{:else if current}
@@ -150,7 +162,7 @@
 							oncreate={() => (dialog = { open: true, resource: null })}
 							onedit={(r) => (dialog = { open: true, resource: r })}
 							onaction={(r, a) => (action = { open: true, resource: r, action: a })}
-							onlogs={(r) => (logs = { open: true, title: open(r), path: kindPath(current.name, r.name) + '/logs', plain: true })}
+							onlogs={(r) => (logs = { open: true, title: open(r), path: kindPath(current.name, r.name) + '/logs', plain: true, job: current.name === 'job' ? r.name : '' })}
 							onshell={(r) => (shell = { open: true, title: open(r), path: kindPath(current.name, r.name) + '/shell' })}
 							onfiles={(r) => (files = { open: true, volume: r.name })}
 						/>
@@ -167,6 +179,6 @@
 		<ActionDialog bind:open={action.open} kind={current} action={action.action} resource={action.resource} done={load} />
 	{/if}
 {/if}
-<LogsDialog bind:open={logs.open} title={logs.title} path={logs.path} plain={logs.plain} />
+<LogsDialog bind:open={logs.open} title={logs.title} path={logs.path} plain={logs.plain} job={logs.job} />
 <TerminalDialog bind:open={shell.open} title={shell.title} path={shell.path} />
 <VolumeFilesDialog bind:open={files.open} volume={files.volume} changed={load} />

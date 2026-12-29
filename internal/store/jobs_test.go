@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -35,5 +36,13 @@ func TestJobRunAttempts(t *testing.T) {
 	}
 	if got[first.ID].RetryAt == nil || got[second.ID].RetryAt != nil || got[second.ID].RetryOf != first.ID || got[second.ID].Attempt != 2 {
 		t.Fatalf("pending retries: %+v", runs)
+	}
+
+	// One run is read by itself, through its own job only.
+	if r, err := st.JobRun(ctx, "j", second.ID); err != nil || r.RetryOf != first.ID {
+		t.Errorf("one run: %+v, %v", r, err)
+	}
+	if _, err := st.JobRun(ctx, "other", second.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("a run of another job: %v", err)
 	}
 }

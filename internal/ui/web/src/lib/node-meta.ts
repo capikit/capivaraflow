@@ -6,18 +6,19 @@ import {
 	Sigma, CopyMinus, Replace, GitCompare, CalendarClock, ShieldCheck, BadgeCheck, CodeXml, FileCode, FileType,
 	Sheet, Braces, FilePlus, FileInput,
 	Repeat, OctagonX, Reply, UserCheck, Siren, ClipboardList, Rss,
-	FileCog, TextCursorInput, Package, Activity, UserCog, BrickWall, Table2, Zap, Share2, Type as TypeIcon
+	FileCog, FolderSync, TextCursorInput, Package, Activity, UserCog, BrickWall, Table2, Zap, Share2, Type as TypeIcon
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
 import type { GraphNode, NodeType } from './types';
-import { tn } from './i18n/index.svelte.js';
-import { declared } from './infra/declared';
+import { known, t as text, tn } from './i18n/index.svelte.js';
+import { declared, declaredKind } from './infra/declared';
+import { describeSchedule } from './schedule';
 
 const icons: Record<string, Component<any>> = {
 	'arrow-up-down': ArrowUpDown, 'circle-dashed': CircleDashed, clock: Clock, code: Code, filter: Filter,
 	'git-branch': GitBranch, globe: Globe, group: Group, hammer: Hammer, 'key-round': KeyRound, 'list-end': ListEnd,
 	mail: Mail, merge: Merge, 'message-square': MessageSquare, 'pen-line': PenLine, play: Play, send: Send,
-	'file-cog': FileCog, 'text-cursor-input': TextCursorInput, package: Package, activity: Activity, 'user-cog': UserCog, 'brick-wall': BrickWall,
+	'file-cog': FileCog, 'folder-sync': FolderSync, 'text-cursor-input': TextCursorInput, package: Package, activity: Activity, 'user-cog': UserCog, 'brick-wall': BrickWall,
 	table: Table2, zap: Zap, 'share-2': Share2,
 	server: Server, sparkles: Sparkles, split: Split, terminal: Terminal, timer: Timer, ungroup: Ungroup,
 	webhook: Webhook, workflow: Workflow, 'list-filter': ListFilter, layers: Layers, 'corner-down-right': CornerDownRight, network: Network, 'hard-drive': HardDrive,
@@ -65,7 +66,8 @@ export function portLabel(t: NodeType | undefined, n: GraphNode, port: string): 
 		const label = key && list?.[Number(port)]?.[key];
 		return label ? String(label) : `#${Number(port) + 1}`;
 	}
-	return port;
+	// Ways out with a translation (port.onlyA, port.fallback…) read as words.
+	return known('port.' + port) ? text('port.' + port) : port;
 }
 
 const host = (u: unknown) => String(u ?? '').replace(/^https?:\/\//, '');
@@ -88,7 +90,7 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: Tr): string[]
 	const p = n.params ?? {};
 	switch (n.type) {
 		case 'trigger.schedule':
-			return [p.mode === 'cron' ? tr('summary.cron', { cron: String(p.cron ?? '') }) : tr('summary.every', { n: String(p.minutes ?? 60) })];
+			return [p.mode === 'cron' && p.cron ? describeSchedule(String(p.cron)) : tr('summary.every', { n: String(p.minutes ?? 60) })];
 		case 'trigger.webhook':
 			return [`${p.method ?? 'POST'} /webhook/${p.path ?? ''}`];
 		case 'trigger.git':
@@ -97,6 +99,8 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: Tr): string[]
 			return [`${p.volume ?? ''}/${p.folder ?? 'src'}`];
 		case 'image.build':
 			return [String(p.image ?? '')].filter(Boolean);
+		case 'infra.apply':
+			return [`${p.volume ?? ''}/${p.folder ?? 'src/deploy'}`];
 		case 'trigger.manual':
 			return [tr('summary.manual')];
 		case 'http.request':
@@ -167,7 +171,7 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: Tr): string[]
 		}
 	}
 	// An infrastructure step: the resource it declares.
-	if (n.type.startsWith('infra.') && n.type !== 'infra.action') {
+	if (declaredKind(n.type)) {
 		const lines = declared(p.resource);
 		if (lines.length) return lines.map((l) => short(l, 60));
 	}
@@ -179,7 +183,9 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: Tr): string[]
 		if (out.length === 2) break;
 		const v = p[spec.name];
 		if (v == null || v === '' || spec.secret || spec.type === 'code' || (Array.isArray(v) && !v.length)) continue;
-		if (spec.type === 'options') {
+		if (typeof v === 'boolean') {
+			if (v) out.push(spec.label); // switched off, there is nothing to say
+		} else if (spec.type === 'options') {
 			const o = spec.options?.find((x) => x.value === v);
 			out.push(`${spec.label}: ${o?.label ?? String(v)}`);
 		} else if (Array.isArray(v)) out.push(`${spec.label}: ${v.length}`);

@@ -10,6 +10,7 @@ import (
 
 // rowModels is every table's row type. A new table adds its row here.
 var rowModels = []any{
+	(*pausedStepRow)(nil),
 	(*credentialRefRow)(nil),
 	(*infraResourceRow)(nil),
 	(*routeAccessRow)(nil),
@@ -28,6 +29,7 @@ var rowModels = []any{
 	(*projectRow)(nil),
 	(*folderRow)(nil),
 	(*appRow)(nil),
+	(*appVersionRow)(nil),
 	(*imageBuildRow)(nil),
 	(*inviteRow)(nil),
 	(*triggerEventRow)(nil),

@@ -49,7 +49,7 @@ Updates (see [development.md](development.md#updates)):
   request file, the root updater with its checks, health wait and rollback. They only
   ever install the latest GitHub release from the configured repository, at most once
   a day per release, never a release that failed before, and only on a server
-  installed as a service. Changing the setting is for instance administrators (a
+  installed as a service. Changing the setting is for administrators of the server (a
   person in the panel or a capi key that is not read-only, never MCP) and is audited
   (`instance.update.settings`); each attempt and its outcome is audited with the
   system as the actor (`instance.update.auto`, `.ok`, `.failed`).
@@ -71,6 +71,16 @@ Rotation works like this:
   value (`KeepSecrets`, and `manifest.Build` for files). Prefer connections, which are
   also encrypted.
 - Encrypt with the owning workspace id; decrypt with the id of the row being read.
+
+### Testing a connection
+
+`POST /credentials/{id}/test` (and `/credentials/test`, for one that is not saved yet) has the
+server open the connection with what it holds and close it: nothing is sent, read or
+changed there. It goes through the guard of [outbound connections](#outbound-connections-ssrf-guard)
+as a step does, takes 20 seconds at most, and is recorded (`credential.test`). Whoever may edit
+tests what is typed, or a saved connection as it is. Trying a saved one with other values
+needs the right to manage connections, as changing it does, because the kept password goes
+to the address given.
 
 ### Connections that sign in to an account (OAuth 2)
 
@@ -204,13 +214,15 @@ Authentication is in [`internal/auth`](../internal/auth):
   (`api`: REST and `capi`; `mcp`: the [MCP endpoint](mcp.md)) and may be
   read-only (only GET). Keys made before scopes have `api` only. No key can create or
   delete keys, change the password or add users (`signedIn` routes). An update of the
-  server may be asked for by an instance administrator's key of the `api` scope that is
+  server may be asked for by an administrator's key of the `api` scope that is
   not read-only (`capi admin update`), never through MCP: it only installs a
   release newer than the running one, from the configured repository, checked by its
   SHA-256, after a backup, and it is audited.
 - `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`). Left unset,
-  it also counts as on for requests to `public_host`, and a trusted proxy's
-  `X-Forwarded-Proto: https` marks a request's cookies Secure too.
+  as in the `config.yaml` a new server gets, it also counts as on for requests to
+  `public_host`, and a trusted proxy's `X-Forwarded-Proto: https` marks a request's
+  cookies Secure too. `capi local config validate` points out a `false` beside
+  `public_host`.
 - Terminal sign-in (`capi login URL`, `/cli-auth`): the terminal gets a short code
   to show and a 256-bit secret; a person signed in to the panel sees the code, the
   machine's name and IP, and authorizes it. The new key is handed out once, only to the
@@ -368,6 +380,11 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
 - **Editable tables in apps** change rows only for signed-in members of the app's
   workspace, only what the block's author turned on, only the block's columns and only
   rows its conditions show; visitors of a public app cannot write through them.
+- **What a visitor of an app receives** is what its pages are drawn from: texts, titles,
+  looks, and the rows and columns each block shows. The names of tables and workflows, the
+  conditions a block filters by and the blocks hidden on every screen stay on the server.
+  Members who may edit the app receive all of it. A block hidden only on some screens is
+  sent, since the page chooses by the width it has.
 - When the workflow behind a public app's form or button fails, a member reads the
   reason and a visitor who is not signed in reads only that it failed (the error may
   name steps, addresses or data of the workspace).
@@ -388,6 +405,18 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   Gitea and Forgejo, the token header for GitLab, compared in constant time. The body
   is limited to 10 MB. Code fetched by `git.fetch` is written through an `os.Root` of
   the volume folder: no name or link in the archive reaches outside it.
+- **Files of a repository** (`infra.apply`, `api.Run`) are applied through the API as the
+  person who published the workflow, or who is testing its draft, with the role that
+  person has at that moment; a draft that nobody is testing applies nothing. They change
+  or hand over only the secrets the step names, and only when that person manages
+  secrets; in a run the assistant started, none. They do not change a workflow that is
+  running the step, one that called it, or any that applies files. The files are read
+  through an `os.Root` of the folder, links are not followed, and their number and size
+  are limited. Each change is in the activity with the workflow, the run and the person.
+  Within that, whoever may push to the repository (or write in the volume, as editors may)
+  decides what runs in the workspace, which connections its workflows use and which
+  programs get the secrets named: protect the branch the trigger listens to, and name only
+  the secrets its programs need.
 - **HSTS**: capivaraflow's own pages and API send `Strict-Transport-Security:
   max-age=31536000` (no `includeSubDomains`) only on a request that is HTTPS: TLS on
   capivaraflow's own listener, `X-Forwarded-Proto: https` from a trusted proxy (the same
@@ -470,7 +499,7 @@ Servers that worked before may need one of these settings:
 - **A model server on this machine** (Ollama at `http://localhost:11434`, a provider on
   loopback, `llm.ollama_base_url`): add its address, e.g.
   `outbound.allow: [127.0.0.1/32, "::1"]` (or `localhost`). Providers are guarded too,
-  including those a workspace administrator adds in Settings and the ones from the
+  including those a workspace's owner adds in Settings and the ones from the
   server's environment.
 - **Containers that call the LAN or another service of this server** (a database installed
   on the machine): the same two settings apply to them.
@@ -524,7 +553,7 @@ The choices that matter for safety:
 A server that is only reachable inside a private network (a home, an office, behind
 CGNAT) cannot answer the CA's HTTP or TLS challenges, so `acme.enabled` cannot give it a
 certificate. Settings → Server → *Domain and HTTPS* (`capi admin https`,
-`/api/v1/https`; instance administrators) does it through DNS instead:
+`/api/v1/https`; administrators of the server) does it through DNS instead:
 
 - The administrator has an account at a DNS service capivaraflow can write to: **DuckDNS**
   (free names under `duckdns.org`) or **deSEC** (a domain hosted there). They give
@@ -539,8 +568,12 @@ certificate. Settings → Server → *Domain and HTTPS* (`capi admin https`,
 - capivaraflow's own port answers both HTTP and HTTPS (the first byte of a connection tells
   them apart), so `https://name:7731` works the moment the certificate exists; plain
   requests for the name are redirected to HTTPS. When no public listener is configured
-  and capivaraflow may bind them, ports 443 and 80 are opened too, and the address needs no
-  port.
+  and capivaraflow may bind them (`--public-ports`), ports 443 and 80 are opened too, and
+  the address needs no port.
+- A server that listens only inside its machine (`address: 127.0.0.1`, what the installer
+  writes) and may not open 443 is found nowhere on the network. The panel and `capi admin
+  https` then say so, with what to do (`closed` in the API), and links keep the address
+  that works.
 
 What to know:
 
@@ -571,8 +604,24 @@ Workspace roles and their actions (`domain/user.go`):
 
 Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
 
+A workspace always has exactly one owner. No route that changes members touches that
+role: the owner passes the workspace on to one of its admins (`POST …/owner`) and becomes
+an admin, and leaves only after that; any other member leaves on their own
+(`POST …/leave`). Managing the workspace (its name, its AI providers, passing it on,
+deleting it) is the owner's alone; an administrator of the server does not do it for them.
+Passing on, leaving and deleting need a person signed in to the panel or an API key of
+`capi` that is not read-only, never an agent through MCP.
+
+Deleting a workspace (`DELETE …?name=`, its exact name) takes every row that belongs to
+it, its tables' file, its pictures, its data keys, its activity log and the API keys bound
+to it. It is refused, saying what to do first, while the workspace has infrastructure, an
+execution that has not ended, the assistant answering or files of the manifests folder
+applied to it. `internal/store/workspace_delete_test.go` fills every table and fails when
+a new one is left out. The deletion is recorded among the server's own events, with no
+workspace. Backups made before still hold it.
+
 Workspace quotas (CPUs, memory and copies for its containers and jobs) are set
-only by instance administrators, so a workspace's owner cannot raise its own cap. An
+only by administrators of the server, so a workspace's owner cannot raise its own cap. An
 administrator sets the quota of any workspace, member or not, from the panel or with a
 `capi` key that is not read-only (never through MCP).
 ### Workspaces are the tenants
@@ -598,12 +647,12 @@ server's addresses, so addresses are handed out without leaking who has what:
   boundary against a hostile tenant.
 
 **The system workspace** (`domain.SystemWorkspaceID`, "system") is capivaraflow's own, as
-`kube-system` is a cluster's: it has no members, every instance administrator is its
+`kube-system` is a cluster's: it has no members, every administrator of the server is its
 owner (`Store.MemberRole`), and nobody else sees it. It holds what serves the whole
 server. The panel's domain is one of its domains (`to: panel`, only valid
 there): `public_host` in the configuration only seeds it the first time, and
 from then on the domain wins. The panel's own port keeps answering whatever the domains
-say, so a wrong one never locks the administrator out. `GET /api/v1/routes` lists
+say, so a wrong one never locks the administrator out. `GET /api/v1/domains` lists
 where the domains of every workspace lead, for administrators.
 
 **Domains belong to one workspace.** The first workspace that uses a domain owns its
@@ -647,7 +696,7 @@ never in a workflow's graph, its versions or its export).
 
 ### Accounts and invites
 
-**Managing accounts.** Instance administrators see every account in Settings > Server > Users
+**Managing accounts.** Administrators of the server see every account in Settings > Server > Users
 (or `capi admin user`): who is an administrator, who is disabled, the last sign-in. They
 can change a name or e-mail, give a new password to someone who lost theirs (that ends
 the account's sessions), sign it out everywhere (its sessions end and its API keys are
@@ -662,7 +711,7 @@ work on the database directly, for when nobody can sign in as an administrator. 
 change is in the audit log (`user.*`). Accounts are not deleted: disabling is the way
 to take access away without losing what the person built.
 
-There is no open sign-up. An instance administrator creates an account (Settings, or
+There is no open sign-up. An administrator of the server creates an account (Settings, or
 `capi local user create` on the server) or makes an **invite**: a link that works once and
 for at most 30 days (`internal/api/invite_handlers.go`). No e-mail is sent; the
 administrator hands the link over. Whoever opens `/invite/<token>` chooses a name,
@@ -698,14 +747,14 @@ showing it, ends that account's sessions and writes `auth.password` to the audit
 
 Every action with an effect is written to the audit log (`audit_log`,
 `domain.AuditEvent`) with who (`actor`: user, agent, workflow, system; the user behind
-it), how (`via`: ui, api-key, assistant), from where (IP), what (`action`), on what
+it), how (`via`: ui, api-key, mcp, assistant, workflow, manifests), from where (IP), what (`action`), on what
 (`target`, `targetName`) and where (workspace, project, workflow, execution):
 - people: workflow create/edit/save/move/delete, publish, activate, restore, run, stop;
   projects and folders; connections; members; sign-in;
 - the assistant: each change it applies to a workflow and each run it starts;
 - infrastructure: every create, change and delete of a resource and every action that
-  changes something (`infra.<kind>.<action>`, by people, keys and the assistant), exec,
-  port-forward and file writes in volumes;
+  changes something (`infra.<kind>.<action>`, by people, keys, the assistant and the files
+  a workflow applies, `via: workflow`), exec, port-forward and file writes in volumes;
 - terminals opened in containers (`infra.<kind>.shell`, `infra.container.shell`: who, which one, the
   command and user asked for; what is typed is not recorded). A terminal needs the edit
   role, is refused to read-only keys and to pages of another origin, and closes after
@@ -717,8 +766,11 @@ it), how (`via`: ui, api-key, assistant), from where (IP), what (`action`), on w
 
 Events about a workflow carry its project, so each project has its own activity
 (`GET /projects/{id}/activity`, tab *Activity* on the project page). The workspace
-trail (`GET /audit`, Settings) needs the member-management permission. Both accept
-`workflowId`, `actor`, `action` (prefix), `before`, `limit`, and `format=csv` for an
+trail (`GET /workspaces/{ws}/audit`, History > Activity) needs the member-management
+permission. What belongs to no workspace (sign-ins, accounts, invites, modules, backups,
+updates) is the server's own trail, for its administrators (`GET /audit`,
+Settings > Server > Activity, `capi admin audit`). All accept `workflowId`, `actor`,
+`action` (how it starts; several with commas), `before`, `limit`, and `format=csv` for an
 export (cells are guarded against spreadsheet formula injection).
 
 What a step logs (`console.log`, `print`, stderr of container code, node messages) is

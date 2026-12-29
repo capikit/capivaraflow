@@ -6,7 +6,7 @@
 #
 #   capi apply -f docs/examples/whatsapp-cloud-ai-reply.yaml
 #
-# Then publish and activate it, and paste the address the trigger shows in
+# Then publish it, and paste the address the trigger shows in
 # the editor (/hooks/m/<workflow id>) as the webhook's callback URL at Meta.
 workflow: WhatsApp AI reply
 description: Answers messages starting with "!ia " using a model, quoting the question.

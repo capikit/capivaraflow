@@ -34,7 +34,8 @@ const Image = "test/app:1"
 
 // Engine starts a built-in engine in a temporary directory with Image
 // imported, or skips the test when the host cannot run containers. Every
-// container is removed when the test ends.
+// container of its folder is removed when the test ends, those of a server
+// started later on it too.
 func Engine(t *testing.T) *container.Native {
 	t.Helper()
 	return EngineAt(t, filepath.Join(t.TempDir(), "c"))
@@ -52,7 +53,8 @@ func EngineAt(t *testing.T, root string) *container.Native {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	eng, err := container.NewNative(root, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	eng, err := container.NewNative(root, quiet)
 	if err != nil {
 		if strings.Contains(os.Getenv("CAPIVARAFLOW_TEST_REQUIRE"), "engine") {
 			t.Fatalf("built-in engine unavailable: %v", err)
@@ -83,10 +85,35 @@ func EngineAt(t *testing.T, root string) *container.Native {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		list, _ := eng.List(context.Background(), nil, true)
-		for _, c := range list {
-			eng.Remove(context.Background(), c.ID, true)
+		removeAll(eng)
+		// A server that ran in the same folder leaves its containers running
+		// when it ends, and they would outlive the test: a new engine finds
+		// them.
+		if len(left(root)) > 0 {
+			if again, err := container.NewNative(root, quiet); err == nil {
+				removeAll(again)
+			}
+			if ids := left(root); len(ids) > 0 {
+				t.Errorf("containers left in %s: %v", root, ids)
+			}
 		}
 	})
 	return eng
+}
+
+func removeAll(eng *container.Native) {
+	list, _ := eng.List(context.Background(), nil, true)
+	for _, c := range list {
+		eng.Remove(context.Background(), c.ID, true)
+	}
+}
+
+// left are the containers an engine's folder still has.
+func left(root string) []string {
+	var ids []string
+	entries, _ := os.ReadDir(filepath.Join(root, "run"))
+	for _, e := range entries {
+		ids = append(ids, e.Name())
+	}
+	return ids
 }

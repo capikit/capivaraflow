@@ -1,6 +1,7 @@
 import { test, expect, workspace, createWorkflow, openDock, noSidewaysScroll, type Page } from './fixtures';
 
 const H = { 'X-Requested-With': 'capivaraflow' };
+const shots = process.env.SHOTS;
 const box = (page: Page) => page.getByRole('textbox', { name: 'Ask for a change, a test or an explanation…' });
 /** The panel's X. */
 const closeDock = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true });
@@ -9,7 +10,7 @@ const fab = (page: Page) => page.getByRole('button', { name: 'Open the assistant
 // The round button is on every screen; it opens the workspace assistant,
 // which talks from the screen it is opened on, and the panel stays open
 // from one screen to the next.
-test('the assistant opens from any screen and knows the screen', async ({ page }) => {
+test('the assistant opens from any screen and knows the screen', async ({ page, isMobile }) => {
 	const ws = await workspace(page);
 	const prov = await page.request.post(`/api/v1/workspaces/${ws}/providers`, {
 		headers: H,
@@ -30,6 +31,11 @@ test('the assistant opens from any screen and knows the screen', async ({ page }
 		const sent = page.waitForRequest((r) => r.url().endsWith('/assistant/conversation/messages') && r.method() === 'POST');
 		await box(page).fill('add a chart of orders per day');
 		await box(page).press('Enter');
+		if (isMobile) {
+			// A phone's keyboard has no Shift+Enter: Enter starts a new line.
+			await expect(box(page)).toHaveValue('add a chart of orders per day\n');
+			await page.getByRole('dialog').getByRole('button', { name: 'Send' }).click();
+		}
 		const body = (await sent).postDataJSON();
 		expect(body.page).toMatchObject({ kind: 'app', id: slug, name });
 		// The turn ends (nothing answers): the panel is free again.
@@ -43,8 +49,25 @@ test('the assistant opens from any screen and knows the screen', async ({ page }
 		await page.goto('/data');
 		// Another screen, the same conversation.
 		await openDock(page);
-		await expect(page.getByText('add a chart of orders per day')).toBeVisible();
+		const said = page.getByText('add a chart of orders per day');
+		await expect(said).toBeVisible();
 		await expect(fab(page)).toHaveCount(0);
+
+		// Clearing the conversation cannot be taken back, so it asks first.
+		const clear = async (answer: string) => {
+			await page.getByRole('dialog').getByRole('button', { name: 'More', exact: true }).click();
+			await page.getByRole('menuitem', { name: 'Clear conversation' }).click();
+			const ask = page.getByRole('alertdialog', { name: 'Clear this conversation?' });
+			await expect(ask).toBeVisible();
+			if (shots && answer === 'Cancel') await page.screenshot({ path: `${shots}/clear-${isMobile ? 'phone' : 'desktop'}.png` });
+			await ask.getByRole('button', { name: answer }).click();
+			await expect(ask).toHaveCount(0);
+		};
+		await clear('Cancel');
+		await expect(said).toBeVisible();
+		await clear('Clear conversation');
+		await expect(said).toHaveCount(0);
+		await expect(page.getByText('Ask about what is on this screen', { exact: false })).toBeVisible();
 		await closeDock(page).click();
 		await expect(fab(page)).toBeVisible();
 	} finally {

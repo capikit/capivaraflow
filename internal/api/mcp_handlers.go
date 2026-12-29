@@ -124,12 +124,13 @@ func mcpTools() []mcpTool {
 			Description: "Lists the tables of the workspace's own data (kept apart from capivaraflow's database): name, project and folder, columns with types, row count. Table names are unique in the workspace: steps and apps use the name, whatever the project.",
 			InputSchema: obj(withWorkspace(map[string]any{"project": str("Only this project (name); \"none\" for tables in no project")}))},
 		{Name: "query_table", Title: "Read rows of a table", Annotations: read,
-			Description: "Reads rows of a data table. where: [{column, op, value}] with op eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty. sort: a column, - in front for largest first.",
+			Description: "Reads rows of a data table. where: [{column, op, value}] with op eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty. search: words, each found in some column, whatever the accents and the case. sort: a column, - in front for largest first.",
 			InputSchema: obj(withWorkspace(map[string]any{
-				"table": str("Table name"),
-				"where": map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
-				"sort":  str("Column; prefix - for descending"),
-				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 1000, "description": "Default 100"},
+				"table":  str("Table name"),
+				"where":  map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+				"search": str("Words to find in the rows"),
+				"sort":   str("Column; prefix - for descending"),
+				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 1000, "description": "Default 100"},
 			}), "table")},
 		{Name: "add_rows", Title: "Add rows to a table", Annotations: write, write: true,
 			Description: "Adds rows (objects of column: value) to a data table. Unknown columns are an error; create them in the Data page or with a table step.",
@@ -214,7 +215,7 @@ func mcpTools() []mcpTool {
 			Description: "Stops, starts or removes one running copy. A container puts its copies back: change the container with infra_action instead.",
 			InputSchema: obj(withWorkspace(map[string]any{"container": str("Container id or name"), "action": map[string]any{"type": "string", "enum": []string{"stop", "start", "remove"}}}), "container", "action")},
 		{Name: "get_quota", Title: "Read the workspace's quota", Annotations: read,
-			Description: "The workspace's quota (memory, CPUs, copies) and how much of it is in use. Check it before scaling up. Only an instance administrator changes it.",
+			Description: "The workspace's quota (memory, CPUs, copies) and how much of it is in use. Check it before scaling up. Only an administrator of the server changes it.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "plan_workflow", Title: "Show what publishing a workflow changes in the infrastructure", Annotations: read,
 			Description: "What publishing the workflow's draft would create or update in the infrastructure its steps declare, and what would be left running with no owner, without changing anything.",
@@ -573,6 +574,9 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		if w, ok := a["where"]; ok {
 			q["where"] = w
 		}
+		if words := argString(a, "search"); words != "" {
+			q["search"] = words
+		}
 		if n, ok := a["limit"].(float64); ok {
 			q["limit"] = int(n)
 		}
@@ -808,7 +812,7 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		res := map[string]any{"saved": out["slug"], "id": out["id"], "address": "/apps/" + fmt.Sprint(out["id"]), "access": out["access"]}
 		var saved domain.App
 		if b, err := json.Marshal(out); err == nil && json.Unmarshal(b, &saved) == nil {
-			if look := agent.AppNotes(saved); len(look) > 0 {
+			if look := append(domain.AppNotes(saved), c.missingTables(saved)...); len(look) > 0 {
 				res["look"] = look
 			}
 		}
@@ -856,6 +860,8 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			verb = "would be updated"
 		case res.Changed:
 			verb = "updated"
+		case res.Publishes && res.DryRun:
+			verb = "unchanged, and would be published"
 		}
 		fmt.Fprintf(&b, "workflow %q %s", res.Workflow.Name, verb)
 		if len(res.Changes) > 0 {
@@ -988,6 +994,24 @@ func (c *mcpCaller) findWorkflow(ref string) (mcpWorkflow, error) {
 	return mcpWorkflow{}, fmt.Errorf("no workflow named %q (see list_workflows)", ref)
 }
 
+// missingTables says which blocks of an app name a table that is not there.
+func (c *mcpCaller) missingTables(a domain.App) []string {
+	if len(manifest.AppMissingTables(a, nil)) == 0 {
+		return nil
+	}
+	var list []struct {
+		Name string `json:"name"`
+	}
+	if err := c.call("GET", c.wsPath("/tables"), nil, &list); err != nil {
+		return nil // the app is saved: what is only a note does not fail it
+	}
+	var have []string
+	for _, t := range list {
+		have = append(have, t.Name)
+	}
+	return manifest.AppMissingTables(a, have)
+}
+
 // listTables lists the tables with the names of their project and folder.
 func (c *mcpCaller) listTables(project string) (string, error) {
 	path := "/tables"
@@ -1074,7 +1098,7 @@ func (c *mcpCaller) explain(topic string) (string, error) {
 	case "workflow", "workflows", "format", "":
 		return manifest.Reference, nil
 	case "app", "apps":
-		return manifest.AppReference, nil
+		return domain.AppRules + "\n" + manifest.AppReference, nil
 	case "table", "tables":
 		return manifest.TableReference, nil
 	case "container", "containers", "domain", "domains", "job", "jobs", "image", "images", "infra", "infrastructure":

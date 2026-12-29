@@ -6,6 +6,7 @@
 	import { toast } from 'svelte-sonner';
 	import { Plus, LayoutDashboard, Pencil, ExternalLink, Trash2, Globe, Lock, Link2, Ellipsis, Users, FolderInput } from '@lucide/svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import AccessChoice from '#lib/apps/AccessChoice.svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
@@ -14,7 +15,6 @@
 	import * as Item from '#lib/components/ui/item/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
@@ -154,22 +154,26 @@
 						<ContextMenu.Trigger>
 							{#snippet child({ props })}
 								<Item.Root {...props} variant="outline" class="bg-card">
-									<Item.Media variant="icon" class="text-layer-apps">
-										<LayoutDashboard />
-									</Item.Media>
+									{#if a.icon}
+										<Item.Media variant="image" class="size-8"><img src={a.icon} alt="" loading="lazy" /></Item.Media>
+									{:else}
+										<Item.Media variant="icon" class="text-layer-apps">
+											<LayoutDashboard />
+										</Item.Media>
+									{/if}
 									<Item.Content class="min-w-32 flex-1">
 										<Item.Title class="block w-full truncate">{a.name}</Item.Title>
 										<Item.Description class="truncate">
-											{a.slug} · {t('{n} blocks', { n: blocks(a) })} · {relTime(a.updatedAt)}
+											{a.slug} · {t(blocks(a) === 1 ? '1 block' : '{n} blocks', { n: blocks(a) })} · {relTime(a.updatedAt)}
 										</Item.Description>
 									</Item.Content>
 									<Item.Actions>
 										<!-- Phones: the access is the icon alone, so the name keeps its room. -->
 										<Badge
 											variant={a.access === 'public' ? 'default' : 'secondary'}
-											aria-label={a.access === 'public' ? t('Public') : a.access === 'restricted' ? t('Restricted') : t('Members only')}
+											aria-label={t(a.access === 'public' ? 'Anyone with the link' : a.access === 'restricted' ? 'Personal links' : 'Members only')}
 										>
-											{#if a.access === 'public'}<Globe /><span class="hidden sm:inline">{t('Public')}</span>{:else if a.access === 'restricted'}<Link2 /><span class="hidden sm:inline">{t('Restricted')}</span>{:else}<Lock
+											{#if a.access === 'public'}<Globe /><span class="hidden sm:inline">{t('Anyone with the link')}</span>{:else if a.access === 'restricted'}<Link2 /><span class="hidden sm:inline">{t('Personal links')}</span>{:else}<Lock
 												/><span class="hidden sm:inline">{t('Members only')}</span>{/if}
 										</Badge>
 										<Tip text={t('Open app')}>
@@ -232,23 +236,7 @@
 						autocomplete="off"
 					/>
 				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel>{t('Who can open it')}</Field.FieldLabel>
-					<ToggleGroup.Root type="single" variant="outline" orientation="vertical" bind:value={access} class="w-full">
-						<ToggleGroup.Item value="internal" class="w-full justify-start">
-							<Lock />{t('Members only')}
-						</ToggleGroup.Item>
-						<ToggleGroup.Item value="restricted" class="w-full justify-start">
-							<Link2 />{t('Personal links')}
-						</ToggleGroup.Item>
-						<ToggleGroup.Item value="public" class="w-full justify-start">
-							<Globe />{t('Anyone with the link')}
-						</ToggleGroup.Item>
-					</ToggleGroup.Root>
-					<Field.FieldDescription>
-						{t('app.access.' + access)}
-					</Field.FieldDescription>
-				</Field.Field>
+				<AccessChoice value={access} onchange={(v) => (access = v)} />
 				{#if error}<Field.FieldError>{error}</Field.FieldError>{/if}
 				<Dialog.Footer>
 					<Button variant="outline" type="button" onclick={() => (open = false)}>

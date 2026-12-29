@@ -19,7 +19,7 @@ const inviteMaxDays = 30
 
 func (s *Server) listInvites(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage invites")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage invites")
 		return
 	}
 	list, err := s.Store.Invites(r.Context())
@@ -33,7 +33,7 @@ func (s *Server) listInvites(w http.ResponseWriter, r *http.Request) {
 // createInvite answers with the token, the only time it is ever shown.
 func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage invites")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage invites")
 		return
 	}
 	var in struct {
@@ -65,18 +65,21 @@ func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditServer(r, domain.AuditEvent{Action: "invite.create", Target: inv.ID, TargetName: inv.Label, Details: map[string]any{"days": in.Days}})
 	writeJSON(w, http.StatusCreated, map[string]any{"invite": inv, "token": token, "path": "/invite/" + token})
 }
 
 func (s *Server) deleteInvite(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage invites")
+		writeError(w, http.StatusForbidden, "forbidden", "only administrators of the server manage invites")
 		return
 	}
-	if err := s.Store.DeleteInvite(r.Context(), chi.URLParam(r, "id")); err != nil {
+	inv, err := s.Store.DeleteInvite(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditServer(r, domain.AuditEvent{Action: "invite.delete", Target: inv.ID, TargetName: inv.Label})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -124,12 +127,8 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	name := strings.TrimSpace(in.Name)
-	if strings.TrimSpace(in.Workspace) == "" {
-		in.Workspace = name + "'s workspace"
-	}
-	u := &domain.User{Name: name, Email: in.Email, PasswordHash: hash, Locale: in.Locale}
-	err = s.Store.AcceptInvite(r.Context(), auth.HashToken(chi.URLParam(r, "token")), u, strings.TrimSpace(in.Workspace))
+	u := &domain.User{Name: strings.TrimSpace(in.Name), Email: in.Email, PasswordHash: hash, Locale: in.Locale}
+	err = s.Store.AcceptInvite(r.Context(), auth.HashToken(chi.URLParam(r, "token")), u, in.Workspace)
 	if err == domain.ErrNotFound {
 		writeError(w, http.StatusNotFound, "invite_closed", "this invite is no longer valid; ask for a new one")
 		return
@@ -138,6 +137,7 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditServer(r, domain.AuditEvent{UserID: u.ID, Action: "invite.accept", Target: u.ID, TargetName: u.Email})
 	s.startSession(w, r, u.ID)
 	writeJSON(w, http.StatusCreated, map[string]any{"user": u})
 }

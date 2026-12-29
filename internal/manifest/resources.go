@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/userdata"
 )
 
 // Besides workflows, a file can describe an app or a table. The top-level
@@ -37,11 +38,20 @@ import (
 //	  - { name: coin, type: text }
 //	  - { name: price, type: number }
 
+var errNoKind = errors.New("the file must start with workflow:, app:, table: or (infrastructure) kind:")
+
 // Kind tells what a file describes: "workflow", "app", "table",
 // or "infra" (kind: container, domain…).
 func Kind(data []byte) (string, error) {
 	var top map[string]any
-	if err := yaml.Unmarshal(data, &top); err != nil {
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return "", fmt.Errorf("not valid YAML: %w", err)
+	}
+	if len(root.Content) == 0 || root.Content[0].Kind != yaml.MappingNode { // a list, a text
+		return "", errNoKind
+	}
+	if err := root.Decode(&top); err != nil {
 		return "", fmt.Errorf("not valid YAML: %w", err)
 	}
 	if _, ok := top["kind"].(string); ok {
@@ -52,7 +62,7 @@ func Kind(data []byte) (string, error) {
 			return k, nil
 		}
 	}
-	return "", fmt.Errorf("the file must start with workflow:, app:, table: or (infrastructure) kind:")
+	return "", errNoKind
 }
 
 // alone refuses a file with more documents after the first: only files of
@@ -78,6 +88,7 @@ type App struct {
 	Slug        string         `yaml:"slug,omitempty"`
 	Access      string         `yaml:"access,omitempty"`
 	Description string         `yaml:"description,omitempty"`
+	Icon        string         `yaml:"icon,omitempty"`
 	Accent      string         `yaml:"accent,omitempty"`
 	Theme       map[string]any `yaml:"theme,omitempty"`
 	Pages       []AppPage      `yaml:"pages"`
@@ -88,6 +99,9 @@ type App struct {
 type AppPage struct {
 	Title    string           `yaml:"title"`
 	Path     string           `yaml:"path,omitempty"`
+	Group    string           `yaml:"group,omitempty"`
+	Summary  string           `yaml:"summary,omitempty"`
+	Source   string           `yaml:"source,omitempty"`
 	Refresh  int              `yaml:"refresh,omitempty"`
 	Filters  []map[string]any `yaml:"filters,omitempty"`
 	Blocks   []AppBlock       `yaml:"blocks,omitempty"`
@@ -150,7 +164,7 @@ func ParseApp(data []byte) (domain.App, error) {
 	if err := alone(dec); err != nil {
 		return domain.App{}, fmt.Errorf("app file: %w", err)
 	}
-	a := domain.App{Name: f.App, Slug: f.Slug, Access: f.Access, Description: f.Description}
+	a := domain.App{Name: f.App, Slug: f.Slug, Access: f.Access, Description: f.Description, Icon: f.Icon}
 	if f.Theme != nil {
 		if err := loose("theme", jsonSafe(f.Theme), &a.Theme); err != nil {
 			return domain.App{}, err
@@ -175,7 +189,7 @@ func ParseApp(data []byte) (domain.App, error) {
 		return out, nil
 	}
 	for _, p := range f.Pages {
-		page := domain.AppPage{Title: p.Title, Path: p.Path, Refresh: p.Refresh}
+		page := domain.AppPage{Title: p.Title, Path: p.Path, Group: p.Group, Summary: p.Summary, Source: p.Source, Refresh: p.Refresh}
 		for _, fl := range p.Filters {
 			var df domain.AppFilter
 			if err := loose("filter", jsonSafe(fl), &df); err != nil {
@@ -215,7 +229,7 @@ func ParseApp(data []byte) (domain.App, error) {
 // ExportApp writes an app as a file. workflowName gives the name of the
 // workflow a form or a button runs: an id means nothing on another server.
 func ExportApp(a domain.App, workflowName func(id string) string) ([]byte, error) {
-	f := App{App: a.Name, Slug: a.Slug, Access: a.Access, Description: a.Description, Theme: tight(a.Theme)}
+	f := App{App: a.Name, Slug: a.Slug, Access: a.Access, Description: a.Description, Icon: a.Icon, Theme: tight(a.Theme)}
 	blocks := func(in []domain.AppBlock) []AppBlock {
 		out := []AppBlock{}
 		for _, b := range in {
@@ -231,7 +245,7 @@ func ExportApp(a domain.App, workflowName func(id string) string) ([]byte, error
 		return out
 	}
 	for _, p := range a.Pages {
-		page := AppPage{Title: p.Title, Path: p.Path, Refresh: p.Refresh}
+		page := AppPage{Title: p.Title, Path: p.Path, Group: p.Group, Summary: p.Summary, Source: p.Source, Refresh: p.Refresh}
 		for _, fl := range p.Filters {
 			m := tight(fl)
 			delete(m, "id")
@@ -284,6 +298,9 @@ func ParseTable(data []byte) (Table, error) {
 	}
 	if err := alone(dec); err != nil {
 		return t, fmt.Errorf("table file: %w", err)
+	}
+	if userdata.ValidName(t.Table) != nil { // the server names it so, and the file is of that table
+		t.Table = userdata.Slug(t.Table)
 	}
 	if t.Table == "" {
 		return t, fmt.Errorf("table file: name the table with table:")
@@ -348,8 +365,11 @@ var AppReference = `App files (capi apply -f app.yaml):
   project: Finance             # optional: the project it belongs to (by name); left
                                # out, an app stays where it is (a new one: no project)
   slug: quotes                 # its name in files and domains (it opens at /apps/<id>)
-  access: internal             # internal (signed-in members) or public (anyone)
+  access: internal             # internal (signed-in members), restricted (also the
+                               # people with a personal link) or public (anyone)
   description: Dollar and euro today
+  icon: /api/v1/media/1f0c…    # optional: a square picture, for a phone's home screen
+                               # and the browser's tab (capi app media list; or https://…)
   theme: { accent: "#0a84c6", mode: dark, headingFont: serif, radius: 8 }
   pages:
     - title: Quotes
@@ -375,7 +395,7 @@ var AppReference = `App files (capi apply -f app.yaml):
 Applying replaces the app that has the same slug. Export one with:
 capi export --app quotes
 
-` + domain.AppGuide + "\n"
+` + domain.AppFormat + "\n"
 
 // TableReference explains table files.
 const TableReference = `Table files (capi apply -f table.yaml):

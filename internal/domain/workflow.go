@@ -178,10 +178,10 @@ func (g *Graph) Validate() error {
 	}
 	for _, e := range g.Edges {
 		if !ids[e.Source] || !ids[e.Target] {
-			return Invalid("edges", fmt.Sprintf("edge %s references a missing node", e.ID))
+			return Invalid("edges", fmt.Sprintf("edge %s references a missing step", e.ID))
 		}
 		if e.Source == e.Target {
-			return Invalid("edges", "a node cannot connect to itself")
+			return Invalid("edges", "a step cannot connect to itself")
 		}
 	}
 	if _, err := g.TopoOrder(); err != nil {

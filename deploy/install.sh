@@ -31,6 +31,8 @@ DOWNLOAD_URL="${CAPIVARAFLOW_DOWNLOAD_URL:-https://github.com}"
 # repository of your own signs with its own key.
 PUBLIC_KEY="${CAPIVARAFLOW_PUBLIC_KEY:-RWRH0Eni+ZDSEqqxHVeIroK9xtEjSWrQAhrn5Y8QIsWYdCJcASfAj2Rw}"
 UNIT=/etc/systemd/system/capivaraflow.service
+# Reads 1 where only listed programs may run containers.
+USERNS="${CAPIVARAFLOW_USERNS:-/proc/sys/kernel/apparmor_restrict_unprivileged_userns}"
 
 BINARY="" VERSION=latest SERVER=0 UNINSTALL=0 SKIP_SIGNATURE=0 TMP="" PREFIX="" LINK=""
 SERVICE_ARGS=""
@@ -194,10 +196,24 @@ install_binary() {
 	esac
 }
 
+# only_listed: this system lets only the programs on a list run containers
+# (AppArmor on Ubuntu 23.10 and later), and this one is not on it. A server's
+# installation puts itself there.
+only_listed() {
+	[ "$(cat "$USERNS" 2>/dev/null)" = 1 ] && [ ! -f "$(profile)" ]
+}
+
+# profile is where "capi local allow-containers" writes this program's.
+profile() { echo "/etc/apparmor.d/$(echo "${PREFIX#/}/bin/capi" | tr / .)"; }
+
 uninstall() {
 	place
 	if [ "$(id -u)" -eq 0 ] && [ -f "$UNIT" ]; then
 		die "capivaraflow runs as a service here: sudo capi local uninstall [--purge]"
+	fi
+	if [ -f "$(profile)" ]; then
+		echo "    The system still lets it run containers. To undo that:"
+		echo "    sudo apparmor_parser -R '$(profile)' && sudo rm '$(profile)'"
 	fi
 	if [ -L "$LINK" ]; then rm -f "$LINK"; fi
 	rm -rf "${PREFIX:?}/bin"
@@ -251,7 +267,13 @@ main() {
 
 	if [ "$SERVER" -eq 0 ]; then
 		say "Done. Connect to a server with: capi login https://your-server"
-		[ "$(id -u)" -ne 0 ] || echo "    To run a server here: sudo capi local install"
+		if [ "$(id -u)" -eq 0 ]; then
+			echo "    To run a server here: sudo capi local install"
+		elif only_listed; then
+			echo "    To try a server on this computer (capi local run), type this first. The system"
+			echo "    lets only the programs on a list run containers, and it puts capi there:"
+			echo "    sudo $PREFIX/bin/capi local allow-containers"
+		fi
 		return
 	fi
 	if [ ! -d /run/systemd/system ]; then

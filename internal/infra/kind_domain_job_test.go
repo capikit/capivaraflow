@@ -1,7 +1,9 @@
 package infra
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,10 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"capivaraflow/internal/container/containertest"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/gateway"
 	"capivaraflow/internal/infra/resource"
+	"capivaraflow/internal/infra/workload"
 	"capivaraflow/internal/jobs"
 	"capivaraflow/internal/orchestrator"
 	"capivaraflow/internal/routing"
@@ -412,6 +416,75 @@ func TestJobActionsWithRunner(t *testing.T) {
 	}
 	if _, err := m.Delete(ctx, "ws", "job", "backup", Opts{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A run shows what it wrote so far, and following it goes on until it ends.
+func TestJobLogsWhileItRuns(t *testing.T) {
+	eng := containertest.Engine(t)
+	m, st := objSetup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	m.Jobs = jobs.New(st, eng, quietLog())
+	for name, cmd := range map[string][]any{"slow": {"/bin/app", "serve", "9000"}, "quick": {"/bin/app", "spam", "30"}} {
+		if _, err := m.Create(ctx, "ws", objOf("job", name, map[string]any{"image": containertest.Image, "command": cmd, "stopTimeoutSec": 1}), Opts{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.Act(ctx, "ws", "job", name, "run", nil, Opts{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	output := func() string {
+		res, err := m.Act(ctx, "ws", "job", "slow", "logs", nil, Opts{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := res.(map[string]any)
+		if r["status"] != "running" {
+			t.Fatalf("the run ended: %v", r)
+		}
+		return r["output"].(string)
+	}
+	waitFor(t, "the output of a run in progress", 30*time.Second, func() bool { return output() == "listening\n" })
+
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		done <- m.Workloads().FollowRun(ctx, "ws", "slow", workload.LogView{Follow: true, JSON: true}, pw, func() {})
+		pw.Close()
+	}()
+	lines := bufio.NewScanner(pr)
+	var first workload.LogLine
+	if !lines.Scan() || json.Unmarshal(lines.Bytes(), &first) != nil || first.Text != "listening" || first.Stream != "stdout" || first.Time.IsZero() {
+		t.Fatalf("first line: %q", lines.Text())
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("it ended before the run did: %v", err)
+	case <-time.After(1500 * time.Millisecond):
+	}
+	if _, err := m.Act(ctx, "ws", "job", "slow", "stop", nil, Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	for lines.Scan() {
+		t.Errorf("shown twice: %s", lines.Text())
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
+	// One that ended is read from what was kept of it.
+	var text strings.Builder
+	waitFor(t, "the quick run", 30*time.Second, func() bool {
+		text.Reset()
+		err := m.Workloads().FollowRun(ctx, "ws", "quick", workload.LogView{Tail: 2, Follow: true}, &text, func() {})
+		return err == nil && text.String() == "line 29\nline 30\n"
+	})
+	if err := m.Workloads().FollowRun(ctx, "ws", "quick", workload.LogView{Which: "zzz"}, io.Discard, func() {}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("a run it does not have: %v", err)
+	}
+	if err := m.Workloads().FollowRun(ctx, "ws", "nope", workload.LogView{}, io.Discard, func() {}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("a job there is not: %v", err)
 	}
 }
 

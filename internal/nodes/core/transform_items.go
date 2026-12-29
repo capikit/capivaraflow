@@ -61,6 +61,7 @@ func splitList() nodes.Node {
 				if keepEmpty {
 					cp := copyDeep(it)
 					DeletePath(cp, field)
+					nodes.From(c, cp, it)
 					out = append(out, cp)
 				}
 				continue
@@ -88,6 +89,7 @@ func splitList() nodes.Node {
 				if indexField != "" {
 					SetPath(m, indexField, idx)
 				}
+				nodes.From(c, m, it)
 				out = append(out, m)
 			}
 		}
@@ -191,6 +193,7 @@ func summarize() nodes.Node {
 				}
 				SetPath(m, name, v)
 			}
+			nodes.From(c, m, g.items...)
 			out = append(out, m)
 		}
 		return nodes.Main(out), nil
@@ -528,6 +531,7 @@ func compareInputs() nodes.Node {
 				}
 				m["a"], m["b"], m["changed"] = ia, ib, changed
 			}
+			nodes.From(c, m, ia, ib)
 			res["different"] = append(res["different"], m)
 		}
 		for j, ib := range b {

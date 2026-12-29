@@ -17,6 +17,7 @@ import (
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/nodes/core"
 	"capivaraflow/internal/store"
+	"capivaraflow/internal/wallcron"
 )
 
 // Store is what the scheduler reads.
@@ -77,13 +78,17 @@ type Scheduler struct {
 	store Store
 	sub   Submitter
 	log   *slog.Logger
-	mu    sync.RWMutex
-	cron  *cron.Cron
-	hooks map[string]Webhook    // path -> route
-	mods  map[string]ModuleHook // "<workflow id>" and "<workflow id>/<node id>" -> module trigger
-	forms map[string]Form       // path -> hosted form
-	jobs  int
-	polls sync.Map // workflow/node -> polling now
+	// reading is held while the triggers are read again. Without it, of two
+	// workflows published close to each other, the reading that began first
+	// could end last and leave the other one out.
+	reading sync.Mutex
+	mu      sync.RWMutex
+	cron    *wallcron.Cron
+	hooks   map[string]Webhook    // path -> route
+	mods    map[string]ModuleHook // "<workflow id>" and "<workflow id>/<node id>" -> module trigger
+	forms   map[string]Form       // path -> hosted form
+	jobs    int
+	polls   sync.Map // workflow/node -> polling now
 	// anchors: workflow/node/interval -> when that interval started counting.
 	anchors sync.Map
 	// Secrets reads a connection's values, for triggers that sign in
@@ -95,6 +100,9 @@ type Scheduler struct {
 	// Poller finds the trigger that asks its service for news (a module's,
 	// nodes.PollTrigger), or nil.
 	Poller func(typ string) nodes.PollTrigger
+	// Paused leaves out what starts a workflow by itself (its schedules, and
+	// the steps that look for news); calls and forms are answered.
+	Paused bool
 	// asks: the active workflows with such a trigger, by step type.
 	asks map[string]map[string]bool
 	// timed: the schedules of each active workflow.
@@ -142,13 +150,33 @@ func (s *Scheduler) Start(ctx context.Context) error {
 // NormalizePath trims slashes from a webhook path.
 func NormalizePath(p string) string { return strings.Trim(strings.TrimSpace(p), "/") }
 
-// Reload rebuilds cron jobs and webhook routes from active workflows.
+// Address is where the outside reaches a trigger. Forms have their addresses;
+// webhooks and the events of git hosts share theirs.
+type Address struct {
+	Form bool
+	Path string
+}
+
+// AddressOf is the address of a step (false: it has none).
+func AddressOf(n domain.Node) (Address, bool) {
+	if n.Disabled || n.Type != "trigger.form" && n.Type != "trigger.webhook" && n.Type != "trigger.git" {
+		return Address{}, false
+	}
+	path, _ := n.Params["path"].(string)
+	a := Address{Form: n.Type == "trigger.form", Path: NormalizePath(path)}
+	return a, a.Path != ""
+}
+
+// Reload rebuilds cron jobs and webhook routes from active workflows. Once it
+// returns, what was published before it began is what runs.
 func (s *Scheduler) Reload(ctx context.Context) error {
+	s.reading.Lock()
+	defer s.reading.Unlock()
 	active, err := s.store.ActiveWorkflows(ctx)
 	if err != nil {
 		return err
 	}
-	c := cron.New()
+	c := wallcron.New()
 	hooks := map[string]Webhook{}
 	forms := map[string]Form{}
 	mods := map[string]ModuleHook{}
@@ -172,7 +200,11 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 				mods[aw.Workflow.ID+"/"+n.ID] = h
 				continue
 			}
-			if s.Poller != nil && s.Poller(n.Type) != nil {
+			news := s.Poller != nil && s.Poller(n.Type) != nil
+			if s.Paused && (news || n.Type == "trigger.schedule" || n.Type == "trigger.email" || n.Type == "trigger.feed") {
+				continue
+			}
+			if news {
 				aw, n := aw, n
 				// Each check may wait for news (long polling), so the tick only
 				// starts the next one: they arrive within a second or two.
@@ -201,7 +233,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					// not from this reload, so publishing another workflow or
 					// restarting the server does not push it back.
 					when = every{from: s.anchor(ctx, aw.Workflow.ID, n.ID, d, true), d: d}
-				} else if when, err = cron.ParseStandard(spec); err != nil {
+				} else if when, err = domain.ParseSchedule(spec); err != nil {
 					s.log.Warn("invalid schedule", "workflow", aw.Workflow.ID, "spec", spec, "error", err)
 					continue
 				}
@@ -209,11 +241,12 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 				schedules[aw.Workflow.ID] = append(schedules[aw.Workflow.ID], timed{versionID: aw.Version.ID, nodeID: n.ID, when: when})
 				jobs++
 			case "trigger.webhook":
-				path := NormalizePath(fmt.Sprint(n.Params["path"]))
-				if path == "" || path == "<nil>" {
+				a, ok := AddressOf(n)
+				path := a.Path
+				if !ok {
 					continue
 				}
-				if _, dup := hooks[path]; dup {
+				if _, dup := hooks[path]; dup { // published before that was refused
 					s.log.Warn("duplicate webhook path ignored", "path", path, "workflow", aw.Workflow.ID)
 					continue
 				}
@@ -221,11 +254,12 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					NodeID: n.ID, Method: param(n.Params, "method", "POST"), Respond: core.RespondOf(aw.Version.Graph, n),
 					Secret: param(n.Params, "secret", ""), Graph: aw.Version.Graph}
 			case "trigger.git":
-				path := NormalizePath(fmt.Sprint(n.Params["path"]))
-				if path == "" || path == "<nil>" {
+				a, ok := AddressOf(n)
+				path := a.Path
+				if !ok {
 					continue
 				}
-				if _, dup := hooks[path]; dup {
+				if _, dup := hooks[path]; dup { // published before that was refused
 					s.log.Warn("duplicate webhook path ignored", "path", path, "workflow", aw.Workflow.ID)
 					continue
 				}
@@ -233,8 +267,9 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					NodeID: n.ID, Method: "POST", Respond: core.RespondNow, Secret: param(n.Params, "secret", ""),
 					Graph: aw.Version.Graph, Git: GitHookOf(n.Params)}
 			case "trigger.form":
-				path := NormalizePath(fmt.Sprint(n.Params["path"]))
-				if path == "" || path == "<nil>" {
+				a, ok := AddressOf(n)
+				path := a.Path
+				if !ok {
 					continue
 				}
 				if _, dup := forms[path]; dup {
@@ -364,7 +399,7 @@ func cronSpec(p map[string]any) (string, error) {
 		if expr == "" {
 			return "", fmt.Errorf("cron expression is empty")
 		}
-		if _, err := cron.ParseStandard(expr); err != nil {
+		if _, err := domain.ParseSchedule(expr); err != nil {
 			return "", err
 		}
 		return prefix + expr, nil
@@ -392,7 +427,7 @@ func NextRuns(params map[string]any, now time.Time, n int) ([]time.Time, error) 
 	if err != nil {
 		return nil, err
 	}
-	when, err := cron.ParseStandard(spec)
+	when, err := domain.ParseSchedule(spec)
 	if err != nil {
 		return nil, err
 	}

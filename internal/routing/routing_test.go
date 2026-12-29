@@ -72,6 +72,25 @@ func TestRouter(t *testing.T) {
 	if w.Code != http.StatusOK || w.Body.String() != "page landing at /promo" {
 		t.Errorf("app route: %d %q", w.Code, w.Body.String())
 	}
+	// On a path of a domain, all of the app is under that path: what it asks of
+	// the server too, since the rest of the domain is somebody else's.
+	for path, want := range map[string]string{
+		"/promo/api/v1/apps/landing/data": "capivaraflow /api/v1/apps/landing/data", "/promo/_app/x.js": "capivaraflow /_app/x.js",
+		"//promo/api/v1/media/m1": "capivaraflow /api/v1/media/m1", "/promo/api/v1/auth/login": "capivaraflow /api/v1/auth/login",
+		"/promo/api/v1/workspaces": "404", "/promo/api": "404", "/promo/x/../a": "404",
+		"/promo/apps/landing": "page landing at /promo", "/promo/apps/landing/edit": "page landing at /promo",
+		"/api/v1/apps/landing": "404", "/_app/x.js": "404", "/apps/landing": "404", "/": "404",
+	} {
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "http://promo.example.com"+path, nil))
+		got := w.Body.String()
+		if w.Code == http.StatusNotFound {
+			got = "404"
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
+	}
 	// The panel's editor does not exist at an app's address: back to the app.
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "http://site.example.com/apps/site/edit", nil))
@@ -90,6 +109,44 @@ func TestRouter(t *testing.T) {
 		if w.Code != want {
 			t.Errorf("%s at an app's address: %d, want %d", path, w.Code, want)
 		}
+	}
+}
+
+// An app at a path of a domain is whole under it: its page, its data, the files
+// they need, signing in and the icon of a phone's home screen. The rest of the
+// name belongs to others: nothing of capivaraflow answers there.
+func TestAppAtAPathOfADomain(t *testing.T) {
+	rr := New(routes{{Name: "promo", Host: "promo.example.com", Path: "/promo", App: "landing", AppID: "landing"}}, NoServices{}, quietLog())
+	rr.AppPage = func(w http.ResponseWriter, r *http.Request, id, base string) {
+		io.WriteString(w, "page "+r.URL.Path+" of "+id+" at "+base)
+	}
+	if err := rr.Reload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	h := rr.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		base, _ := AppBase(r.Context())
+		io.WriteString(w, "capivaraflow "+r.URL.Path+" under "+base)
+	}))
+	public := rr.PublicHTTP(h)
+	server := func(p string) string { return "capivaraflow " + p + " under /promo" }
+	for path, want := range map[string]string{
+		"/promo": "page / of landing at /promo", "/promo/prices": "page /prices of landing at /promo", "/promo/icon-512.png": "page /icon-512.png of landing at /promo",
+		"/promo/_app/start.js": server("/_app/start.js"), "/promo/api/v1/apps/landing": server("/api/v1/apps/landing"),
+		"/promo/api/v1/apps/landing/manifest.webmanifest": server("/api/v1/apps/landing/manifest.webmanifest"),
+		"/promo/api/v1/media/abc":                         server("/api/v1/media/abc"), "/promo/api/v1/auth/login": server("/api/v1/auth/login"),
+		"/promo/api/v1/apps/other": "", "/promo/api/v1/auth/me": "", "/promo/api/v1/workspaces": "",
+		"/": "", "/login": "", "/other": "", "/_app/start.js": "", "/icon-512.png": "", "/api/v1/apps/landing": "", "/api/v1/auth/login": "", "/apps/landing": "",
+	} {
+		for name, handler := range map[string]http.Handler{"own port": h, "public port": public} {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest("GET", "http://promo.example.com"+path, nil))
+			if got := w.Body.String(); (want == "") != (w.Code == http.StatusNotFound) || (want != "" && got != want) {
+				t.Errorf("%s on the %s: %d %q, want %q", path, name, w.Code, got, want)
+			}
+		}
+	}
+	if _, ok := AppBase(t.Context()); ok {
+		t.Error("a request at capivaraflow's own address is under no path")
 	}
 }
 
@@ -160,6 +217,10 @@ func TestAnotherCopyAnswers(t *testing.T) {
 		rr.Wrap(http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest(c.method, "http://shop.example.com/", strings.NewReader(c.body)))
 		if w.Code != c.code || d.dials != c.dials {
 			t.Errorf("%s: %d after %d connections, want %d after %d", c.name, w.Code, d.dials, c.code, c.dials)
+		}
+		// Whoever visits reads what is wrong and who can see why.
+		if says := w.Body.String(); c.code == 502 && !strings.HasPrefix(says, "The program behind this address is not answering. Its owner can see why") {
+			t.Errorf("%s: the page says %q", c.name, says)
 		}
 	}
 }

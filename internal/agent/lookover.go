@@ -31,6 +31,7 @@ type turnWork struct {
 	asked  map[string]bool // types of connection the person was asked for and did not give
 	apps   []string        // ids of the apps saved
 	infra  []kindName      // resources created or changed
+	made   []kindName      // those created
 	looks  int
 	told   map[string]bool // what an earlier look said is wrong
 }
@@ -171,15 +172,28 @@ func (w *turnWork) savedApp(id string) {
 	}
 }
 
-func (w *turnWork) changedInfra(kind, name string) {
+func (w *turnWork) changedInfra(kind, name string, created bool) {
 	if w == nil {
 		return
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if k := (kindName{kind, name}); !slices.Contains(w.infra, k) {
+	k := kindName{kind, name}
+	if !slices.Contains(w.infra, k) {
 		w.infra = append(w.infra, k)
 	}
+	if created {
+		w.made = append(w.made, k)
+	}
+}
+
+func (w *turnWork) madeInfra(kind, name string) bool {
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Contains(w.made, kindName{kind, name})
 }
 
 // stepKey is what a test of a step proves something about: its kind, its
@@ -458,7 +472,11 @@ func (r *run) lookAtApps(apps []string, f *findings) {
 			pages = append(pages, fmt.Sprintf("%q", p.Title))
 		}
 		f.fact("the app %q at %s, with the pages %s: %s", a.Name, r.a.link("/apps/"+a.ID), strings.Join(pages, ", "), whoOpens(a.Access))
-		for _, s := range append(AppNotes(a), r.appTrouble(a)...) {
+		notes := append(domain.AppNotes(a), r.appTrouble(a)...)
+		if half := r.halfSite(a); half != "" {
+			notes = []string{half}
+		}
+		for _, s := range notes {
 			f.bad("the app %q: %s", a.Name, s)
 		}
 	}

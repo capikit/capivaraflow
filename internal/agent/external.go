@@ -26,11 +26,20 @@ func (a *Agent) SetMCPURL(u string) { a.mcpURL = u }
 
 // SetPublicURL tells the assistant where people reach this server
 // (https://flows.example.com), so the links it hands out are whole and it
-// never has to guess a domain.
-func (a *Agent) SetPublicURL(u string) { a.publicURL = strings.TrimSuffix(u, "/") }
+// never has to guess a domain. It is asked for each link, as an administrator
+// may give the server a domain while it runs.
+func (a *Agent) SetPublicURL(url func() string) { a.publicURL = url }
+
+// address is where people reach this server ("" when nobody said).
+func (a *Agent) address() string {
+	if a.publicURL == nil {
+		return ""
+	}
+	return strings.TrimSuffix(a.publicURL(), "/")
+}
 
 // link is the whole address of a path on this server.
-func (a *Agent) link(path string) string { return a.publicURL + path }
+func (a *Agent) link(path string) string { return a.address() + path }
 
 type mcpBinding struct {
 	r  *run

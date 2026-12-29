@@ -8,7 +8,8 @@ export const email = 'person@example.test';
 export const password =
 	process.env.E2E_PASSWORD ?? `e2e-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 process.env.E2E_PASSWORD = password;
-export const state = 'test-results/.auth/state.json';
+// One for each port, so that two runs side by side keep apart.
+export const state = `test-results/.auth/state-${port}.json`;
 
 export default defineConfig({
 	testDir: 'e2e',
