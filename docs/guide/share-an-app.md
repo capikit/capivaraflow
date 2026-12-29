@@ -81,7 +81,7 @@ When the app is open to anyone, programs that show a preview of a link, such as 
 
 An app can stay on the home screen of a phone, beside the others. Open its address in the browser of the phone, or the personal link, then open the browser's menu and choose to add the page to the home screen. The icon opens this app, with its name, in a window of its own.
 
-The icon is a capybara until you choose another: in **App settings**, press the button beside **Icon** and pick or upload a picture. A square one looks best. Choose it before people put the app on their phones, because one that is already there may stay as it was. The same picture shows in the browser's tab.
+The icon is a capybara until you choose another: in **App settings**, press the button beside **Icon** and pick or upload a picture. A square one looks best. Choose it before people put the app on their phones, because one that is already there may stay as it was. The same picture shows in the browser's tab and, in a site to read, beside its name.
 
 ## When somebody cannot open it
 

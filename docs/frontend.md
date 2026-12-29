@@ -611,6 +611,7 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 An app whose theme has `layout: docs` is a site to read (documentation, a handbook), drawn by
 `lib/apps/ReadingView.svelte` instead of the usual frame:
 
+- at the top, the app's name, with its icon when it has one;
 - at the side, the pages under their `group`, in the order of the app; on a screen under
   1024 px the menu opens from a button and covers the page;
 - a search over everything the pages say (`SiteSearch.svelte`, Ctrl+K or `/`). It runs in the

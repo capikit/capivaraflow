@@ -71,6 +71,7 @@ async function handbook(page: Page) {
 			name: 'Harbor handbook',
 			slug,
 			theme: { layout: 'docs' },
+			icon: '/icon-192.png',
 			pages: [
 				{
 					title: 'Home',
@@ -101,6 +102,9 @@ for (const mode of ['light', 'dark'] as const) {
 			await page.goto(`/apps/${id}`);
 			await expect(page.getByRole('heading', { level: 1, name: 'How the shop works' })).toBeVisible();
 			await noSidewaysScroll(page);
+			// Its icon stands beside its name.
+			const icon = page.getByRole('banner').getByRole('link', { name: 'Harbor handbook' }).locator('img');
+			await expect.poll(() => icon.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(192);
 			const shot = (name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/reading-${isMobile ? 'phone' : 'desktop'}-${mode}-${name}.png`, animations: 'disabled' }) : null);
 			await shot('home');
 

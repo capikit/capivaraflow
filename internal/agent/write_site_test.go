@@ -143,7 +143,7 @@ func TestWriteSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	guide := docs.GuidePages()
-	if a.Access != domain.AppPublic || a.Theme.Layout != "docs" || a.Description == "" || len(a.Pages) != len(guide)+1 || model.indexs != 1 {
+	if a.Access != domain.AppPublic || a.Theme.Layout != "docs" || a.Icon != "/icon-192.png" || a.Description == "" || len(a.Pages) != len(guide)+1 || model.indexs != 1 {
 		t.Fatalf("access %s, layout %s, %d pages of %d, %d requests for the index", a.Access, a.Theme.Layout, len(a.Pages), len(guide)+1, model.indexs)
 	}
 	home := a.Pages[0]
@@ -265,7 +265,7 @@ func TestWriteSiteInAnAppThatIsThere(t *testing.T) {
 	model.turns = []llm.Message{turn(call("w", "write_site", map[string]any{"app": "docs", "language": "es", "replace": true}))}
 	f.ask(t, model, "that app is now the site, in Spanish")
 	b, _ := f.st.App(ctx, f.ws.ID, was.ID)
-	if len(b.Pages) != n+1 || b.Pages[0].Title != "Homeez" || b.Pages[0].ID != a.Pages[0].ID || b.Theme.Layout != "docs" || b.Access != domain.AppPublic || b.ID != was.ID {
+	if len(b.Pages) != n+1 || b.Pages[0].Title != "Homeez" || b.Pages[0].ID != a.Pages[0].ID || b.Theme.Layout != "docs" || b.Icon != "/icon-192.png" || b.Access != domain.AppPublic || b.ID != was.ID {
 		t.Fatalf("%d pages, the first %q, layout %q", len(b.Pages), b.Pages[0].Title, b.Theme.Layout)
 	}
 	if p := b.Pages[1]; p.Path != domain.SlugOf(p.Title) || p.ID != a.Pages[1].ID {

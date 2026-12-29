@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -155,6 +156,10 @@ func (r *run) writeSite(in map[string]any) (any, error) {
 // busy: about four minutes, longer than a limit of requests in a minute.
 const siteRetries = 11
 
+// siteIcon stands for the site in its header, in the browser's tab and on a
+// phone's home screen: the guide is about capivaraflow, so it is its mark.
+const siteIcon = "/icon-192.png"
+
 // partFor is how much of a page a model writes at once: the source and what
 // is written from it take the window together, beside the instructions.
 func partFor(window int) int { return min(sitePart, max(1200, (window-2500)*3/5)) }
@@ -178,7 +183,7 @@ func (r *run) siteApp(in map[string]any) (*siteAt, domain.App, error) {
 		if name == "" {
 			return nil, a, fmt.Errorf("app %q not found: see list_apps, or give a name to make a new one", key)
 		}
-		a = domain.App{Name: name, WorkspaceID: r.wsID, CreatedBy: r.user.ID, Access: domain.AppInternal, Theme: domain.AppTheme{Layout: "docs"}}
+		a = domain.App{Name: name, WorkspaceID: r.wsID, CreatedBy: r.user.ID, Access: domain.AppInternal, Icon: siteIcon, Theme: domain.AppTheme{Layout: "docs"}}
 		if project == "" {
 			project = r.flowProject()
 		}
@@ -235,7 +240,7 @@ func (r *run) fillSite(in map[string]any, site *siteAt, app domain.App, w *siteW
 			if first := siteHome(*a); replace && first != nil && !ours(first) {
 				names.regroup(a)
 				putPage(a, names.home(first))
-				a.Theme.Layout = "docs"
+				a.Theme.Layout, a.Icon = "docs", cmp.Or(a.Icon, siteIcon)
 			}
 			a.Pages = slices.DeleteFunc(a.Pages, func(p domain.AppPage) bool {
 				_, mine := readMark(p.Source)

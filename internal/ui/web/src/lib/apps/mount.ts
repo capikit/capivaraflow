@@ -51,8 +51,12 @@ export function appHref(id: string, pagePath = '', mount = mounted): string {
 	return base + (pagePath ? '/' + pagePath : '') || '/';
 }
 
-/** An address of the server's own (its API, a picture uploaded to it) as this
- *  page reaches it; any other address as it is. */
+/** What the server answers by itself: its API, with the pictures uploaded to
+ *  it, and the pictures and icons it brings for a site made from its guide. */
+const OWN = /^\/(api\/v1\/.*|guide\/[\w-]+\/[\w-]+\.webp|icon-\d+\.png)$/;
+
+/** An address of the server's own as this page reaches it; any other address
+ *  as it is. */
 export function ownHref(address: string, mount = mounted): string {
-	return address.startsWith('/api/v1/') ? (mount?.base ?? '') + address : address;
+	return OWN.test(address) ? (mount?.base ?? '') + address : address;
 }

@@ -24,7 +24,8 @@ test('an app on a path has what is under it, and no more', () => {
 	for (const path of ['/', '/data', '/apps/a1', '/card%C3%A1pio', '/card%C3%A1pio/hoje2', '/%ZZ/hoje']) expect(at(path)).toBe('/apps/a1/-/-');
 	expect([appHref('a1', '', menu), appHref('a1', 'prices', menu)]).toEqual(['/card%C3%A1pio/hoje', '/card%C3%A1pio/hoje/prices']);
 	expect(ownHref('/api/v1/media/m1', menu)).toBe('/card%C3%A1pio/hoje/api/v1/media/m1');
-	for (const other of ['https://example.com/api/v1/x', '/logo.png', '#prices']) expect(ownHref(other, menu)).toBe(other);
+	for (const own of ['/guide/pt-BR/flow.webp', '/icon-192.png']) expect(ownHref(own, menu)).toBe('/card%C3%A1pio/hoje' + own);
+	for (const other of ['https://example.com/api/v1/x', '/logo.png', '#prices', '/guide/prices', '/guide/en/x.webp?y']) expect(ownHref(other, menu)).toBe(other);
 });
 
 test('the panel has its own addresses', () => {

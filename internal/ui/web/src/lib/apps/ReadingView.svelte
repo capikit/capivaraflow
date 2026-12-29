@@ -14,7 +14,7 @@
 	import AppPageView from './AppPageView.svelte';
 	import SiteSearch from './SiteSearch.svelte';
 	import { PICTURE, type Picture } from './enrich.js';
-	import { alone, appHref } from './mount.js';
+	import { alone, appHref, ownHref } from './mount.js';
 	import { around, contents, groupsOf, opened } from './reading.js';
 	import './reading.css';
 
@@ -116,7 +116,10 @@
 		<Button variant="ghost" size="icon-lg" class="lg:hidden" onclick={() => look(false)} aria-label={t('Pages')}>
 			<Menu />
 		</Button>
-		<a href={href('')} class="min-w-0 truncate font-display text-lg font-semibold tracking-tight max-lg:py-2">{app.name}</a>
+		<a href={href('')} class="flex min-w-0 items-center gap-2 font-display text-lg font-semibold tracking-tight max-lg:py-2">
+			{#if app.icon}<img src={ownHref(app.icon)} alt="" class="size-7 shrink-0 rounded-md object-cover" />{/if}
+			<span class="truncate">{app.name}</span>
+		</a>
 		<div class="ml-auto flex items-center gap-1">
 			<!-- A field to look at, a button to press: the search has a window of its own. -->
 			<Button
