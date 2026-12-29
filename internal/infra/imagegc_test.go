@@ -4,6 +4,7 @@ import (
 	"capivaraflow/internal/infra/supply"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -56,6 +57,18 @@ func TestPruneKeepsReferencedImages(t *testing.T) {
 	if _, err := st.SaveImageBuild(ctx, domain.ImageBuild{WorkspaceID: "ws1", Name: "tools", Dockerfile: "FROM python:3.12-slim AS base\nRUN true\nFROM base\n"}); err != nil {
 		t.Fatal(err)
 	}
+	// The images of its versions: 1 and 3 worked, 2 did not, 4 is on its way.
+	shop := domain.Service{WorkspaceID: "ws1", Name: "shop", Image: "local/shop:latest", Replicas: 1, Restart: "always", Network: "private"}
+	for i, state := range []string{domain.RolloutComplete, domain.RolloutFailed, domain.RolloutComplete, domain.RolloutProgressing} {
+		shop.Env = map[string]string{"RELEASE": fmt.Sprint(i + 1)}
+		s, _, err := st.SaveService(ctx, shop)
+		if err != nil || s.Revision != i+1 {
+			t.Fatalf("version %d: %d %v", i+1, s.Revision, err)
+		}
+		if err := errors.Join(st.SetRevisionState(ctx, s.ID, i+1, state, ""), st.SetRevisionImage(ctx, s.ID, i+1, fmt.Sprintf("sha256:image%d", i+1))); err != nil {
+			t.Fatal(err)
+		}
+	}
 	eng := &fakeEngine{disk: container.DiskStat{Used: 90, Avail: 10}}
 	m.Engine, m.ImageGC = eng, supply.ImageGC{HighPercent: 85, LowPercent: 80}
 
@@ -63,10 +76,21 @@ func TestPruneKeepsReferencedImages(t *testing.T) {
 	if err != nil || len(res.Removed) != 1 {
 		t.Fatalf("prune: %+v %v", res, err)
 	}
-	for _, want := range []string{"nginx:1.27", "alpine:3", "local/tools:latest", "python:3.12-slim", "local/prepare:latest", "local/key:latest"} {
+	for _, want := range []string{"nginx:1.27", "alpine:3", "local/tools:latest", "python:3.12-slim", "local/prepare:latest", "local/key:latest",
+		"local/shop:latest", "sha256:image4", "sha256:image3"} {
 		if !slices.Contains(eng.prune.Keep, want) {
 			t.Errorf("keep %v misses %s", eng.prune.Keep, want)
 		}
+	}
+	for _, old := range []string{"sha256:image1", "sha256:image2"} {
+		if slices.Contains(eng.prune.Keep, old) {
+			t.Errorf("keep %v has %s, which no update goes back to", eng.prune.Keep, old)
+		}
+	}
+	// A backup takes the image that runs, not the one before.
+	inUse, _, err := m.Workloads().ImagesInUse(ctx, "")
+	if err != nil || !slices.Contains(inUse, "sha256:image4") || slices.Contains(inUse, "sha256:image3") {
+		t.Errorf("in use: %v %v", inUse, err)
 	}
 	if eng.prune.All || eng.prune.HighPercent != 85 || eng.prune.LowPercent != 80 || eng.prune.MinAge == 0 {
 		t.Errorf("automatic prune policy = %+v", eng.prune)

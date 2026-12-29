@@ -471,7 +471,8 @@ var (
 // or why it does not work and how to look further.
 func waitWorks(ctx context.Context, c *Client, kind, name string) error {
 	start, failing, last := time.Now(), time.Time{}, ""
-	for {
+	undone := "" // an update undone before this one is old news
+	for look := 0; ; look++ {
 		var o resource.Object
 		if err := c.Do(ctx, "GET", c.resourcePath(kind, name), nil, &o); err != nil {
 			return err
@@ -481,8 +482,16 @@ func waitWorks(ctx context.Context, c *Client, kind, name string) error {
 			st = *o.Status
 		}
 		more := "\nLook further: capi container show " + name + ", capi container logs " + name
-		switch st.State {
-		case resource.StateReady:
+		if look == 0 && st.Reason == "RolledBack" {
+			undone = st.Message
+		}
+		switch state := st.State; {
+		case state == resource.StateReady && st.Reason == "RolledBack" && st.Message != undone:
+			if w, err := whyOf(ctx, c, kind, name); err == nil && w.Refused != nil {
+				return w.notWorking()
+			}
+			return errors.New(st.Message + more)
+		case state == resource.StateReady:
 			fmt.Printf("it works: %s\n", st.Summary)
 			if o.Spec["login"] != nil {
 				fmt.Printf("a workflow step opens it with connection: container/%s\n", name)
@@ -490,15 +499,17 @@ func waitWorks(ctx context.Context, c *Client, kind, name string) error {
 				fmt.Printf("give it an address: capi domain create shop.example.com --to %s\n", name)
 			}
 			return nil
-		case resource.StateStopped, resource.StateIdle:
+		case state == resource.StateStopped, state == resource.StateIdle:
 			fmt.Println(dash(st.Summary))
 			return nil
-		case resource.StateFailed:
+		case state == resource.StateFailed, state == resource.StateProgressing && st.Reason == "Updating" && st.Message != "":
+			// It does not work, or its new version does not while the one
+			// before goes on answering.
 			if failing.IsZero() {
 				failing = time.Now()
 			}
 			if time.Since(failing) >= waitFailed {
-				if w, err := whyOf(ctx, c, kind, name); err == nil && !w.Works {
+				if w, err := whyOf(ctx, c, kind, name); err == nil && (!w.Works || w.Reason != nil) {
 					return w.notWorking()
 				}
 				return fmt.Errorf("it was made, and does not work yet: %s%s", st.Message, more)
@@ -661,11 +672,17 @@ func kindDeleteCmd(k resource.Kind) *cobra.Command {
 	return cmd
 }
 
+// takeSeveral are the actions done to as many as are named: capi container
+// stop web worker.
+var takeSeveral = map[string]bool{"start": true, "stop": true, "restart": true}
+
 // actionCmd is one action of a kind: capi container restart api.
 func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 	cmd := &cobra.Command{Use: a.Name + " NAME", Short: strings.ToUpper(a.Help[:1]) + a.Help[1:], Args: cobra.ExactArgs(1)}
 	if a.Scope == resource.ScopeKind {
 		cmd.Use, cmd.Args = a.Name, cobra.NoArgs
+	} else if takeSeveral[a.Name] {
+		cmd.Use, cmd.Args = a.Name+" NAME...", cobra.MinimumNArgs(1)
 	}
 	switch a.Mode {
 	case resource.ModeStream:
@@ -683,12 +700,19 @@ func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 		typed[f.Name] = typedFlag(cmd, f, f.Help)
 	}
 	var output string
-	var dryRun bool
+	var dryRun, wait bool
+	var timeout time.Duration
 	cmd.Flags().StringVarP(&output, "output", "o", "", "the answer as yaml (default) or json")
 	if a.Write {
 		cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only say what it would do")
 	}
+	if k.Name == "build" && a.Name == "run" {
+		buildWaitFlags(cmd, &wait, &timeout)
+	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("timeout") && !wait {
+			return errors.New("--timeout says how long --wait waits: give both")
+		}
 		c, err := connect()
 		if err != nil {
 			return err
@@ -702,19 +726,85 @@ func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if len(args) > 1 {
+				return fmt.Errorf("--%s goes with one %s, not with several", f.FlagName(), k.Name)
+			}
 			in[f.Name] = v
 		}
 		name := ""
 		if len(args) == 1 {
 			name = args[0]
 		}
-		var out any
-		if err := c.Do(cmd.Context(), "POST", c.resourcePath(k.Name, name, "actions", a.Name), map[string]any{"args": in, "dryRun": dryRun}, &out); err != nil {
+		act := func(name string) (out any, err error) {
+			err = c.Do(cmd.Context(), "POST", c.resourcePath(k.Name, name, "actions", a.Name), map[string]any{"args": in, "dryRun": dryRun}, &out)
+			return out, err
+		}
+		if len(args) > 1 {
+			return actOnEach(k.Name, a.Name, args, output, act)
+		}
+		out, err := act(name)
+		if err != nil {
 			return err
+		}
+		if wait && !dryRun {
+			return waitBuilt(cmd.Context(), c, name, out, timeout, output)
 		}
 		return printAction(a.Name, out, output)
 	}
 	return cmd
+}
+
+// actOnEach does an action to each one named. One that fails does not keep
+// the others from being done: what failed is told at the end, as the
+// command's error.
+func actOnEach(kind, action string, names []string, output string, act func(name string) (any, error)) error {
+	var bad []error
+	answers := []any{}
+	for i, name := range names {
+		if slices.Contains(names[:i], name) {
+			continue
+		}
+		who := kind + "/" + name
+		named := func(text string) bool {
+			return strings.Contains(text, who) || strings.Contains(text, strconv.Quote(name))
+		}
+		out, err := act(name)
+		if err != nil {
+			if !named(err.Error()) {
+				err = fmt.Errorf("%s: %w", who, err)
+			}
+			bad = append(bad, err)
+			continue
+		}
+		line := actionLine(action, out)
+		if output != "" || line == "" {
+			answers = append(answers, out)
+			continue
+		}
+		if !named(line) {
+			line = who + ": " + line
+		}
+		fmt.Println(line)
+	}
+	if output != "" || len(answers) > 0 {
+		bad = append(bad, render(output, answers, nil))
+	}
+	return errors.Join(bad...)
+}
+
+// actionLine is an action's answer in one line, "" when it has more to say.
+func actionLine(action string, out any) string {
+	m, _ := out.(map[string]any)
+	if what := map[string]string{"start": "turned on", "stop": "turned off"}[action]; what != "" && m["dryRun"] != true && m["name"] != nil {
+		if m["action"] == "unchanged" {
+			what = "already " + what
+		}
+		return fmt.Sprintf("%v/%v %s", m["kind"], m["name"], what)
+	}
+	if msg, ok := m["message"].(string); ok && len(m) == 1 {
+		return msg
+	}
+	return ""
 }
 
 // printAction shows an action's answer: plain text for output and
@@ -738,15 +828,8 @@ func printAction(action string, out any, output string) error {
 				}
 				return nil
 			}
-			if what := map[string]string{"start": "turned on", "stop": "turned off"}[action]; what != "" && m["dryRun"] != true && m["name"] != nil {
-				if m["action"] == "unchanged" {
-					what = "already " + what
-				}
-				fmt.Printf("%v/%v %s\n", m["kind"], m["name"], what)
-				return nil
-			}
-			if msg, ok := m["message"].(string); ok && len(m) == 1 {
-				fmt.Println(msg)
+			if line := actionLine(action, out); line != "" {
+				fmt.Println(line)
 				return nil
 			}
 			if body, ok := m["body"].(string); ok && (action == "request" || action == "check") {

@@ -26,9 +26,9 @@ export function needs(block: Pick<AppBlock, 'type' | 'props' | 'ready'>): string
 			return !p.column && (combines || p.op === 'latest') ? 'Choose the column in the block settings' : '';
 		case 'chart':
 			if (!p.x) return 'Choose the column of the horizontal axis in the block settings';
-			// Rows are counted, or each value of another column has a line of
-			// its own: neither needs a column of numbers.
-			return p.y || p.op === 'count' || (p.series && p.kind !== 'pie' && !combines) ? '' : 'Choose the value column in the block settings';
+			// Rows are counted, each day or month is a point, or each value of
+			// another column has a line of its own: none needs a column of numbers.
+			return p.y || p.op === 'count' || ((p.by || (p.series && p.kind !== 'pie')) && !combines) ? '' : 'Choose the value column in the block settings';
 		case 'list':
 			return p.titleColumn || p.subtitle || p.meta ? '' : 'Choose the main text column in the block settings';
 	}

@@ -31,6 +31,8 @@ type Why struct {
 	Summary string `json:"summary,omitempty"`
 	Path    []Stop `json:"path"`
 	// Reason is what was seen, Cause what is behind it, Solve what to do.
+	// When it works, they are of a new version that does not, while the one
+	// before goes on answering.
 	Reason *Said  `json:"reason,omitempty"`
 	Cause  *Said  `json:"cause,omitempty"`
 	Solve  *Solve `json:"solve,omitempty"`
@@ -104,6 +106,7 @@ var Sayings = map[string]string{
 	"copies":               "{name}: {ready} of {desired}",
 	"copies.off":           "{name} is turned off",
 	"copies.asleep":        "{name} is asleep: the next visitor wakes it",
+	"copies.before":        "{name}: the version before answers until the new one works",
 	"copies.gone":          "{name} is gone",
 	"service":              "{name}: {ready} ready",
 	"app":                  "{name}",
@@ -174,6 +177,11 @@ func (w *Why) stop(what, state string, s Said) {
 	}
 }
 
+// failed tells whether the path breaks somewhere.
+func (w *Why) failed() bool {
+	return slices.ContainsFunc(w.Path, func(s Stop) bool { return s.State == stopFailed })
+}
+
 // Why follows the path to a container or from a domain.
 func (m *Manager) Why(ctx context.Context, ws, kind, name string) (Why, error) {
 	w := Why{Kind: kind, Name: name, Works: true, Path: []Stop{}}
@@ -229,8 +237,16 @@ func (m *Manager) whyContainer(ctx context.Context, ws string, o resource.Object
 	m.copies(ctx, ws, o, w, map[string]bool{})
 	if o.Status != nil {
 		w.Summary = o.Status.Summary
-		if st, _ := o.Status.Details.(domain.ServiceStatus); st.Rollout != nil && st.Rollout.State == domain.RolloutRolledBack {
+		st, _ := o.Status.Details.(domain.ServiceStatus)
+		if st.Rollout != nil && st.Rollout.State == domain.RolloutRolledBack {
 			w.Refused = refusedIn(st.Rollout)
+		}
+		if w.Works && st.Before() > 0 {
+			next := Why{Works: true}
+			m.current(ctx, ws, o, &next, map[string]bool{})
+			if next.failed() {
+				w.Reason, w.Cause, w.Solve, w.Lines = next.Reason, next.Cause, next.Solve, next.Lines
+			}
 		}
 	}
 	return nil
@@ -407,7 +423,6 @@ func (m *Manager) whoMay(ctx context.Context, ws, door string, paths resource.Do
 func (m *Manager) copies(ctx context.Context, ws string, o resource.Object, w *Why, seen map[string]bool) {
 	seen[o.Name] = true
 	st, _ := o.Status.Details.(domain.ServiceStatus)
-	n := []string{"name", o.Name, "ready", strconv.Itoa(st.Ready), "desired", strconv.Itoa(st.Desired)}
 	switch o.Status.State {
 	case resource.StateStopped:
 		w.stop("copies", stopOff, say("copies.off", "name", o.Name))
@@ -419,6 +434,19 @@ func (m *Manager) copies(ctx context.Context, ws string, o resource.Object, w *W
 		w.stop("copies", stopOK, say("copies.asleep", "name", o.Name))
 		return
 	}
+	if st.Before() > 0 {
+		w.stop("copies", stopOK, say("copies.before", "name", o.Name))
+		return
+	}
+	m.current(ctx, ws, o, w, seen)
+}
+
+// current is the same of the copies of the version a container has now, of
+// one that runs.
+func (m *Manager) current(ctx context.Context, ws string, o resource.Object, w *Why, seen map[string]bool) {
+	seen[o.Name] = true
+	st, _ := o.Status.Details.(domain.ServiceStatus)
+	n := []string{"name", o.Name, "ready", strconv.Itoa(st.Ready), "desired", strconv.Itoa(st.Desired)}
 	var cs resource.ContainerSpec
 	_ = resource.DecodeSpec(o, &cs)
 	lines, port, listens := m.look(ctx, ws, o.Name, cs, st)
@@ -694,6 +722,9 @@ func (m *Manager) needs(ctx context.Context, ws string, cs resource.ContainerSpe
 		}
 		inner := Why{Works: true}
 		m.copies(ctx, ws, o, &inner, seen)
+		if inner.Works {
+			continue // only its update failed: the version before answers
+		}
 		why := o.Status.Message
 		if inner.Cause != nil {
 			why = inner.Cause.Text

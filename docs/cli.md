@@ -450,6 +450,7 @@ same verbs over `/infra/{kind}`.
 | activity log, CSV | `GET /workspaces/{ws}/audit[?format=csv]` | `capi workspace audit [-o csv]` |
 | activity of the server | `GET /audit[?format=csv]` | `capi admin audit [-o csv]` |
 | live editor events | `GET /workflows/{id}/events` (SSE) | `capi workflow execution logs -f`, `capi workflow assistant ask` (polling) |
+| the list of runs, live | `GET /executions/events` (SSE) | `capi workflow execution`, asked again |
 
 ## App and table files
 
@@ -629,8 +630,8 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi container cp SRC DST` | copy files in or out of a copy (`NAME:PATH`); its image needs `tar` |
 | `capi container port-forward NAME [LOCAL:]PORT` | a local port that reaches it through the server (`capi infra service` too) |
 | `capi container request NAME` | an HTTP request from inside (`--path`, `--method`, `--body`, `--port`; `capi infra service` too) |
-| `capi container stop\|start NAME` | turn it off (no memory or processor, its volumes stay) and on again |
-| `capi container restart NAME` | replace its copies |
+| `capi container stop\|start NAME...` | turn it off (no memory or processor, its volumes stay) and on again. With several names (`capi container stop web worker`), one that fails does not keep the others from being done: what failed is said at the end, and the exit code is 1 |
+| `capi container restart NAME...` | replace its copies; several names as above |
 | `capi container pause\|resume NAME` | freeze its copies where they are, and let them go on (`--copy`) |
 | `capi container signal NAME --signal HUP` | send a signal to its program (`--copy`) |
 | `capi container revisions\|rollback NAME` | its versions; go back to one (`--revision N`, default the one before) |
@@ -644,13 +645,14 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi infra orphans` | what workflows let go (kept with no owner) |
 | `capi infra firewall create staff --domains admin.example.com --allow office --mode observe` | who may come in, for many domains (`--domains`) or published ports (`--containers`) at once (neither: all of them): `--allow`, `--deny`, `--through` (the proxy the connection must come from); `observe` refuses nothing and records what it would refuse, `enforce` refuses |
 | `capi infra addresses create office --cidrs 203.0.113.7 --hostnames home.example.org` | a named list of addresses for domains and firewalls: typed in (`--cidrs`), from host names (`--hostnames`) or from an address that publishes a list (`--urls`), read again every `--refresh-min` minutes (60); `capi infra addresses refresh NAME` reads it now |
-| `capi job run\|runs\|stop NAME` | start a run; its runs; stop runs (`--run`) |
+| `capi job run\|runs NAME` | start a run; its runs |
+| `capi job stop NAME...` | stop the runs in progress, or one of them (`--run`, with one name) |
 | `capi job logs NAME` | what its last run wrote, or the one of `--run`; `-f` follows one that goes on, `--tail`, `-o yaml\|json` for the run with its status |
 | `capi volume file list VOLUME [FOLDER]`, `capi volume file show\|write\|delete VOLUME PATH` | list a folder; show, write (`--content`) or delete a file (a folder with `--recursive`; asks first unless `--yes`) |
 | `capi volume cp SRC DST` | copy files into a volume, which is made when it is missing, or out of it (`VOLUME:PATH`); up to `containers.volume_upload_max_mb` |
 | `capi infra image tag NAME --as NEW`, `capi infra image prune` | another name for an image; remove the images nothing uses, only when the disk is fuller than the server allows (`--all`: now) |
 | `capi infra image build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine (`Dockerfile`, `-f`, `--recipe`, `--build-arg`, `--no-cache`); up to `containers.build_context_max_mb` |
-| `capi infra build run\|stop\|logs NAME` | build a `build` resource now, stop it, its last output |
+| `capi infra build run\|stop\|logs NAME` | build a `build` resource now (`--no-cache`), stop it (several names too), its last output; `run --wait` ends when the build does, with the end of its log and an error when it failed, and waits for at most `--timeout` (30m) |
 | `capi <kind> events NAME`, `capi infra events` | what happened to one resource; the workspace's events (`-w` keeps watching) |
 | `capi infra`, `capi infra status` | the overview: each kind counted by state, and what does not work and why (`GET /infra/summary`; `--project NAME`; `-o json`) |
 | `capi infra top` | CPU and memory of each running container (`GET /infra/usage`) |

@@ -395,6 +395,46 @@ for (const mode of ['light', 'dark'] as const) {
 	});
 }
 
+// While a new version is in trouble, visitors get the one before: the page says
+// that it works, and what is wrong with the new one, with what solves it.
+for (const mode of ['light', 'dark'] as const) {
+	test(`a container's page tells a new version in trouble from the one that answers (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		const status = { state: 'progressing', reason: 'Updating', summary: '0/1 ready, 1 of the version before', message: 'copy shop-b2 stopped (exit code 1)', details: { ready: 0, desired: 1, replicas: [{ id: 'a', name: 'shop-a1', state: 'running', ready: true, exitCode: 0 }, { id: 'b', name: 'shop-b2', state: 'exited', ready: false, exitCode: 1 }] } };
+		await page.route('**/api/**/infra/container/shop', (r) => r.fulfill({ json: { ...container('shop', 'ready'), status } }));
+		await page.route('**/api/**/infra/container/shop/actions/why', (r) =>
+			r.fulfill({
+				json: {
+					kind: 'container',
+					name: 'shop',
+					works: true,
+					path: [
+						{ what: 'domain', state: 'ok', code: 'made.up', text: 'shop.example.com' },
+						{ what: 'copies', state: 'ok', code: 'copies.before', args: { name: 'shop' }, text: 'shop: the version before answers until the new one works' }
+					],
+					reason: { code: 'reason.ended', args: { code: '1', line: 'no answer from db:5432' }, text: 'the program ended (exit code 1): no answer from db:5432' },
+					cause: { code: 'cause.needs.off', args: { name: 'db' }, text: 'the container db, which it uses, is turned off' },
+					solve: { code: 'solve.start', args: { name: 'db' }, text: 'turn db on', command: 'capi container start db', kind: 'container', name: 'db', action: 'start' },
+					lines: ['connecting to db:5432', 'no answer from db:5432']
+				}
+			})
+		);
+		await page.goto('/infra/container/shop');
+		const copies = page.getByTestId('why').locator('[data-stop=copies]');
+		await expect(copies).toHaveAttribute('data-state', 'ok');
+		await expect(copies).toContainText('the version before answers');
+		const trouble = page.getByTestId('trouble');
+		await expect(trouble).toContainText('The new version does not work yet. The one before goes on answering.');
+		await expect(trouble).toContainText('which it uses, is turned off', { ignoreCase: true });
+		await expect(trouble).toContainText('no answer from db:5432');
+		await expect(trouble.getByRole('button', { name: 'turn db on' })).toBeVisible();
+		// Said once: what is wrong took the place of the state's own message.
+		await expect(page.getByRole('main').getByText('Updating', { exact: true })).toBeVisible();
+		await noSidewaysScroll(page);
+		await shot(page, `new-version-${mode}`);
+	});
+}
+
 // An update that was undone does not make the version that works look broken:
 // its page says that it works, and apart from that what was refused and why.
 for (const mode of ['light', 'dark'] as const) {
@@ -457,6 +497,29 @@ for (const mode of ['light', 'dark']) {
 		await shot(page, `never-built-${mode}`);
 		await trouble.getByRole('button', { name: 'build the image shop again' }).click();
 		await expect.poll(() => built).toBe(true);
+	});
+}
+
+for (const mode of ['light', 'dark'] as const) {
+	test(`deleting a build says what happens to its image (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		let deleted = false;
+		await page.route('**/api/**/infra/build/shop', (r) => {
+			if (r.request().method() === 'DELETE') {
+				deleted = true;
+				return r.fulfill({ json: { kind: 'build', name: 'shop', action: 'deleted' } });
+			}
+			return r.fulfill({ json: { kind: 'build', name: 'shop', dockerfile: 'FROM alpine:3', status: { state: 'ready', summary: 'built local/shop:latest' } } });
+		});
+		await page.goto('/infra/build/shop');
+		await page.getByRole('button', { name: 'Actions for shop' }).click();
+		await page.getByRole('menuitem', { name: 'Delete' }).click();
+		const ask = page.getByRole('alertdialog');
+		await expect(ask).toContainText('The image it made goes too, unless a container, a job or another build uses it.');
+		await noSidewaysScroll(page);
+		await shot(page, `delete-build-${mode}`);
+		await ask.getByRole('button', { name: 'Delete' }).click();
+		await expect.poll(() => deleted).toBe(true);
 	});
 }
 

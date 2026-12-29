@@ -110,10 +110,11 @@ type state struct {
 	healthRestarts int
 	lastRestart    time.Time
 
-	ev      eventState // for the event history; only the control loop uses it
-	sleep   sleepState // sleeping when idle (sleep.go)
-	rollout rollout    // the current revision's (rollout.go)
-	words   lastWords  // of the last revision given up on (rollout.go)
+	ev      eventState    // for the event history; only the control loop uses it
+	sleep   sleepState    // sleeping when idle (sleep.go)
+	rollout rollout       // the current revision's (rollout.go)
+	words   lastWords     // of the last revision given up on (rollout.go)
+	image   revisionImage // the current revision's (image.go); only the control loop uses it
 }
 
 type listener struct {
@@ -432,6 +433,8 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		running++
 	}
 
+	image := o.imageOf(ctx, st, current) // image.go
+
 	// Recreate: the old replicas go before new ones start (a volume only
 	// one may write to, a port only one may hold).
 	if svc.Strategy == domain.StrategyRecreate && len(outdated) > 0 {
@@ -458,8 +461,14 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		if err != nil {
 			return fmt.Errorf("registry login: %w", err)
 		}
-		if err := imagepull.Ensure(ctx, o.events, o.eng, o.obj(st), svc.Image, login); err != nil {
-			return err
+		if image != "" && !o.hasImage(ctx, svc.WorkspaceID, image) {
+			o.noteImageGone(st)
+			image = ""
+		}
+		if image == "" {
+			if err := imagepull.Ensure(ctx, o.events, o.eng, o.obj(st), svc.Image, login); err != nil {
+				return err
+			}
 		}
 		// Helpers' images are the workspace's to use, like the main one's.
 		for _, h := range svc.Helpers {
@@ -473,12 +482,17 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		}
 		for i := len(current); i < desired; i++ {
 			spec := o.spec(svc, hash)
+			spec.ImageID = image
 			if err := runconfig.Apply(ctx, o.config, svc.WorkspaceID, runconfig.Of(svc), &spec); err != nil {
 				return fmt.Errorf("configuration: %w", err)
 			}
 			info, err := o.eng.Run(ctx, spec)
 			if err != nil {
 				return fmt.Errorf("start copy: %w", err)
+			}
+			if image == "" {
+				image = info.ImageID
+				o.keepImage(ctx, st, image)
 			}
 			current = append(current, info)
 			running++

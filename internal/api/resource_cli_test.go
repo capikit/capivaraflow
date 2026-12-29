@@ -555,7 +555,12 @@ command: [/bin/app, echo, from-job]
 
 	// A copy by itself, then everything deleted.
 	cliHas(t, capiOK(t, "container", "create", "solo", "--image", "test/app:1", "--restart", "never", "--command", "/bin/app", "--command", "echo,solo"), "container/solo created")
-	capiOK(t, "container", "stop", "solo")
+	// Several are turned off at once; one that is not there does not keep the
+	// others from it.
+	cliHas(t, capiFails(t, `container "nope" not found in this workspace`, "container", "stop", "nope", "solo", "web"),
+		"container/solo turned off", "container/web turned off")
+	cliHas(t, capiOK(t, "container", "show", "solo"), "turned off")
+	capiFails(t, "job/hello: run: no run of this job is in progress", "job", "stop", "hello", "nope")
 	capiOK(t, "container", "delete", "web", "-y")
 	capiOK(t, "container", "delete", "solo", "-y")
 	capiOK(t, "job", "delete", "hello", "-y")

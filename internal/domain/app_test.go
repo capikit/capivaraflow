@@ -82,6 +82,24 @@ func TestAppIcon(t *testing.T) {
 	}
 }
 
+// A chart groups its dates by the periods there are; other blocks have no such
+// setting, so what they carry under its name is nobody's mistake.
+func TestChartPeriod(t *testing.T) {
+	for _, c := range []struct {
+		block string
+		by    any
+		ok    bool
+	}{
+		{"chart", "day", true}, {"chart", "week", true}, {"chart", "month", true}, {"chart", "year", true}, {"chart", "", true}, {"chart", nil, true},
+		{"chart", "hour", false}, {"chart", "Month", false}, {"chart", 7.0, false}, {"table", "hour", true},
+	} {
+		a := App{Name: "Harbor Coffee", Pages: []AppPage{{Title: "Orders", Blocks: []AppBlock{{Type: c.block, Props: map[string]any{"by": c.by}}}}}}
+		if err := a.Normalize(); (err == nil) != c.ok {
+			t.Errorf("a %s by %v: %v", c.block, c.by, err)
+		}
+	}
+}
+
 func TestSlugOf(t *testing.T) {
 	for in, want := range map[string]string{"Fábrica de Vídeos!": "fabrica-de-videos", "  ": "app", "A--B": "a-b"} {
 		if got := SlugOf(in); got != want {

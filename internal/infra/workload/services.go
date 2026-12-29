@@ -122,7 +122,8 @@ func (m *Desk) DialService(ctx context.Context, ws, name string, port int) (net.
 	if err != nil {
 		return nil, err
 	}
-	// Ready copies weigh: a workload with three gets three times the share.
+	// Ready copies weigh, of the version before too while an update is under
+	// way: a workload with three gets three times the share.
 	type cand struct {
 		name  string
 		ready int
@@ -131,7 +132,7 @@ func (m *Desk) DialService(ctx context.Context, ws, name string, port int) (net.
 	total := 0
 	for _, s := range list {
 		st := m.orch.Status(s)
-		r := st.Ready
+		r := st.Answering()
 		if r == 0 && (st.Asleep || st.Waking) {
 			r = 1 // a sleeping one takes its share: the connection wakes it, and waits while it wakes
 		}
@@ -230,7 +231,7 @@ func (m *Desk) labelServiceStatus(ctx context.Context, ws, name string, spec res
 	ready, asleep, by := 0, 0, []string{}
 	for _, s := range list {
 		os := m.orch.Status(s)
-		ready += os.Ready
+		ready += os.Answering()
 		if os.Asleep {
 			asleep++
 		}
@@ -447,7 +448,7 @@ func (m *Desk) Answering(ctx context.Context, ws, name string) (int, bool) {
 		if st.Asleep {
 			return 1, true
 		}
-		return st.Ready, true
+		return st.Answering(), true
 	}
 	_, spec, ok := m.labelService(ctx, ws, name)
 	if !ok {
@@ -456,7 +457,7 @@ func (m *Desk) Answering(ctx context.Context, ws, name string) (int, bool) {
 	ready := 0
 	list, _ := m.matching(ctx, ws, spec.Match)
 	for _, s := range list {
-		ready += m.orch.Status(s).Ready
+		ready += m.orch.Status(s).Answering()
 	}
 	return ready, true
 }

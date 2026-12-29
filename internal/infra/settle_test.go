@@ -50,7 +50,9 @@ func TestSettle(t *testing.T) {
 			}
 		}
 	}
-	if _, err := m.Create(ctx, "ws", objOf("container", "api", serveSpec(nil)), Opts{}); err != nil {
+	api := objOf("container", "api", serveSpec(nil))
+	api.Labels = map[string]string{"app": "api"}
+	if _, err := m.Create(ctx, "ws", api, Opts{}); err != nil {
 		t.Fatal(err)
 	}
 	works("a new one")
@@ -78,9 +80,28 @@ func TestSettle(t *testing.T) {
 	broken["autoRollback"] = false
 	change(broken)
 	refused("one that stays", "version 5 was refused: the program ended (exit code 2)")
-	// The version before still answers visitors, and says nothing of this one.
-	if w, err := m.Why(ctx, "ws", "container", "api"); err != nil || w.Works || w.Refused != nil || !strings.Contains(strings.Join(w.Lines, "\n"), "nowhere") {
+	// The version before still answers visitors, and what is wrong with this
+	// one is told apart from that.
+	if w, err := m.Why(ctx, "ws", "container", "api"); err != nil || !w.Works || walk(w) != "domain=note copies=ok" || w.Path[1].Code != "copies.before" ||
+		w.Refused != nil || w.Reason == nil || w.Reason.Code != "reason.ended" || !strings.Contains(strings.Join(w.Lines, "\n"), "nowhere") {
 		t.Errorf("one that stays refused: %+v %v", w, err)
+	}
+	// However they come in: by its own name, or by a service of one's own.
+	if _, err := m.Create(ctx, "ws", objOf("service", "front", map[string]any{"match": map[string]any{"app": "api"}, "ports": []any{map[string]any{"port": 80, "targetPort": 8080}}}), Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"api", "front"} {
+		if o, err := m.Get(ctx, "ws", "service", name); err != nil || o.Status.State != resource.StateReady || !strings.Contains(o.Status.Summary, "1 ready") {
+			t.Errorf("service %s: %+v %v", name, o.Status, err)
+		}
+		if n, ok := m.Workloads().Answering(ctx, "ws", name); !ok || n != 1 {
+			t.Errorf("%s: %d answer", name, n)
+		}
+	}
+	if c, err := m.Workloads().DialService(ctx, "ws", "front", 80); err != nil {
+		t.Errorf("through a service: %v", err)
+	} else {
+		c.Close()
 	}
 	act("stop")
 	if o, err := m.Settle(ctx, "ws", "api"); err != nil || o.Status.State != resource.StateStopped {

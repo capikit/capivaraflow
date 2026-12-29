@@ -47,6 +47,14 @@ func TestMCPOfficialClient(t *testing.T) {
 		if offered["list_workflows"] == nil || !offered["list_workflows"].Annotations.ReadOnlyHint || (offered["delete_workflow"] == nil) != readOnly {
 			t.Errorf("read only %v: %d tools", readOnly, len(offered))
 		}
+		for _, e := range mcpEveryday {
+			if (offered[e.tool] == nil) != readOnly {
+				t.Errorf("read only %v: %s", readOnly, e.tool)
+			}
+		}
+		if del := offered["delete_app"]; del != nil && (del.Annotations.DestructiveHint == nil || !*del.Annotations.DestructiveHint) {
+			t.Errorf("delete_app does not say that it deletes: %+v", del.Annotations)
+		}
 		res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_workflows"})
 		if err != nil || res.IsError {
 			t.Errorf("a tool: %+v %v", res, err)

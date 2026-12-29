@@ -559,7 +559,8 @@ file system holding `<data_dir>/containers` is at least `containers.image_gc_hig
 `containers.image_gc_interval` (5 min) and before each download (at most every 30 s);
 `image_gc_high: 0` turns it off. Never removed: images a container uses (running or
 not), images named by a container, job, helper or build of any workspace
-(its `local/NAME` tag, built image id and `FROM` images), and images used or stored in
+(its `local/NAME` tag, built image id and `FROM` images), the images a container's current
+version and the last one that worked ran, and images used or stored in
 the last 10 minutes (a pull whose container has not started yet). No collection runs
 while an image is being built. When an image was last used is the time of an empty
 `images/<id>/used` file, touched when a container is created from it (no database
@@ -716,6 +717,12 @@ orchestrator keeps it running:
   context: form, cli, yaml, workflow, assistant, mcp, restart, rollback, auto-rollback;
   what changed; rollout state). The last 10 are kept; a definition that comes back
   replaces its older entry under a new number, as Kubernetes reuses a ReplicaSet.
+  A revision also has the id of the image its first copy started from (`image_id`,
+  `internal/orchestrator/image.go`): a tag such as `local/shop:latest` is given to every
+  new build, so later copies and a revision brought back are made from the id
+  (`container.Spec.ImageID`, never pulled), and only a new revision, a restart included,
+  looks the name up. The collection of unused images keeps those of the current revision
+  and of the one a failed rollout goes back to; a backup carries the current one's.
   The `rollback` action (`POST /infra/container/{name}/actions/rollback`,
   `capi container rollback`) applies an older revision's definition, keeping replicas, stopped and the
   rollout policy, and its restart time as it was, so the replicas it had match again;
@@ -1055,7 +1062,9 @@ store keeps `access.json` (mode 0600), one record per image name:
   never sent anywhere). They use it again without a request, even offline.
 - `local`: built on this server; its scope is the workspace that built it
   (`BuildRequest.Scope`), and nobody else may use it, build over it or replace it
-  with a pull (`oci.ErrNotYours`).
+  with a pull (`oci.ErrNotYours`). Deleting the build gives the name up
+  (`supply.Desk.freeName`): the image goes with its last name, unless a container, a
+  job or another build of the workspace names it.
 
 `Store.Ensure` applies it: a workspace that is not on the record is sent to the
 registry with its own login. The registry decides; the layers are already here, so
@@ -1438,6 +1447,15 @@ address), served by the embedded UI.
   come from a table. `refresh` on the page says how often the data is read again.
 - A chart with a `series` column is grouped twice (`userdata.Store.AggregateSeries`,
   at most 8 series); a stat with `spark` also gets its latest 40 values.
+- A chart that combines its rows by a **date** has a point for each day, week, month or year
+  (`api/app_chart.go`, `userdata.Store.AggregateOver`): the block's `by`, or without one what
+  suits the span of the rows (`UnitThatReads`: days up to two months, months up to five years,
+  then years; a line or an area of a single day keeps every moment). The days are the visitor's,
+  by the same `tz` as a period; a date with no time is that day everywhere. Periods without a
+  row between the first and the last are sent too (0 for a count or a sum, nothing for an
+  average, a smallest or a largest), up to 400 points; beyond that, the latest that have rows.
+  The answer says which one it was (`by`), and the page names each point in the reader's
+  language (`periodLabel` in `lib/data/days.ts`).
 
 - **Pictures** come from an address or from the workspace's media library
   (`internal/media`, table `media`, files in `data_dir/media/<workspace>/<id>`): PNG,
@@ -1555,6 +1573,7 @@ The SvelteKit SPA lives in `internal/ui/web` and is built with adapter-static.
 |---|---|
 | `/api/v1/...` | REST API (session cookie or `Authorization: Bearer <api key>`) |
 | `/api/v1/workspaces/{ws}/workflows/{id}/events` | SSE stream for the editor |
+| `/api/v1/workspaces/{ws}/executions/events` | SSE stream for the list of runs (History): which run changed and to what; the list is then read again |
 | `/webhook/*`, `/webhook-test/*` | workflow webhooks |
 | `/webhook-resume/{execution}/{token}` | resumes a run's "Wait until its address is called" steps |
 | `/hooks/m/{workflow}`, `/hooks/m/{workflow}/{step}` | a module trigger's address: the service's handshake (GET) and signed deliveries, one run per event ([modules.md](modules.md#triggers-triggers)) |

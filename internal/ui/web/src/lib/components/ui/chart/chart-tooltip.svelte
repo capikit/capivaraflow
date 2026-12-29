@@ -53,7 +53,7 @@
 	// Filter to series with defined values (important for item-based charts like Pie/Arc
 	// where only the hovered item has a value)
 	const visibleSeries = $derived(
-		chartCtx.tooltip.series.filter((s: TooltipPayload) => s.value !== undefined)
+		chartCtx.tooltip.series.filter((s: TooltipPayload) => s.value !== undefined && s.value !== null)
 	);
 
 	const formattedLabel = $derived.by(() => {
@@ -107,6 +107,7 @@
 		bind:this={ref}
 		class={cn(
 			"grid min-w-32 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl",
+			!visibleSeries.length && "hidden",
 			className
 		)}
 		{...restProps}

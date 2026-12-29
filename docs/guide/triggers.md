@@ -27,7 +27,7 @@ Use **On a schedule** for what repeats: the report of every Monday, a check ever
 
 **Every X minutes** repeats after the time you write in **Every (minutes)**. The first run comes when that time has passed, counted from the moment you publish.
 
-**At set times** repeats on the days you choose, always at the same hour. In **How often**, choose every day, Monday to Friday, some days of the week, once a week, once a month (on a day from 1 to 28, or on the last day) or every few hours, and then the time. Below, the step says when the next runs are.
+**At set times** repeats on the days you choose, always at the same hour. In **How often**, choose every day, Monday to Friday, some days of the week, once a week, once a month (on a day from 1 to 28, on the last day or on the last weekday) or every few hours, and then the time. Below, the step says when the next runs are.
 
 For anything else, choose **Custom (cron)** in **How often**. It is a line with five parts: minute, hour, day of the month, month and day of the week. An `*` means "any". Copy one of these and change the numbers:
 
@@ -38,9 +38,10 @@ For anything else, choose **Custom (cron)** in **How often**. It is a line with 
 | Every Monday at 9:30 | `30 9 * * 1` |
 | The first day of each month at 7 | `0 7 1 * *` |
 | The last day of each month at 18 | `0 18 L * *` |
+| The last weekday of each month (Monday to Friday) at 18 | `0 18 LW * *` |
 | Every hour from 9 to 18 | `0 9-18 * * *` |
 
-The hours go from 0 to 23. In the last part, 1 is Monday and 0 is Sunday.
+The hours go from 0 to 23. In the last part, 1 is Monday and 0 is Sunday. A schedule does not know the holidays: the last weekday of a month may be one.
 
 In **Timezone**, write where you are, as continent and city: `America/Sao_Paulo`, `Europe/Lisbon`. Then 8 is always 8 on your clock, also when the clocks change. If you leave it empty, the clock of the server counts, and it may be in another country.
 

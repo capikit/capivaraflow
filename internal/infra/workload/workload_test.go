@@ -148,6 +148,7 @@ func TestExecNeedsAnExecer(t *testing.T) {
 func TestWorkloadStatusReasons(t *testing.T) {
 	copy := domain.Service{}
 	dep := domain.Service{}
+	older := []domain.ServiceReplica{{Name: "a", State: "running", Ready: true}, {Name: "b", State: "exited", Current: true, ExitCode: 1}}
 	for name, tc := range map[string]struct {
 		s                      domain.Service
 		st                     domain.ServiceStatus
@@ -170,7 +171,13 @@ func TestWorkloadStatusReasons(t *testing.T) {
 		"error":          {copy, domain.ServiceStatus{Desired: 1, LastError: "pull access denied"}, resource.StateFailed, "ImageError", "0/1 ready", "pull access denied"},
 		"error, some up": {dep, domain.ServiceStatus{Desired: 2, Ready: 1, LastError: "exited with 1"}, resource.StateProgressing, "CrashLoop", "1/2 ready", "exited with 1"},
 		"starting":       {dep, domain.ServiceStatus{Desired: 2}, resource.StateProgressing, "Starting", "0/2 ready", ""},
-		"updating":       {dep, domain.ServiceStatus{Desired: 2, Ready: 2, Updating: true}, resource.StateProgressing, "Updating", "2/2 ready", ""},
+		"the new version starts, the one before answers": {dep, domain.ServiceStatus{Desired: 1, Updating: true, Replicas: older}, resource.StateProgressing, "Updating", "0/1 ready, 1 of the version before", ""},
+		"the new version is in trouble": {dep, domain.ServiceStatus{Desired: 1, Updating: true, Replicas: older, LastError: "copy b stopped (exit code 1)"},
+			resource.StateProgressing, "Updating", "0/1 ready, 1 of the version before", "copy b stopped (exit code 1)"},
+		"the new version was given up on, and the one before stays": {dep, domain.ServiceStatus{Desired: 1, Updating: true, Replicas: older, LastError: "copy b stopped (exit code 1)",
+			Rollout: &domain.RolloutStatus{State: "failed", Reason: "version 2: its copies kept crashing"}},
+			resource.StateFailed, "RolloutFailed", "0/1 ready, 1 of the version before", "version 2: its copies kept crashing; the version before goes on answering"},
+		"updating": {dep, domain.ServiceStatus{Desired: 2, Ready: 2, Updating: true}, resource.StateProgressing, "Updating", "2/2 ready", ""},
 	} {
 		got := workloadStatus(tc.s, tc.st)
 		if got.State != tc.state || got.Reason != tc.reason || got.Summary != tc.summary || got.Message != tc.msg {

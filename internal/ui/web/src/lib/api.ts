@@ -69,15 +69,16 @@ export const MODULES_CHANGED = 'modules.changed';
 /** Listens to a stream of server events. The browser reconnects by itself
  *  after a drop (a phone screen going off, a network change), but what was
  *  published meanwhile is lost: onReopen runs after each reconnection, so
- *  the caller can ask the server for the current state. */
-export function subscribe(path: string, onEvent: (ev: { type: string; data: any }) => void, onReopen?: () => void) {
+ *  the caller can ask the server for the current state. onOpen runs the first
+ *  time: from then on nothing is missed. */
+export function subscribe(path: string, onEvent: (ev: { type: string; data: any }) => void, onReopen?: () => void, onOpen?: () => void) {
 	const es = new EventSource(ownHref('/api/v1' + path));
 	let opened = false;
 	es.onopen = () => {
 		if (opened) {
 			onReopen?.();
 			window.dispatchEvent(new Event(MODULES_CHANGED));
-		}
+		} else onOpen?.();
 		opened = true;
 	};
 	es.onmessage = (m) => {

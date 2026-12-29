@@ -72,5 +72,6 @@ func WorkflowTopic(id string) string { return "wf:" + id }
 // to no workflow (the workspace assistant, opened from any screen).
 func ConversationTopic(id string) string { return "conv:" + id }
 
-// WorkspaceTopic is the topic for workspace-wide notifications.
+// WorkspaceTopic is the topic of what happens anywhere in a workspace: the
+// runs of all its workflows, as they are queued, begin, wait and end.
 func WorkspaceTopic(id string) string { return "ws:" + id }

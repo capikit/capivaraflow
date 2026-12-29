@@ -504,6 +504,42 @@ func TestAChangeDuringABuildIsBuilt(t *testing.T) {
 	}
 }
 
+// startedAt tells one build from the next, for whoever waits for the one they
+// asked for, and changing the definition meanwhile leaves it as it was.
+func TestABuildSaysWhenItStarted(t *testing.T) {
+	m, _ := objSetup(t)
+	ctx := context.Background()
+	b := &countingBuilder{next: make(chan struct{})}
+	m.Builder = b
+	started := func(o resource.Object) string { return fmt.Sprint(statusDetails(o)["startedAt"]) }
+	save := func(dockerfile string) {
+		t.Helper()
+		if _, err := m.Apply(ctx, "ws", []resource.Object{objOf("build", "tools", map[string]any{"dockerfile": dockerfile})}, Opts{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("FROM alpine:3")
+	first := started(waitBuild(t, m, "tools", resource.StateProgressing))
+	b.next <- struct{}{}
+	if got := started(waitBuild(t, m, "tools", resource.StateReady)); got != first || first == "<nil>" {
+		t.Fatalf("the build of %s ended as the one of %s", first, got)
+	}
+	res, err := m.Act(ctx, "ws", "build", "tools", "run", nil, Opts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := started(res.(resource.Object))
+	save("FROM alpine:4")
+	if got := started(waitBuild(t, m, "tools", resource.StateProgressing)); second == first || got != second {
+		t.Fatalf("the second build began at %s, the first at %s; now %s", second, first, got)
+	}
+	b.next <- struct{}{} // the second ends, and what changed is built
+	b.next <- struct{}{}
+	if got := started(waitBuild(t, m, "tools", resource.StateReady)); got == second {
+		t.Fatalf("the third build has the start of the second: %s", got)
+	}
+}
+
 // What cannot be built is refused when it is written, by a dry run too.
 func TestADefinitionIsReadBeforeItIsKept(t *testing.T) {
 	m, _ := objSetup(t)

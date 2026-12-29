@@ -28,6 +28,7 @@ type serviceRevisionRow struct {
 	RestoredFrom  int            `bun:",notnull"`
 	State         string         `bun:",notnull,type:varchar(16)"`
 	Reason        string         `bun:",notnull,type:text"`
+	ImageID       string         `bun:",notnull,type:varchar(80)"`
 	CreatedAt     time.Time      `bun:",notnull"`
 	UpdatedAt     time.Time      `bun:",notnull"`
 }
@@ -39,7 +40,7 @@ func (r *serviceRevisionRow) toDomain() domain.ServiceRevision {
 	}
 	return domain.ServiceRevision{ID: r.ID, ServiceID: r.ServiceID, WorkspaceID: r.WorkspaceID, Number: r.Number, Spec: r.Spec,
 		Template: r.Template, Source: r.Source, Actor: r.Actor, Changes: changes, RestoredFrom: r.RestoredFrom, State: r.State,
-		Reason: r.Reason, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		Reason: r.Reason, ImageID: r.ImageID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 }
 
 // recordRevision stores svc (already given its next number) as a revision,
@@ -60,7 +61,7 @@ func recordRevision(ctx context.Context, tx bun.IDB, prev *domain.Service, svc d
 	}
 	row := serviceRevisionRow{ID: domain.NewID(), ServiceID: svc.ID, WorkspaceID: svc.WorkspaceID, Number: svc.Revision, Spec: svc,
 		Template: tmpl, Source: info.Source, Actor: info.Actor, Changes: changes, RestoredFrom: info.RestoredFrom,
-		State: domain.RolloutProgressing, Reason: info.Reason, CreatedAt: t, UpdatedAt: t}
+		State: domain.RolloutProgressing, Reason: info.Reason, ImageID: info.ImageID, CreatedAt: t, UpdatedAt: t}
 	if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
 		return err
 	}
@@ -120,5 +121,12 @@ func (s *Store) SetRevisionState(ctx context.Context, serviceID string, number i
 		q = q.Set("reason = ?", reason)
 	}
 	_, err := q.Where("service_id = ? AND number = ?", serviceID, number).Exec(ctx)
+	return err
+}
+
+// SetRevisionImage records which image the copies of a revision run.
+func (s *Store) SetRevisionImage(ctx context.Context, serviceID string, number int, imageID string) error {
+	_, err := s.db.NewUpdate().Model((*serviceRevisionRow)(nil)).Set("image_id = ?", imageID).Set("updated_at = ?", now()).
+		Where("service_id = ? AND number = ?", serviceID, number).Exec(ctx)
 	return err
 }

@@ -484,16 +484,26 @@ func TestWaitWorks(t *testing.T) {
 	status := func(state, summary, message string) string {
 		return fmt.Sprintf(`{"kind":"container","name":"api","spec":{"port":8080},"status":{"state":%q,"summary":%q,"message":%q}}`, state, summary, message)
 	}
+	undone := `{"kind":"container","name":"api","spec":{"port":8080},"status":{"state":"ready","reason":"RolledBack","summary":"1/1 ready","message":"version 2 was refused: late; version 1 is back in its place"}}`
+	updating := `{"kind":"container","name":"api","spec":{"port":8080},"status":{"state":"progressing","reason":"Updating","summary":"0/1 ready, 1 of the version before","message":"copy api-2 stopped (exit code 1)"}}`
+	whys := map[string]string{
+		"an update that fails": `{"name":"api","works":true,"summary":"0/1 ready, 1 of the version before","path":[{"what":"copies","state":"ok","text":"api: the version before answers"}],"reason":{"text":"the program ended (exit code 1): no such table"}}`,
+		"an update undone":     `{"name":"api","works":true,"summary":"1/1 ready","path":[],"refused":{"version":2,"reason":{"text":"late"},"back":1,"now":3}}`,
+	}
 	for name, c := range map[string]struct {
 		answers  []string // the last one is repeated
 		out, err string
 	}{
-		"works":    {[]string{status("progressing", "0/1 ready", "downloading"), status("failed", "", "once"), status("ready", "1/1 ready", "")}, "waiting: 0/1 ready downloading\nit works: 1/1 ready\ngive it an address: capi domain create shop.example.com --to api\n", ""},
-		"fails":    {[]string{status("failed", "0/1 ready", "there is no image x")}, "", "Cause:     there is no image x\nTo solve:  capi container edit api --image Y"},
-		"slow":     {[]string{status("progressing", "", "starting")}, "waiting: starting\n", "still starting"},
-		"off":      {[]string{status("stopped", "turned off", "")}, "turned off\n", ""},
-		"gone":     {[]string{`{`}, "", "unexpected"},
-		"no state": {[]string{`{"kind":"container","name":"api"}`}, "waiting: \n", "still starting"},
+		"an update that fails":        {[]string{updating}, "", "the change does not work yet\n\napi    works    0/1 ready, 1 of the version before\n\n  Copies     api: the version before answers  ok\n\nThe new version does not work yet, and the one before goes on answering.\nReason:    the program ended (exit code 1): no such table"},
+		"an update undone":            {[]string{updating, undone}, "", "the change was undone, because it did not work\n\napi    works    1/1 ready\n\n\nVersion 2 was refused: late\nVersion 1 is back in its place, as version 3, and works."},
+		"undone, and no more is told": {[]string{updating, undone}, "", "version 2 was refused: late; version 1 is back in its place\nLook further: capi container show api"},
+		"one before was undone":       {[]string{undone}, "it works: 1/1 ready\ngive it an address: capi domain create shop.example.com --to api\n", ""},
+		"works":                       {[]string{status("progressing", "0/1 ready", "downloading"), status("failed", "", "once"), status("ready", "1/1 ready", "")}, "waiting: 0/1 ready downloading\nit works: 1/1 ready\ngive it an address: capi domain create shop.example.com --to api\n", ""},
+		"fails":                       {[]string{status("failed", "0/1 ready", "there is no image x")}, "", "Cause:     there is no image x\nTo solve:  capi container edit api --image Y"},
+		"slow":                        {[]string{status("progressing", "", "starting")}, "waiting: starting\n", "still starting"},
+		"off":                         {[]string{status("stopped", "turned off", "")}, "turned off\n", ""},
+		"gone":                        {[]string{`{`}, "", "unexpected"},
+		"no state":                    {[]string{`{"kind":"container","name":"api"}`}, "waiting: \n", "still starting"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			waitMost = time.Second
@@ -503,6 +513,10 @@ func TestWaitWorks(t *testing.T) {
 			n := 0
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
+				if strings.HasSuffix(r.URL.Path, "/actions/why") && whys[name] != "" {
+					io.WriteString(w, whys[name])
+					return
+				}
 				if strings.HasSuffix(r.URL.Path, "/actions/why") {
 					io.WriteString(w, `{"name":"api","works":false,"summary":"0/1 ready","path":[{"what":"copies","state":"failed","text":"api: 0 of 1"}],
 						"reason":{"text":"no image"},"cause":{"text":"there is no image x"},"solve":{"text":"choose another","command":"capi container edit api --image Y"}}`)

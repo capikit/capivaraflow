@@ -50,8 +50,11 @@
 		[
 			// An empty one says that the visitor chose "All".
 			...Object.entries(values).map(([k, v]) => `f.${encodeURIComponent(k)}=${encodeURIComponent(v)}`),
-			// "Today" begins at the visitor's midnight, not the server's.
-			...(page.filters?.some((f) => f.kind === 'period') ? [`tz=${encodeURIComponent(timezone())}`] : [])
+			// "Today" begins at the visitor's midnight, not the server's; so do
+			// the days of a chart.
+			...(page.filters?.some((f) => f.kind === 'period') || page.sections.some((sec) => sec.blocks.some((b) => b.type === 'chart'))
+				? [`tz=${encodeURIComponent(timezone())}`]
+				: [])
 		].join('&')
 	);
 

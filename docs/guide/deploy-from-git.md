@@ -130,4 +130,4 @@ To find such a mistake before the image is made, put one more **Apply files** ri
 | `execution timed out` | One run may take 30 minutes, and building took longer. Give runs more time with `exec.timeout`, in the [settings of the server](configure.md) |
 | The last step fails | The new version did not start, and the step says why. The one before goes on working |
 
-To go back to an earlier version, undo the change in the code and push again. The workflow treats it as any other push.
+To go back at once, open **Versions** on the container's page and choose **Go back to this one**. It brings back the image of that version. Then undo the change in the code and push again, or the next push brings it back.

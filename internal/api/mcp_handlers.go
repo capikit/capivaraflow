@@ -114,6 +114,9 @@ func mcpTools() []mcpTool {
 			InputSchema: obj(withWorkspace(map[string]any{"execution": str("Execution id"), "step": str("Step name for its full input and output")}), "execution")},
 		{Name: "list_projects", Title: "List projects", Annotations: read,
 			Description: "Lists the projects of the workspace.", InputSchema: obj(withWorkspace(map[string]any{}))},
+		{Name: "create_project", Title: "Create a project", Annotations: write, write: true,
+			Description: "Creates a project, which groups workflows, tables, apps and infrastructure. Nothing happens when one with this name exists: the answer gives its id. Then put things in it: project: NAME in the YAML of a workflow or of infrastructure, project in create_table, projectId (the id) in an app.",
+			InputSchema: obj(withWorkspace(map[string]any{"name": str("Its name"), "description": str("One line on what it is for")}), "name")},
 		{Name: "list_connections", Title: "List connections", Annotations: read,
 			Description: "Lists saved connections (credentials) by name and type, to refer to them in workflow files. Secrets are never shown.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
@@ -132,6 +135,15 @@ func mcpTools() []mcpTool {
 				"sort":   str("Column; prefix - for descending"),
 				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 1000, "description": "Default 100"},
 			}), "table")},
+		{Name: "create_table", Title: "Create a data table", Annotations: write, write: true,
+			Description: "Creates a table in the workspace's own data; refused when the name exists, as names are unique in the workspace. Every row also gets id, created_at and updated_at.",
+			InputSchema: obj(withWorkspace(map[string]any{
+				"name": str("Table name, in lower_snake_case"),
+				"columns": map[string]any{"type": "array", "items": obj(map[string]any{
+					"name": str("Column name, in lower_snake_case"),
+					"type": map[string]any{"type": "string", "enum": []string{"text", "number", "boolean", "date", "json"}}}, "name", "type")},
+				"project": str("The project it goes into (name); default: none"),
+			}), "name", "columns")},
 		{Name: "add_rows", Title: "Add rows to a table", Annotations: write, write: true,
 			Description: "Adds rows (objects of column: value) to a data table. Unknown columns are an error; create them in the Data page or with a table step.",
 			InputSchema: obj(withWorkspace(map[string]any{
@@ -163,6 +175,13 @@ func mcpTools() []mcpTool {
 		{Name: "save_app", Title: "Create or replace an app", Annotations: write, write: true,
 			Description: "Creates an app, or replaces the one with the same slug, from its full definition. " + agent.AppGuide,
 			InputSchema: obj(withWorkspace(map[string]any{"app": map[string]any{"type": "object", "description": "name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"}}), "app")},
+		{Name: "delete_app", Title: "Delete an app", write: true,
+			Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false},
+			Description: "Deletes an app for good, with its versions and personal links: it stops answering at its address. Its tables and workflows stay. confirm_name must repeat the app's exact name. Ask the user first.",
+			InputSchema: obj(withWorkspace(map[string]any{
+				"app":          str("App slug or id"),
+				"confirm_name": str("The app's exact name, to confirm"),
+			}), "app", "confirm_name")},
 		{Name: "infra_kinds", Title: "Describe the kinds of infrastructure", Annotations: read,
 			Description: "The kinds (" + strings.Join(resource.KindNames(), ", ") + "), each with its fields and actions.",
 			InputSchema: obj(map[string]any{"kind": str("One kind; empty for all")})},
@@ -233,6 +252,12 @@ func mcpTools() []mcpTool {
 				"dry_run": map[string]any{"type": "boolean", "description": "Only check; change nothing"},
 				"publish": map[string]any{"type": "boolean", "description": "Publish and activate its triggers"},
 			}), "yaml")},
+		{Name: "activate_workflow", Title: "Turn a workflow on or off", Annotations: write, write: true,
+			Description: "Turns the triggers of a published workflow on or off (its schedule, its address, the events it listens to). Off, it keeps its published version and run_workflow still runs it. One that was never published is published and turned on by apply_workflow with publish.",
+			InputSchema: obj(withWorkspace(map[string]any{
+				"workflow": str("Workflow name or id"),
+				"active":   map[string]any{"type": "boolean", "description": "true turns it on, false turns it off"},
+			}), "workflow", "active")},
 		{Name: "run_workflow", Title: "Run a workflow", Annotations: write, write: true,
 			Description: "Runs a workflow's draft and waits up to 60 seconds for it to end, returning each step's status and the last result. A run that pauses for a person, a call or a date comes back at once, saying what it waits for. Longer runs return the execution id to read later with get_execution.",
 			InputSchema: obj(withWorkspace(map[string]any{
@@ -511,6 +536,22 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			return "", err
 		}
 		return jsonText(pick(list, []string{"id", "name", "description", "workflows"})), nil
+	case "create_project":
+		name := argString(a, "name")
+		var there []domain.Project
+		if err := c.call("GET", c.wsPath("/projects"), nil, &there); err != nil {
+			return "", err
+		}
+		for _, p := range there { // asked twice, an agent gets the same project
+			if strings.EqualFold(p.Name, name) {
+				return jsonText(map[string]any{"id": p.ID, "name": p.Name, "existed": true}), nil
+			}
+		}
+		var p domain.Project
+		if err := c.call("POST", c.wsPath("/projects"), map[string]any{"name": name, "description": argString(a, "description")}, &p); err != nil {
+			return "", err
+		}
+		return jsonText(map[string]any{"id": p.ID, "name": p.Name, "created": true}), nil
 	case "list_media":
 		var list []map[string]any
 		if err := c.call("GET", c.wsPath("/media"), nil, &list); err != nil {
@@ -588,6 +629,20 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			return "", err
 		}
 		return jsonText(page), nil
+	case "create_table":
+		in := map[string]any{"name": argString(a, "name"), "columns": a["columns"]}
+		if p := argString(a, "project"); p != "" {
+			pid, err := c.projectID(p)
+			if err != nil {
+				return "", err
+			}
+			in["projectId"] = pid
+		}
+		var out map[string]any
+		if err := c.call("POST", c.wsPath("/tables"), in, &out); err != nil {
+			return "", err
+		}
+		return jsonText(map[string]any{"created": out["name"], "columns": out["columns"]}), nil
 	case "add_rows":
 		var out []map[string]any
 		if err := c.call("POST", c.wsPath("/tables/"+url.PathEscape(argString(a, "table"))+"/rows"), a["rows"], &out); err != nil {
@@ -817,6 +872,22 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			}
 		}
 		return jsonText(res), nil
+	case "delete_app":
+		ref := argString(a, "app")
+		if ref == "" {
+			return "", fmt.Errorf("app is required")
+		}
+		var app domain.App
+		if err := c.call("GET", c.wsPath("/apps/"+url.PathEscape(ref)), nil, &app); err != nil {
+			return "", fmt.Errorf("app %q: %w (see list_apps)", ref, err)
+		}
+		if argString(a, "confirm_name") != app.Name {
+			return "", fmt.Errorf("confirm_name must be exactly %q; nothing was deleted", app.Name)
+		}
+		if err := c.call("DELETE", c.wsPath("/apps/"+app.ID), nil, nil); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("deleted app %q", app.Name), nil
 	case "list_connections":
 		var list []map[string]any
 		if err := c.call("GET", c.wsPath("/credentials"), nil, &list); err != nil {
@@ -877,6 +948,22 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			b.WriteString("\n" + o.Message)
 		}
 		return b.String(), nil
+	case "activate_workflow":
+		on, said := a["active"].(bool)
+		if !said {
+			return "", fmt.Errorf("active is required: true turns the workflow on, false turns it off")
+		}
+		wf, err := c.findWorkflow(argString(a, "workflow"))
+		if err != nil {
+			return "", err
+		}
+		if err := c.call("POST", c.wsPath("/workflows/"+wf.ID+"/activate"), map[string]any{"active": on}, nil); err != nil {
+			return "", err
+		}
+		if on {
+			return fmt.Sprintf("workflow %q is on: its triggers start it", wf.Name), nil
+		}
+		return fmt.Sprintf("workflow %q is off: its triggers do not start it", wf.Name), nil
 	case "run_workflow":
 		wf, err := c.findWorkflow(argString(a, "workflow"))
 		if err != nil {

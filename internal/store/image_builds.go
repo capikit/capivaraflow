@@ -95,10 +95,19 @@ func (s *Store) ImageBuild(ctx context.Context, workspaceID, idOrName string) (d
 	return r.toDomain(), err
 }
 
-// DeleteImageBuild removes a definition (the image itself stays until
-// removed from the image list).
-func (s *Store) DeleteImageBuild(ctx context.Context, workspaceID, id string) error {
-	return deleteOne(ctx, s.db.NewDelete().Model((*imageBuildRow)(nil)).Where("workspace_id = ? AND id = ?", workspaceID, id))
+// DeleteImageBuild removes a definition and returns it as it was then.
+func (s *Store) DeleteImageBuild(ctx context.Context, workspaceID, id string) (domain.ImageBuild, error) {
+	var r imageBuildRow
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := tx.NewSelect().Model(&r).Where("workspace_id = ? AND id = ?", workspaceID, id).Scan(ctx); err != nil {
+			return err
+		}
+		return deleteOne(ctx, tx.NewDelete().Model(&r).WherePK())
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		err = domain.ErrNotFound
+	}
+	return r.toDomain(), err
 }
 
 // FailBuildingImages marks builds cut short by a restart.

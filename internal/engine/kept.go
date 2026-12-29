@@ -548,6 +548,7 @@ func (e *Engine) again(ctx context.Context, ex *domain.Execution) {
 	if err := e.store.SetExecutionStatus(ctx, ex.ID, domain.StatusRunning); err != nil {
 		e.log.Warn("execution status", "execution", ex.ID, "error", err)
 	}
+	e.changed(ex, domain.StatusRunning)
 }
 
 // arrival is what one connection brought to a step.

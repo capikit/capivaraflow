@@ -242,8 +242,16 @@ func (e *Engine) Submit(ctx context.Context, ex *domain.Execution) error {
 	}
 	e.mu.Unlock()
 	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.queued", map[string]any{"executionId": ex.ID, "mode": ex.Mode, "draft": ex.VersionID == nil})
+	e.changed(ex, ex.Status)
 	e.enqueue(ex.ID)
 	return nil
+}
+
+// changed tells who follows the runs of the whole workspace that one of them
+// was queued, began, waits or ended. It comes after the change is stored:
+// who hears it reads the list again.
+func (e *Engine) changed(ex *domain.Execution, status domain.ExecStatus) {
+	e.bus.Publish(eventbus.WorkspaceTopic(ex.WorkspaceID), "execution.changed", map[string]any{"executionId": ex.ID, "workflowId": ex.WorkflowID, "status": status})
 }
 
 // Wait blocks until the execution finishes and returns it.
@@ -296,6 +304,7 @@ func (e *Engine) execute(parent context.Context, id string) {
 	ex.StartedAt = &started
 	_ = e.store.MarkExecutionRunning(parent, id, started)
 	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.started", map[string]any{"executionId": id, "mode": ex.Mode, "draft": ex.VersionID == nil})
+	e.changed(&ex, domain.StatusRunning)
 	e.run(parent, ex, e.keeperFor(&ex))
 }
 
@@ -364,6 +373,7 @@ func (e *Engine) run(parent context.Context, ex domain.Execution, kept *keeper) 
 	kept.forget()
 	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.finished", map[string]any{"executionId": id, "status": status, "error": msg,
 		"durationMs": time.Since(started).Milliseconds()})
+	e.changed(&ex, status)
 	e.log.Info("execution finished", "id", id, "workflow", ex.WorkflowID, "status", status, "duration", time.Since(started).Round(time.Millisecond))
 	if status == domain.StatusError {
 		ex.Status, ex.Error = status, msg

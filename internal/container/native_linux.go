@@ -1,6 +1,7 @@
 package container
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -258,8 +259,8 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 	if s.rootfs != nil {
 		img = *s.rootfs
 	} else {
-		img, err = n.images.Get(s.Image)
-		if errors.Is(err, oci.ErrNotFound) {
+		img, err = n.images.Get(cmp.Or(s.ImageID, s.Image))
+		if errors.Is(err, oci.ErrNotFound) && s.ImageID == "" {
 			n.beforePull(ctx)
 			img, err = n.images.Pull(ctx, s.Image, Auth{}, nil)
 		}

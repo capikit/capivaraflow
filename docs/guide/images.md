@@ -85,11 +85,21 @@ context: {volume: shop-code, path: shop, dockerfile: Dockerfile}
 
 This uses the Dockerfile in the folder `shop` of that volume. It is not built when you save it, because the files may still be on their way. Start it with `capi infra build run shop`, or with the step **Build image** of a workflow.
 
+In a script, add `--wait`. The command then ends when the build does, and what comes after `&&` runs only if the image was built:
+
+```bash
+capi infra build run shop --wait && capi container restart shop
+```
+
+It waits for up to 30 minutes, or for the time you give in `--timeout`.
+
 A build does not read a git repository by itself. A workflow brings the code to the volume, builds the image and restarts the program at each push. [Deploy from git](deploy-from-git.md) shows how.
 
 ## Keep earlier versions
 
-`local/shop` is always the newest build. If you take the container back to an earlier version, it still runs the newest image. To have where to go back to, give each good build a name of its own:
+`local/shop` is always the newest build. A container keeps the image it began with until you restart or change it. Going back to an earlier version of the container brings back the image of that version too.
+
+capivaraflow keeps the image of the last version that worked, and may remove older ones to make room. To be able to return to any build, give each good one a name of its own:
 
 ```bash
 capi infra image tag local/shop:latest --as local/shop:1.5
@@ -119,9 +129,9 @@ capi infra image delete local/shop:1.3
 capi infra image prune --all
 ```
 
-The last one removes every image that no container, job or build uses. Without `--all` it only makes room when the disk is too full, and otherwise says why it removed nothing. Only an administrator of the server may delete or prune. On the screen, these are in **Images**.
+The last one removes every image that no container, job or build needs. Without `--all` it only makes room when the disk is too full, and otherwise says why it removed nothing. Only an administrator of the server may delete or prune. On the screen, these are in **Images**.
 
-You rarely need it. When the disk is 85% full, capivaraflow removes unused images by itself, starting with the ones unused for longest, until it is below 80%. An earlier version that you named counts as unused too, so keep its code as well.
+You rarely need it. When you delete a build, its image goes too, unless a container, a job or another build uses it. When the disk is 85% full, capivaraflow removes unused images by itself, starting with the ones unused for longest, until it is below 80%. An earlier version that you named counts as unused too, so keep its code as well.
 
 ## When a build fails
 

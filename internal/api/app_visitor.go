@@ -180,7 +180,7 @@ func finished(b domain.AppBlock) bool {
 	case "stat", "gauge":
 		return has("table") && (has("column") || (!combines && op != "latest"))
 	case "chart":
-		return has("table") && has("x") && (has("y") || op == "count" || (has("series") && propStr(b.Props, "kind") != "pie" && !combines))
+		return has("table") && has("x") && (has("y") || op == "count" || ((has("by") || has("series") && propStr(b.Props, "kind") != "pie") && !combines))
 	case "table":
 		return has("table")
 	case "list":

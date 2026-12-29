@@ -118,6 +118,7 @@ Open **Infrastructure**, then **Containers**, and choose the program. The page n
 | **A volume is full** | Give it more room, or delete files from it |
 | **The image could not be used** | The name of the image is wrong, or it is private and needs a login |
 | **A secret or config is missing** | Create it with the name the program asks for |
+| **Updating**, for a long time | The new version does not start. The one from before goes on working, and the page says what is wrong with the new one |
 | **Went back to an earlier version** | The new version did not start. The one from before is working |
 
 [Run a program](containers.md#when-it-does-not-work) goes further.

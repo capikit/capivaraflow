@@ -65,6 +65,7 @@ These copies are on the same server as the database. Take them elsewhere from ti
 | `*/15 * * * *` | Every 15 minutes |
 | `0 8 * * 1-5` | Monday to Friday at 8:00 |
 | `0 18 L * *` | The last day of each month at 18:00 |
+| `0 18 LW * *` | The last weekday of each month (Monday to Friday) at 18:00 |
 | `0 6 1 * *` | The first day of each month at 6:00 |
 | `CRON_TZ=America/Sao_Paulo 0 3 * * *` | Every day at 3:00 in São Paulo |
 

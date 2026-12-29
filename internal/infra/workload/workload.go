@@ -223,6 +223,10 @@ func workloadSpec(s domain.Service, vols map[string]string) resource.ContainerSp
 // workloadStatus says what a container is doing.
 func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status {
 	out := &resource.Status{Summary: fmt.Sprintf("%d/%d ready", st.Ready, st.Desired), Details: st}
+	before := st.Before()
+	if before > 0 {
+		out.Summary += fmt.Sprintf(", %d of the version before", before)
+	}
 	ro := domain.RolloutStatus{}
 	if st.Rollout != nil {
 		ro = *st.Rollout
@@ -237,7 +241,9 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 		}
 	case ro.State == domain.RolloutFailed:
 		out.State, out.Reason, out.Message = resource.StateFailed, "RolloutFailed", ro.Reason
-		if st.Ready == 0 && st.LastError != "" {
+		if before > 0 {
+			out.Message += "; the version before goes on answering"
+		} else if st.Ready == 0 && st.LastError != "" {
 			// Nothing runs: what goes wrong says more than that the
 			// version was given up on.
 			out.Reason, out.Message = errorReason(st.LastError), st.LastError
@@ -249,10 +255,15 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 		if st.Ready > 0 {
 			out.State = resource.StateProgressing
 		}
+		if before > 0 {
+			// Only the version on its way is in trouble; it is given up on
+			// when its time is over.
+			out.State, out.Reason = resource.StateProgressing, "Updating"
+		}
 	default:
 		out.State = resource.StateProgressing
 		out.Reason = "Starting"
-		if st.Ready > 0 {
+		if st.Ready > 0 || before > 0 {
 			out.Reason = "Updating"
 		}
 	}
@@ -972,14 +983,15 @@ func (m *Desk) serviceObject(ctx context.Context, s domain.Service) resource.Obj
 		ports = append(ports, fmt.Sprintf("%s:%d", s.Name, p.Target))
 	}
 	st := m.orch.Status(s)
-	status := &resource.Status{State: resource.StateReady, Summary: fmt.Sprintf("%s (%d ready)", strings.Join(ports, ", "), st.Ready),
-		Details: map[string]any{"address": ports, "ready": st.Ready}}
+	ready := st.Answering()
+	status := &resource.Status{State: resource.StateReady, Summary: fmt.Sprintf("%s (%d ready)", strings.Join(ports, ", "), ready),
+		Details: map[string]any{"address": ports, "ready": ready}}
 	switch {
 	case st.Asleep:
 		// Asleep is not broken: a connection to the service wakes it.
 		status.State, status.Reason = resource.StateIdle, "Asleep"
 		status.Summary = strings.Join(ports, ", ") + " (asleep: a connection wakes it)"
-	case st.Ready == 0:
+	case ready == 0:
 		status.State, status.Reason = resource.StateProgressing, "NoReadyCopies"
 		status.Message = "no copy of " + s.Name + " is ready to answer"
 		if s.Stopped {
@@ -994,16 +1006,24 @@ func (m *Desk) serviceObject(ctx context.Context, s domain.Service) resource.Obj
 // and from where, what changed, how its rollout went, and its fields as
 // the file shows them.
 type Version struct {
-	Number       int            `json:"number"`
-	Current      bool           `json:"current,omitempty"`
-	CreatedAt    time.Time      `json:"createdAt"`
-	Source       string         `json:"source"`
-	By           string         `json:"by,omitempty"`
-	Changes      []string       `json:"changes"`
-	RestoredFrom int            `json:"restoredFrom,omitempty"`
-	State        string         `json:"state"`
-	Reason       string         `json:"reason,omitempty"`
-	Spec         map[string]any `json:"spec"`
+	Number       int       `json:"number"`
+	Current      bool      `json:"current,omitempty"`
+	CreatedAt    time.Time `json:"createdAt"`
+	Source       string    `json:"source"`
+	By           string    `json:"by,omitempty"`
+	Changes      []string  `json:"changes"`
+	RestoredFrom int       `json:"restoredFrom,omitempty"`
+	State        string    `json:"state"`
+	Reason       string    `json:"reason,omitempty"`
+	// ImageID is the image it ran: another one when its name was given to a
+	// new build, though the fields say the same.
+	ImageID string         `json:"imageId,omitempty"`
+	Spec    map[string]any `json:"spec"`
+}
+
+// newImage tells whether next ran another image than prev, both known.
+func newImage(prev, next domain.ServiceRevision) bool {
+	return prev.ImageID != "" && next.ImageID != "" && prev.ImageID != next.ImageID
 }
 
 // revisionList lists a container's versions, newest first.
@@ -1015,12 +1035,15 @@ func (m *Desk) revisionList(ctx context.Context, ws string, s domain.Service) ([
 	vols := m.supply().VolumeNames(ctx, ws)
 	names := map[string]string{}
 	out := make([]Version, 0, len(revs))
-	for _, r := range revs {
+	for i, r := range revs { // newest first
 		v := Version{Number: r.Number, Current: r.Number == s.Revision, CreatedAt: r.CreatedAt, Source: r.Source,
-			Changes: r.Changes, RestoredFrom: r.RestoredFrom, State: r.State, Reason: r.Reason,
+			Changes: r.Changes, RestoredFrom: r.RestoredFrom, State: r.State, Reason: r.Reason, ImageID: r.ImageID,
 			Spec: resource.EncodeSpec(workloadSpec(r.Spec, vols))}
 		if v.Changes == nil {
 			v.Changes = []string{}
+		}
+		if i+1 < len(revs) && newImage(revs[i+1], r) && !slices.Contains(v.Changes, "image") {
+			v.Changes = append([]string{"image"}, v.Changes...)
 		}
 		if r.Actor != "" && r.Actor != "system" {
 			if _, ok := names[r.Actor]; !ok {

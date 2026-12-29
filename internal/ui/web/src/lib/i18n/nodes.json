@@ -2535,9 +2535,9 @@
     "Padrão",
     "Estándar"
   ],
-  "Standard 5-field cron (minute hour day month weekday). L as the day is the last one of the month: 0 18 L * *.": [
-    "Cron padrão de 5 campos (minuto hora dia mês dia-da-semana). L como dia é o último do mês: 0 18 L * *.",
-    "Cron estándar de 5 campos (minuto hora día mes día-de-la-semana). L como día es el último del mes: 0 18 L * *."
+  "Standard 5-field cron (minute hour day month weekday). As the day, L is the last one of the month (0 18 L * *) and LW the last from Monday to Friday, which may be a holiday (0 18 LW * *).": [
+    "Cron padrão de 5 campos (minuto hora dia mês dia-da-semana). No lugar do dia, L é o último do mês (0 18 L * *) e LW o último de segunda a sexta, que pode ser feriado (0 18 LW * *).",
+    "Cron estándar de 5 campos (minuto hora día mes día-de-la-semana). En el lugar del día, L es el último del mes (0 18 L * *) y LW el último de lunes a viernes, que puede ser festivo (0 18 LW * *)."
   ],
   "Start": [
     "Iniciar",

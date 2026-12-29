@@ -253,6 +253,21 @@ export const BLOCKS: BlockKind[] = [
 				default: '',
 				options: [{ value: '', label: 'Each row is a point' }, ...ops]
 			},
+			{
+				name: 'by',
+				label: 'Group the dates by',
+				type: 'options',
+				default: '',
+				description: 'block.by.help',
+				options: [
+					{ value: '', label: 'Automatic' },
+					{ value: 'day', label: 'Day' },
+					{ value: 'week', label: 'Week' },
+					{ value: 'month', label: 'Month' },
+					{ value: 'year', label: 'Year' }
+				],
+				showIf: { op: ops.map((o) => o.value) }
+			},
 			{ name: 'y', label: 'Value column', type: 'column', placeholder: 'price' },
 			{
 				name: 'series',

@@ -28,7 +28,10 @@ func (u users) MountingVolumes(context.Context, string) (map[string][]string, er
 	return u.volume, u.err
 }
 
-func (u users) ImagesInUse(context.Context) ([]string, []string, error) { return nil, nil, u.err }
+func (u users) ImagesInUse(context.Context, string) ([]string, []string, error) {
+	return nil, nil, u.err
+}
+func (u users) ImagesToGoBackTo(context.Context) ([]string, error) { return nil, u.err }
 
 func TestWhatIsInUseStays(t *testing.T) {
 	ctx := context.Background()

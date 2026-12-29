@@ -42,6 +42,8 @@
 	}
 
 	const parts = $derived(stretches(why.path));
+	const wrong = $derived(why.cause ?? why.reason);
+	const trouble = $derived(why.works ? !!why.reason : !!(wrong || why.solve || why.lines?.length));
 	const what = $derived(remedy(why));
 	let busy = $state(false);
 
@@ -97,13 +99,16 @@
 		{/each}
 	</div>
 
-	{#if !why.works && (why.reason || why.cause || why.solve || why.lines?.length)}
+	{#if trouble}
 		<Alert.Root class="mt-3" variant={why.path.some((s) => s.state === 'failed') ? 'destructive' : 'default'} data-testid="trouble">
 			<Wrench />
 			<Alert.Title class="line-clamp-none [overflow-wrap:anywhere] first-letter:uppercase">
-				{why.cause ? say(why.cause) : why.reason ? say(why.reason) : t('infra.trouble')}
+				{why.works ? t('infra.trouble.new') : wrong ? say(wrong) : t('infra.trouble')}
 			</Alert.Title>
 			<Alert.Description class="flex w-full min-w-0 flex-col items-start gap-3 text-foreground">
+				{#if why.works && wrong}
+					<div class="[overflow-wrap:anywhere] first-letter:uppercase">{say(wrong)}</div>
+				{/if}
 				{#if why.cause && why.reason}
 					<div class="[overflow-wrap:anywhere] text-muted-foreground first-letter:uppercase">{say(why.reason)}</div>
 				{/if}

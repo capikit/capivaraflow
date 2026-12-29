@@ -68,8 +68,13 @@ type ServiceRevision struct {
 	RestoredFrom int `json:"restoredFrom,omitempty"`
 	// State is the rollout state of this revision; Reason says why it
 	// failed or, for an automatic rollback, why it happened.
-	State     string    `json:"state"`
-	Reason    string    `json:"reason,omitempty"`
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+	// ImageID is the image its copies run: what the image's name stood for
+	// when the first of them started. The name may be another image's by now
+	// (a build gives it to the new one), so all of its copies, and those of
+	// a version brought back, start from this one.
+	ImageID   string    `json:"imageId,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -199,6 +204,8 @@ type RevisionInfo struct {
 	Actor        string
 	RestoredFrom int
 	Reason       string
+	// ImageID is, when a version is brought back, the image it ran.
+	ImageID string
 }
 
 type revisionInfoKey struct{}

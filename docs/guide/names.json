@@ -279,6 +279,10 @@
 		"pt-BR": "Autorizar",
 		"es": "Autorizar"
 	},
+	"Automatic": {
+		"pt-BR": "Automático",
+		"es": "Automático"
+	},
 	"Automatic updates": {
 		"pt-BR": "Atualizações automáticas",
 		"es": "Actualizaciones automáticas"
@@ -530,6 +534,10 @@
 	"Copy link": {
 		"pt-BR": "Copiar link",
 		"es": "Copiar enlace"
+	},
+	"Count rows": {
+		"pt-BR": "Contar linhas",
+		"es": "Contar filas"
 	},
 	"Create": {
 		"pt-BR": "Criar",
@@ -899,6 +907,10 @@
 		"pt-BR": "Agrupar em um",
 		"es": "Agrupar en uno"
 	},
+	"Group the dates by": {
+		"pt-BR": "Agrupar as datas por",
+		"es": "Agrupar las fechas por"
+	},
 	"Groups": {
 		"pt-BR": "Grupos",
 		"es": "Grupos"
@@ -1178,6 +1190,10 @@
 	"MongoDB: read or write": {
 		"pt-BR": "MongoDB: ler ou gravar",
 		"es": "MongoDB: leer o escribir"
+	},
+	"Month": {
+		"pt-BR": "Mês",
+		"es": "Mes"
 	},
 	"More": {
 		"pt-BR": "Mais",
@@ -2067,6 +2083,10 @@
 		"pt-BR": "As últimas recusas",
 		"es": "Los últimos rechazos"
 	},
+	"The new version does not work yet. The one before goes on answering.": {
+		"pt-BR": "A versão nova ainda não funciona. A anterior continua no ar.",
+		"es": "La versión nueva todavía no funciona. La anterior sigue en línea."
+	},
 	"The panel (capivaraflow's own pages)": {
 		"pt-BR": "O painel (as páginas do próprio capivaraflow)",
 		"es": "El panel (las páginas del propio capivaraflow)"
@@ -2198,6 +2218,10 @@
 	"Updates": {
 		"pt-BR": "Atualizações",
 		"es": "Actualizaciones"
+	},
+	"Updating": {
+		"pt-BR": "Atualizando",
+		"es": "Actualizando"
 	},
 	"Upload": {
 		"pt-BR": "Enviar",

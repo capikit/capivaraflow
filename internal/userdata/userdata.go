@@ -667,6 +667,16 @@ func (s *Store) EnsureTableAt(ctx context.Context, ws, name string, rows []map[s
 	return t, nil
 }
 
+// readDate reads a date the ways people and programs write one.
+func readDate(s string) (time.Time, bool) {
+	for _, f := range []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02", "02/01/2006 15:04", "02/01/2006"} {
+		if t, err := time.Parse(f, s); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
 // encode converts a value for a column; it fails on values that cannot be one.
 func encode(c Column, v any) (any, error) {
 	if v == nil {
@@ -747,10 +757,8 @@ func encode(c Column, v any) (any, error) {
 			if s == "" {
 				return nil, nil
 			}
-			for _, f := range []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02", "02/01/2006 15:04", "02/01/2006"} {
-				if t, err := time.Parse(f, s); err == nil {
-					return t.UTC().Format(time.RFC3339Nano), nil
-				}
+			if t, ok := readDate(s); ok {
+				return t.UTC().Format(time.RFC3339Nano), nil
 			}
 			return nil, fmt.Errorf("column %s: %q is not a date (use 2006-01-02 or RFC 3339)", c.Name, x)
 		}
@@ -1209,6 +1217,20 @@ func grouping(c Column) string {
 	return quote(c.Name)
 }
 
+// aggregate is what fn (count, sum, avg, min or max) computes of a column.
+func (t Table) aggregate(fn, column string) (string, error) {
+	switch fn {
+	case "count":
+		return "COUNT(*)", nil
+	case "sum", "avg", "min", "max":
+		if _, ok := t.column(column); !ok {
+			return "", fmt.Errorf("table %s has no column %q", t.Name, column)
+		}
+		return strings.ToUpper(fn) + "(" + quote(column) + ")", nil
+	}
+	return "", fmt.Errorf("unknown aggregate %q (count, sum, avg, min, max)", fn)
+}
+
 // Aggregate computes count, sum, avg, min or max of a column (count needs no
 // column) over the rows matching where, optionally per value of groupBy.
 func (s *Store) Aggregate(ctx context.Context, ws, name, fn, column, groupBy string, where []Filter) ([]map[string]any, error) {
@@ -1220,17 +1242,9 @@ func (s *Store) Aggregate(ctx context.Context, ws, name, fn, column, groupBy str
 	if err != nil {
 		return nil, err
 	}
-	var expr string
-	switch fn {
-	case "count":
-		expr = "COUNT(*)"
-	case "sum", "avg", "min", "max":
-		if _, ok := t.column(column); !ok {
-			return nil, fmt.Errorf("table %s has no column %q", name, column)
-		}
-		expr = strings.ToUpper(fn) + "(" + quote(column) + ")"
-	default:
-		return nil, fmt.Errorf("unknown aggregate %q (count, sum, avg, min, max)", fn)
+	expr, err := t.aggregate(fn, column)
+	if err != nil {
+		return nil, err
 	}
 	cond, args, err := t.where(where)
 	if err != nil {
@@ -1283,17 +1297,9 @@ func (s *Store) AggregateSeries(ctx context.Context, ws, name, fn, column, group
 	if err != nil {
 		return nil, err
 	}
-	var expr string
-	switch fn {
-	case "count":
-		expr = "COUNT(*)"
-	case "sum", "avg", "min", "max":
-		if _, ok := t.column(column); !ok {
-			return nil, fmt.Errorf("table %s has no column %q", name, column)
-		}
-		expr = strings.ToUpper(fn) + "(" + quote(column) + ")"
-	default:
-		return nil, fmt.Errorf("unknown aggregate %q (count, sum, avg, min, max)", fn)
+	expr, err := t.aggregate(fn, column)
+	if err != nil {
+		return nil, err
 	}
 	gcol, ok := t.column(groupBy)
 	if !ok {

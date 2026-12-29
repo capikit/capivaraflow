@@ -366,6 +366,7 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/waits/{wid}", s.need(domain.ActEdit, s.answerWait))
 
 				r.Get("/executions", s.need(domain.ActView, s.listExecutions))
+				r.Get("/executions/events", s.need(domain.ActView, s.runEvents))
 				r.Get("/executions/{id}", s.need(domain.ActView, s.getExecution))
 				r.Post("/executions/{id}/stop", s.need(domain.ActEdit, s.stopExecution))
 

@@ -4,7 +4,8 @@
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import { onMount } from 'svelte';
-	import { api } from '#lib/api.js';
+	import { api, subscribe } from '#lib/api.js';
+	import { after, goesOn, soon } from '#lib/runs.js';
 	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t, relTime, duration } from '#lib/i18n/index.svelte.js';
@@ -47,25 +48,67 @@
 		load();
 	}
 
-	async function load(reset = true) {
-		const before =
-			!reset && list?.length
-				? `&before=${encodeURIComponent(list[list.length - 1].createdAt)}`
-				: '';
-		const page = await api.get<ExecutionSummary[]>(
-			wsPath(`/executions?limit=50&status=${status}&workflowId=${flow}${before}`)
+	const olderThan = (e?: ExecutionSummary) =>
+		api.get<ExecutionSummary[]>(
+			wsPath(`/executions?limit=50&status=${status}&workflowId=${flow}${e ? `&before=${encodeURIComponent(e.createdAt)}` : ''}`)
 		);
+	// Grows when something else is chosen above: an answer to what was chosen
+	// before comes too late.
+	let chosen = 0;
+	async function load(reset = true) {
+		const mine = reset ? ++chosen : chosen;
+		const page = await olderThan(reset ? undefined : list?.at(-1));
+		if (mine !== chosen) return;
 		list = reset ? page : [...(list ?? []), ...page];
 		more = page.length === 50;
 	}
+	/** Reads the rows on the screen again, down to the last run that has not
+	 *  ended. Older pages somebody asked for stay. */
+	async function refresh() {
+		const mine = chosen;
+		let read: ExecutionSummary[] = [];
+		for (;;) {
+			const page = await olderThan(read.at(-1));
+			if (mine !== chosen || !list) return;
+			read = [...read, ...page];
+			const rest = page.length < 50 ? [] : after(read, list);
+			if (rest.some(goesOn)) continue;
+			list = [...read, ...rest];
+			if (!rest.length) more = page.length === 50;
+			return;
+		}
+	}
+	const again = soon(refresh);
+	// The server tells when a run is queued, begins, waits or ends: nothing is
+	// asked while nothing runs. A page nobody looks at does not listen, and
+	// catches up when it is back on the screen (a phone that was off).
+	$effect(() => {
+		if (view !== 'runs') return;
+		let leave = () => {};
+		const follow = () => {
+			leave();
+			leave = document.hidden
+				? () => {}
+				: subscribe(
+						wsPath('/executions/events'),
+						(ev) => ev.type === 'execution.changed' && (!flow || ev.data?.workflowId === flow) && again.ask(),
+						again.ask,
+						again.ask
+					);
+		};
+		follow();
+		document.addEventListener('visibilitychange', follow);
+		return () => {
+			document.removeEventListener('visibilitychange', follow);
+			leave();
+			again.stop();
+		};
+	});
 	onMount(async () => {
 		load();
 		flows = await api.get(wsPath('/workflows'));
 	});
-	// Older pages someone asked for stay on the screen.
-	onAssistantChange(() => {
-		if ((list?.length ?? 0) <= 50) load();
-	});
+	onAssistantChange(again.ask);
 	const took = (e: ExecutionSummary) =>
 		e.startedAt && e.finishedAt
 			? duration(new Date(e.finishedAt).getTime() - new Date(e.startedAt).getTime())

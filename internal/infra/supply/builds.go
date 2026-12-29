@@ -4,12 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
 	"capivaraflow/internal/infra/desk"
+	"capivaraflow/internal/oci"
 )
 
 // ImageBuilder builds an image definition into local/<name>.
@@ -78,8 +83,8 @@ func (d *Desk) SaveImage(ctx context.Context, b domain.ImageBuild) (domain.Image
 	exists := err == nil
 	if exists {
 		b.CreatedBy = cur.CreatedBy
-		b.Status, b.ImageID, b.BuiltAt, b.BuiltHash, b.Error, b.Log, b.Cached, b.Steps =
-			cur.Status, cur.ImageID, cur.BuiltAt, cur.BuiltHash, cur.Error, cur.Log, cur.Cached, cur.Steps
+		b.Status, b.ImageID, b.StartedAt, b.BuiltAt, b.BuiltHash, b.Error, b.Log, b.Cached, b.Steps =
+			cur.Status, cur.ImageID, cur.StartedAt, cur.BuiltAt, cur.BuiltHash, cur.Error, cur.Log, cur.Cached, cur.Steps
 	}
 	pid, err := d.records.PlaceNew(ctx, b.WorkspaceID, b.ProjectID, exists)
 	if err != nil {
@@ -158,7 +163,8 @@ func (d *Desk) StartBuild(ctx context.Context, ws, name string, noCache bool) (d
 	d.state.builds.running[b.Name] = live
 	d.state.builds.mu.Unlock()
 
-	b.Status, b.Error, b.Log = "building", "", ""
+	now := time.Now().UTC()
+	b.Status, b.StartedAt, b.Error, b.Log = "building", &now, "", ""
 	if b, err = d.store.SaveImageBuild(ctx, b); err != nil {
 		d.finishLive(b.Name)
 		cancel()
@@ -221,6 +227,10 @@ func (d *Desk) saveOutcome(b domain.ImageBuild, out BuildOutcome, live *liveBuil
 			cur.BuiltHash, cur.Steps, cur.Cached = b.DefinitionHash(), out.Steps, out.Cached
 		}
 		_, _ = d.store.SaveImageBuild(ctx, cur)
+	} else if errors.Is(e, domain.ErrNotFound) && err == nil {
+		// Deleted while its last step ran: the image is nobody's.
+		b.ImageID = out.ImageID
+		d.freeName(ctx, b)
 	}
 }
 
@@ -262,13 +272,67 @@ func (d *Desk) StopBuild(ctx context.Context, ws, name string) error {
 	return nil
 }
 
-// DeleteImage removes an image definition (stopping its build). The image
-// itself stays in the image list until removed there.
+// DeleteImage removes an image definition (stopping its build), and the image
+// it made when nothing uses it.
 func (d *Desk) DeleteImage(ctx context.Context, ws, name string) error {
 	b, err := d.store.ImageBuild(ctx, ws, name)
 	if err != nil {
 		return err
 	}
 	_ = d.StopBuild(ctx, ws, name)
-	return d.store.DeleteImageBuild(ctx, ws, b.ID)
+	if b, err = d.store.DeleteImageBuild(ctx, ws, b.ID); err != nil {
+		return err
+	}
+	d.freeName(ctx, b)
+	return nil
+}
+
+// freeName takes its name away from the image that a deleted definition made:
+// the store keeps a name for the workspace that built it, and nobody else
+// could build an image called that. The image goes with its last name. One
+// that is in use keeps everything, and an image that got the name in another
+// way is not this build's to touch.
+func (d *Desk) freeName(ctx context.Context, b domain.ImageBuild) {
+	if d.engine == nil || b.ImageID == "" || d.imageNamed(ctx, b) {
+		return
+	}
+	id := strings.TrimPrefix(b.ImageID, "sha256:")
+	list, err := d.engine.Images(ctx)
+	if err != nil || !slices.ContainsFunc(list, func(im container.ImageInfo) bool {
+		return strings.TrimPrefix(im.ID, "sha256:") == id && slices.Contains(im.Tags, b.Tag())
+	}) {
+		return
+	}
+	// The engine refuses while a container made from the image is there.
+	if d.engine.RemoveImage(ctx, b.Tag()) == nil {
+		d.events.Normal(events.Object{WorkspaceID: b.WorkspaceID, Kind: domain.EventKindImage, ID: "sha256:" + id, Name: b.Tag()},
+			domain.ReasonImageRemoved, "removed image %s: its build was deleted and nothing uses it", b.Tag())
+	}
+}
+
+// imageNamed tells whether a container, a job or another build of its
+// workspace, the only one that may use it, names the image of a definition, or
+// a container would go back to it if its update failed.
+func (d *Desk) imageNamed(ctx context.Context, b domain.ImageBuild) bool {
+	names, _, err := d.users.ImagesInUse(ctx, b.WorkspaceID)
+	if err != nil {
+		return true // who cannot tell keeps it
+	}
+	before, err := d.users.ImagesToGoBackTo(ctx)
+	if err != nil {
+		return true
+	}
+	names = append(names, before...)
+	others, err := d.store.ImageBuilds(ctx, b.WorkspaceID)
+	if err != nil {
+		return true
+	}
+	for _, o := range others {
+		names = append(names, baseImages(o)...)
+	}
+	tag, _ := oci.ParseReference(b.Tag())
+	return slices.ContainsFunc(names, func(name string) bool {
+		ref, err := oci.ParseReference(name)
+		return err == nil && ref == tag || strings.TrimPrefix(name, "sha256:") == strings.TrimPrefix(b.ImageID, "sha256:")
+	})
 }

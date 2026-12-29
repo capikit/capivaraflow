@@ -148,6 +148,21 @@ type ServiceStatus struct {
 	Waking bool `json:"waking,omitempty"`
 }
 
+// Before is how many copies of an earlier version answer, while the version
+// that takes their place is on its way (or was given up on, and stayed).
+func (s ServiceStatus) Before() int {
+	n := 0
+	for _, r := range s.Replicas {
+		if r.Ready && !r.Current {
+			n++
+		}
+	}
+	return n
+}
+
+// Answering is how many copies answer, of whichever version.
+func (s ServiceStatus) Answering() int { return s.Ready + s.Before() }
+
 // ServiceReplica is one container of a service.
 type ServiceReplica struct {
 	ID        string     `json:"id"`

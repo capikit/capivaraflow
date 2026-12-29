@@ -293,7 +293,7 @@ func (s *Server) answerBlock(w http.ResponseWriter, r *http.Request, a domain.Ap
 	if !ok {
 		return
 	}
-	out, err := blockData(r.Context(), st, a.WorkspaceID, b, pageFilters(r, st, a.WorkspaceID, page, propStr(b.Props, "table")))
+	out, err := blockData(r.Context(), st, a.WorkspaceID, b, pageFilters(r, st, a.WorkspaceID, page, propStr(b.Props, "table")), visitorNow(r).Location())
 	if err != nil {
 		s.blockFailed(w, r, a, who, err)
 		return
@@ -447,7 +447,9 @@ func (s *Server) answerChoices(w http.ResponseWriter, r *http.Request, a domain.
 	writeJSON(w, http.StatusOK, map[string]any{"options": opts})
 }
 
-func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppBlock, extra []userdata.Filter) (map[string]any, error) {
+// blockData reads what a block shows of its table: the rows its own conditions
+// and extra let through, their days on the calendar of zone.
+func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppBlock, extra []userdata.Filter, zone *time.Location) (map[string]any, error) {
 	p := b.Props
 	table := propStr(p, "table")
 	if table == "" {
@@ -508,45 +510,30 @@ func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppB
 		if x == "" {
 			return nil, fmt.Errorf("choose the column for the horizontal axis")
 		}
+		unit, err := chartUnit(ctx, st, ws, table, p, where, zone)
+		if err != nil {
+			return nil, err
+		}
+		if unit != "" {
+			return chartOverTime(ctx, st, ws, table, unit, p, where, zone)
+		}
+		if chartBy(p) != "" { // no date there yet, or never
+			op = chartOp(p)
+		}
 		// series: one line or bar colour per value of another column.
 		if by := propStr(p, "series"); by != "" && propStr(p, "kind") != "pie" {
-			if op == "" {
-				op = "sum"
-				if y == "" {
-					op = "count"
-				}
-			}
-			res, err := st.AggregateSeries(ctx, ws, table, op, y, x, by, where)
+			res, err := st.AggregateSeries(ctx, ws, table, chartOp(p), y, x, by, where)
 			if err != nil {
 				return nil, err
 			}
-			names := []string{}
-			pts := make([]map[string]any, 0, len(res))
-			for _, g := range res {
-				name := fmt.Sprint(g["series"])
-				if g["series"] == nil || name == "" {
-					name = "—"
-				}
-				if !slices.Contains(names, name) {
-					if len(names) == 8 { // more would not be readable
-						continue
-					}
-					names = append(names, name)
-				}
-				pts = append(pts, map[string]any{"x": g["group"], "y": g["value"], "s": name})
-			}
-			return map[string]any{"points": pts, "series": names}, nil
+			return chartPoints(res, true), nil
 		}
 		if op != "" {
 			res, err := st.Aggregate(ctx, ws, table, op, y, x, where)
 			if err != nil {
 				return nil, err
 			}
-			pts := make([]map[string]any, 0, len(res))
-			for _, g := range res {
-				pts = append(pts, map[string]any{"x": g["group"], "y": g["value"]})
-			}
-			return map[string]any{"points": pts}, nil
+			return chartPoints(res, false), nil
 		}
 		if y == "" {
 			return nil, fmt.Errorf("choose the column for the vertical axis")

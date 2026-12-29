@@ -17,7 +17,7 @@ func TestSettingsOfABlockAreOnOneSide(t *testing.T) {
 		"stat":   {"table", "op", "column", "spark", "where"},
 		"gauge":  {"table", "op", "column", "where"},
 		"table":  {"table", "columns", "sort", "desc", "limit", "where", "edit", "add", "remove"},
-		"chart":  {"table", "x", "y", "op", "series", "limit", "where"},
+		"chart":  {"table", "x", "by", "y", "op", "series", "limit", "where"},
 		"list":   {"table", "sort", "desc", "limit", "where"},
 		"form":   {"fields", "table", "workflow", "success"}, // each field goes without what is not drawn
 		"button": {"workflow", "success"},

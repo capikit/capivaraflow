@@ -7,6 +7,7 @@
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import TimePicker from '#lib/components/TimePicker.svelte';
+	import { cn } from '#lib/utils.js';
 	import { HOURS, WEEK, parseSchedule, planReady, serverClock, toCron, weekdayName, type Every } from '#lib/schedule.js';
 
 	// How often something runs, chosen in plain words; `value` is the cron
@@ -40,7 +41,8 @@
 	// 29 to 31 are not in every month; the last day is.
 	const monthDays = $derived([
 		...Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) })),
-		{ value: 'L', label: t('schedule.monthday.last') }
+		{ value: 'L', label: t('schedule.monthday.last') },
+		{ value: 'LW', label: t('schedule.monthday.lastWeekday') }
 	]);
 	const cron = $derived(toCron(plan));
 	const timeLabel = $derived(t(timezone.trim() ? 'schedule.time.zone' : 'schedule.time'));
@@ -110,14 +112,16 @@
 			</Field.Field>
 		{/if}
 		{#if plan.every === 'month'}
-			<Field.Field class="min-w-40 flex-1">
+			<!-- the longest choice is read whole: it takes a line of its own where there is no room -->
+			<Field.Field class={cn('min-w-40 flex-1', plan.day === 'LW' && 'basis-80')}>
 				<Field.FieldLabel for="{id}-day">{t('schedule.monthday')}</Field.FieldLabel>
 				<OptionSelect
 					id="{id}-day"
 					value={String(plan.day)}
-					onValueChange={(v) => (plan.day = v === 'L' ? v : +v)}
+					onValueChange={(v) => (plan.day = v === 'L' || v === 'LW' ? v : +v)}
 					options={monthDays}
 				/>
+				{#if plan.day === 'LW'}<Field.FieldDescription>{t('schedule.monthday.lastWeekday.help')}</Field.FieldDescription>{/if}
 			</Field.Field>
 		{/if}
 		{#if timed}

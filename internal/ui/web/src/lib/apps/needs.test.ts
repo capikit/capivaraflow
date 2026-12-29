@@ -37,6 +37,8 @@ describe('what a block still needs', () => {
 		expect(of('chart', { table: 'orders', x: 'day', series: 'shop' })).toBe('');
 		expect(of('chart', { table: 'orders', x: 'day', series: 'shop', op: 'avg' })).toBe(value);
 		expect(of('chart', { table: 'orders', x: 'day', series: 'shop', kind: 'pie' })).toBe(value);
+		expect(of('chart', { table: 'orders', x: 'day', by: 'month', kind: 'pie' })).toBe('');
+		expect(of('chart', { table: 'orders', x: 'day', by: 'month', op: 'avg' })).toBe(value);
 	});
 	test('a list needs one of its columns', () => {
 		expect(of('list', { table: 'orders' })).toBe(title);

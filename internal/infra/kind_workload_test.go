@@ -322,6 +322,7 @@ func TestWorkloadLifecycle(t *testing.T) {
 	}
 
 	// Rollback: dry, to a missing revision, then back to the first.
+	ran, _ := m.Workloads().Revisions(ctx, ws, "web")
 	if res, err := m.Act(ctx, ws, "container", "web", "rollback", nil, Opts{DryRun: true}); err != nil || res.(Outcome).Action != ActUpdated {
 		t.Fatalf("dry rollback: %+v %v", res, err)
 	}
@@ -331,6 +332,10 @@ func TestWorkloadLifecycle(t *testing.T) {
 	res, err = m.Act(ctx, ws, "container", "web", "rollback", map[string]any{"revision": 1}, opt)
 	if err != nil || !strings.Contains(res.(map[string]any)["message"].(string), "goes back to version 1 (now version 3)") {
 		t.Fatalf("rollback: %+v %v", res, err)
+	}
+	// With the image that version ran.
+	if now, _ := m.Workloads().Revisions(ctx, ws, "web"); ran[1].Number != 1 || ran[1].ImageID == "" || now[0].ImageID != ran[1].ImageID {
+		t.Fatalf("version 1 ran %q, version 3 runs %q", ran[1].ImageID, now[0].ImageID)
 	}
 
 	// Stop and start.

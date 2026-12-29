@@ -25,3 +25,12 @@ func TestHostAccessIsForTheSystemWorkspace(t *testing.T) {
 		t.Errorf("a named volume: %v", err)
 	}
 }
+
+// While a version takes the place of another, the copies of both answer.
+func TestCopiesOfTheVersionBefore(t *testing.T) {
+	st := ServiceStatus{Desired: 3, Ready: 1, Replicas: []ServiceReplica{
+		{Name: "a", Current: true, Ready: true}, {Name: "b", Current: true}, {Name: "c", Ready: true}, {Name: "d", Ready: true}, {Name: "e"}}}
+	if st.Before() != 2 || st.Answering() != 3 {
+		t.Fatalf("%d of the version before, %d answer", st.Before(), st.Answering())
+	}
+}

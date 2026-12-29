@@ -18,6 +18,7 @@ describe('summaries of the server', () => {
 		expect(readSummary('guards everything that comes in')?.key).toBe('infra.said.guardsAll');
 		expect(readSummary('guards shop.localhost, port 5432')?.vars).toEqual({ what: 'shop.localhost, port 5432' });
 		expect(readSummary('1/2 ready, 1 paused')?.vars).toEqual({ ready: '1', desired: '2', n: '1' });
+		expect(readSummary('0/2 ready, 2 of the version before')).toEqual({ key: 'infra.said.before', vars: { ready: '0', desired: '2', n: '2' }, paused: false });
 		expect(readSummary('shop:80, shop:81 (2 ready)')?.vars).toEqual({ at: 'shop:80, shop:81', n: '2' });
 		expect(readSummary('web:80 → 3 ready')?.vars).toEqual({ at: 'web:80', n: '3' });
 		expect(readSummary('12.3 MB of 2048 MB')?.vars).toEqual({ used: '12.3 MB', all: '2048 MB' });
