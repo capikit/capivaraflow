@@ -75,4 +75,20 @@
 .app-reading .prose-app .md-code-head button { min-height: 2rem; padding-inline: 0.8em; }
 .app-reading .prose-app .md-table { margin: 0.9em 0 1.4em; }
 .app-reading .prose-app :is(th, td) { padding: 0.6em 0.9em; vertical-align: top; }
-.app-reading .prose-app td code { white-space: nowrap; }
+
+/* On a phone, a table that does not fit side by side (markdown.ts says which)
+   is read row by row: what the row is about, then each of its other cells
+   after the name of its column. */
+@media (max-width: 639px) {
+	.app-reading .prose-app th { white-space: normal; }
+	.app-reading .prose-app [data-rows] :is(table, tbody, tr, td) { display: block; }
+	.app-reading .prose-app [data-rows] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+	.app-reading .prose-app [data-rows] tr { padding: 0.8em 0.9em; border-bottom: 1px solid var(--border); }
+	.app-reading .prose-app [data-rows] tr:last-child { border-bottom: 0; }
+	.app-reading .prose-app [data-rows] td { padding: 0; border: 0; text-align: left !important; }
+	.app-reading .prose-app [data-rows] td:first-child { font-weight: 600; }
+	.app-reading .prose-app [data-rows] td + td { margin-top: 0.35em; }
+	.app-reading .prose-app [data-rows] td:empty { display: none; }
+	.app-reading .prose-app [data-rows] td[data-column]::before { content: attr(data-column) ': '; color: var(--muted-foreground); }
+	.app-reading .prose-app [data-rows] td code { overflow-wrap: anywhere; }
+}

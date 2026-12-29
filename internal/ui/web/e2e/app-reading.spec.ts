@@ -43,6 +43,10 @@ PAID BY   SOLD TODAY   SOLD YESTERDAY   SOLD THIS WEEK   SOLD THIS MONTH   SOLD 
 Card      120.00       98.50            610.20           2304.00           28110.40         91020.75
 \`\`\`
 
+| The till says | What it means | What to do |
+|---|---|---|
+| \`the drawer did not close after the last sale\` | A coin is in the way | Run \`till check --drawer --wait-for-the-light\` |
+
 ${filler(6)}`;
 
 const BEANS = `Who sells to us.
@@ -175,6 +179,14 @@ test('a page to read shows its headings, code, notes and pictures', async ({ pag
 		const cut = (box: Locator) => box.evaluate((e) => e.scrollWidth > e.clientWidth);
 		expect(await cut(page.locator('.md-code pre', { hasText: 'Every day at 6' }))).toBe(false);
 		expect(await cut(page.locator('.md-code pre', { hasText: 'PAID BY' }))).toBe(true);
+		// A table is seen whole: side by side, or row by row on a phone.
+		const table = page.locator('.md-table', { hasText: 'A coin is in the way' });
+		expect(await cut(table)).toBe(false);
+		const cells = table.locator('td');
+		const tops = await cells.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
+		expect(new Set(tops).size).toBe(isMobile ? 3 : 1);
+		const label = await cells.nth(2).evaluate((e) => getComputedStyle(e, '::before').content);
+		expect(label).toBe(isMobile ? '"What to do: "' : 'none');
 		// The steps go on counting after the picture.
 		await expect(page.locator('.prose-app ol').nth(1)).toHaveAttribute('start', '2');
 		const picture = page.getByRole('button', { name: 'Enlarge the picture: The machine, with its button lit' });

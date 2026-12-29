@@ -9,7 +9,7 @@ import { toast } from 'svelte-sonner';
 import { ownHref } from '#lib/apps/mount.js';
 import { toClipboard } from '#lib/copy.js';
 import { t } from '#lib/i18n/index.svelte.js';
-import { plain } from './textparts.js';
+import { plain, wideTable } from './textparts.js';
 
 function esc(s: string) {
 	return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -49,6 +49,10 @@ const md = new Marked({
 				`<pre${wraps ? ' data-wrap' : ''}><code data-lang="${esc(name.toLowerCase())}">${esc(text)}</code></pre></div>`
 			);
 		},
+		// An option such as --image is not split after its dashes.
+		codespan({ text }: Tokens.Codespan) {
+			return `<code>${esc(text).replace(/(^|\s)(--[\w-]+)/g, '$1<span class="md-whole">$2</span>')}</code>`;
+		},
 		blockquote(this: { parser: { parse(tokens: Tokens.Generic[]): string } }, quote: Tokens.Blockquote) {
 			const m = /^\s*\[!(\w+)\][ \t]*(?:\n|$)/.exec(quote.text);
 			const kind = NOTES[m?.[1].toLowerCase() ?? ''];
@@ -67,12 +71,15 @@ const md = new Marked({
 			return `<img src="${esc(ownHref(href))}" alt="${esc(text)}">`;
 		},
 		// A wide table scrolls inside its own box instead of widening the chat.
+		// The page of a site shows it row by row on a phone (reading.css), each
+		// cell after the name of its column.
 		table(this: { parser: { parseInline(tokens: Tokens.Generic[]): string } }, token: Tokens.Table) {
-			const cell = (c: Tokens.TableCell, tag: string) =>
-				`<${tag}${c.align ? ` style="text-align:${c.align}"` : ''}>${this.parser.parseInline(c.tokens)}</${tag}>`;
+			const names = token.header.map((c) => plain(c.tokens).trim());
+			const cell = (c: Tokens.TableCell, tag: string, column = '') =>
+				`<${tag}${c.align ? ` style="text-align:${c.align}"` : ''}${column ? ` data-column="${esc(column)}"` : ''}>${this.parser.parseInline(c.tokens)}</${tag}>`;
 			const head = '<tr>' + token.header.map((c) => cell(c, 'th')).join('') + '</tr>';
-			const body = token.rows.map((r) => '<tr>' + r.map((c) => cell(c, 'td')).join('') + '</tr>').join('');
-			return `<div class="md-table"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+			const body = token.rows.map((r) => '<tr>' + r.map((c, i) => cell(c, 'td', i ? names[i] : '')).join('') + '</tr>').join('');
+			return `<div class="md-table"${wideTable(token) ? ' data-rows' : ''}><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
 		}
 	}
 });

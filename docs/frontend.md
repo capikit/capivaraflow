@@ -624,7 +624,8 @@ The rules without a screen are in `reading.ts` (groups, headings, pieces for the
 excerpts) with their tests beside them. In a text, a quote that begins with `[!TIP]`,
 `[!NOTE]` or `[!WARNING]` is a note, code is coloured by `highlight.ts` in the languages it
 lists, and has a button to copy it; a `text` block of sentences wraps, one with columns
-scrolls; a picture opens larger when it is chosen (`enrich.ts`). Every button that copies
+scrolls; a table of three columns or more, or with code, is read row by row on a phone; a
+picture opens larger when it is chosen (`enrich.ts`). Every button that copies
 uses `copyText` (`lib/copy.ts`), never `navigator.clipboard`: browsers do not have that on a
 panel opened without HTTPS.
 `e2e/app-reading.spec.ts` walks through such a site at both widths. The server writes the
