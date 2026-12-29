@@ -47,14 +47,14 @@ Ask in your own words, such as "look at the runs that failed today and correct t
 
 | Subject | To look | To change |
 |---|---|---|
-| Workflows | `list_workflows`, `get_workflow`, `plan_workflow` | `apply_workflow`, `delete_workflow` |
+| Workflows | `list_workflows`, `get_workflow`, `plan_workflow` | `apply_workflow`, `activate_workflow`, `delete_workflow` |
 | Runs | `list_executions`, `get_execution` | `run_workflow`, `stop_execution` |
-| Tables | `list_tables`, `query_table` | `add_rows` |
-| Apps | `list_apps`, `get_app`, `list_media` | `save_app` |
+| Tables | `list_tables`, `query_table` | `create_table`, `add_rows` |
+| Apps | `list_apps`, `get_app`, `list_media` | `save_app`, `delete_app` |
 | Programs and addresses | `infra_overview`, `infra_kinds`, `list_infra`, `get_infra`, `diff_infra`, `infra_events` | `create_infra`, `edit_infra`, `apply_infra`, `infra_action`, `delete_infra` |
 | What is running now | `list_containers`, `container_logs` | `container_action` |
 | Agent rooms | `list_rooms`, `read_room` | `post_room_message` |
-| The workspace | `list_projects`, `list_connections`, `get_quota` | |
+| The workspace | `list_projects`, `list_connections`, `get_quota` | `create_project` |
 | How things are written | `explain`, `api_reference` | |
 
 With read-only access, the agent does not even see the tools of the last column.

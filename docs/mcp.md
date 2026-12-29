@@ -51,11 +51,14 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `get_workflow` | yes | a workflow as its YAML file ([format](cli.md#workflow-files)) |
 | `list_executions`, `get_execution` | yes | runs, each step's status; one step's full input and output |
 | `list_projects`, `list_connections` | yes | connections by name and type only |
+| `create_project` | no | makes a project; when one with the name is there, nothing happens and its id comes back (`existed`) |
 | `list_media` | yes | the pictures uploaded for the workspace's apps, with the address to use |
 | `list_tables`, `query_table` | yes | the workspace's data tables with their project and folder (`project`: only one project's, `none` for those in no project), and their rows (words to find, filters, sort, limit) |
+| `create_table` | no | makes a data table with its columns, in a project (`project`) or in none; refused when the name exists |
 | `add_rows` | no | adds rows to a data table |
 | `list_apps`, `get_app` | yes | the workspace's apps with their project; one app's pages and blocks |
 | `save_app` | no | creates an app, or replaces the one with the same slug, from its full definition; `look` in the answer names what a visitor would miss (links that lead nowhere, settings no block reads, empty pages, tables that are not there) |
+| `delete_app` | no | needs `confirm_name` equal to the app's name; its versions and personal links go with it, its tables and workflows stay; marked destructive |
 | `infra_kinds` | yes | the kinds of infrastructure (container, domain, job, volume, secret, service, config, network, addresses, firewall, image, build), each with its fields and actions ([infrastructure.md](infrastructure.md)) |
 | `list_infra`, `get_infra` | yes | the workspace's resources (all kinds or one), each with its project, state, summary, the workflow that owns it (`managedBy`) or let it go (`noOwner`) and, when it is not ready, the reason (`project`: only one project's, `none` for those in no project); one resource as YAML with its status (a secret's keys, never its values) |
 | `create_infra`, `edit_infra`, `delete_infra` | no | create one resource from YAML; change only the given fields (the others keep their value, `null` removes one); delete one (refused while in use). Each takes `dry_run` |
@@ -69,6 +72,7 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `explain` | yes | the workflow, app, table and infrastructure (`infrastructure`) formats, the step types, one type's settings (a module trigger also shows its address and the fields of its events) |
 | `api_reference` | yes | the REST routes (method, path, access, what each does), optionally filtered |
 | `apply_workflow` | no | create or update from YAML; `dry_run` (what would change, field by field), `publish` |
+| `activate_workflow` | no | turns the triggers of a published workflow on or off (`active`) |
 | `run_workflow` | no | runs the draft, waits up to 60 s, returns each step and the last result; a run that pauses for a person, a call or a date comes back at once, with `waitsFor` (the step, what for, the approval page or the address to call, until when) |
 | `stop_execution` | no | stops a run |
 | `list_rooms`, `read_room` | yes | the workspace's agent rooms; one room's agents, decisions and latest messages |
@@ -79,7 +83,7 @@ The infrastructure tools call the same `/infra` routes as `capi`, with the key's
 secret, or making a workload read a secret it did not read, needs an owner's or admin's key.
 
 Tools take an optional `workspace` (name); the default is the first workspace of the
-key's user. A key of MCP sign-in reaches only the workspace chosen when it was allowed. Read tools carry `readOnlyHint`, `delete_workflow` carries
+key's user. A key of MCP sign-in reaches only the workspace chosen when it was allowed. Read tools carry `readOnlyHint`, the ones that delete carry
 `destructiveHint`, so harnesses can ask the user before calling them.
 
 ## MCP sign-in
