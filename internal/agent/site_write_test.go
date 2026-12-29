@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -258,12 +259,13 @@ func TestOnlyWhatChangedIsWrittenAgain(t *testing.T) {
 			source, _ := asked(text)
 			return mdpagetest.Other(source), nil
 		}}
-		got, kept, wrong, err := w.again("Loja", c.source, partMarks(c.source), c.was)
-		var want []string
+		got, wrote, wrong, err := w.again("Loja", c.source, partMarks(c.source), c.was)
+		var want, names []string
 		written := 0
 		for _, s := range c.want {
 			if n, ok := strings.CutPrefix(s, "+"); ok {
 				s = mdpagetest.Other(n)
+				names = append(names, sectionName(s))
 				written++
 			}
 			want = append(want, strings.TrimSpace(s))
@@ -271,8 +273,11 @@ func TestOnlyWhatChangedIsWrittenAgain(t *testing.T) {
 		if whole := titled(strings.Join(want, "\n\n"), "Loja"); err != nil || len(wrong) > 0 || got != whole {
 			t.Errorf("%s: %v %v\n%s\n--- want\n%s", name, err, wrong, got, whole)
 		}
-		if len(asks) > written || (len(asks) > 0) != (written > 0) || kept != len(c.want)-written {
-			t.Errorf("%s: %d requests for %d sections, %d kept", name, len(asks), written, kept)
+		if len(asks) > written || (len(asks) > 0) != (written > 0) {
+			t.Errorf("%s: %d requests for %d sections", name, len(asks), written)
+		}
+		if whole := written == len(c.want); whole != (wrote == nil) || !whole && !slices.Equal(wrote, names) {
+			t.Errorf("%s: the sections it says it wrote: %q, not %q", name, wrote, names)
 		}
 		if len(asks) > 0 && strings.Contains(asks[0], "from an earlier text of the same section") != (c.beside != "") || c.beside != "" && !strings.Contains(asks[0], c.beside+"\n\nKeep, letter by letter") {
 			t.Errorf("%s: what it was shown: %s", name, asks[0])

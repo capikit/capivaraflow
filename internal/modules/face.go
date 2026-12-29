@@ -98,6 +98,17 @@ func readFace(root fs.FS, man Manifest) (face, error) {
 	return f, nil
 }
 
+// each is a text in the languages it is translated to, by locale.
+func (f face) each(text string) map[string]string {
+	out := map[string]string{}
+	for loc, t := range f.texts {
+		if tr := t[text]; tr != "" {
+			out[loc] = tr
+		}
+	}
+	return out
+}
+
 // texts are the module's texts a person reads.
 func (m *Manifest) texts() map[string]bool {
 	out := map[string]bool{m.Name: true, m.Description: true}

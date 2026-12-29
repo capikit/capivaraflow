@@ -474,9 +474,9 @@ func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []
 					return
 				}
 				title := names.titles[t.page.Name+".md"]
-				text, same, bad, err := t.page.Text, 0, []string(nil), error(nil)
+				text, parts, bad, err := t.page.Text, []string(nil), []string(nil), error(nil)
 				if w.lang.Code != "en" {
-					text, same, bad, err = w.again(title, w.lang.ready(t.page.Text, names.titles, names.was), partMarks(t.page.Text), t.before(w.lang))
+					text, parts, bad, err = w.again(title, w.lang.ready(t.page.Text, names.titles, names.was), partMarks(t.page.Text), t.before(w.lang))
 				}
 				var p domain.AppPage
 				if err == nil {
@@ -504,8 +504,8 @@ func (r *run) sitePages(in map[string]any, w *siteWriter, site *siteAt, tasks []
 				} else {
 					r.wroteSite(site.id, p.Path)
 					inARow, wrote[t.page.Name] = 0, true
-					if same > 0 {
-						did.partly++
+					if parts != nil {
+						did.partly = append(did.partly, map[string]any{"page": p.Title, "written": parts})
 					}
 					if len(bad) > 0 {
 						did.wrong = append(did.wrong, map[string]any{"page": p.Title, "path": "/" + p.Path, "what": shortened(bad)})
@@ -921,7 +921,7 @@ const siteNamed = 12
 // siteResult is what a call of write_site did.
 type siteResult struct {
 	written, left int
-	partly        int              // of the written, those in which some sections stayed as they were
+	partly        []map[string]any // of the written, those in which some sections stayed as they were: which did not
 	wrong         []map[string]any // pages that still differ from their source
 	kept          []string         // pages somebody changed, left as they are
 	failed        error            // why the model stopped answering
@@ -946,13 +946,17 @@ func (r *run) siteAnswer(a domain.App, did siteResult) (any, error) {
 	if did.written < len(titles) {
 		note += ` "written" counts every call of this turn, also one whose answer did not arrive.`
 	}
-	if did.partly > 0 {
-		note += fmt.Sprintf(" In %d of the written pages only the sections that changed in the guide were written: the others stayed word by word. Say so.", did.partly)
-	}
 	res := map[string]any{"saved": a.Slug, "id": a.ID, "address": r.a.link("/apps/" + a.ID), "editor": r.a.link("/apps/" + a.ID + "/edit"),
 		"access": a.Access, "opensFor": whoOpens(a.Access), "written": len(titles), "pages": len(a.Pages), "left": did.left}
 	if len(titles) > 0 && len(titles) <= siteNamed {
 		res["writtenPages"] = titles
+	}
+	if n := len(did.partly); n > 0 {
+		note += fmt.Sprintf(" In %d of the written pages only the sections that changed in the guide were written: the others stayed word by word. Say so.", n)
+		if n <= siteNamed {
+			res["sections"] = did.partly
+			note += ` Under "sections" are the ones written, by page: name them.`
+		}
 	}
 	if len(did.wrong) > 0 {
 		res["toCheck"] = did.wrong

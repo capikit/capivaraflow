@@ -492,7 +492,9 @@ languages, add `locales/pt-BR.json` and `locales/es.json`, each a list of
 ```
 
 Names, descriptions, labels, help, options and placeholders can be translated. A text
-without a translation shows in English. A module translates only its own texts, never
+without a translation shows in English. The window that shows a community module before it is
+installed has its description in the person's language too (`descriptions` in what
+`POST /api/v1/modules/preview` answers). A module translates only its own texts, never
 capivaraflow's or another official module's. Official modules must have both languages
 (`TestOfficialModulesTranslated`).
 

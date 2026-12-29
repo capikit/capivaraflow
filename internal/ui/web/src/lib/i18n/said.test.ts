@@ -18,6 +18,16 @@ describe('messages of the server', () => {
 		expect(said('line 3: column price: "ten" is not a number', undefined, 'pt-BR')).toBe('Linha 3: Coluna price: ten não é um número');
 		expect(said('table "orders": column "total" already exists', undefined, 'es')).toBe('Ya existe una columna llamada total');
 	});
+	test('say why in the same language', () => {
+		const used = 'Shop is used by 2 workflow(s) or connection(s); take it out of them first';
+		expect(said('module: ' + used, 'module', 'pt-BR')).toBe('Shop está em uso. Fluxos ou conexões que usam este módulo: 2. Tire o módulo deles antes');
+		const gone = 'its folder was deleted, but it is still running until the server restarts: ';
+		expect(said(gone + used, '', 'pt-BR')).toBe('A pasta dele foi apagada, mas ele continua funcionando até o servidor reiniciar: Shop está em uso. Fluxos ou conexões que usam este módulo: 2. Tire o módulo deles antes');
+		expect(said(gone + 'module shop: 1 active workflow(s) start with its triggers (shop.sold); deactivate them first', '', 'es')).toBe(
+			'Su carpeta se borró, pero sigue funcionando hasta que el servidor se reinicie: El módulo shop está en uso. Flujos activos que empiezan con sus disparadores (shop.sold): 1. Desactiva esos flujos antes'
+		);
+		expect(said(gone + 'the disk is full', '', 'pt-BR')).toEndWith('reiniciar: the disk is full');
+	});
 	test('stay in English when nobody translated them', () => {
 		expect(said('the moon is full', undefined, 'pt-BR')).toBe('the moon is full');
 		expect(said('signal: say which signal: SIGHUP, HUP or 1', 'signal', 'pt-BR')).toBe('signal: say which signal: SIGHUP, HUP or 1');

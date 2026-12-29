@@ -12,7 +12,9 @@ const patterns = Object.entries(texts)
 	.filter(([en]) => place.test(en))
 	.map(([en, row]) => ({
 		re: new RegExp('^' + en.split(/\{\d\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('"?(.+?)"?') + '$', 's'),
-		row
+		row,
+		/** what follows a colon at the end is the reason: a message of its own */
+		reason: /: \{(\d)\}$/.exec(en)?.[1]
 	}));
 
 /** The fields people fill in, by the name they have in the API. */
@@ -36,9 +38,9 @@ export function said(message: string, field: string | undefined, locale: Locale)
 		const inside = said(table[1], '', locale);
 		return inside === table[1] ? message : inside;
 	}
-	for (const { re, row } of patterns) {
+	for (const { re, row, reason } of patterns) {
 		const m = re.exec(bare);
-		if (m) return row[i - 1].replace(/\{(\d)\}/g, (_, k) => m[Number(k)]);
+		if (m) return row[i - 1].replace(/\{(\d)\}/g, (_, k) => (k === reason ? said(m[k], '', locale) : m[k]));
 	}
 	return message;
 }

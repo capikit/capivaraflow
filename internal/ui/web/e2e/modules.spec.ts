@@ -61,6 +61,28 @@ for (const theme of ['dark', 'light'] as const) {
 	});
 }
 
+test('a community module is read in the language of the person', async ({ page, isMobile }) => {
+	await page.addInitScript(() => localStorage.setItem('capivaraflow.locale', 'pt-BR'));
+	const gone = { ...shop, module: 'gone', name: 'Old shop', error: 'its folder was deleted, but it is still running until the server restarts: Old shop is used by 2 workflow(s) or connection(s); take it out of them first' };
+	await page.route('**/api/v1/modules/options', (r) => r.fulfill({ json: { community: true } }));
+	await page.route('**/api/v1/modules/preview', (r) => r.fulfill({ json: { ...shop, descriptions: { 'pt-BR': 'Pedidos e clientes de uma loja.' } } }));
+	await page.route('**/api/v1/modules', async (r) => r.fulfill({ json: [...(await (await r.fetch()).json()), gone] }));
+
+	await page.goto('/settings/server');
+	const panel = page.locator('#modules');
+	const old = panel.getByRole('listitem').filter({ hasText: gone.name });
+	await old.scrollIntoViewIfNeeded();
+	await expect(old).toContainText('A pasta dele foi apagada, mas ele continua funcionando até o servidor reiniciar: Old shop está em uso. Fluxos ou conexões que usam este módulo: 2.');
+	await noSidewaysScroll(page);
+	if (shots) await page.screenshot({ path: `${shots}/gone-pt-${isMobile ? 390 : 1280}.png` });
+	await panel.getByRole('textbox', { name: 'Origem do módulo' }).fill(shop.source);
+	await panel.getByRole('button', { name: 'Ver módulo' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByText('Pedidos e clientes de uma loja.')).toBeVisible();
+	await expect(dialog.getByText(shop.description)).toHaveCount(0);
+	if (shots) await page.screenshot({ path: `${shots}/install-pt-${isMobile ? 390 : 1280}.png` });
+});
+
 // Each run installs its own module: the server is shared by the tests.
 const pick = { 'dark-1280': 'Asana', 'light-1280': 'Brevo', 'dark-390': 'Calendly', 'light-390': 'ClickUp' };
 

@@ -67,6 +67,9 @@ type Info struct {
 	Community bool `json:"community,omitempty"`
 	// Digest names the exact content of the module, whatever its version says.
 	Digest string `json:"digest,omitempty"`
+	// Descriptions, in a preview: the description in the interface's other
+	// languages. An installed module's come with its other texts (Texts).
+	Descriptions map[string]string `json:"descriptions,omitempty"`
 	// Update is a newer version that can be installed, Previous the one
 	// before this, still on the disk, to go back to.
 	Update   string `json:"update,omitempty"`
@@ -159,7 +162,7 @@ func (m *Manager) loadAll() error {
 		if err := m.load(filepath.Join(m.Dir, e.Name())); err != nil {
 			if was := before[e.Name()]; was != nil && was.info.Installed {
 				m.mods[e.Name()] = was // still running, as reload leaves it
-				was.info.Error = staleMsg + err.Error()
+				was.info.Error = fmt.Sprintf(staleMsg, err)
 				continue
 			}
 			m.bad[e.Name()] = err.Error()
@@ -611,8 +614,13 @@ func (m *Manager) Preview(ctx context.Context, source string) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
+	look, err := readFace(memFS(p.files), p.man)
+	if err != nil {
+		return Info{}, err
+	}
 	in := infoOf(p.man)
 	in.Source, in.Community, in.Digest = source, true, p.digest
+	in.Descriptions = look.each(in.Description)
 	return in, nil
 }
 

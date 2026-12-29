@@ -5,7 +5,8 @@
 	import { api, ApiError } from '#lib/api.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
 	import { fit } from './find.js';
-	import { t, tn } from '#lib/i18n/index.svelte.js';
+	import { i18n, t, tn } from '#lib/i18n/index.svelte.js';
+	import { said } from '#lib/i18n/said.js';
 	import { installOfficial, loadCatalog, session } from '#lib/session.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -241,7 +242,7 @@
 							{#if m.installed}<span class="font-mono text-xs font-normal text-muted-foreground">{m.version}</span>{/if}
 						</div>
 						<p class="text-[13px] {m.error ? 'text-destructive' : 'text-muted-foreground'}">
-							{m.error ?? tn(m.description ?? '')}
+							{m.error ? said(m.error, '', i18n.locale) : tn(m.description ?? '')}
 						</p>
 					</div>
 					{#if m.installed}
@@ -291,7 +292,7 @@
 								<Badge variant="outline">{t('module.badge')}</Badge>
 							</div>
 							{#if m.error}
-								<p class="text-[13px] break-words text-destructive">{m.error}</p>
+								<p class="text-[13px] break-words text-destructive">{said(m.error, '', i18n.locale)}</p>
 							{:else}
 								{#if m.description}<p class="text-[13px] text-muted-foreground">{tn(m.description)}</p>{/if}
 								<p class="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
@@ -324,7 +325,7 @@
 		{#if seen}
 			<Dialog.Header>
 				<Dialog.Title>{t('module.install.title', { name: seen.name })}</Dialog.Title>
-				<Dialog.Description>{seen.description}</Dialog.Description>
+				<Dialog.Description>{seen.descriptions?.[i18n.locale] ?? seen.description}</Dialog.Description>
 			</Dialog.Header>
 			<Alert.Root>
 				<ShieldAlert />

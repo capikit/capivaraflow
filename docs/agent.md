@@ -172,7 +172,8 @@ a request of its own that carries nothing but that page (`site_write.go`), three
   a mark of each section of the text the page was written from. A section whose mark is still in the
   guide stays letter by letter, with its heading and the addresses that lead to it. One that is
   not is written beside what it said, to keep the sentences that still hold, and the second reading
-  leaves those alone too. When a heading comes out with another name, the links to it go along,
+  leaves those alone too. The answer names the ones it wrote, by page (`sections`), unless they are
+  of many pages. When a heading comes out with another name, the links to it go along,
   also those in what stayed. A page is written whole when it is named in `rewrite`, when none of its
   sections is known, and when it is a glossary, whose rows change sections in another language.
 - **A call lasts about twenty minutes at most**, because programs that call tools give up on
@@ -370,7 +371,9 @@ agents (Codex, Claude Code, Antigravity, OpenCode) keep their own conversation a
 local server restarting).
 
 - **Waits**: what the provider asked for (`Retry-After`, up to two minutes); otherwise
-  2, 4, 8 and 16 seconds, plus up to a fifth more at random.
+  2, 4, 8 and 16 seconds, plus up to a fifth more at random. One that takes no more
+  requests for now without saying until when (429) is given 10, 20, 30 and 30: free plans
+  count by the minute, and four attempts outlast one.
 - **Attempts**: the assistant tries up to 5 times. Workflow AI steps try up to 4.
 - **No duplicates**: a call that already streamed text is never repeated, so nothing
   reaches the user twice.

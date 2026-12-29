@@ -19,7 +19,7 @@ import (
 var errUnlisted = errors.New("the files in this folder are not what the signed list of official modules says, so they are not used; remove the folder, or give the module a name of its own")
 
 // staleMsg goes before the reason a changed folder was not taken.
-const staleMsg = "the files in its folder changed and are not used; the version from before is still running until the server restarts: "
+const staleMsg = "the files in its folder changed and are not used; the version from before is still running until the server restarts: %v"
 
 // stampOf names the state of a module's folder: its files, their sizes and
 // when each was written.
@@ -118,7 +118,7 @@ func (m *Manager) reload(name, dir, stamp string) bool {
 	}
 	if running {
 		// What works keeps working, and the list says what is wrong.
-		msg := staleMsg + err.Error()
+		msg := fmt.Sprintf(staleMsg, err)
 		if was.info.Error == msg {
 			return false
 		}
@@ -145,7 +145,7 @@ func (m *Manager) gone(name string) bool {
 	}
 	if err := m.free(in); err != nil {
 		m.stamps[name] = "" // look again only when asked, or when it is back
-		msg := "its folder was deleted, but it is still running until the server restarts: " + err.Error()
+		msg := fmt.Sprintf("its folder was deleted, but it is still running until the server restarts: %v", err)
 		if in.info.Error == msg {
 			return false
 		}
