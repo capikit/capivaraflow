@@ -100,6 +100,17 @@ func (s *server) work() string {
 	return strings.Join(s.did, ", ")
 }
 
+// resting waits until nothing is at work any more: a pause is there to be
+// answered an instant before the step behind it stops counting as work.
+func (s *server) resting() {
+	s.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if n := s.eng.WaitIdle(ctx); n != 0 {
+		s.t.Errorf("%d runs at work while they wait", n)
+	}
+}
+
 func (s *server) kept() int {
 	s.t.Helper()
 	ids, err := s.st.PausedExecutionIDs(context.Background())
@@ -213,9 +224,7 @@ func TestAPausedRunGoesOnAfterARestart(t *testing.T) {
 	if got := steps(seen); got != "Start success, Numbers success, Prepare success, Boss waiting" {
 		t.Errorf("steps: %s", got)
 	}
-	if n := s.eng.Busy(); n != 0 {
-		t.Errorf("%d runs at work while it waits", n)
-	}
+	s.resting()
 
 	yes(t, s.eng, after)
 	res := s.end(id)
@@ -418,9 +427,7 @@ func TestACalledWorkflowGoesOnAfterARestart(t *testing.T) {
 			second = waitFor(t, s.eng, "approval")
 		}
 	}
-	if n := s.eng.Busy(); n != 0 {
-		t.Errorf("%d runs at work while the called one waits", n)
-	}
+	s.resting()
 	s.restart()
 	if w := waitFor(t, s.eng, "approval"); w.ID != second.ID || w.ExecutionID != second.ExecutionID || w.ExecutionID == id {
 		t.Fatalf("another pause: %+v, not %+v", w, second)

@@ -34,6 +34,7 @@ import (
 	"capivaraflow/internal/engine"
 	"capivaraflow/internal/eventbus"
 	"capivaraflow/internal/infra"
+	"capivaraflow/internal/infra/supply"
 	"capivaraflow/internal/llm"
 	"capivaraflow/internal/modules"
 	"capivaraflow/internal/oauthconn"
@@ -896,6 +897,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusServiceUnavailable, "restarting", err.Error())
 	case errors.Is(err, infra.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "unavailable", err.Error())
+	case errors.Is(err, supply.ErrVolumeFilesUnsupported):
+		writeError(w, http.StatusNotImplemented, "unsupported", err.Error())
 	case errors.Is(err, domain.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", "not allowed")
 	case errors.Is(err, domain.ErrUnauthorized):

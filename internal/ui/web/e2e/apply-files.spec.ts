@@ -51,7 +51,7 @@ for (const mode of ['dark', 'light'] as const) {
 		const ws = await workspace(page);
 		const infra = `/api/v1/workspaces/${ws}/infra`;
 		const { engine } = await (await page.request.get(infra, { headers: H })).json();
-		test.skip(!engine, 'this server has no container engine, and so no volumes');
+		test.skip(engine !== 'built-in', 'only the built-in engine opens the files of a volume');
 
 		const name = `shop-${mode}-${isMobile ? 'phone' : 'desktop'}`;
 		const made = await page.request.post(`${infra}/volume`, { headers: H, data: { name } });

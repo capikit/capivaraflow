@@ -134,6 +134,10 @@ func TestVolumeFilesAPI(t *testing.T) {
 	if code, body, _ := doReq(t, "GET", base, asAdmin, nil); code != http.StatusNotImplemented || !strings.Contains(body, "Docker volumes") {
 		t.Fatalf("docker: %d %s", code, body)
 	}
+	write := strings.NewReader(`{"args": {"path": "a.txt", "content": "x"}}`)
+	if code, body, _ := doReq(t, "POST", f.server+"/api/v1/workspaces/"+f.ws+"/infra/volume/assets/actions/write", asAdmin, write); code != http.StatusNotImplemented || !strings.Contains(body, "Docker volumes") {
+		t.Fatalf("docker, through the resource's action: %d %s", code, body)
+	}
 }
 
 // capi volume cp and volume file do what the API does.
