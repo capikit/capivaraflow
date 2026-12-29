@@ -518,9 +518,11 @@ is where the steps come from.
 Settings > Server > Updates has a choice, "Only notify" (the default) or "Install
 automatically" on a schedule, in the server's local time. The schedule is picked in plain
 words with the shared schedule picker (`SchedulePicker.svelte`, also used by Backups):
-every day, weekdays, certain days of the week, once a week, once a month (day 1 to 28) or
-a custom cron line, with the next three runs previewed by `GET /api/v1/schedule/next`.
-It is stored as a cron line of 5 fields (minute hour day month weekday).
+every day, weekdays, certain days of the week, once a week, once a month (day 1 to 28, or
+the last day) or a custom cron line, with the next three runs previewed by
+`GET /api/v1/schedule/next`. It is stored as a cron line of 5 fields (minute hour day month
+weekday). Every schedule of the server is read by `domain.ParseSchedule`: `L` as the day is
+the last one of the month, alone or in a list (`15,L`), with `*` as the weekday.
 
 The same setting is `GET`/`PUT /api/v1/update/auto` (administrators of the server; a change
 needs a person in the panel or a capi key that is not read-only, never MCP). `PUT` takes

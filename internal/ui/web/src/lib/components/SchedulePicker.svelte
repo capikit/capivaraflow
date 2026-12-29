@@ -37,6 +37,11 @@
 		month: t('schedule.every.month'),
 		cron: t('schedule.every.cron')
 	});
+	// 29 to 31 are not in every month; the last day is.
+	const monthDays = $derived([
+		...Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) })),
+		{ value: 'L', label: t('schedule.monthday.last') }
+	]);
 	const cron = $derived(toCron(plan));
 	const timeLabel = $derived(t(timezone.trim() ? 'schedule.time.zone' : 'schedule.time'));
 	const timed = $derived(['day', 'weekdays', 'days', 'week', 'month'].includes(plan.every));
@@ -110,8 +115,8 @@
 				<OptionSelect
 					id="{id}-day"
 					value={String(plan.day)}
-					onValueChange={(v) => (plan.day = +v)}
-					options={Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
+					onValueChange={(v) => (plan.day = v === 'L' ? v : +v)}
+					options={monthDays}
 				/>
 			</Field.Field>
 		{/if}

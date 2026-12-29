@@ -85,6 +85,7 @@ func TestScheduleWords(t *testing.T) {
 		"0 4 * * 1,3,5": "every Monday, Wednesday and Friday at 04:00",
 		"0 0 * * 0,6":   "every Sunday and Saturday at 00:00",
 		"15 3 1 * *":    "on day 1 of every month at 03:15",
+		"15 3 L * *":    "on the last day of every month at 03:15",
 		"*/15 * * * *":  `on the cron schedule "*/15 * * * *"`,
 	} {
 		if got := describeSchedule(in); got != want {

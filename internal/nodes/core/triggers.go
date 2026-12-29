@@ -51,7 +51,7 @@ func triggers() []nodes.Node {
 					{Value: "interval", Label: "Every X minutes"}, {Value: "cron", Label: "At set times"}}},
 				{Name: "minutes", Label: "Every (minutes)", Type: nodes.TNumber, Default: 60, NoExpr: true, ShowIf: map[string][]string{"mode": {"interval"}}},
 				{Name: "cron", Label: "Cron expression", Type: nodes.TString, Placeholder: "0 8 * * 1-5", NoExpr: true,
-					Description: "Standard 5-field cron (minute hour day month weekday).", ShowIf: map[string][]string{"mode": {"cron"}}},
+					Description: "Standard 5-field cron (minute hour day month weekday). L as the day is the last one of the month: 0 18 L * *.", ShowIf: map[string][]string{"mode": {"cron"}}},
 				{Name: "timezone", Label: "Timezone", Type: nodes.TString, Placeholder: "America/Sao_Paulo", NoExpr: true},
 			},
 			AgentHints: `Fires only for the published + active version. Output item: {"timestamp": ISO, "scheduledFor": ISO}. Example params: {"mode":"cron","cron":"0 8 * * *","timezone":"America/Sao_Paulo"}. After 3 failed runs in a row it waits longer between tries (5 minutes, doubling up to 1 hour) until a run works.`,

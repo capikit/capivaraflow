@@ -184,6 +184,23 @@ for (const mode of ['light', 'dark'] as const) {
 		await page.getByLabel('How often').click();
 		await page.getByRole('option', { name: 'Every day' }).click();
 		await expect.poll(line).toBe('30 8 * * *');
+		// The end of the month has no number of its own.
+		await page.getByLabel('How often').click();
+		await page.getByRole('option', { name: 'Once a month' }).click();
+		await expect.poll(line).toBe('30 8 1 * *');
+		await page.getByLabel('Day of the month').click();
+		await page.getByRole('option', { name: 'Last day' }).click();
+		await expect.poll(line).toBe('30 8 L * *');
+		const ends = await page.request.get('/api/v1/schedule/next?cron=30%208%20L%20*%20*&timezone=America/Sao_Paulo', { headers: H });
+		const day = new Date((await ends.json()).next[1]).toLocaleString('en', { day: 'numeric', month: 'short', timeZone: 'America/Sao_Paulo' });
+		await expect(page.getByText('Next runs, in the clock of America/Sao_Paulo')).toContainText(day);
+		await noSidewaysScroll(page);
+		await shot(page, isMobile, 'month-end');
+		// It says so again when the workflow is opened another day.
+		await page.reload();
+		await expect(step(page, isMobile, 'When').getByText('The last day of every month at 08:30')).toBeVisible();
+		await openStep(page, isMobile, 'When');
+		await expect(page.getByLabel('Day of the month')).toContainText('Last day');
 	});
 
 	// Going back to a version needed a terminal.
