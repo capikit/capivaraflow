@@ -117,7 +117,7 @@ func (r *run) productDocs(in map[string]any) (any, error) {
 	// A page that is not there gets the list too (models ask for "index"
 	// or guess a name): an error would only be asked again.
 	if !known {
-		return docList(pages, name), nil
+		return r.withSite(docList(pages, name), ""), nil
 	}
 	if title := strings.TrimSpace(s(in, "section")); title != "" {
 		sec, ok := docSection(text, title)
@@ -127,8 +127,8 @@ func (r *run) productDocs(in map[string]any) (any, error) {
 		text = sec
 	} else if _, asked := in["part"]; !asked && len(docParts(text)) > 1 {
 		// A long page first shows what it holds, so only what matters is read.
-		return map[string]any{"page": name, "title": docTitle(text), "parts": len(docParts(text)), "sections": docSections(text),
-			"note": "A long page: read one section with {page, section}, or all of it with {page, part} from 1."}, nil
+		return r.withSite(map[string]any{"page": name, "title": docTitle(text), "parts": len(docParts(text)), "sections": docSections(text),
+			"note": "A long page: read one section with {page, section}, or all of it with {page, part} from 1."}, name), nil
 	}
 	parts := docParts(text)
 	n := 1
@@ -138,7 +138,36 @@ func (r *run) productDocs(in map[string]any) (any, error) {
 	if n > len(parts) {
 		return nil, fmt.Errorf("page %q has %d parts", name, len(parts))
 	}
-	return map[string]any{"page": name, "part": n, "parts": len(parts), "text": parts[n-1]}, nil
+	return r.withSite(map[string]any{"page": name, "part": n, "parts": len(parts), "text": parts[n-1]}, name), nil
+}
+
+// withSite adds to what product_docs answers where the words of a site made
+// from the guide are, when the workspace has one. "Change this word in the
+// documentation" is about that site, and a model that has only read the guide
+// tells the person that nothing can be changed.
+func (r *run) withSite(out map[string]any, page string) map[string]any {
+	list, err := r.a.store.ListApps(r.ctx, r.wsID)
+	if err != nil {
+		return out
+	}
+	var sites []string
+	for _, a := range list {
+		for _, p := range a.Pages {
+			if m, ok := readMark(p.Source); !ok || page != "" && m.From != guideMark+page {
+				continue
+			}
+			what, path := "made from this guide", "its path"
+			if page != "" {
+				what, path = fmt.Sprintf("whose page %q was written from this one", p.Title), "/"+p.Path
+			}
+			sites = append(sites, fmt.Sprintf("the app %q, %s: get_app {app: %q, page: %q}, then save_app_page", a.Name, what, a.Slug, path))
+			break
+		}
+	}
+	if len(sites) > 0 {
+		out["site"] = "A site has words of its own, which are not in this text. When the person speaks of what their documentation site says, or wants it changed, read and change it there: " + strings.Join(sites, "; ") + "."
+	}
+	return out
 }
 
 // docList is the index of the documentation, the guide first.
