@@ -4,8 +4,8 @@
 import { t, i18n } from '#lib/i18n/index.svelte.js';
 
 export type Every = 'off' | 'hours' | 'day' | 'weekdays' | 'days' | 'week' | 'month' | 'cron';
-/** A day of the month; L is the last one, whichever that is. */
-export type MonthDay = number | 'L';
+/** A day of the month; L is the last one, whichever that is, and LW the last from Monday to Friday. */
+export type MonthDay = number | 'L' | 'LW';
 export type Plan = { every: Every; hours: number; time: string; weekday: number; days: number[]; day: MonthDay; cron: string };
 
 export const HOURS = [1, 2, 3, 4, 6, 8, 12];
@@ -37,11 +37,12 @@ export function parseSchedule(cron: string, allowed?: Every[]): Plan {
 	let m = c.match(/^0 \*\/(\d{1,2}) \* \* \*$/);
 	if (m && HOURS.includes(+m[1])) return ok({ ...plan, every: 'hours', hours: +m[1] });
 	if (c === '0 * * * *') return ok({ ...plan, every: 'hours', hours: 1 });
-	m = c.match(/^(\d{1,2}) (\d{1,2}) (\*|L|\d{1,2}) \* (\S+)$/i);
+	m = c.match(/^(\d{1,2}) (\d{1,2}) (\*|LW?|\d{1,2}) \* (\S+)$/i);
 	if (m && +m[1] < 60 && +m[2] < 24) {
 		const time = `${pad(m[2])}:${pad(m[1])}`;
-		if (m[3].toUpperCase() === 'L') {
-			if (m[4] === '*') return ok({ ...plan, every: 'month', time, day: 'L' });
+		const end = m[3].toUpperCase();
+		if (end === 'L' || end === 'LW') {
+			if (m[4] === '*') return ok({ ...plan, every: 'month', time, day: end });
 		} else if (m[3] !== '*') {
 			if (m[4] === '*' && +m[3] >= 1 && +m[3] <= 28) return ok({ ...plan, every: 'month', time, day: +m[3] });
 		} else if (m[4] === '*') {
@@ -113,7 +114,9 @@ export function describeSchedule(cron: string): string {
 		case 'week':
 			return t('schedule.say.weekly', { day: weekdayName(p.weekday), time: p.time });
 		case 'month':
-			return p.day === 'L' ? t('schedule.say.monthEnd', { time: p.time }) : t('schedule.say.monthly', { day: p.day, time: p.time });
+			if (p.day === 'L') return t('schedule.say.monthEnd', { time: p.time });
+			if (p.day === 'LW') return t('schedule.say.monthLastWeekday', { time: p.time });
+			return t('schedule.say.monthly', { day: p.day, time: p.time });
 	}
 	return t('schedule.say.cron', { cron: p.cron });
 }
