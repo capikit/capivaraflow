@@ -161,7 +161,7 @@ func (d *Desk) buildObject(ctx context.Context, b domain.ImageBuild) resource.Ob
 	if c := b.Context; c != nil {
 		spec.Context = &resource.BuildContext{Volume: c.Volume, Path: c.Path, Dockerfile: c.Dockerfile}
 	}
-	st := &resource.Status{Summary: b.Status, Details: map[string]any{"image": b.Tag(), "builtAt": b.BuiltAt, "steps": b.Steps, "cached": b.Cached}}
+	st := &resource.Status{Summary: b.Status, Details: map[string]any{"image": b.Tag(), "startedAt": b.StartedAt, "builtAt": b.BuiltAt, "steps": b.Steps, "cached": b.Cached}}
 	switch b.Status {
 	case "ready":
 		st.State = resource.StateReady

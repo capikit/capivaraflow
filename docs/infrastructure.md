@@ -189,7 +189,9 @@ A build says what its image is made of: `dockerfile`, or `recipe`, whose keys `c
 build` lists, and where its files are (`context`, a folder of a volume; `--folder` on the
 command line). It is read when it is saved, and in a dry run: an unknown key, or an
 instruction that builds do not have, is an error there. One changed while it is being built
-is built again afterwards.
+is built again afterwards. `run` answers at once, and the build goes on while its `state` is
+`progressing` (`startedAt`, in the details of its status, tells one build from the next);
+`capi infra build run NAME --wait` ends when it does, with an error when it failed.
 
 **How it runs.** Containers and jobs take these optional fields too; empty keeps what the
 image says:
@@ -371,7 +373,7 @@ Actions are only for what is not a field (`capi <kind> --help` lists a kind's):
 | job | `run`, `runs`, `stop`, `logs` (`-f`, `--tail`, `--run`), `events` |
 | volume | `file` (list, show, write, delete), `cp` |
 | image | `tag`, `prune` (for the whole kind; `--all`), `build` (from a folder of this machine) |
-| build | `run` (`--no-cache`), `stop`, `logs` |
+| build | `run` (`--no-cache`, `--wait`), `stop`, `logs` |
 | addresses | `refresh` |
 
 Actions say no instead of doing nothing: `stop` of one that is off, `start` of one that

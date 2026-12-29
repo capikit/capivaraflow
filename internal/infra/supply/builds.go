@@ -78,8 +78,8 @@ func (d *Desk) SaveImage(ctx context.Context, b domain.ImageBuild) (domain.Image
 	exists := err == nil
 	if exists {
 		b.CreatedBy = cur.CreatedBy
-		b.Status, b.ImageID, b.BuiltAt, b.BuiltHash, b.Error, b.Log, b.Cached, b.Steps =
-			cur.Status, cur.ImageID, cur.BuiltAt, cur.BuiltHash, cur.Error, cur.Log, cur.Cached, cur.Steps
+		b.Status, b.ImageID, b.StartedAt, b.BuiltAt, b.BuiltHash, b.Error, b.Log, b.Cached, b.Steps =
+			cur.Status, cur.ImageID, cur.StartedAt, cur.BuiltAt, cur.BuiltHash, cur.Error, cur.Log, cur.Cached, cur.Steps
 	}
 	pid, err := d.records.PlaceNew(ctx, b.WorkspaceID, b.ProjectID, exists)
 	if err != nil {
@@ -158,7 +158,8 @@ func (d *Desk) StartBuild(ctx context.Context, ws, name string, noCache bool) (d
 	d.state.builds.running[b.Name] = live
 	d.state.builds.mu.Unlock()
 
-	b.Status, b.Error, b.Log = "building", "", ""
+	now := time.Now().UTC()
+	b.Status, b.StartedAt, b.Error, b.Log = "building", &now, "", ""
 	if b, err = d.store.SaveImageBuild(ctx, b); err != nil {
 		d.finishLive(b.Name)
 		cancel()

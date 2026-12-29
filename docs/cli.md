@@ -651,7 +651,7 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi volume cp SRC DST` | copy files into a volume, which is made when it is missing, or out of it (`VOLUME:PATH`); up to `containers.volume_upload_max_mb` |
 | `capi infra image tag NAME --as NEW`, `capi infra image prune` | another name for an image; remove the images nothing uses, only when the disk is fuller than the server allows (`--all`: now) |
 | `capi infra image build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine (`Dockerfile`, `-f`, `--recipe`, `--build-arg`, `--no-cache`); up to `containers.build_context_max_mb` |
-| `capi infra build run\|stop\|logs NAME` | build a `build` resource now, stop it (several names too), its last output |
+| `capi infra build run\|stop\|logs NAME` | build a `build` resource now (`--no-cache`), stop it (several names too), its last output; `run --wait` ends when the build does, with the end of its log and an error when it failed, and waits for at most `--timeout` (30m) |
 | `capi <kind> events NAME`, `capi infra events` | what happened to one resource; the workspace's events (`-w` keeps watching) |
 | `capi infra`, `capi infra status` | the overview: each kind counted by state, and what does not work and why (`GET /infra/summary`; `--project NAME`; `-o json`) |
 | `capi infra top` | CPU and memory of each running container (`GET /infra/usage`) |

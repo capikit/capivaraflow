@@ -26,6 +26,8 @@ type ImageBuild struct {
 	Status  string     `json:"status"` // new | building | ready | failed
 	ImageID string     `json:"imageId,omitempty"`
 	BuiltAt *time.Time `json:"builtAt,omitempty"`
+	// StartedAt is when the last build started: it tells one from the next.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
 	// BuiltHash is the definition the image was built from; a different
 	// definition makes the next apply build again.
 	BuiltHash string `json:"builtHash,omitempty"`

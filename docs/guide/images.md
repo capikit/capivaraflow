@@ -85,6 +85,14 @@ context: {volume: shop-code, path: shop, dockerfile: Dockerfile}
 
 This uses the Dockerfile in the folder `shop` of that volume. It is not built when you save it, because the files may still be on their way. Start it with `capi infra build run shop`, or with the step **Build image** of a workflow.
 
+In a script, add `--wait`. The command then ends when the build does, and what comes after `&&` runs only if the image was built:
+
+```bash
+capi infra build run shop --wait && capi container restart shop
+```
+
+It waits for up to 30 minutes, or for the time you give in `--timeout`.
+
 A build does not read a git repository by itself. A workflow brings the code to the volume, builds the image and restarts the program at each push. [Deploy from git](deploy-from-git.md) shows how.
 
 ## Keep earlier versions

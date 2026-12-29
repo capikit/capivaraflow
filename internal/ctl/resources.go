@@ -700,12 +700,19 @@ func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 		typed[f.Name] = typedFlag(cmd, f, f.Help)
 	}
 	var output string
-	var dryRun bool
+	var dryRun, wait bool
+	var timeout time.Duration
 	cmd.Flags().StringVarP(&output, "output", "o", "", "the answer as yaml (default) or json")
 	if a.Write {
 		cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only say what it would do")
 	}
+	if k.Name == "build" && a.Name == "run" {
+		buildWaitFlags(cmd, &wait, &timeout)
+	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("timeout") && !wait {
+			return errors.New("--timeout says how long --wait waits: give both")
+		}
 		c, err := connect()
 		if err != nil {
 			return err
@@ -738,6 +745,9 @@ func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 		out, err := act(name)
 		if err != nil {
 			return err
+		}
+		if wait && !dryRun {
+			return waitBuilt(cmd.Context(), c, name, out, timeout, output)
 		}
 		return printAction(a.Name, out, output)
 	}
