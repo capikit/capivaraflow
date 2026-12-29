@@ -1573,6 +1573,7 @@ The SvelteKit SPA lives in `internal/ui/web` and is built with adapter-static.
 |---|---|
 | `/api/v1/...` | REST API (session cookie or `Authorization: Bearer <api key>`) |
 | `/api/v1/workspaces/{ws}/workflows/{id}/events` | SSE stream for the editor |
+| `/api/v1/workspaces/{ws}/executions/events` | SSE stream for the list of runs (History): which run changed and to what; the list is then read again |
 | `/webhook/*`, `/webhook-test/*` | workflow webhooks |
 | `/webhook-resume/{execution}/{token}` | resumes a run's "Wait until its address is called" steps |
 | `/hooks/m/{workflow}`, `/hooks/m/{workflow}/{step}` | a module trigger's address: the service's handshake (GET) and signed deliveries, one run per event ([modules.md](modules.md#triggers-triggers)) |

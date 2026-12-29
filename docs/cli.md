@@ -450,6 +450,7 @@ same verbs over `/infra/{kind}`.
 | activity log, CSV | `GET /workspaces/{ws}/audit[?format=csv]` | `capi workspace audit [-o csv]` |
 | activity of the server | `GET /audit[?format=csv]` | `capi admin audit [-o csv]` |
 | live editor events | `GET /workflows/{id}/events` (SSE) | `capi workflow execution logs -f`, `capi workflow assistant ask` (polling) |
+| the list of runs, live | `GET /executions/events` (SSE) | `capi workflow execution`, asked again |
 
 ## App and table files
 

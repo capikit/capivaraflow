@@ -67,6 +67,7 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 		place.kept.put(place.path, &record{Child: child.ID})
 		_ = e.store.MarkExecutionRunning(ctx, child.ID, started)
 		e.bus.Publish(topic, "execution.started", map[string]any{"executionId": child.ID, "mode": child.Mode})
+		e.changed(child, domain.StatusRunning)
 	}
 
 	back := liveOf(ctx).aside(nil)
@@ -95,6 +96,7 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 	}
 	e.bus.Publish(topic, "execution.finished", map[string]any{"executionId": child.ID, "status": status, "error": msg,
 		"durationMs": time.Since(started).Milliseconds()})
+	e.changed(child, status)
 	if runErr != nil {
 		return nil, nil, fmt.Errorf("workflow %q failed: %w", wf.Name, runErr)
 	}

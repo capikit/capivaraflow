@@ -450,6 +450,7 @@ func (e *Engine) setWaiting(ex *domain.Execution, nodeID string, waiting bool) {
 		e.log.Warn("execution status", "execution", ex.ID, "error", err)
 	}
 	e.bus.Publish(eventbus.WorkflowTopic(ex.WorkflowID), "execution.status", map[string]any{"executionId": ex.ID, "status": status})
+	e.changed(ex, status)
 }
 
 // RunBranch runs the body of a loop: the steps after one of the step's

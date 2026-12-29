@@ -788,6 +788,11 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	s.stream(w, r, eventbus.WorkflowTopic(wf.ID), asReader)
 }
 
+// runEvents tells that runs of the workspace changed: for a list of them.
+func (s *Server) runEvents(w http.ResponseWriter, r *http.Request) {
+	s.stream(w, r, eventbus.WorkspaceTopic(wsID(r)), asReader)
+}
+
 // stream sends a topic's events as server-sent events until the client
 // leaves or the server shuts down; as, when given, is what the caller gets of
 // each.
