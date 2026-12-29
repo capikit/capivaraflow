@@ -105,6 +105,7 @@ func (r *run) runWorkflow(in map[string]any) (any, error) {
 	if len(decided) > 0 {
 		r.a.eng.Decide(ex.ID, decided)
 	}
+	defer r.notingTables(wf.Graph)()
 	if err := r.a.eng.SubmitNow(r.ctx, ex); err != nil {
 		return nil, err
 	}
@@ -133,6 +134,36 @@ func (r *run) runWorkflow(in map[string]any) (any, error) {
 		out["answer"] = answerOf(respond, answered, res, len(waits) > 0)
 	}
 	return out, nil
+}
+
+// notingTables looks, before a test, at the tables the turn made and those the
+// workflow writes to that are not there yet; what it returns notes the rows
+// each of them holds after it.
+func (r *run) notingTables(g domain.Graph) func() {
+	st, err := r.tables()
+	if err != nil || r.did == nil {
+		return func() {}
+	}
+	var own []string
+	for _, t := range r.ownTables() {
+		own = append(own, t.Name)
+	}
+	for _, n := range g.Nodes {
+		name, _ := n.Params["table"].(string)
+		if name = strings.TrimSpace(name); name == "" || n.Type != "table.insert" && n.Type != "table.upsert" {
+			continue
+		}
+		if _, err := st.GetTable(r.ctx, r.wsID, name); err != nil {
+			own = append(own, name)
+		}
+	}
+	return func() {
+		for _, name := range own {
+			if t, err := st.GetTable(r.ctx, r.wsID, name); err == nil {
+				r.did.madeTable(t.Name, t.Rows)
+			}
+		}
+	}
 }
 
 // decisions reads how the pauses of a test end, by step.

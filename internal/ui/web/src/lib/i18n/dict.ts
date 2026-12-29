@@ -1248,7 +1248,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'table.willCreate': ['A new table: it is created on the first run.', 'Tabela nova: será criada na primeira execução.', 'Tabla nueva: se crea en la primera ejecución.'],
 	'tool.list_tables': ['Looked at the data tables', 'Consultou as tabelas de dados', 'Consultó las tablas de datos'],
 	'tool.create_table': ['Created a table', 'Criou uma tabela', 'Creó una tabla'],
-	'tool.edit_table': ['Changed the columns of a table', 'Mudou as colunas de uma tabela', 'Cambió las columnas de una tabla'],
+	'tool.edit_table': ['Changed a table', 'Mudou uma tabela', 'Cambió una tabla'],
 	'tool.query_table': ['Read rows of a table', 'Leu linhas de uma tabela', 'Leyó filas de una tabla'],
 	'audit.table.create': ['created table', 'criou a tabela', 'creó la tabla'],
 	'audit.table.alter': ['changed the columns of', 'alterou as colunas de', 'cambió las columnas de'],

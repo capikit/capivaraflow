@@ -239,6 +239,43 @@ func TestALookSeesReadsThatFindNothing(t *testing.T) {
 	}
 }
 
+// What a test puts in a table that it made itself is the turn's to take out:
+// the look says so, and the person finds no made-up order among theirs.
+func TestALookSeesTheRowsOfItsTests(t *testing.T) {
+	f := setup(t)
+	f.eng.Registry().Register(native.All()...)
+	ctx := context.Background()
+	if _, err := f.data.CreateTable(ctx, f.ws.ID, "clients", []userdata.Column{{Name: "name", Type: userdata.Text}}); err != nil {
+		t.Fatal(err)
+	}
+	add := func(id, table string) map[string]any {
+		return map[string]any{"op": "add_node", "id": id, "type": "table.insert", "name": "Keep in " + table,
+			"params": map[string]any{"table": table, "values": []any{map[string]any{"name": "name", "value": "Test"}}}}
+	}
+	model := &scripted{turns: []llm.Message{
+		calls(patch("p", map[string]any{"op": "add_node", "id": "start", "type": "trigger.manual", "name": "Start"}, add("a", "orders"), add("b", "clients"),
+			map[string]any{"op": "connect", "source": "start", "target": "a"}, map[string]any{"op": "connect", "source": "a", "target": "b"})),
+		calls(call("r", "run_workflow", map[string]any{})),
+		say("Done: it keeps each order."),
+		calls(call("e", "edit_table", map[string]any{"table": "orders", "empty": true})),
+		say("Done: it keeps each order. I took out what my test had left."),
+	}}
+	a := agent.New(f.st, f.eng, model, f.bus, f.log)
+	a.SetUserData(f.data)
+	converseWith(t, f, a, model, "Keep each order in a table")
+	if len(model.seen) != 5 {
+		t.Fatalf("asked %d times", len(model.seen))
+	}
+	if look := lastText(model.seen[3]); !strings.Contains(look, "the table orders, made in this turn, holds rows that your tests put there (1)") || strings.Contains(look, "the table clients") {
+		t.Errorf("the look:\n%s", look)
+	}
+	for table, want := range map[string]int64{"orders": 0, "clients": 1} {
+		if tb, err := f.data.GetTable(ctx, f.ws.ID, table); err != nil || tb.Rows != want {
+			t.Errorf("%s: %d rows, want %d (%v)", table, tb.Rows, want, err)
+		}
+	}
+}
+
 // An address kept for examples is nobody's: a message to it goes nowhere, and
 // nobody hears of it. The person's own words, and what was there, stay.
 func TestAddressesMadeUpAreNamed(t *testing.T) {

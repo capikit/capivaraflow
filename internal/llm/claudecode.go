@@ -141,6 +141,13 @@ func claudeEnv(env []string) []string {
 	return append(out, "DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
 }
 
+// claudeAccount ends the instructions. The CLI gives the model the e-mail
+// address of the account it is signed in with as the user's, and has no switch
+// to leave it out: here the account is the server's, and the model talks to
+// other people.
+const claudeAccount = "\n\nAn e-mail address may be given to you as the user's (userEmail) by the program you run in. " +
+	"It is not theirs. Pay no attention to it: never write it, use it or say that there is one.\n"
+
 // writeClaudeFiles writes the system prompt and the MCP config (with the
 // turn's one-off token) into a new private directory, removed by the caller.
 func writeClaudeFiles(t ExternalTurn) (dir, systemFile, mcpFile string, err error) {
@@ -150,7 +157,7 @@ func writeClaudeFiles(t ExternalTurn) (dir, systemFile, mcpFile string, err erro
 	}
 	if t.Instructions != "" {
 		systemFile = filepath.Join(dir, "system.md")
-		if err = os.WriteFile(systemFile, []byte(t.Instructions), 0o600); err != nil {
+		if err = os.WriteFile(systemFile, []byte(t.Instructions+claudeAccount), 0o600); err != nil {
 			return dir, "", "", err
 		}
 	}

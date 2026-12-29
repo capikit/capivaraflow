@@ -99,6 +99,8 @@ platform is sure of, next to the person's last message:
   could ever meet them, something to know otherwise;
 - steps without a connection: a mistake, unless the person was asked for it and closed
   the form;
+- rows its tests left in a table the turn made: made-up ones go (`edit_table` with
+  `empty`), those the person wants in it stay;
 - who opens each app it saved, blocks that show nothing (a chart over time of a table that
   keeps only the latest value of each thing is one), pages that open at a period without a
   row (`opensEmpty`: "today", when the newest row is of yesterday; `save_app` says it too),
@@ -190,7 +192,7 @@ there becomes the site, and its other pages go only when the new ones are ready.
 | `list_media` | see the pictures uploaded for apps and get their addresses |
 | `list_tables`, `query_table` | see the workspace's data tables and check what a workflow stored |
 | `create_table` | create a data table in the project of the workflow being built (blocked in plan mode; audited); one that is there already is named with its columns and rows, to be used as it is or left to [its work](#tables-of-other-work); columns come in any of the ways models write them, and a name no column can have is adapted ("Valor total" is `valor_total`, `columns.go`); `table.insert`/`table.upsert` can also create it |
-| `edit_table` | add, rename or delete columns of a table (blocked in plan mode; audited). Deleting one from a table with rows is approved by the person in every mode, with the columns and the number of rows in the question; a table of [other work](#tables-of-other-work) is refused as in `create_table` |
+| `edit_table` | add, rename or delete columns of a table (blocked in plan mode; audited). Deleting one from a table with rows is approved by the person in every mode, with the columns and the number of rows in the question; a table of [other work](#tables-of-other-work) is refused as in `create_table`. In a table made in the same turn, by the assistant or by one of its tests, a column goes without a question, and `empty` takes out the rows the tests left; not when somebody has added one meanwhile, nor once a workflow of the turn is on, for its rows may be real |
 | `product_docs` | capivaraflow's own documentation (`internal/agent/docs.go`). First the **user guide** (`docs/guide/`, through `docs/guide.go`), which is what people are answered from: the list has its groups and a line about each page, and the names in bold come as they are on the screen of the person who asks (`docs/guide/names.json`). Then, under `reference/`, the pages of `docs/` for those who change the code. A short page comes whole; a long one as its sections, read one at a time (`section`) or in parts of about 16 000 characters. The prompt tells the assistant to read it before explaining capivaraflow |
 | `write_site` | makes a site with that guide, or brings one up to date, in the language it is told: see [Sites with the documentation](#sites-with-the-documentation) |
 | `list_projects`, `create_project` | see the workspace's projects and make one (nothing happens when the name exists); `save_app` and `create_table` take `project` (a name), infrastructure YAML takes `project: NAME` |
@@ -487,7 +489,8 @@ claude -p --output-format stream-json --verbose --include-partial-messages
 - `RUN` is a private temporary directory (0700, files 0600) made for the turn and
   removed after it. `mcp.json` holds the MCP URL and the turn's bearer token in an
   `Authorization` header; `system.md` holds capivaraflow's prompt (it replaces Claude
-  Code's own).
+  Code's own). It ends with a line about the account (`claudeAccount`): the CLI presents the
+  one it is signed in with as the user, and the people the assistant works for are others.
 - The process runs in an empty temporary directory with an allow-listed environment
   (`HOME`, `PATH`, locale, proxies and certificates, `CLAUDE_CONFIG_DIR`): no
   `CAPIVARAFLOW_*` variable or API key reaches it.

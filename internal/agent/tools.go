@@ -133,7 +133,8 @@ func (r *run) baseTools() []llm.Tool {
 				"add": map[string]any{"type": "array", "items": obj(map[string]any{
 					"name": str("column name"), "type": map[string]any{"type": "string", "enum": []string{"text", "number", "boolean", "date", "json"}}}, "name", "type")},
 				"rename": map[string]any{"type": "array", "items": obj(map[string]any{"from": str("the name it has"), "to": str("the new name")}, "from", "to")},
-				"delete": map[string]any{"type": "array", "items": str("column name")}}, "table")},
+				"delete": map[string]any{"type": "array", "items": str("column name")},
+				"empty":  map[string]any{"type": "boolean", "description": "take every row out: the made-up ones your tests left in a table made in this turn"}}, "table")},
 		{Name: "query_table", Description: "Read up to 50 rows of a table, to check what a workflow stored. where: [{column, op (eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty), value}].",
 			Schema: obj(map[string]any{"name": str("table name"), "where": map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
 				"sort": str("column to sort by; prefix with - for largest first"), "limit": map[string]any{"type": "integer"}}, "name")},
@@ -336,7 +337,7 @@ func (r *run) createTable(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.did.madeTable(t.Name)
+	r.did.madeTable(t.Name, 0)
 	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 		Action: "table.create", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID, WorkflowID: r.flow(), Via: "assistant"})
 	return map[string]any{"created": t.Name, "columns": t.Columns}, nil
@@ -344,7 +345,7 @@ func (r *run) createTable(in map[string]any) (any, error) {
 
 // editTable changes the columns of a table. A deleted column takes what it
 // holds with it, so a person allows that whatever the mode; a table this turn
-// made holds only what its own tests put there.
+// made holds only what its own tests put there, and can be emptied of it.
 func (r *run) editTable(in map[string]any) (any, error) {
 	if err := r.blockedInPlan(); err != nil {
 		return nil, err
@@ -376,7 +377,9 @@ func (r *run) editTable(in map[string]any) (any, error) {
 			ch.Drop = append(ch.Drop, c)
 		}
 	}
-	if len(ch.Add)+len(ch.Rename)+len(ch.Drop) == 0 {
+	columns := len(ch.Add)+len(ch.Rename)+len(ch.Drop) > 0
+	empty, _ := in["empty"].(bool)
+	if !columns && !empty {
 		return nil, errors.New(`say what to change: add [{"name": …, "type": …}], rename [{"from": …, "to": …}] or delete ["column"]`)
 	}
 	if why := r.othersTable(t.Name, r.flowProject(), false); why != "" {
@@ -387,17 +390,35 @@ func (r *run) editTable(in map[string]any) (any, error) {
 			return nil, fmt.Errorf("the table %q has no column %q of its own; it has %s", t.Name, c, strings.Join(names(t.Columns), ", "))
 		}
 	}
-	if len(ch.Drop) > 0 && t.Rows > 0 && !r.did.ownTable(t.Name) {
+	own := slices.ContainsFunc(r.ownTables(), func(o userdata.Table) bool { return o.Name == t.Name })
+	if empty && !own {
+		return nil, fmt.Errorf("nothing was changed: %q may hold rows of the person's, and only they take those out, on the Data page. empty is for a table made in this turn that holds only what your tests put there", t.Name)
+	}
+	if len(ch.Drop) > 0 && t.Rows > 0 && !own {
 		if err := r.approved("table", map[string]any{"table": t.Name, "columns": ch.Drop, "rows": t.Rows}); err != nil {
 			return nil, err
 		}
 	}
-	if t, err = st.AlterTable(r.ctx, r.wsID, t.Name, ch); err != nil {
-		return nil, err
+	audit := func(action string, details map[string]any) {
+		_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
+			Action: action, Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID, WorkflowID: r.flow(), Via: "assistant", Details: details})
 	}
-	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
-		Action: "table.alter", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID, WorkflowID: r.flow(), Via: "assistant"})
-	return map[string]any{"changed": t.Name, "columns": t.Columns}, nil
+	if columns {
+		if t, err = st.AlterTable(r.ctx, r.wsID, t.Name, ch); err != nil {
+			return nil, err
+		}
+		audit("table.alter", nil)
+	}
+	out := map[string]any{"changed": t.Name, "columns": t.Columns}
+	if empty {
+		n, err := st.Delete(r.ctx, r.wsID, t.Name, nil, true)
+		if err != nil {
+			return nil, err
+		}
+		audit("table.rows.delete", map[string]any{"rows": n})
+		out["rowsTakenOut"] = n
+	}
+	return out, nil
 }
 
 func (r *run) queryTable(in map[string]any) (any, error) {

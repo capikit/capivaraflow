@@ -7,6 +7,7 @@ cat > "$HOME/stdin"
 prev=""
 for a in "$@"; do
 	if [ "$prev" = "--mcp-config" ]; then cp "$a" "$HOME/mcp.json"; echo "$a" > "$HOME/mcp-path"; fi
+	if [ "$prev" = "--system-prompt-file" ]; then cp "$a" "$HOME/system.md"; fi
 	if [ "$prev" = "--session-id" ] || [ "$prev" = "--resume" ]; then sid="$a"; fi
 	prev="$a"
 done
