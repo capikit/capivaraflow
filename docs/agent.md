@@ -370,7 +370,9 @@ agents (Codex, Claude Code, Antigravity, OpenCode) keep their own conversation a
 local server restarting).
 
 - **Waits**: what the provider asked for (`Retry-After`, up to two minutes); otherwise
-  2, 4, 8 and 16 seconds, plus up to a fifth more at random.
+  2, 4, 8 and 16 seconds, plus up to a fifth more at random. One that takes no more
+  requests for now without saying until when (429) is given 10, 20, 30 and 30: free plans
+  count by the minute, and four attempts outlast one.
 - **Attempts**: the assistant tries up to 5 times. Workflow AI steps try up to 4.
 - **No duplicates**: a call that already streamed text is never repeated, so nothing
   reaches the user twice.

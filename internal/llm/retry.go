@@ -146,6 +146,14 @@ func Backoff(n int) time.Duration {
 	return d + time.Duration(rand.Int64N(int64(d/5)+1))
 }
 
+// limitWait is how long to wait before attempt n (1-based) when a provider
+// takes no more requests for now and does not say until when: 10s, 20s, then
+// 30s. These limits are counted by the minute, so four attempts outlast one.
+func limitWait(n int) time.Duration {
+	d := time.Duration(min(n, 3)) * 10 * time.Second
+	return d + time.Duration(rand.Int64N(int64(d/5)+1))
+}
+
 // Retry calls fn until it succeeds, fails for good, or attempts are spent.
 // Before each new attempt it calls onWait (if set) and waits, honouring
 // what the provider asked. fn reports whether it already produced output;
@@ -158,7 +166,11 @@ func Retry[T any](ctx context.Context, attempts int, fn func() (T, bool, error),
 			return v, err
 		}
 		wait := asked
-		if wait == 0 {
+		switch {
+		case wait > 0:
+		case Problem(err) == ProblemRateLimit:
+			wait = limitWait(n)
+		default:
 			wait = Backoff(n)
 		}
 		if onWait != nil {
