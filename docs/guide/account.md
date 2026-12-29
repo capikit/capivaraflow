@@ -60,7 +60,7 @@ A key lets a program act as you, without your password: a script, the command li
 
 The list says when each key was last used. The bin cancels a key at once, and the program that uses it stops working. Changing your password does not cancel keys. An agent that signed in through the browser also shows here, as **Agent sign-in**.
 
-## Leave
+## Leave a workspace or the server
 
 To leave a workspace, choose **Workspace** in the menu under your initials, and then **Leave** next to your name. If you are its owner, pass it on to somebody first, or delete it. See [Leave a workspace, or pass it on](workspaces.md#leave-a-workspace-or-pass-it-on).
 

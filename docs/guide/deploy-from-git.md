@@ -109,7 +109,7 @@ Open the run to see what each **Apply files** did. It lists every thing the file
 
 Whoever can push to the repository decides what runs in your workspace. Two limits protect you:
 
-- A file gives a program only the passwords you name. Write them in the step, in **Secrets the files may use**, and an owner or an admin publishes the workflow. The passwords themselves never go in the repository: see [Volumes and secrets](volumes-and-secrets.md).
+- A file gives a program only the passwords you name. Write them in the step, in **Secrets the files may use**, and an owner or an admin publishes the workflow. The passwords themselves never go in the repository: see [Files and secrets](volumes-and-secrets.md).
 - Taking a file out of the repository deletes nothing. To delete a container or a domain, do it on the screen or with `capi`.
 
 Each **Apply files** checks all its files before it changes anything. If one has a mistake, the step touches nothing, and says which file and why. The version that was working goes on working.

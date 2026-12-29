@@ -16,7 +16,7 @@ Every workflow begins with a step that starts it: a time of day, a form, a messa
 | When another workflow fails | **When a workflow fails** |
 | Only when you press the button yourself | **Run manually** |
 
-They are all in **Start the workflow**, the first group of the list of steps. If you ask [the assistant](assistant.md), say it in your own words, such as "every weekday at 8". It picks the step and fills it in.
+They are all in **Start the workflow**, the first group of the list of steps. With [the assistant](assistant.md), say it in your own words, such as "every weekday at 8". It picks the step and fills it in.
 
 > [!NOTE]
 > A workflow starts by itself only after you publish it, and only while its switch says **Active**. Until then, tests are the only way to run it: see [Test, publish and follow](runs.md).
