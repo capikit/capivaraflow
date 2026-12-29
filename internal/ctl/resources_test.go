@@ -603,6 +603,8 @@ func TestStepOfACheckRun(t *testing.T) {
 		has, lack string
 	}{
 		{nodeRun{Status: "success", Output: changed}, "ok   Save", "not done"},
+		{nodeRun{Status: "success", Output: changed, DurationMs: 340}, " 340ms ", "0s"},
+		{nodeRun{Status: "success", Output: changed, DurationMs: 200_040}, " 3m20s ", "200040ms"},
 		{nodeRun{Status: "success", Check: "planned", Output: changed}, "plan Save", "item(s)"},
 		{nodeRun{Status: "success", Check: "planned", Output: same}, "2 item(s)", "plan"},
 		{nodeRun{Status: "success", Check: "skipped", Output: same}, "skip Save", "item(s)"},
