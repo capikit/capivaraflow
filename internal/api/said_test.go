@@ -43,8 +43,8 @@ func TestSaidMessagesAreTheServers(t *testing.T) {
 	}
 	place := regexp.MustCompile(`\\\{\d\\\}`)
 	for en, texts := range said {
-		// {1} is what the server writes there with %q, %s or %v.
-		if !regexp.MustCompile(`"` + place.ReplaceAllString(regexp.QuoteMeta(en), "%[qsv]") + `"`).MatchString(all.String()) {
+		// {1} is what the server writes there with %q, %s, %v or %d.
+		if !regexp.MustCompile(`"` + place.ReplaceAllString(regexp.QuoteMeta(en), "%[qsvd]") + `"`).MatchString(all.String()) {
 			t.Errorf("no message of the server reads %q", en)
 		}
 		for _, text := range texts {

@@ -85,6 +85,8 @@ export interface NodeType {
 export interface ModuleInfo {
 	module: string; version: string; name: string; description?: string; product?: string; license?: string;
 	icon?: string; logo?: string; logoDark?: string; brand?: string;
+	/** while it is only being looked at: the description in the interface's other languages */
+	descriptions?: Record<string, string>;
 	hosts: string[]; nodes: string[]; triggers: string[]; credentials: string[];
 	/** it also reaches the server written in its connection */
 	ownServer?: boolean;

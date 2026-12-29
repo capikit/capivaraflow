@@ -39,7 +39,8 @@ func TestSources(t *testing.T) {
 // A person sees what a community module is before anything is installed, and
 // gets exactly that or nothing.
 func TestCommunityModuleIsSeenFirst(t *testing.T) {
-	served := map[string]string{"module.yaml": faceManifest, "art/logo.svg": drawing, "art/dark.svg": drawing}
+	served := map[string]string{"module.yaml": faceManifest, "art/logo.svg": drawing, "art/dark.svg": drawing,
+		"locales/pt-BR.json": `{"Orders of a shop.": "Pedidos de uma loja."}`, "locales/es.json": `{"Day": "Día"}`}
 	reg := nodes.NewRegistry()
 	m := &Manager{Dir: t.TempDir(), Registry: reg, JS: script.New(time.Second),
 		Fetch: func(context.Context, string) ([]byte, error) { return zipOf(t, served), nil }}
@@ -50,6 +51,11 @@ func TestCommunityModuleIsSeenFirst(t *testing.T) {
 	}
 	if !seen.Community || seen.Included || seen.Digest == "" || len(seen.Hosts) != 1 || seen.Source != "owner/repo" {
 		t.Errorf("preview: %+v", seen)
+	}
+	// What it says of itself is read in the person's language, before its
+	// texts are among the installed modules'.
+	if len(seen.Descriptions) != 1 || seen.Descriptions["pt-BR"] != "Pedidos de uma loja." {
+		t.Errorf("the description in other languages: %v", seen.Descriptions)
 	}
 	if len(m.List()) != 0 || len(reg.List()) != 0 {
 		t.Fatal("looking at a module installed it")

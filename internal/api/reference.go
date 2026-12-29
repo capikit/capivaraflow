@@ -97,7 +97,7 @@ var reference = []endpoint{
 	{"Modules", "GET", "/modules/texts", "signedIn", "the translations modules bring, by English text (?locale=pt-BR or es)"},
 	{"Modules", "GET", "/modules/{module}/icon", "signedIn", "a module's own logo, an SVG (?theme=dark for the dark theme's)"},
 	{"Modules", "POST", "/modules", "person", "install the community module a preview showed {source, digest}: GitHub, GitLab or a .zip URL (administrators; the server must allow community modules)"},
-	{"Modules", "POST", "/modules/preview", "person", "what a module is and where it reaches, without installing it {source}; answers its digest (administrators)"},
+	{"Modules", "POST", "/modules/preview", "person", "what a module is and where it reaches, without installing it {source}; answers its digest, and its description in the other languages it has (administrators)"},
 	{"Modules", "GET", "/modules/options", "signedIn", "whether community modules may be installed {community}, and what went wrong with the list of official modules {problem}"},
 	{"Modules", "PUT", "/modules/options", "person", "allow or stop installing community modules {community} (administrators); the installed ones keep working"},
 	{"Modules", "DELETE", "/modules/{module}", "person", "remove a module (administrators); an official one only when no workflow or connection uses it"},

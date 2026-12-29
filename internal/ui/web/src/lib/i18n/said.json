@@ -83,9 +83,17 @@
     "E-mail inválido",
     "Correo no válido"
   ],
+  "its folder was deleted, but it is still running until the server restarts: {1}": [
+    "A pasta dele foi apagada, mas ele continua funcionando até o servidor reiniciar: {1}",
+    "Su carpeta se borró, pero sigue funcionando hasta que el servidor se reinicie: {1}"
+  ],
   "keep the instruction under 2,000 characters": [
     "A instrução pode ter até 2.000 caracteres",
     "La instrucción puede tener hasta 2.000 caracteres"
+  ],
+  "module {1}: {2} active workflow(s) start with its triggers ({3}); deactivate them first": [
+    "O módulo {1} está em uso. Fluxos ativos que começam com gatilhos dele ({3}): {2}. Desative esses fluxos antes",
+    "El módulo {1} está en uso. Flujos activos que empiezan con sus disparadores ({3}): {2}. Desactiva esos flujos antes"
   ],
   "move or delete its apps first": [
     "Mova ou exclua antes os apps dele",
@@ -194,6 +202,14 @@
   "the chosen AI provider no longer exists: pick another one in the model menu": [
     "O provedor de IA escolhido não existe mais. Escolha outro no menu de modelo",
     "El proveedor de IA elegido ya no existe. Elige otro en el menú de modelo"
+  ],
+  "the files in its folder changed and are not used; the version from before is still running until the server restarts: {1}": [
+    "Os arquivos da pasta dele mudaram e não estão em uso. A versão de antes continua funcionando até o servidor reiniciar: {1}",
+    "Los archivos de su carpeta cambiaron y no están en uso. La versión de antes sigue funcionando hasta que el servidor se reinicie: {1}"
+  ],
+  "the files in this folder are not what the signed list of official modules says, so they are not used; remove the folder, or give the module a name of its own": [
+    "Os arquivos desta pasta não são os da lista assinada de módulos oficiais e por isso não são usados. Apague a pasta ou dê outro nome ao módulo",
+    "Los archivos de esta carpeta no son los de la lista firmada de módulos oficiales y por eso no se usan. Borra la carpeta o dale otro nombre al módulo"
   ],
   "the folder is not empty": [
     "A pasta não está vazia",
@@ -358,5 +374,9 @@
   "{1} is not a valid name: use lower-case letters, digits and _, starting with a letter": [
     "{1} não serve como nome. Use letras minúsculas sem acento, números e _, começando com uma letra",
     "{1} no sirve como nombre. Usa letras minúsculas sin acento, números y _, empezando con una letra"
+  ],
+  "{1} is used by {2} workflow(s) or connection(s); take it out of them first": [
+    "{1} está em uso. Fluxos ou conexões que usam este módulo: {2}. Tire o módulo deles antes",
+    "{1} está en uso. Flujos o conexiones que usan este módulo: {2}. Quita el módulo de ellos antes"
   ]
 }
