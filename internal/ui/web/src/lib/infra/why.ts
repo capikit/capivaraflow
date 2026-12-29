@@ -32,6 +32,8 @@ export interface Why {
 	works: boolean;
 	summary?: string;
 	path: Stop[];
+	/** What is wrong. When it works, this is about a new version that does
+	 * not, while the one before goes on answering. */
 	reason?: Said;
 	cause?: Said;
 	solve?: Solve;

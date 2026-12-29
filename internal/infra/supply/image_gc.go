@@ -40,14 +40,20 @@ type imageGCState struct {
 }
 
 // referencedImages lists every image something keeps: the images of
-// applications and jobs, the images built from definitions and their base
-// images, in every workspace (images are shared by all). It also returns
+// applications and jobs, those of the versions an update that fails goes back
+// to, the images built from definitions and their base images, in every
+// workspace (images are shared by all). It also returns
 // the workspaces with infrastructure, which hear about removals.
 func (d *Desk) referencedImages(ctx context.Context) ([]string, []string, error) {
 	keep, in, err := d.users.ImagesInUse(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
+	before, err := d.users.ImagesToGoBackTo(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	keep = append(keep, before...)
 	wss := map[string]bool{}
 	for _, ws := range in {
 		wss[ws] = true

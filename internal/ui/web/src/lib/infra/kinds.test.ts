@@ -1,6 +1,6 @@
 // @ts-nocheck: run with `bun test`, whose types svelte-check does not load.
 import { describe, expect, it } from 'bun:test';
-import { argValues, kindPath, mapRows, parseOne, patchOf, rowsToMap, sectionsOf, show, template, tone, toYAML } from './kinds.js';
+import { argValues, kindPath, mapRows, parseOne, patchOf, rowsToMap, sectionsOf, show, stateLabel, template, tone, toYAML } from './kinds.js';
 import { test } from 'bun:test';
 
 describe('kinds', () => {
@@ -14,6 +14,14 @@ describe('kinds', () => {
 		expect(tone({ state: 'failed' })).toBe('bad');
 		expect(tone({ state: 'idle' })).toBe('off');
 		expect(tone(undefined)).toBe('off');
+	});
+	it('says a state in the word that fits', () => {
+		const say = (kind: string, reason?: string) => stateLabel({ kind, status: { state: 'progressing', reason } });
+		expect(say('container', 'Starting')).toBe('Starting');
+		expect(say('container', 'Updating')).toBe('infra.reason.Updating');
+		expect(say('container', 'Paused')).toBe('infra.reason.Paused');
+		expect(say('job')).toBe('Running');
+		expect(stateLabel({ kind: 'container' })).toBe('Unknown');
 	});
 	it('edits a resource as its file', () => {
 		const r = { kind: 'container', name: 'api', image: 'a:1', copies: 2, status: { state: 'ready' }, meta: {} };

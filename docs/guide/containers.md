@@ -107,7 +107,7 @@ capi container edit shop --copies 3
 
 New copies start first, and the old ones leave when the new ones are ready. A program that cannot run twice at once needs `strategy: recreate`, which stops the old copy before. The templates already have it.
 
-If the new version keeps ending, or no copy is ready within 10 minutes, the last version that worked comes back by itself. To go back by hand, open **Versions** on the container's page and choose **Go back to this one**, or use the commands. The last 10 versions are kept.
+If the new version keeps ending, or no copy is ready within 10 minutes, the last version that worked comes back by itself, with the image it ran. To go back by hand, open **Versions** on the container's page and choose **Go back to this one**, or use the commands. The last 10 versions are kept.
 
 ```bash
 capi container revisions shop
@@ -154,5 +154,7 @@ To solve:  capi container start shop-db
 ```
 
 It names a cause only when the server can see one: a container it needs is off, a volume is full, the memory ran out, the image does not exist, a secret is missing, or the program listens on another port. Otherwise it shows the last lines the program wrote.
+
+During an update the path is that of the version that answers. If the new one has a problem, it is told below, under **The new version does not work yet. The one before goes on answering.**
 
 A container marked **Went back to an earlier version** works, with the version before the update. The same page says why the new one was refused.

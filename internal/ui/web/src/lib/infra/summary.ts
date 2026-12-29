@@ -16,6 +16,7 @@ const known: [RegExp, string][] = [
 	[/^guards everything that comes in$/, 'infra.said.guardsAll'],
 	[/^guards (?<what>.+)$/, 'infra.said.guards'],
 	[/^(?<ready>\d+)\/(?<desired>\d+) ready, (?<n>\d+) paused$/, 'infra.said.somePaused'],
+	[/^(?<ready>\d+)\/(?<desired>\d+) ready, (?<n>\d+) of the version before$/, 'infra.said.before'],
 	[/^(?<at>.+) \((?<n>\d+) ready\)$/, 'infra.said.answers'],
 	[/^(?<at>.+) → (?<n>\d+) ready$/, 'infra.said.leads'],
 	[/^(?<used>[\d.]+ [KMGT]?B) of (?<all>[\d.]+ [KMGT]?B)$/, 'infra.said.ofSize']

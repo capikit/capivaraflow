@@ -51,7 +51,7 @@ func (m *Desk) Rollback(ctx context.Context, ws, name string, to int) (domain.Se
 		return svc, domain.ServiceRevision{}, domain.Invalid("revision", fmt.Sprintf("version %d is the current one", to))
 	}
 	info, _ := domain.RevisionInfoFrom(ctx)
-	info.Source, info.RestoredFrom, info.Reason = domain.RevisionRollback, target.Number, ""
+	info.Source, info.RestoredFrom, info.Reason, info.ImageID = domain.RevisionRollback, target.Number, "", target.ImageID
 	out, _, err := m.SaveService(domain.WithRevisionInfo(ctx, info), svc.FromRevision(target.Spec))
 	return out, *target, err
 }

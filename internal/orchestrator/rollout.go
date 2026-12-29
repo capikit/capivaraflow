@@ -30,6 +30,7 @@ type RevisionStore interface {
 	ServiceRevision(ctx context.Context, serviceID string, number int) (domain.ServiceRevision, error)
 	ServiceRevisions(ctx context.Context, serviceID string) ([]domain.ServiceRevision, error)
 	SetRevisionState(ctx context.Context, serviceID string, number int, state, reason string) error
+	SetRevisionImage(ctx context.Context, serviceID string, number int, imageID string) error
 }
 
 // rollout is what the orchestrator knows of the current revision's rollout.
@@ -175,7 +176,7 @@ func (o *Orchestrator) checkRollout(ctx context.Context, st *state, observed boo
 	}
 	next := svc.FromRevision(to.Spec)
 	actx := domain.WithRevisionInfo(ctx, domain.RevisionInfo{Source: domain.RevisionAutoRollback, Actor: domain.ActorSystem,
-		RestoredFrom: to.Number, Reason: reason})
+		RestoredFrom: to.Number, Reason: reason, ImageID: to.ImageID})
 	saved, _, err := o.Apply(actx, next)
 	if err != nil {
 		o.log.Warn("orchestrator: automatic rollback", "service", svc.Name, "error", err)

@@ -2067,6 +2067,10 @@
 		"pt-BR": "As últimas recusas",
 		"es": "Los últimos rechazos"
 	},
+	"The new version does not work yet. The one before goes on answering.": {
+		"pt-BR": "A versão nova ainda não funciona. A anterior continua no ar.",
+		"es": "La versión nueva todavía no funciona. La anterior sigue en línea."
+	},
 	"The panel (capivaraflow's own pages)": {
 		"pt-BR": "O painel (as páginas do próprio capivaraflow)",
 		"es": "El panel (las páginas del propio capivaraflow)"
@@ -2198,6 +2202,10 @@
 	"Updates": {
 		"pt-BR": "Atualizações",
 		"es": "Actualizaciones"
+	},
+	"Updating": {
+		"pt-BR": "Atualizando",
+		"es": "Actualizando"
 	},
 	"Upload": {
 		"pt-BR": "Enviar",

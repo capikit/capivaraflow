@@ -34,6 +34,9 @@ type Users interface {
 	MountingVolumes(ctx context.Context, ws string) (map[string][]string, error)
 	// ImagesInUse is every image in use in any workspace, and those workspaces.
 	ImagesInUse(ctx context.Context) (images, workspaces []string, err error)
+	// ImagesToGoBackTo is the image of the version before of everything that
+	// runs: kept for an update that fails.
+	ImagesToGoBackTo(ctx context.Context) ([]string, error)
 }
 
 // Config is what this part works with.

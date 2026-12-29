@@ -249,11 +249,13 @@ const states: Record<string, string> = {
 };
 
 /** The i18n key of a resource's state, in the word that fits its kind: a job
- *  under way runs, it is not about to start. */
+ *  under way runs, it is not about to start; nor is a container that answers
+ *  while another version takes its place. */
 export function stateLabel(r: Pick<Resource, 'kind' | 'status'>): string {
 	const s = r.status;
 	if (s?.state === 'progressing') {
 		if (s.reason === 'Paused') return 'infra.reason.Paused';
+		if (s.reason === 'Updating') return 'infra.reason.Updating';
 		if (r.kind === 'job') return 'Running';
 		if (r.kind === 'build') return 'Building';
 	}

@@ -51,3 +51,41 @@ func TestRevisionsKept(t *testing.T) {
 		t.Fatalf("left after delete: %d", len(revs))
 	}
 }
+
+// A version keeps the image its copies run. Another version starts without
+// one, and one brought back with the image it had.
+func TestRevisionImage(t *testing.T) {
+	st, err := Open("sqlite", "file:"+t.TempDir()+"/t.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	if _, err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	svc := domain.Service{WorkspaceID: "ws", Name: "web", Image: "local/web:latest", Replicas: 1}
+	first, _, err := st.SaveService(ctx, svc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetRevisionImage(ctx, first.ID, 1, "sha256:one"); err != nil {
+		t.Fatal(err)
+	}
+	next := svc
+	next.Env = map[string]string{"A": "1"}
+	if _, _, err := st.SaveService(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := st.ServiceRevision(ctx, first.ID, 2); err != nil || r.ImageID != "" {
+		t.Fatalf("version 2: %q %v", r.ImageID, err)
+	}
+	back := domain.WithRevisionInfo(ctx, domain.RevisionInfo{Source: domain.RevisionRollback, RestoredFrom: 1, ImageID: "sha256:one"})
+	if _, _, err := st.SaveService(back, svc); err != nil {
+		t.Fatal(err)
+	}
+	revs, err := st.ServiceRevisions(ctx, first.ID)
+	if err != nil || len(revs) != 2 || revs[0].Number != 3 || revs[0].ImageID != "sha256:one" || revs[1].ImageID != "" {
+		t.Fatalf("versions: %+v %v", revs, err)
+	}
+}

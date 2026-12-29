@@ -471,7 +471,8 @@ var (
 // or why it does not work and how to look further.
 func waitWorks(ctx context.Context, c *Client, kind, name string) error {
 	start, failing, last := time.Now(), time.Time{}, ""
-	for {
+	undone := "" // an update undone before this one is old news
+	for look := 0; ; look++ {
 		var o resource.Object
 		if err := c.Do(ctx, "GET", c.resourcePath(kind, name), nil, &o); err != nil {
 			return err
@@ -481,8 +482,16 @@ func waitWorks(ctx context.Context, c *Client, kind, name string) error {
 			st = *o.Status
 		}
 		more := "\nLook further: capi container show " + name + ", capi container logs " + name
-		switch st.State {
-		case resource.StateReady:
+		if look == 0 && st.Reason == "RolledBack" {
+			undone = st.Message
+		}
+		switch state := st.State; {
+		case state == resource.StateReady && st.Reason == "RolledBack" && st.Message != undone:
+			if w, err := whyOf(ctx, c, kind, name); err == nil && w.Refused != nil {
+				return w.notWorking()
+			}
+			return errors.New(st.Message + more)
+		case state == resource.StateReady:
 			fmt.Printf("it works: %s\n", st.Summary)
 			if o.Spec["login"] != nil {
 				fmt.Printf("a workflow step opens it with connection: container/%s\n", name)
@@ -490,15 +499,17 @@ func waitWorks(ctx context.Context, c *Client, kind, name string) error {
 				fmt.Printf("give it an address: capi domain create shop.example.com --to %s\n", name)
 			}
 			return nil
-		case resource.StateStopped, resource.StateIdle:
+		case state == resource.StateStopped, state == resource.StateIdle:
 			fmt.Println(dash(st.Summary))
 			return nil
-		case resource.StateFailed:
+		case state == resource.StateFailed, state == resource.StateProgressing && st.Reason == "Updating" && st.Message != "":
+			// It does not work, or its new version does not while the one
+			// before goes on answering.
 			if failing.IsZero() {
 				failing = time.Now()
 			}
 			if time.Since(failing) >= waitFailed {
-				if w, err := whyOf(ctx, c, kind, name); err == nil && !w.Works {
+				if w, err := whyOf(ctx, c, kind, name); err == nil && (!w.Works || w.Reason != nil) {
 					return w.notWorking()
 				}
 				return fmt.Errorf("it was made, and does not work yet: %s%s", st.Message, more)

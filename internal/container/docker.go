@@ -2,10 +2,12 @@ package container
 
 import (
 	"capivaraflow/internal/signals"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"sort"
 	"strconv"
@@ -58,6 +60,13 @@ func (d Docker) spec(s Spec) docker.ContainerSpec {
 	ds := docker.ContainerSpec{Name: s.Name, Image: s.Image, Cmd: s.Cmd, Entrypoint: s.Entrypoint, Env: s.Env,
 		Labels: s.Labels, WorkingDir: s.WorkDir, User: s.User, MemoryMB: s.MemoryMB, CPUs: s.CPUs, AutoRemove: s.AutoRemove,
 		StopSignal: s.StopSignal, StopTimeout: s.StopTimeout, ReadOnly: s.ReadOnly, DNS: s.DNS}
+	if s.ImageID != "" {
+		ds.Image, ds.Labels = s.ImageID, maps.Clone(s.Labels)
+		if ds.Labels == nil {
+			ds.Labels = map[string]string{}
+		}
+		ds.Labels[LabelImage] = s.Image // the daemon would only show the id
+	}
 	for _, t := range s.Tmpfs {
 		if ds.Tmpfs == nil {
 			ds.Tmpfs = map[string]int64{}
@@ -106,8 +115,10 @@ func (d Docker) Run(ctx context.Context, s Spec) (Info, error) {
 	if len(s.Helpers) > 0 {
 		return Info{}, ErrNoHelpers
 	}
-	if err := d.EnsureImage(ctx, s.Image, Auth{}, false, nil); err != nil {
-		return Info{}, err
+	if s.ImageID == "" {
+		if err := d.EnsureImage(ctx, s.Image, Auth{}, false, nil); err != nil {
+			return Info{}, err
+		}
 	}
 	if err := d.ensureNetwork(ctx, s); err != nil {
 		return Info{}, err
@@ -158,7 +169,7 @@ func (d Docker) Inspect(ctx context.Context, id string) (Info, error) {
 	if err != nil {
 		return Info{}, wrap(err)
 	}
-	info := Info{ID: c.ID, Name: c.Name, Image: c.Image, ImageID: c.ImageID, State: c.State, ExitCode: c.ExitCode,
+	info := Info{ID: c.ID, Name: c.Name, Image: cmp.Or(c.Labels[LabelImage], c.Image), ImageID: c.ImageID, State: c.State, ExitCode: c.ExitCode,
 		Labels: c.Labels, Engine: "docker", Limited: true}
 	if t, err := time.Parse(time.RFC3339Nano, c.Started); err == nil && !t.IsZero() && t.Year() > 1 {
 		info.StartedAt = &t
@@ -176,7 +187,7 @@ func (d Docker) List(ctx context.Context, labels map[string]string, all bool) ([
 	}
 	out := make([]Info, 0, len(list))
 	for _, c := range list {
-		i := Info{ID: c.ID, Name: c.Name, Image: c.Image, State: c.State, Labels: c.Labels, CreatedAt: c.Created, Engine: "docker", Limited: true}
+		i := Info{ID: c.ID, Name: c.Name, Image: cmp.Or(c.Labels[LabelImage], c.Image), State: c.State, Labels: c.Labels, CreatedAt: c.Created, Engine: "docker", Limited: true}
 		for _, p := range c.Ports {
 			i.Ports = append(i.Ports, Port{HostIP: p.HostIP, Host: p.HostPort, Container: p.ContainerPort})
 		}

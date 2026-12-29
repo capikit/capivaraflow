@@ -65,8 +65,11 @@ func (w whyAnswer) text() string {
 		line := fmt.Sprintf("  %-9s  %-*s  %s", stopNames[s.What], width, s.Text, mark)
 		b.WriteString(strings.TrimRight(line, " ") + "\n")
 	}
-	if !w.Works {
+	switch {
+	case !w.Works:
 		b.WriteString("\n" + w.trouble())
+	case w.Reason != nil:
+		b.WriteString("\nThe new version does not work yet, and the one before goes on answering.\n" + w.trouble())
 	}
 	if r := w.Refused; r != nil {
 		fmt.Fprintf(&b, "\nVersion %d was refused: %s\nVersion %d is back in its place, as version %d", r.Version, r.Reason.Text, r.Back, r.Now)
@@ -111,7 +114,15 @@ func wrote(who string, lines []string) string {
 	return "\nThe last lines " + who + " wrote:\n  " + strings.Join(lines, "\n  ") + "\n"
 }
 
-// notWorking is the error of a container that was made and does not work.
+// notWorking is the error of a container that was made or changed, and does
+// not work as it was asked.
 func (w whyAnswer) notWorking() error {
-	return errors.New("it was made, and does not work yet\n\n" + strings.TrimRight(w.text(), "\n"))
+	what := "it was made, and does not work yet"
+	switch {
+	case w.Works && w.Reason != nil:
+		what = "the change does not work yet"
+	case w.Works && w.Refused != nil:
+		what = "the change was undone, because it did not work"
+	}
+	return errors.New(what + "\n\n" + strings.TrimRight(w.text(), "\n"))
 }

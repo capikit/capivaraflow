@@ -28,6 +28,9 @@ const (
 	// LabelLimits holds the memory and CPU limits a container was made
 	// with ("256/0.5"); they can change while it runs.
 	LabelLimits = "io.capivaraflow.limits"
+	// LabelImage holds the name of the image of a container started from an
+	// image's id (Spec.ImageID).
+	LabelImage = "io.capivaraflow.image"
 )
 
 // Network modes.
@@ -170,8 +173,11 @@ const TmpfsDefaultMB = 64
 
 // Spec describes a container to run.
 type Spec struct {
-	Name       string            `json:"name"`
-	Image      string            `json:"image"`
+	Name  string `json:"name"`
+	Image string `json:"image"`
+	// ImageID starts it from exactly this image, which has to be here, whatever
+	// Image stands for by now; Image is then only what it is called.
+	ImageID    string            `json:"imageId,omitempty"`
 	Entrypoint []string          `json:"entrypoint,omitempty"`
 	Cmd        []string          `json:"cmd,omitempty"`
 	Env        map[string]string `json:"env,omitempty"`

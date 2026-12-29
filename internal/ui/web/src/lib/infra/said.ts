@@ -22,7 +22,8 @@ export function refusalLabel(why: string): string {
  * the server's answer has a code for it, else as the server put it. */
 export function statusLine(s: ResourceStatus | undefined): string {
 	if (!s) return '';
-	if (s.reason) {
+	const updating = s.reason === 'Updating'; // the state's own word says it
+	if (s.reason && !updating) {
 		const said = reasonLabel(s.reason);
 		if (said !== s.reason) return said;
 	}
@@ -31,7 +32,7 @@ export function statusLine(s: ResourceStatus | undefined): string {
 	if (s.state === 'stopped' && s.summary === 'stopped') return '';
 	// A firewall's latest refusals are on its page, one on each line.
 	if (s.message?.startsWith('latest: ')) return t('infra.said.refused', { n: (s.details as FirewallStats | undefined)?.refused ?? 0 });
-	if (s.message) return s.message;
+	if (s.message && !updating) return s.message;
 	const said = readSummary(s.summary ?? '');
 	if (!said) return s.summary ?? '';
 	const { status, ...vars } = said.vars;

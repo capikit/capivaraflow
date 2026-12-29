@@ -98,8 +98,9 @@ func (m *Desk) UsingNetwork(ctx context.Context, ws, name string) ([]string, err
 	return m.users(ctx, ws, func(n string, _ []domain.ServiceVolume, _ []string) bool { return n == name })
 }
 
-// ImagesInUse is every image an application or job of any workspace names,
-// and the workspaces that have some.
+// ImagesInUse is every image an application or job of any workspace names or
+// runs (a version runs the one it began with, by its id, whatever has that
+// name by now), and the workspaces that have some.
 func (m *Desk) ImagesInUse(ctx context.Context) (images, workspaces []string, err error) {
 	svcs, err := m.store.Services(ctx, "", "")
 	if err != nil {
@@ -109,6 +110,13 @@ func (m *Desk) ImagesInUse(ctx context.Context) (images, workspaces []string, er
 		images, workspaces = append(images, s.Image), append(workspaces, s.WorkspaceID)
 		for _, h := range s.Helpers {
 			images = append(images, h.Image)
+		}
+		current, _, err := m.versionImages(ctx, s)
+		if err != nil {
+			return nil, nil, err
+		}
+		if current != "" {
+			images = append(images, current)
 		}
 	}
 	jobs, err := m.store.Jobs(ctx, "")
@@ -122,6 +130,41 @@ func (m *Desk) ImagesInUse(ctx context.Context) (images, workspaces []string, er
 		}
 	}
 	return images, workspaces, nil
+}
+
+// ImagesToGoBackTo is, for every application, the image of the version an
+// update that fails goes back to.
+func (m *Desk) ImagesToGoBackTo(ctx context.Context) ([]string, error) {
+	svcs, err := m.store.Services(ctx, "", "")
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, s := range svcs {
+		_, before, err := m.versionImages(ctx, s)
+		if err != nil {
+			return nil, err
+		}
+		if before != "" {
+			out = append(out, before)
+		}
+	}
+	return out, nil
+}
+
+// versionImages are the images of an application's current version and of the
+// last one that worked before it, by their ids.
+func (m *Desk) versionImages(ctx context.Context, s domain.Service) (current, before string, err error) {
+	revs, err := m.store.ServiceRevisions(ctx, s.ID)
+	for _, r := range revs { // newest first
+		switch {
+		case r.Number == s.Revision:
+			current = r.ImageID
+		case r.Number < s.Revision && r.State == domain.RolloutComplete:
+			return current, r.ImageID, err
+		}
+	}
+	return current, "", err
 }
 
 // Secrets and configs.

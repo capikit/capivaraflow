@@ -559,7 +559,8 @@ file system holding `<data_dir>/containers` is at least `containers.image_gc_hig
 `containers.image_gc_interval` (5 min) and before each download (at most every 30 s);
 `image_gc_high: 0` turns it off. Never removed: images a container uses (running or
 not), images named by a container, job, helper or build of any workspace
-(its `local/NAME` tag, built image id and `FROM` images), and images used or stored in
+(its `local/NAME` tag, built image id and `FROM` images), the images a container's current
+version and the last one that worked ran, and images used or stored in
 the last 10 minutes (a pull whose container has not started yet). No collection runs
 while an image is being built. When an image was last used is the time of an empty
 `images/<id>/used` file, touched when a container is created from it (no database
@@ -716,6 +717,12 @@ orchestrator keeps it running:
   context: form, cli, yaml, workflow, assistant, mcp, restart, rollback, auto-rollback;
   what changed; rollout state). The last 10 are kept; a definition that comes back
   replaces its older entry under a new number, as Kubernetes reuses a ReplicaSet.
+  A revision also has the id of the image its first copy started from (`image_id`,
+  `internal/orchestrator/image.go`): a tag such as `local/shop:latest` is given to every
+  new build, so later copies and a revision brought back are made from the id
+  (`container.Spec.ImageID`, never pulled), and only a new revision, a restart included,
+  looks the name up. The collection of unused images keeps those of the current revision
+  and of the one a failed rollout goes back to; a backup carries the current one's.
   The `rollback` action (`POST /infra/container/{name}/actions/rollback`,
   `capi container rollback`) applies an older revision's definition, keeping replicas, stopped and the
   rollout policy, and its restart time as it was, so the replicas it had match again;

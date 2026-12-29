@@ -173,6 +173,11 @@ ones most used:
   first), `progressDeadlineSec` (600) and `autoRollback` (true: go back to the last version
   that worked). With `rolling`, visitors do not notice: the new copies answer before the old
   ones are told to stop, and a request under way gets to end.
+- A version keeps the image its first copy started from. Copies that come later (more of
+  them, one in the place of another) and a version brought back run that image, though its
+  name, such as `local/shop:latest`, may stand for a newer build by then. A new version
+  takes what the name stands for at that time, and `restart` makes one. When the image is
+  no longer on the server, its name is used, and the container's events say so.
 
 A job has the fields of what it runs and its own: `schedule`, `paused` (the schedule
 starts no runs), `timeoutSec` (3600), `retries`, `concurrency` (`skip`, `queue` or
@@ -289,6 +294,10 @@ volume, no memory left, an image that does not exist or was never built on this 
 port nobody listens on, a firewall that lets nobody in. Otherwise the last lines the program wrote are shown, and
 no cause is guessed. The container's page shows the same with a button for what solves
 it, and the action `why` answers it to the API, MCP and the assistant (`internal/infra/why.go`).
+
+While a new version is tried, the one before goes on answering, and the path is that one's.
+What is wrong with the new one comes after it, and stays there when `autoRollback: false`
+leaves a version that was given up on.
 
 An update that was refused and undone is not something broken: the version before works,
 and that is what the path shows. What went wrong with the other one comes after it, with
