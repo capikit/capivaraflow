@@ -239,6 +239,43 @@ func TestALookSeesReadsThatFindNothing(t *testing.T) {
 	}
 }
 
+// What a test puts in a table that it made itself is the turn's to take out:
+// the look says so, and the person finds no made-up order among theirs.
+func TestALookSeesTheRowsOfItsTests(t *testing.T) {
+	f := setup(t)
+	f.eng.Registry().Register(native.All()...)
+	ctx := context.Background()
+	if _, err := f.data.CreateTable(ctx, f.ws.ID, "clients", []userdata.Column{{Name: "name", Type: userdata.Text}}); err != nil {
+		t.Fatal(err)
+	}
+	add := func(id, table string) map[string]any {
+		return map[string]any{"op": "add_node", "id": id, "type": "table.insert", "name": "Keep in " + table,
+			"params": map[string]any{"table": table, "values": []any{map[string]any{"name": "name", "value": "Test"}}}}
+	}
+	model := &scripted{turns: []llm.Message{
+		calls(patch("p", map[string]any{"op": "add_node", "id": "start", "type": "trigger.manual", "name": "Start"}, add("a", "orders"), add("b", "clients"),
+			map[string]any{"op": "connect", "source": "start", "target": "a"}, map[string]any{"op": "connect", "source": "a", "target": "b"})),
+		calls(call("r", "run_workflow", map[string]any{})),
+		say("Done: it keeps each order."),
+		calls(call("e", "edit_table", map[string]any{"table": "orders", "empty": true})),
+		say("Done: it keeps each order. I took out what my test had left."),
+	}}
+	a := agent.New(f.st, f.eng, model, f.bus, f.log)
+	a.SetUserData(f.data)
+	converseWith(t, f, a, model, "Keep each order in a table")
+	if len(model.seen) != 5 {
+		t.Fatalf("asked %d times", len(model.seen))
+	}
+	if look := lastText(model.seen[3]); !strings.Contains(look, "the table orders, made in this turn, holds rows that your tests put there (1)") || strings.Contains(look, "the table clients") {
+		t.Errorf("the look:\n%s", look)
+	}
+	for table, want := range map[string]int64{"orders": 0, "clients": 1} {
+		if tb, err := f.data.GetTable(ctx, f.ws.ID, table); err != nil || tb.Rows != want {
+			t.Errorf("%s: %d rows, want %d (%v)", table, tb.Rows, want, err)
+		}
+	}
+}
+
 // An address kept for examples is nobody's: a message to it goes nowhere, and
 // nobody hears of it. The person's own words, and what was there, stay.
 func TestAddressesMadeUpAreNamed(t *testing.T) {
@@ -423,5 +460,25 @@ func TestALookThatFails(t *testing.T) {
 			t.Errorf("%s: nobody was told that the work is being checked", name)
 		}
 		unsub()
+	}
+}
+
+// An id is 36 letters and figures. A model copies one wrong now and then, and
+// the address it gives the person opens nothing.
+func TestAnAddressCopiedWrongIsPutRight(t *testing.T) {
+	f := setup(t)
+	flow := f.wf.ID
+	app, err := f.st.SaveApp(t.Context(), domain.App{WorkspaceID: f.ws.ID, Name: "News", Slug: "news", Access: domain.AppInternal, Pages: []domain.AppPage{{Title: "Today"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	twice := func(id string) string { return id[:14] + id[9:13] + id[18:] } // the third group is the second again
+	const elsewhere = "https://pages.example.org/apps/01a2bfb4-3e53-776b-81cd-8bf41452511c"
+	model := &scripted{turns: []llm.Message{say("A página: **http://127.0.0.1:7731/apps/" + twice(app.ID) + "**\nO fluxo: [abrir](/workflow/" + twice(flow) + "?tab=runs)\nA sua: " + elsewhere)}}
+	converse(t, f, model, "Onde estão?")
+	seen, _ := kept(t, f)
+	want := "assistant: A página: **http://127.0.0.1:7731/apps/" + app.ID + "**\nO fluxo: [abrir](/workflow/" + flow + "?tab=runs)\nA sua: " + elsewhere
+	if len(seen) != 2 || seen[1] != want {
+		t.Errorf("the person reads\n%q\nwant\n%q", seen, want)
 	}
 }

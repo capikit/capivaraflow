@@ -4,7 +4,9 @@
 import { t, i18n } from '#lib/i18n/index.svelte.js';
 
 export type Every = 'off' | 'hours' | 'day' | 'weekdays' | 'days' | 'week' | 'month' | 'cron';
-export type Plan = { every: Every; hours: number; time: string; weekday: number; days: number[]; day: number; cron: string };
+/** A day of the month; L is the last one, whichever that is. */
+export type MonthDay = number | 'L';
+export type Plan = { every: Every; hours: number; time: string; weekday: number; days: number[]; day: MonthDay; cron: string };
 
 export const HOURS = [1, 2, 3, 4, 6, 8, 12];
 // Monday first; cron counts Sunday as 0.
@@ -35,10 +37,12 @@ export function parseSchedule(cron: string, allowed?: Every[]): Plan {
 	let m = c.match(/^0 \*\/(\d{1,2}) \* \* \*$/);
 	if (m && HOURS.includes(+m[1])) return ok({ ...plan, every: 'hours', hours: +m[1] });
 	if (c === '0 * * * *') return ok({ ...plan, every: 'hours', hours: 1 });
-	m = c.match(/^(\d{1,2}) (\d{1,2}) (\*|\d{1,2}) \* (\S+)$/);
+	m = c.match(/^(\d{1,2}) (\d{1,2}) (\*|L|\d{1,2}) \* (\S+)$/i);
 	if (m && +m[1] < 60 && +m[2] < 24) {
 		const time = `${pad(m[2])}:${pad(m[1])}`;
-		if (m[3] !== '*') {
+		if (m[3].toUpperCase() === 'L') {
+			if (m[4] === '*') return ok({ ...plan, every: 'month', time, day: 'L' });
+		} else if (m[3] !== '*') {
 			if (m[4] === '*' && +m[3] >= 1 && +m[3] <= 28) return ok({ ...plan, every: 'month', time, day: +m[3] });
 		} else if (m[4] === '*') {
 			return ok({ ...plan, every: 'day', time });
@@ -109,7 +113,7 @@ export function describeSchedule(cron: string): string {
 		case 'week':
 			return t('schedule.say.weekly', { day: weekdayName(p.weekday), time: p.time });
 		case 'month':
-			return t('schedule.say.monthly', { day: p.day, time: p.time });
+			return p.day === 'L' ? t('schedule.say.monthEnd', { time: p.time }) : t('schedule.say.monthly', { day: p.day, time: p.time });
 	}
 	return t('schedule.say.cron', { cron: p.cron });
 }

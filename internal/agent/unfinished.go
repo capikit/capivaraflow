@@ -61,12 +61,26 @@ func (r *run) unfinished(g domain.Graph) []string {
 		}
 	}
 	for _, p := range nodes.CheckFlow(g) {
-		out = append(out, fmt.Sprintf("%q %s", p.Step, p.Message))
+		if !p.Works {
+			out = append(out, fmt.Sprintf("%q %s", p.Step, p.Message))
+		}
 	}
 	out = append(out, r.madeUp(g)...)
 	if st, err := r.tables(); err == nil {
 		if list, err := st.ListTables(r.ctx, r.wsID); err == nil {
 			out = append(out, tableTrouble(g, list)...)
+		}
+	}
+	return out
+}
+
+// unexpected lists what a workflow does in a way the person may not expect,
+// though it works: the assistant tells them, and has nothing to mend.
+func unexpected(g domain.Graph) []string {
+	var out []string
+	for _, p := range nodes.CheckFlow(g) {
+		if p.Works {
+			out = append(out, fmt.Sprintf("%q %s", p.Step, p.Message))
 		}
 	}
 	return out

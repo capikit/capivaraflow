@@ -74,6 +74,10 @@ func TestClaudeCodeText(t *testing.T) {
 	if strings.Contains(args, "--mcp-config") || strings.Contains(args, "--allowedTools") {
 		t.Error("a text call loads an MCP server")
 	}
+	// The account the server signs in with is nobody the model talks to.
+	if system := readFile(t, filepath.Join(home, "system.md")); !strings.HasPrefix(system, "be brief\n") || !strings.Contains(system, "(userEmail)") || !strings.Contains(system, "It is not theirs") {
+		t.Errorf("the instructions: %q", system)
+	}
 	env := readFile(t, filepath.Join(home, "env"))
 	if strings.Contains(env, "should-not-leak") || strings.Contains(env, "CAPIVARAFLOW_") {
 		t.Errorf("secret env reached the child:\n%s", env)

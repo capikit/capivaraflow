@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -117,6 +118,105 @@ func TestEditTable(t *testing.T) {
 	if evs, _ := e.st.ListAudit(context.Background(), domain.AuditQuery{WorkspaceID: e.ws, ActionPrefix: "table."}); len(evs) != 2 || evs[0].Action != "table.alter" || evs[0].Actor != domain.ActorAgent {
 		t.Fatalf("the activity: %+v", evs)
 	}
+}
+
+// What the same turn made holds only what its tests put there: a column that
+// turned out not to be good goes without a question. The next turn asks.
+func TestEditTableOfTheSameTurn(t *testing.T) {
+	e, r, a, st := editsTable(t, domain.AgentAuto)
+	r.did = &turnWork{}
+	column := func(name string) map[string]any { return map[string]any{"name": name, "type": "text"} }
+	if _, err := r.createTable(map[string]any{"name": "news", "columns": []any{column("title"), column("summary"), column("link")}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Insert(context.Background(), e.ws, "news", []map[string]any{{"title": "A launch", "summary": "<img>", "link": "a"}}); err != nil {
+		t.Fatal(err)
+	}
+	r.did.madeTable("news", 1) // as after a test
+	del := func(r *run, table, column string) map[string]any {
+		_, err, asked := answered(t, a, e.wf, Answer{Approved: true}, func() (any, error) {
+			return r.editTable(map[string]any{"table": table, "delete": []any{column}})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return asked
+	}
+	if asked := del(r, "news", "summary"); asked != nil {
+		t.Errorf("asked about a table it had just made: %v", asked)
+	}
+	if asked := del(r, "quotes", "fone"); asked == nil {
+		t.Error("a table that was there before went without a question")
+	}
+	next, _ := e.run(nil, domain.AgentAuto)
+	next.a, next.did = a, &turnWork{}
+	if asked := del(next, "news", "link"); asked == nil {
+		t.Error("the next turn deleted a column without a question")
+	}
+}
+
+// The assistant takes out the rows its own tests left in a table it has just
+// made, and no others: not those of a table that was there, nor what somebody
+// added meanwhile, nor those the next turn finds, nor what a workflow that is
+// on by now may have stored.
+func TestATableOfTheSameTurnIsEmptied(t *testing.T) {
+	e, r, a, st := editsTable(t, domain.AgentAuto)
+	r.did = &turnWork{}
+	ctx := context.Background()
+	if _, err := r.createTable(map[string]any{"name": "orders", "columns": []any{map[string]any{"name": "item", "type": "text"}}}); err != nil {
+		t.Fatal(err)
+	}
+	fill := func() {
+		t.Helper()
+		if _, err := st.Insert(ctx, e.ws, "orders", []map[string]any{{"item": "a test"}, {"item": "another"}}); err != nil {
+			t.Fatal(err)
+		}
+		r.did.madeTable("orders", 2) // as after a test
+	}
+	rows := func(table string) int64 {
+		t.Helper()
+		tb, err := st.GetTable(ctx, e.ws, table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tb.Rows
+	}
+	fill()
+	out, err := r.editTable(map[string]any{"table": "orders", "empty": true})
+	if err != nil || out.(map[string]any)["rowsTakenOut"] != int64(2) || rows("orders") != 0 {
+		t.Fatalf("emptied: %v %v, %d rows left", out, err, rows("orders"))
+	}
+	evs, _ := e.st.ListAudit(ctx, domain.AuditQuery{WorkspaceID: e.ws, ActionPrefix: "table.rows."})
+	if len(evs) != 1 || evs[0].Actor != domain.ActorAgent || evs[0].TargetName != "orders" || fmt.Sprint(evs[0].Details["rows"]) != "2" {
+		t.Errorf("the activity: %+v", evs)
+	}
+
+	refused := func(who string, r *run, table string) {
+		t.Helper()
+		before := rows(table)
+		if _, err := r.editTable(map[string]any{"table": table, "empty": true}); err == nil || !strings.Contains(err.Error(), "rows of the person's") || rows(table) != before {
+			t.Errorf("%s: %v, %d of %d rows left", who, err, rows(table), before)
+		}
+	}
+	refused("a table that was there before", r, "quotes")
+	fill()
+	if _, err := st.Insert(ctx, e.ws, "orders", []map[string]any{{"item": "what somebody sent"}}); err != nil {
+		t.Fatal(err)
+	}
+	refused("a row no test put there", r, "orders")
+	r.did.madeTable("orders", 3)
+	next, _ := e.run(nil, domain.AgentAuto)
+	next.a, next.did = a, &turnWork{}
+	refused("the next turn", next, "orders")
+	wf, err := e.st.Workflow(ctx, e.ws, e.wf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.did.changing(wf)
+	if err := e.st.SetWorkflowActive(ctx, e.wf, true); err != nil {
+		t.Fatal(err)
+	}
+	refused("a workflow that is on", r, "orders")
 }
 
 func TestEditTableRefuses(t *testing.T) {

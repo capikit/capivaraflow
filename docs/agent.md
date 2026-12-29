@@ -91,13 +91,20 @@ platform is sure of, next to the person's last message:
   that do not exist, pauses nobody can end, answers to a caller who already has one, steps
   still named after their type, and e-mail or web addresses that are only examples
   (`team@example.com`) and that the person did not write;
+- what works in a way the person may not expect (`unexpected`): an approval that sends
+  nobody its address waits in History until somebody looks. The assistant leaves it so when
+  it was not told who decides, and says it; `apply_patch` gives it as `worksThisWay`;
 - which reads of a table found no row when they ran for real, with their conditions as they
   came out ("0 of 8 rows: date ≥ 2026-12-01 and date < 2026-11-30"): a mistake when no row
   could ever meet them, something to know otherwise;
 - steps without a connection: a mistake, unless the person was asked for it and closed
   the form;
+- rows its tests left in a table the turn made: made-up ones go (`edit_table` with
+  `empty`), those the person wants in it stay;
 - who opens each app it saved, blocks that show nothing (a chart over time of a table that
-  keeps only the latest value of each thing is one), and infrastructure that is not ready.
+  keeps only the latest value of each thing is one), pages that open at a period without a
+  row (`opensEmpty`: "today", when the newest row is of yesterday; `save_app` says it too),
+  and infrastructure that is not ready.
 
 The model mends what does not match and writes its final message again, or answers just
 `OK` when all is there. A turn looks once against the request, and once more only when
@@ -185,8 +192,8 @@ there becomes the site, and its other pages go only when the new ones are ready.
 | `list_media` | see the pictures uploaded for apps and get their addresses |
 | `list_tables`, `query_table` | see the workspace's data tables and check what a workflow stored |
 | `create_table` | create a data table in the project of the workflow being built (blocked in plan mode; audited); one that is there already is named with its columns and rows, to be used as it is or left to [its work](#tables-of-other-work); columns come in any of the ways models write them, and a name no column can have is adapted ("Valor total" is `valor_total`, `columns.go`); `table.insert`/`table.upsert` can also create it |
-| `edit_table` | add, rename or delete columns of a table (blocked in plan mode; audited). Deleting one from a table with rows is approved by the person in every mode, with the columns and the number of rows in the question; a table of [other work](#tables-of-other-work) is refused as in `create_table` |
-| `product_docs` | capivaraflow's own documentation (`internal/agent/docs.go`). First the **user guide** (`docs/guide/`, through `docs/guide.go`), which is what people are answered from: the list has its groups and a line about each page, and the names in bold come as they are on the screen of the person who asks (`docs/guide/names.json`). Then, under `reference/`, the pages of `docs/` for those who change the code. A short page comes whole; a long one as its sections, read one at a time (`section`) or in parts of about 16 000 characters. The prompt tells the assistant to read it before explaining capivaraflow |
+| `edit_table` | add, rename or delete columns of a table (blocked in plan mode; audited). Deleting one from a table with rows is approved by the person in every mode, with the columns and the number of rows in the question; a table of [other work](#tables-of-other-work) is refused as in `create_table`. In a table made in the same turn, by the assistant or by one of its tests, a column goes without a question, and `empty` takes out the rows the tests left; not when somebody has added one meanwhile, nor once a workflow of the turn is on, for its rows may be real |
+| `product_docs` | capivaraflow's own documentation (`internal/agent/docs.go`). First the **user guide** (`docs/guide/`, through `docs/guide.go`), which is what people are answered from: the list has its groups and a line about each page, and the names in bold come as they are on the screen of the person who asks (`docs/guide/names.json`). Then, under `reference/`, the pages of `docs/` for those who change the code. A short page comes whole; a long one as its sections, read one at a time (`section`) or in parts of about 16 000 characters. Where the workspace has a site made from the guide, each answer names it, the page of it that was written from the one read, and the calls that change it: "change this word in the documentation" is about that site. The prompt tells the assistant to read it before explaining capivaraflow |
 | `write_site` | makes a site with that guide, or brings one up to date, in the language it is told: see [Sites with the documentation](#sites-with-the-documentation) |
 | `list_projects`, `create_project` | see the workspace's projects and make one (nothing happens when the name exists); `save_app` and `create_table` take `project` (a name), infrastructure YAML takes `project: NAME` |
 | `list_apps`, `get_app`, `app_guide`, `save_app`, `save_app_page` | read and build low-code apps from blocks (`save_app` is blocked in plan mode). The block reference is `domain.AppGuide`, read with `app_guide` when an app is going to be written (it is long, so it does not travel with every request); a new app sent before reading it is answered with the guide and saved on the next call. A new app goes in the project of the workflow being built. In an app that exists, what the call leaves out stays as it is. **An app opens to everybody only with the person's own words**: `access: public` needs `publicBecause`, words copied from their message; without them the app is saved for members only and the answer says so. `save_app_page` adds or replaces one page, so a site of many pages is written one page per call; the page keeps its group and its line in the index when the call leaves them out. `get_app` takes a `page`, and an app too large to be read at once comes as the list of its pages, never cut in the middle. What is saved is tidied first (`internal/agent/app_pages.go`: settings written beside a block's type instead of inside `props`, a setting by another name (a card's `description` is its `text`), how a block looks written among what it says (`size: xl`), an order written as `-column`, blocks without a place, line breaks escaped twice, empty rows of a page of words, and a text or a card in a box much taller than its words, unless it was there before), a text block without text is refused, and the answer's `look` lists links that lead nowhere, empty pages, settings no block reads (`domain.AppBlockProps`: what is written there is on no page), and blocks that show or do nothing (`app_trouble.go`: a table or a column that does not exist, a choice without answers, a button that does nothing, a workflow that cannot be called or is not published, a public page that shows what everybody sent); the prompt tells the assistant to keep data in tables and screens in apps, never HTML from a Code step |
@@ -202,7 +209,10 @@ there becomes the site, and its other pages go only when the new ones are ready.
 address (`app/address.go`: the same one that the links of approvals begin with). Tools that return an address (`list_apps`,
 `save_app`) return the full link, the hidden context note of each turn states the
 address, and the prompt forbids made-up domains: with a path alone, a model filled in a
-domain of its own.
+domain of its own. Small models also copy an id wrong now and then, and the link opens
+nothing: before a message is kept, `mendAddresses` (`addresses.go`) compares the ids in
+`/apps/…` and `/workflow/…` with those of the workspace and writes the one that was meant,
+when it is nearly the same as only one of them.
 
 **Editing a message.** `POST …/conversation/messages` takes `replaceFrom`, the id of an
 earlier message of the person (`Agent.SendFrom`): that message and everything after it
@@ -479,7 +489,8 @@ claude -p --output-format stream-json --verbose --include-partial-messages
 - `RUN` is a private temporary directory (0700, files 0600) made for the turn and
   removed after it. `mcp.json` holds the MCP URL and the turn's bearer token in an
   `Authorization` header; `system.md` holds capivaraflow's prompt (it replaces Claude
-  Code's own).
+  Code's own). It ends with a line about the account (`claudeAccount`): the CLI presents the
+  one it is signed in with as the user, and the people the assistant works for are others.
 - The process runs in an empty temporary directory with an allow-listed environment
   (`HOME`, `PATH`, locale, proxies and certificates, `CLAUDE_CONFIG_DIR`): no
   `CAPIVARAFLOW_*` variable or API key reaches it.

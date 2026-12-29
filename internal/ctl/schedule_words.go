@@ -138,6 +138,9 @@ func describeSchedule(line string) string {
 			return "every " + sayList(words) + " at " + at
 		}
 	case dow == "*":
+		if strings.EqualFold(dom, "L") {
+			return "on the last day of every month at " + at
+		}
 		if d, err := strconv.Atoi(dom); err == nil && d >= 1 && d <= 31 {
 			return fmt.Sprintf("on day %d of every month at %s", d, at)
 		}

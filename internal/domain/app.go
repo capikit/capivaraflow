@@ -123,6 +123,28 @@ type AppFilter struct {
 // AppPeriods are the values a period filter takes.
 var AppPeriods = []string{"today", "week", "7d", "month", "30d", "90d", "year", "all"}
 
+// PeriodStart is where a period filter's value begins ("all" has no start).
+func PeriodStart(v string, now time.Time) (time.Time, bool) {
+	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	switch v {
+	case "today":
+		return day, true
+	case "week": // Monday, as in the steps and the formulas
+		return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7)), true
+	case "month":
+		return day.AddDate(0, 0, 1-day.Day()), true
+	case "7d":
+		return day.AddDate(0, 0, -6), true
+	case "30d":
+		return day.AddDate(0, 0, -29), true
+	case "90d":
+		return day.AddDate(0, 0, -89), true
+	case "year":
+		return time.Date(now.Year(), 1, 1, 0, 0, 0, 0, now.Location()), true
+	}
+	return time.Time{}, false
+}
+
 // AppColumn is a column a table block shows and the title it gets there
 // (empty: its name in plain words).
 type AppColumn struct {

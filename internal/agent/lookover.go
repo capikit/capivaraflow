@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/nodes/core"
 	"capivaraflow/internal/scheduler"
+	"capivaraflow/internal/userdata"
 )
 
 // A model ends a turn on its own story of it: "tested and working" of steps
@@ -27,11 +29,12 @@ const maxLooks = 2
 type turnWork struct {
 	mu     sync.Mutex
 	flows  []*flowWork
-	noTest bool            // the person did not allow a test
-	asked  map[string]bool // types of connection the person was asked for and did not give
-	apps   []string        // ids of the apps saved
-	infra  []kindName      // resources created or changed
-	made   []kindName      // those created
+	noTest bool             // the person did not allow a test
+	asked  map[string]bool  // types of connection the person was asked for and did not give
+	apps   []string         // ids of the apps saved
+	infra  []kindName       // resources created or changed
+	made   []kindName       // those created
+	tables map[string]int64 // tables created, with the rows the tests have left in each
 	looks  int
 	told   map[string]bool // what an earlier look said is wrong
 }
@@ -196,6 +199,44 @@ func (w *turnWork) madeInfra(kind, name string) bool {
 	return slices.Contains(w.made, kindName{kind, name})
 }
 
+// madeTable notes a table the turn made, with the rows its tests have left there.
+func (w *turnWork) madeTable(name string, rows int64) {
+	if w != nil {
+		w.mu.Lock()
+		if w.tables == nil {
+			w.tables = map[string]int64{}
+		}
+		w.tables[name] = rows
+		w.mu.Unlock()
+	}
+}
+
+// ownTables are the tables the turn made that hold nothing but what its tests
+// put there: not one with more rows than they left, and none once a workflow
+// it changed is on, for what they hold may be real.
+func (r *run) ownTables() []userdata.Table {
+	w := r.did
+	st, err := r.tables()
+	if w == nil || err != nil {
+		return nil
+	}
+	w.mu.Lock()
+	tables, flows := maps.Clone(w.tables), slices.Clone(w.flows)
+	w.mu.Unlock()
+	for _, f := range flows {
+		if wf, err := r.a.store.Workflow(r.ctx, r.wsID, f.id); err == nil && wf.Active {
+			return nil
+		}
+	}
+	var out []userdata.Table
+	for _, name := range sortedKeys(tables) {
+		if t, err := st.GetTable(r.ctx, r.wsID, name); err == nil && t.Rows <= tables[name] {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // stepKey is what a test of a step proves something about: its kind, its
 // settings and its connection, not its name nor where it is.
 func stepKey(n domain.Node) string {
@@ -249,6 +290,7 @@ func (r *run) lookOver(small bool) owed {
 		}
 		f.facts, f.wrong = append(f.facts, its.facts...), append(f.wrong, its.wrong...)
 	}
+	r.lookAtTables(&f)
 	r.lookAtApps(apps, &f)
 	r.lookAtInfra(resources, &f)
 	if len(f.facts)+len(f.wrong) == 0 {
@@ -338,6 +380,9 @@ func (r *run) lookAtWorkflow(w *flowWork, f *findings) string {
 		}
 	}
 	f.wrong = append(f.wrong, r.unfinished(g)...)
+	for _, l := range unexpected(g) {
+		f.fact("%s", l)
+	}
 	f.wrong = append(f.wrong, r.nameless(g)...)
 	idle := map[string]bool{} // steps that cannot work before the person gives a connection
 	for _, l := range r.unconnected(g) {
@@ -460,6 +505,16 @@ func orElse(v, d any) any {
 	return v
 }
 
+// lookAtTables tells what the tests left in the tables the turn made: a person
+// who opens one finds made-up orders among their own.
+func (r *run) lookAtTables(f *findings) {
+	for _, t := range r.ownTables() {
+		if t.Rows > 0 {
+			f.fact("the table %s, made in this turn, holds rows that your tests put there (%d). Made-up ones go before you end: edit_table with empty. Those the person wants in it stay, such as the entries of a real feed", t.Name, t.Rows)
+		}
+	}
+}
+
 // lookAtApps tells who opens the apps saved and what is wrong in them.
 func (r *run) lookAtApps(apps []string, f *findings) {
 	for _, id := range apps {
@@ -472,6 +527,9 @@ func (r *run) lookAtApps(apps []string, f *findings) {
 			pages = append(pages, fmt.Sprintf("%q", p.Title))
 		}
 		f.fact("the app %q at %s, with the pages %s: %s", a.Name, r.a.link("/apps/"+a.ID), strings.Join(pages, ", "), whoOpens(a.Access))
+		for _, s := range r.opensEmpty(a) {
+			f.fact("the app %q: %s", a.Name, s)
+		}
 		notes := append(domain.AppNotes(a), r.appTrouble(a)...)
 		if half := r.halfSite(a); half != "" {
 			notes = []string{half}

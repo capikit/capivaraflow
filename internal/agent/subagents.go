@@ -217,6 +217,9 @@ func (r *run) save(role string, parts []llm.Part, kind, model string, u llm.Usag
 		r.sub.mem = append(r.sub.mem, llm.Message{Role: role, Parts: parts})
 		return nil
 	}
+	if role == "assistant" {
+		parts = r.mendAddresses(parts)
+	}
 	msg, err := r.a.persist(r.ctx, r.conv.ID, role, parts, kind, model, u)
 	if err != nil {
 		return err

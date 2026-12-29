@@ -103,6 +103,49 @@ func TestSilentProviderIsAskedAgain(t *testing.T) {
 	}
 }
 
+// Somebody who wants a word of "the documentation" changed means the site they
+// read, and the guide the assistant reads has other words: it is told where
+// the site's own are.
+func TestTheGuideSaysWhereItsSiteIs(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	read := func() map[string]string {
+		t.Helper()
+		conv, err := f.st.ConversationForWorkspace(ctx, f.ws.ID, f.u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.conv = conv
+		return converse(t, f, &scripted{turns: []llm.Message{calls(call("list", "product_docs", map[string]any{}), call("triggers", "product_docs", map[string]any{"page": "triggers"}),
+			call("cli", "product_docs", map[string]any{"page": "cli"}), call("backups", "product_docs", map[string]any{"page": "backups"})), say("Read.")}}, "Change a word of the documentation")
+	}
+	for id, out := range read() {
+		if strings.Contains(out, `"site"`) {
+			t.Errorf("%s names a site in a workspace without one: %s", id, out)
+		}
+	}
+	written := func(title, path, from string) domain.AppPage {
+		return domain.AppPage{Title: title, Path: path, Source: from, Sections: []domain.AppSection{{Blocks: []domain.AppBlock{{ID: path + "text", Type: "text", W: 12, H: 3, Props: map[string]any{"text": title}}}}}}
+	}
+	if _, err := f.st.SaveApp(ctx, domain.App{WorkspaceID: f.ws.ID, Name: "Nossa ajuda", Slug: "ajuda", Access: domain.AppInternal, CreatedBy: f.u.ID,
+		Pages: []domain.AppPage{written("Início", "", ""), written("Quando um fluxo começa", "quando-comeca", "guide/triggers pt-BR 0123456789 0123456789"), written("O comando capi", "o-comando", "guide/cli pt-BR 0123456789 0123456789")}}); err != nil {
+		t.Fatal(err)
+	}
+	got := read()
+	for id, want := range map[string]string{
+		"list":     `the app \"Nossa ajuda\", made from this guide: get_app {app: \"ajuda\"`,
+		"triggers": `the app \"Nossa ajuda\", whose page \"Quando um fluxo começa\" was written from this one: get_app {app: \"ajuda\", page: \"/quando-comeca\"}, then save_app_page`,
+		"cli":      `page: \"/o-comando\"`, // a long page, which gives its sections first
+	} {
+		if !strings.Contains(got[id], want) {
+			t.Errorf("%s does not say %s: %s", id, want, got[id])
+		}
+	}
+	if strings.Contains(got["backups"], `"site"`) {
+		t.Errorf("a page the site does not have: %s", got["backups"])
+	}
+}
+
 func page(title, path, text string) map[string]any {
 	return map[string]any{"title": title, "path": path, "blocks": []any{
 		map[string]any{"type": "heading", "w": 12, "h": 2, "props": map[string]any{"text": title}},

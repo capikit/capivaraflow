@@ -329,9 +329,17 @@ const shortWait = time.Minute
 
 func (c *nodeContext) Suspend(req nodes.WaitRequest) (nodes.WaitAnswer, error) {
 	e := c.eng
+	if d, ok := e.decided(liveOf(c.ctx), c.node); ok {
+		c.Log("not waiting (%s): the answer came with the run", req.Kind)
+		if d.TimedOut {
+			return nodes.WaitAnswer{}, nodes.ErrWaitTimeout
+		}
+		return nodes.WaitAnswer{Data: d.Data}, nil
+	}
 	if c.ex.Check {
-		// A check run waits for nobody: time has passed, the call came,
-		// the person approved, so the plan covers what follows.
+		// A check run waits for nobody. Without an answer given with it,
+		// time has passed, the call came, the person approved, so the plan
+		// covers what follows.
 		c.Log("check run: not waiting (%s)", req.Kind)
 		switch req.Kind {
 		case "time":
@@ -340,13 +348,6 @@ func (c *nodeContext) Suspend(req nodes.WaitRequest) (nodes.WaitAnswer, error) {
 			return nodes.WaitAnswer{Data: map[string]any{"decision": "approved", "comment": "check run"}}, nil
 		}
 		return nodes.WaitAnswer{Data: map[string]any{"check": true}}, nil
-	}
-	if d, ok := e.decided(liveOf(c.ctx), c.node); ok {
-		c.Log("not waiting (%s): the answer came with the run", req.Kind)
-		if d.TimedOut {
-			return nodes.WaitAnswer{}, nodes.ErrWaitTimeout
-		}
-		return nodes.WaitAnswer{Data: d.Data}, nil
 	}
 	place := c.nextCall()
 	if r := c.kept.at(place); r != nil && r.Ended {

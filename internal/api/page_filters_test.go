@@ -79,19 +79,19 @@ func TestPeriodsFollowTheVisitorsClock(t *testing.T) {
 	}
 	now := time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC)
 	for v, want := range map[string]string{"today": "2026-03-02", "7d": "2026-02-24", "30d": "2026-02-01", "90d": "2025-12-03", "year": "2026-01-01", "week": "2026-03-02", "month": "2026-03-01"} {
-		if from, ok := periodStart(v, now); !ok || from.Format("2006-01-02") != want {
+		if from, ok := domain.PeriodStart(v, now); !ok || from.Format("2006-01-02") != want {
 			t.Errorf("%s begins %v, want %s", v, from, want)
 		}
 	}
 	// A week begins on Monday, also when that was last month.
 	sunday := time.Date(2026, 3, 1, 23, 0, 0, 0, time.UTC)
 	for v, want := range map[string]string{"week": "2026-02-23", "month": "2026-03-01"} {
-		if from, _ := periodStart(v, sunday); from.Format("2006-01-02") != want {
+		if from, _ := domain.PeriodStart(v, sunday); from.Format("2006-01-02") != want {
 			t.Errorf("on a Sunday %s begins %v, want %s", v, from, want)
 		}
 	}
 	for _, v := range domain.AppPeriods {
-		if _, ok := periodStart(v, now); ok == (v == "all") {
+		if _, ok := domain.PeriodStart(v, now); ok == (v == "all") {
 			t.Errorf("the period %q has no start of its own", v)
 		}
 	}

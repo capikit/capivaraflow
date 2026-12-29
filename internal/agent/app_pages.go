@@ -89,7 +89,7 @@ func (r *run) storeApp(a domain.App, action string) (any, error) {
 	r.did.savedApp(out.ID)
 	res := map[string]any{"saved": out.Slug, "id": out.ID, "address": r.a.link("/apps/" + out.ID), "editor": r.a.link("/apps/" + out.ID + "/edit"),
 		"access": out.Access, "opensFor": whoOpens(out.Access), "pages": pageNames(out), "blocks": blocks}
-	if n := append(domain.AppNotes(out), r.appTrouble(out)...); len(n) > 0 {
+	if n := slices.Concat(domain.AppNotes(out), r.appTrouble(out), r.opensEmpty(out)); len(n) > 0 {
 		res["look"] = n
 	}
 	return res, nil

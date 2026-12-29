@@ -155,3 +155,41 @@ func TestAPauseThatNobodyAnsweredInTime(t *testing.T) {
 		t.Fatalf("%+v, %s", waits, steps(res))
 	}
 }
+
+// A check run changes nothing, and goes the way it is told to: each way a
+// decision can go is looked at before anything is sent to anybody.
+func TestACheckRunTakesTheAnswersGivenWithIt(t *testing.T) {
+	eng, _ := setup(t)
+	g := graph(t, []domain.PatchOp{
+		{Op: "add_node", ID: "t", Type: "trigger.manual", Name: "Start"},
+		{Op: "add_node", ID: "a", Type: "core.approval", Name: "Approve", Params: map[string]any{"message": "ok?"}},
+		{Op: "add_node", ID: "yes", Type: "core.noop", Name: "Pay"},
+		{Op: "add_node", ID: "no", Type: "core.noop", Name: "Refuse"},
+		{Op: "add_node", ID: "late", Type: "core.noop", Name: "Remind"},
+		{Op: "connect", Source: "t", Target: "a"},
+		{Op: "connect", Source: "a", SourcePort: "approved", Target: "yes"},
+		{Op: "connect", Source: "a", SourcePort: "rejected", Target: "no"},
+		{Op: "connect", Source: "a", SourcePort: "timeout", Target: "late"},
+	})
+	for want, answers := range map[string]map[string]engine.Decision{
+		"Pay":    nil, // the way that covers most
+		"Refuse": {"Approve": {Data: map[string]any{"decision": "rejected"}}},
+		"Remind": {"Approve": {TimedOut: true}},
+	} {
+		ex := &domain.Execution{ID: domain.NewID(), WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: g, Check: true}
+		if answers != nil {
+			eng.Decide(ex.ID, answers)
+		}
+		res, waits := untilItRests(t, eng, ex, 0)
+		if len(waits) != 0 || res.Status != domain.StatusSuccess {
+			t.Fatalf("%s: %s, %+v", want, res.Status, waits)
+		}
+		for _, id := range []string{"yes", "no", "late"} {
+			runs := runsOf(res, id)
+			ran := len(runs) == 1 && runs[0].Status == domain.StatusSuccess
+			if name := g.Node(id).Name; ran != (name == want) {
+				t.Errorf("answered %v: %s ran: %v (%s)", answers, name, ran, steps(res))
+			}
+		}
+	}
+}

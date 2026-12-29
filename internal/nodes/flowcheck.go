@@ -51,6 +51,7 @@ func checkOptions(ps []ParamSpec, params map[string]any, at string) []string {
 type FlowProblem struct {
 	Step    string // its name
 	Message string
+	Works   bool // it does its work all the same, in a way somebody may not expect: to know, not to mend
 }
 
 // CheckFlow looks at how the steps of a workflow work together: expressions
@@ -86,7 +87,12 @@ func CheckFlow(g domain.Graph) []FlowProblem {
 		if !pauses {
 			continue
 		}
-		if link != "" && !tellsBefore(g, before, link) {
+		switch {
+		case link == "" || tellsBefore(g, before, link):
+		case n.Type == "core.approval": // it can be answered in the panel too
+			add(n, "tells nobody that it waits: whoever decides has to look in History, under Waiting, unless a step before it sends them {{ $execution.%s }}", link)
+			out[len(out)-1].Works = true
+		default:
 			add(n, "waits for an answer nobody is asked for: a step before it has to send {{ $execution.%s }} to whoever answers", link)
 		}
 		caller, answered := false, false
