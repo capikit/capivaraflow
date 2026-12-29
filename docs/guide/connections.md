@@ -40,7 +40,7 @@ What to do depends on who keeps your mail. Look at what comes after the @ in you
 | Your address | What to choose |
 |---|---|
 | Gmail | The type `SMTP`, with the **Host** `smtp.gmail.com` and an app password |
-| Outlook or Hotmail | The integration of Outlook, because this mail takes no password from other programs. [Add it](integrations.md), and then [connect the account with your browser](#connect-an-account-with-your-browser) |
+| Outlook, Hotmail, or the mail of a company at Microsoft 365 | The integration of Outlook, because this mail takes no password from other programs. [Add it](integrations.md), and then [connect the account with your browser](#connect-an-account-with-your-browser) |
 | Your own name, such as `sales@example.com` | The type `SMTP`, with the **Host** that your mail company gives. Search its help for "SMTP" |
 
 For the type `SMTP`, fill in the form like this:

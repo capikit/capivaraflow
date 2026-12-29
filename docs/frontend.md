@@ -194,8 +194,10 @@ A finger needs 40 px. The shared controls see to it on a touch screen, so a scre
 it by using them: fields, selects, tabs, toggles and the items of menus and lists are at
 least that high (`pointer-coarse:min-h-10`), and buttons and menu triggers, which keep
 their size in a toolbar, also answer in the space around them (`touch-area`, a utility in
-`layout.css`). A raw `<button>` or a link in a list takes `touch-area relative`; a link
-inside a sentence needs nothing.
+`layout.css`), as do checkboxes, switches and the links of a breadcrumb. A raw `<button>`
+or a link in a list takes `touch-area relative`; a link inside a sentence needs nothing.
+`e2e/phone-targets.spec.ts` goes through the main screens on a phone and measures every
+control: add a new screen to it.
 
 ### Following the newest message
 
