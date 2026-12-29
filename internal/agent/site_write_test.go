@@ -218,9 +218,72 @@ func TestProofread(t *testing.T) {
 			}
 			return c.answer, c.err
 		}}
-		if got := w.proofread(source, text); got != c.want {
+		if got := w.proofread(source, text, ""); got != c.want {
 			t.Errorf("%s:\n%s", name, got)
 		}
+		// A sentence the page had before was read then.
+		if got := w.proofread(source, text, text); got != text {
+			t.Errorf("%s, in a page that was there:\n%s", name, got)
+		}
+	}
+}
+
+// Of a page whose source changed, the sections that did not change stay letter
+// by letter, and each of the others is written beside what it said.
+func TestOnlyWhatChangedIsWrittenAgain(t *testing.T) {
+	const (
+		intro, add = "# Shop\n\nWhat it sells.\n\n", "## Add rows\n\n1. Open **Data**.\n\n"
+		share, bye = "## Share\n\nOld words.\n\n", "## Delete\n\nIt goes.\n"
+		gone       = "## Gone\n\nNothing.\n\n"
+	)
+	was := earlier{marks: partMarks(intro + add + share + gone + bye), text: mdpage.Sections("# Loja\n\nO que ela vende.\n\n## Ponha linhas\n\n1. Abra **Data**.\n\n## Divida\n\nPalavras velhas.\n\n## Sumiu\n\nNada.\n\n## Apague\n\nVai embora.")}
+	const mine, rows, last = "# Loja\n\nO que ela vende.", "## Ponha linhas\n\n1. Abra **Data**.", "## Apague\n\nVai embora."
+	pt, _ := readLang("pt-BR")
+	for name, c := range map[string]struct {
+		source string
+		was    earlier
+		want   []string // sections; one that begins with + is written now, and a page with none stays whole
+		beside string   // what the first request shows of before
+	}{
+		"one section":        {intro + add + "## Share\n\nNew words.\n\n" + bye, was, []string{mine, rows, "+## Share\n\nNew words.", last}, "## Divida\n\nPalavras velhas."},
+		"a new section":      {intro + "## Look\n\nSee.\n\n" + add + share + bye, was, []string{mine, "+## Look\n\nSee.", rows, "## Divida\n\nPalavras velhas.", last}, ""},
+		"another order":      {intro + share + add + bye, was, []string{mine, "## Divida\n\nPalavras velhas.", rows, last}, ""},
+		"the beginning":      {"# Shop\n\nWhat it buys.\n\n" + add + bye, was, []string{"+# Shop\n\nWhat it buys.", rows, last}, mine},
+		"nothing in common":  {"# Shop\n\nAll new.\n\n## Buy\n\nPay.", was, []string{"+# Shop\n\nAll new.", "+## Buy\n\nPay."}, ""},
+		"no marks of before": {intro + add, earlier{}, []string{"+" + strings.TrimSpace(intro), "+" + strings.TrimSpace(add)}, ""},
+	} {
+		var asks []string
+		w := &siteWriter{lang: pt, part: sitePart, ask: func(_, text string) (string, error) {
+			asks = append(asks, text)
+			source, _ := asked(text)
+			return mdpagetest.Other(source), nil
+		}}
+		got, kept, wrong, err := w.again("Loja", c.source, partMarks(c.source), c.was)
+		var want []string
+		written := 0
+		for _, s := range c.want {
+			if n, ok := strings.CutPrefix(s, "+"); ok {
+				s = mdpagetest.Other(n)
+				written++
+			}
+			want = append(want, strings.TrimSpace(s))
+		}
+		if whole := titled(strings.Join(want, "\n\n"), "Loja"); err != nil || len(wrong) > 0 || got != whole {
+			t.Errorf("%s: %v %v\n%s\n--- want\n%s", name, err, wrong, got, whole)
+		}
+		if len(asks) > written || (len(asks) > 0) != (written > 0) || kept != len(c.want)-written {
+			t.Errorf("%s: %d requests for %d sections, %d kept", name, len(asks), written, kept)
+		}
+		if len(asks) > 0 && strings.Contains(asks[0], "from an earlier text of the same section") != (c.beside != "") || c.beside != "" && !strings.Contains(asks[0], c.beside+"\n\nKeep, letter by letter") {
+			t.Errorf("%s: what it was shown: %s", name, asks[0])
+		}
+	}
+	if partMarks("# Words\n\nAll.\n\n## A to F\n\n| Word | What it means |\n|---|---|\n| App | A screen. |\n") != nil {
+		t.Error("the rows of a glossary change sections in another language")
+	}
+	w := &siteWriter{lang: pt, part: sitePart, ask: func(string, string) (string, error) { return "", errors.New("no credit") }}
+	if _, _, _, err := w.again("Loja", intro+add+"## Share\n\nNew words.\n\n"+bye, partMarks(intro+add+"## Share\n\nNew words.\n\n"+bye), was); err == nil {
+		t.Error("a section that could not be written was left out in silence")
 	}
 }
 

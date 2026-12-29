@@ -379,8 +379,8 @@ func (a *App) Normalize() error {
 		}
 		paths[p.Path] = true
 		p.Group, p.Summary = strings.TrimSpace(p.Group), strings.Join(strings.Fields(p.Summary), " ")
-		if p.Source = strings.TrimSpace(p.Source); len(p.Source) > 200 {
-			return Invalid("pages", fmt.Sprintf("page %q: source has at most 200 characters", p.Title))
+		if p.Source = strings.TrimSpace(p.Source); len(p.Source) > 400 {
+			return Invalid("pages", fmt.Sprintf("page %q: source has at most 400 characters", p.Title))
 		}
 		if len([]rune(p.Group)) > 60 || len([]rune(p.Summary)) > 300 {
 			return Invalid("pages", fmt.Sprintf("page %q: a group has at most 60 characters and a summary 300", p.Title))

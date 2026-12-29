@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"capivaraflow/internal/agent"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/llm"
+	"capivaraflow/internal/mdpage"
 	"capivaraflow/internal/mdpage/mdpagetest"
 )
 
@@ -22,7 +24,8 @@ import (
 type translating struct {
 	scripted
 	mu     sync.Mutex
-	pages  int // how many requests for a page it had
+	pages  int    // how many requests for a page it had
+	last   string // the last of them
 	spoil  func(n int, page string) (string, error)
 	indexs int
 }
@@ -53,6 +56,7 @@ func (m *translating) Stream(ctx context.Context, req llm.Request, on func(llm.E
 		m.mu.Lock()
 		m.pages++
 		n := m.pages
+		m.last = req.Messages[0].Text()
 		m.mu.Unlock()
 		_, rest, _ := strings.Cut(req.Messages[0].Text(), ":\n\n")
 		source, _, _ := strings.Cut(rest, "\n\nWrite it in ")
@@ -196,6 +200,89 @@ func TestWriteSite(t *testing.T) {
 	if said := f.ask(t, model, "atualize"); model.pages == pages || model.pages > pages+3 || strings.Count(said, `\"written\":1,\"writtenPages\":[\"`+b.Pages[at].Title+`\"]`) != 2 ||
 		strings.Count(said, "counts every call of this turn") != 1 {
 		t.Fatalf("%d requests: %s", model.pages-pages, said)
+	}
+
+	// And of that page only the section that changed, beside what it said.
+	pages = model.pages
+	c, _ := f.st.App(ctx, f.ws.ID, a.Slug)
+	whole := c.Pages[at].Source
+	mark = strings.Fields(whole)
+	if len(mark) != 5 {
+		t.Fatalf("the page says it was written from %v", mark)
+	}
+	mark[2], mark[4] = "0000000000", mark[4][:6]+"000000"+mark[4][12:]
+	c.Pages[at].Source = strings.Join(mark, " ")
+	if _, err := f.st.SaveApp(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	model.turns = []llm.Message{site(nil)}
+	said = f.ask(t, model, "atualize")
+	d, _ := f.st.App(ctx, f.ws.ID, a.Slug)
+	if model.pages != pages+1 || !strings.Contains(said, "In 1 of the written pages only the sections that changed in the guide were written") || !strings.Contains(model.last, "from an earlier text of the same section") ||
+		d.Pages[at].Source != whole || d.Pages[at].AllBlocks()[0].Props["text"] != c.Pages[at].AllBlocks()[0].Props["text"] {
+		t.Fatalf("%d requests, the last: %s", model.pages-pages, model.last)
+	}
+}
+
+// When a heading gets another name, the links to it go along: those of its own
+// page, of a page that is not written again, and of what stayed as it was in
+// one that is written in the same call.
+func TestLinksFollowAHeading(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	model := &translating{scripted: scripted{turns: []llm.Message{site(nil)}}}
+	f.ask(t, model, "um site com a documentação")
+	a, err := f.st.App(ctx, f.ws.ID, "guia-do-capivaraflow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const heading = "Connect your e-mail"
+	page := func(a domain.App, name string) *domain.AppPage {
+		return &a.Pages[slices.IndexFunc(a.Pages, func(p domain.AppPage) bool { return strings.HasPrefix(p.Source, "guide/"+name+" ") })]
+	}
+	text := func(a domain.App, name string) string {
+		return page(a, name).AllBlocks()[0].Props["text"].(string)
+	}
+	changed := func(name string, section func(s string) bool) {
+		source, err := docs.GuideFile(name + ".md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, at := page(a, name), 6*slices.IndexFunc(mdpage.Sections(strings.TrimSpace(string(source))), section)
+		mark := strings.Fields(p.Source)
+		mark[2], mark[4] = "0000000000", mark[4][:at]+"000000"+mark[4][at+6:]
+		p.Source = strings.Join(mark, " ")
+	}
+	changed("connections", func(s string) bool { return strings.HasPrefix(s, "## "+heading) })
+	changed("first-automation", func(s string) bool { return strings.HasPrefix(s, "# ") })
+	if a, err = f.st.SaveApp(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	was := mdpagetest.Words(heading)
+	model.spoil = func(_ int, page string) (string, error) {
+		if !strings.Contains(page, "## "+was) {
+			time.Sleep(300 * time.Millisecond) // saved after the page it links to
+		}
+		return strings.Replace(page, "## "+was, "## "+was+" Now", 1), nil
+	}
+	pages := model.pages
+	model.turns = []llm.Message{site(nil)}
+	said := f.ask(t, model, "atualize")
+	b, _ := f.st.App(ctx, f.ws.ID, a.Slug)
+	if model.pages != pages+2 || !strings.Contains(said, "In 2 of the written pages only the sections that changed") {
+		t.Fatalf("%d requests: %s", model.pages-pages, said)
+	}
+	for _, name := range []string{"connections", "first-automation", "problems"} {
+		if got, old := text(b, name), "#"+domain.SlugOf(was)+")"; !strings.Contains(text(a, name), old) || strings.Contains(got, old) || !strings.Contains(got, "#"+domain.SlugOf(was+" Now")+")") {
+			t.Errorf("%s: the links to the heading: %v", name, regexp.MustCompile(`\]\([^)]*#[^)]*\)`).FindAllString(got, -1))
+		}
+	}
+	if notes := domain.AppNotes(b); len(notes) > 0 {
+		t.Errorf("links that lead nowhere: %s", strings.Join(notes, "\n"))
+	}
+	model.turns = []llm.Message{site(nil)}
+	if said := f.ask(t, model, "de novo"); model.pages != pages+2 || !strings.Contains(said, "nothing had to be written") {
+		t.Errorf("a page whose links went along counts as changed: %s", said)
 	}
 }
 

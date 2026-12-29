@@ -27,7 +27,7 @@ func TestLinksToHeadings(t *testing.T) {
 	page := func(name, path, text string) domain.AppPage {
 		p := domain.AppPage{ID: name, Title: name, Path: path, Sections: []domain.AppSection{{Blocks: []domain.AppBlock{
 			{Type: "text", W: 12, H: 1, Props: map[string]any{"text": text}}}}}}
-		p.Source = siteMark{guideMark + name, "pt-BR", "0", pageMark(p)}.String()
+		p.Source = siteMark{From: guideMark + name, Lang: "pt-BR", Source: "0", Text: pageMark(p)}.String()
 		return p
 	}
 	before := page("connections", "contas", first)
