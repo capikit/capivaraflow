@@ -210,3 +210,22 @@ for (const mode of ['light', 'dark'] as const) {
 		await shot(page, 'server-disk');
 	});
 }
+
+// How long a step took is kept with the run, not only shown while it runs.
+test('a run opened from the history says how long its steps took', async ({ page, isMobile }) => {
+	const name = `Slow step ${Date.now()}`;
+	const id = await ran(page, name, { type: 'core.wait', params: { amount: 1, unit: 'seconds' } });
+	const row = page.getByRole(isMobile ? 'listitem' : 'row').filter({ hasText: name });
+	await expect(async () => {
+		await page.goto(`/executions?workflow=${id}`);
+		await expect(row).toContainText('Succeeded', { timeout: 1000 });
+	}).toPass();
+	await row.getByRole('link').first().click();
+	await expect(page).toHaveURL(/execution=/);
+	if (isMobile) {
+		await page.getByRole('button', { name: 'Do it' }).last().click();
+		await page.getByRole('tab', { name: 'Output' }).click();
+	} else await page.getByText('Do it', { exact: true }).first().dblclick();
+	await expect(page.getByText(/^1(\.\d+)? s$/)).toBeVisible();
+	if (shots) await page.screenshot({ path: `${shots}/history-step-${isMobile ? 'phone' : 'desktop'}.png` });
+});

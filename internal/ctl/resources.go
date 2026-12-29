@@ -246,7 +246,7 @@ func describe(o resource.Object) {
 	fmt.Printf("%s/%s\n", o.Kind, o.Name)
 	if st := o.Status; st != nil {
 		line := "State:    " + st.State
-		if st.Summary != "" {
+		if st.Summary != "" && st.Summary != st.State {
 			line += ", " + st.Summary
 		}
 		fmt.Println(line)

@@ -1072,7 +1072,7 @@ func (r nodeRun) line() string {
 	for _, out := range r.Output {
 		items += len(out)
 	}
-	line := fmt.Sprintf("  %s %-32s %6s  %d item(s)", mark(r.Status), r.NodeName, fmt.Sprintf("%dms", r.DurationMs), items)
+	line := fmt.Sprintf("  %s %-32s %6s  %d item(s)", mark(r.Status), r.NodeName, lasted(time.Duration(r.DurationMs)*time.Millisecond), items)
 	if r.Error != "" {
 		line += "\n         " + r.Error
 	}
@@ -1097,7 +1097,7 @@ func printExecution(ex execution, step string, details bool) {
 		if _, why := r.onlyChecked(); why != "" {
 			fmt.Printf("\n== %s (%s)\n", r.NodeName, why)
 		} else {
-			fmt.Printf("\n== %s (%s, %dms)\n", r.NodeName, r.Status, r.DurationMs)
+			fmt.Printf("\n== %s (%s, %s)\n", r.NodeName, r.Status, lasted(time.Duration(r.DurationMs)*time.Millisecond))
 		}
 		if r.Error != "" {
 			fmt.Printf("Error: %s\n", r.Error)
@@ -1703,7 +1703,11 @@ func took(start, end *time.Time) string {
 	if end != nil {
 		stop = *end
 	}
-	d := stop.Sub(*start)
+	return lasted(stop.Sub(*start))
+}
+
+// lasted is a time as people read it: 340ms, 2.1s, 3m20s.
+func lasted(d time.Duration) string {
 	if d < time.Second {
 		return fmt.Sprintf("%dms", d.Milliseconds())
 	}

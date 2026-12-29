@@ -329,7 +329,7 @@ leave out the leading `capi`.
 |---|---|---|
 | `workspace connection`, `workspace connection types [TYPE]` | list; connection types and their fields (`*` secret, `!` required) | `GET /credentials`, `GET /credential-types` |
 | `workspace connection show NAME` | type and non-secret fields; secrets show only as set | `GET /credentials/{id}` |
-| `workspace connection create TYPE`, `workspace connection edit NAME` | `--name`, `--set F=V`, `--from-file FILE` (`-` stdin), `--stdin-field F`, `--ask F`; required fields left out are asked on a terminal (secrets without echo) | `POST`/`PATCH /credentials` |
+| `workspace connection create TYPE`, `workspace connection edit NAME` | `--name`, `--set F=V`, `--from-file FILE` (`-` stdin), `--stdin-field F`, `--ask F`; required fields left out take their default (it says which), or are asked on a terminal (secrets without echo) | `POST`/`PATCH /credentials` |
 | `workspace connection test NAME` | the server signs in with it and leaves: e-mail, mailboxes, SSH, PostgreSQL, MySQL, MongoDB, Redis | `POST /credentials/{id}/test` |
 | `workspace connection delete NAME` | says which steps use it, asks and deletes (`--yes` does not ask) | `DELETE /credentials/{id}` |
 | `workspace connection connect NAME`, `workspace connection disconnect NAME` | for connections that sign in to an account: prints the callback address and the address to open in a browser, then waits (`--wait 10m`, `0` only prints); `disconnect` forgets the account | `POST /credentials/{id}/oauth/start`, `DELETE /credentials/{id}/oauth` |

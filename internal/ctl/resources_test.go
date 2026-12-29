@@ -156,6 +156,13 @@ func TestResourcesDescribe(t *testing.T) {
 			t.Fatalf("missing %q in:\n%s", w, out)
 		}
 	}
+	// A summary that says no more than the state is not said again.
+	out = cliStdout(t, func() {
+		describe(resource.Object{Kind: "build", Name: "site", Status: &resource.Status{State: "failed", Summary: "failed", Reason: "BuildFailed", Message: "no such file"}})
+	})
+	if !strings.Contains(out, "State:    failed\nReason:   BuildFailed: no such file\n") {
+		t.Fatalf("a build that failed:\n%s", out)
+	}
 	// A reason that says all there is to say has nothing after it.
 	out = cliStdout(t, func() {
 		describe(resource.Object{Kind: "firewall", Name: "staff", Status: &resource.Status{State: "idle", Reason: "Observing"}})
@@ -596,6 +603,8 @@ func TestStepOfACheckRun(t *testing.T) {
 		has, lack string
 	}{
 		{nodeRun{Status: "success", Output: changed}, "ok   Save", "not done"},
+		{nodeRun{Status: "success", Output: changed, DurationMs: 340}, " 340ms ", "0s"},
+		{nodeRun{Status: "success", Output: changed, DurationMs: 200_040}, " 3m20s ", "200040ms"},
 		{nodeRun{Status: "success", Check: "planned", Output: changed}, "plan Save", "item(s)"},
 		{nodeRun{Status: "success", Check: "planned", Output: same}, "2 item(s)", "plan"},
 		{nodeRun{Status: "success", Check: "skipped", Output: same}, "skip Save", "item(s)"},

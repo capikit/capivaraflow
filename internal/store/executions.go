@@ -90,7 +90,7 @@ func (s *Store) Execution(ctx context.Context, workspaceID, id string) (domain.E
 	for _, nr := range runs {
 		e.NodeRuns = append(e.NodeRuns, domain.NodeRun{ID: nr.ID, ExecutionID: nr.ExecutionID, NodeID: nr.NodeID,
 			NodeName: nr.NodeName, Status: domain.ExecStatus(nr.Status), Input: nr.Input, Output: nr.Output,
-			Error: nr.Error, StartedAt: nr.StartedAt, FinishedAt: nr.FinishedAt, DurationMs: nr.DurationMs, Logs: nr.Logs, Check: nr.CheckPart})
+			Error: nr.Error, StartedAt: nr.StartedAt, FinishedAt: nr.FinishedAt, DurationMs: nr.took(), Logs: nr.Logs, Check: nr.CheckPart})
 	}
 	e.Plan = domain.PlanOf(e)
 	return e, nil
@@ -257,7 +257,19 @@ type nodeRunRow struct {
 	Error         string                   `bun:",notnull,type:text"`
 	StartedAt     time.Time                `bun:",notnull"`
 	FinishedAt    *time.Time               `bun:",nullzero"`
-	DurationMs    int64                    `bun:",notnull,default:0"`
-	Logs          []domain.LogLine         `bun:",type:json"`
-	CheckPart     string                   `bun:"check_part,notnull,type:varchar(16)"`
+	// No default here, although the column has one: these rows are written
+	// several at a time, and on SQLite bun leaves out of them all a column that
+	// has its default in the first (a trigger, which takes no time).
+	DurationMs int64            `bun:",notnull"`
+	Logs       []domain.LogLine `bun:",type:json"`
+	CheckPart  string           `bun:"check_part,notnull,type:varchar(16)"`
+}
+
+// took is how long the step lasted, in milliseconds. Steps stored up to
+// 0.1.79 have none written, and say it with when they began and ended.
+func (r nodeRunRow) took() int64 {
+	if r.DurationMs == 0 && r.FinishedAt != nil {
+		return max(0, r.FinishedAt.Sub(r.StartedAt).Milliseconds())
+	}
+	return r.DurationMs
 }
